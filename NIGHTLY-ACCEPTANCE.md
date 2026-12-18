@@ -20,24 +20,24 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 | D20 staged 语义 | 实现侧契约 + 测试；**待产品确认**；PARTIAL | 契约见 `specs/api/README.md`「Staged write semantics (D20 v0 contract)」与 `specs/reentrancy-safety-rfc.md`；新增 `staged_readback_contract_v0`（只读世界/staged 投影/Damage 算术近似/SetMission raw id/provisional token/drain 应用）；用户尚未明确确认接受 v0 staged 语义，确认前不作为既成产品决策 |
 | D19 Hook 2/3 | **PARTIAL（ENV 阻塞）**，不再记为 CLOSED | Hook 1/16/17 world 上下文已修复并有测试；Hook 2/3 仍无 schema/callsite，客户端构建因缺 `src/i18n/vera20k.en.ini` 受阻；需完整环境接回 |
 | 并行门控（D15 CLOSED） | 通过 | `bench-gating.ps1`（48 MTNK × 12 tick，release test profile，2 轮取 min）：none **2.28ms** / frame-only **1.24ms** / techno-update **1.47ms**（2026-12-18 release 刷新；仅门控语义验证，毫秒差异不作性能排序）；`binds_techno_update` 仅在 techno-update 为 true |
-| 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
+| 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner/packs/bridge（Lua/TS wasm 为本地预构建模块，脚本不重建）；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
 
 ## 3. 基准数据与适用范围
 
-### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release；采用 2026-12-17 长跑记录 / NativeAOT 17.85ms 那次，300 tick / warmup 20 / rounds 5）
+### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release；采用 2026-12-18 长跑记录 / NativeAOT 17.47ms 那次，300 tick / warmup 20 / rounds 5；CoreCLR bridge 为 release 构建）
 
 场景：16 个 Russian MTNK；每帧对每个对象 4 次 `Get`（Health/Owner/Cell/Type）+ 4 轮整数 checksum + 1 次 1-frame `FirepowerMultiplier` modifier（+256，source=self，group=1）。C#/Rust-native 通过 Hook 4/1 记录并遍历 handle；Lua/TS/Rust wasm 首帧收集 handle 后稳态遍历。`no-extension` 不实现该 workload，默认不参与功能对比（仅 `-IncludeEmptyBaseline` 作空载参考）。
 
 | 功能后端 | min_ms（300 tick） | µs/tick |
 |---|---:|---:|
-| NativeAOT (C#) | 17.85 | 59.5 |
-| Rust-native (cdylib) | 19.00 | 63.3 |
-| CoreCLR (C# + bridge) | 21.49 | 71.6 |
-| TypeScript wasm | 38.19 | 127.3 |
+| NativeAOT (C#) | 17.47 | 58.2 |
+| Rust-native (cdylib) | 18.15 | 60.5 |
+| CoreCLR (C# + release bridge) | 19.83 | 66.1 |
+| TypeScript wasm | 38.80 | 129.3 |
 | Rust wasm | 40.56 | 135.2 |
-| Lua (Lua 5.4 wasm guest) | 82.80 | 276.0 |
+| Lua (Lua 5.4 wasm guest) | 80.63 | 268.8 |
 
-**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本表采用 2026-12-17 长跑记录（NativeAOT 17.85ms 那次）；2026-12-18 复跑约 1ms 级波动且 Rust-native/NativeAOT 顺序互换（约 17.75/18.73ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 多次测量约慢 20%，JIT/桥接/托管封装均有贡献，未做函数指针级微优化。完整范围说明见 [README.md](<I:/vera/README.md>) 的“基准结果与范围说明”。
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 17–81 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本表采用 2026-12-18 长跑记录（NativeAOT 17.47ms 那次；release runner/packs 与 release CoreCLR bridge）；多次复跑约 1ms 级波动且 Rust-native/NativeAOT 顺序互换（例如 17.65/17.22ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 使用 release bridge 后约 19.8–19.9ms（仍比 NativeAOT 慢约 13–15%；早期 debug bridge 的 21.49/22.79ms 不再作为当前数据），JIT/桥接/托管封装均有贡献，未做函数指针级微优化。Lua/TS wasm 模块为本地预构建产物，`bench-backends.ps1` 不重建，编译参数未记录在脚本中。完整范围说明见 [README.md](<I:/vera/README.md>) 的“基准结果与范围说明”。
 
 ### 3.2 脚本路径基准（`bench-scripts.ps1`，release；Round 29 以当前源码重建 bench-runner 后刷新，见 `artifacts/bench-scripts.txt`）
 
@@ -102,7 +102,6 @@ cd I:\vera
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
 - 变量命名、公共 API 前缀仍为原型占位，D17 未决。
-
 
 
 

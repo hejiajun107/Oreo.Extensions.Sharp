@@ -48,24 +48,26 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 > - 测量环境为共享 Windows 10 x64（Intel i5-9600KF，6 核；.NET SDK 11.0.101，release 包使用 .NET 10.0.16 runtime；`rustc 1.100.1`）。**未独占机器、未绑核、未锁频、未关闭后台负载**，因此绝对毫秒/微秒值会随机器状态波动；不同日期、不同轮次的数字不可直接当作回归阈值。
 > - 三个基准测量的是不同 workload，**不可互相比较或混用**：`bench-backends` 是 16 个对象、单个全局 `FrameEnd` 回调、300 tick；`bench-scripts` 是 16→48 个单位走真实脚本路径、30 tick；`bench-gating` 是 **release test profile**，仅用于验证 D15 并行门控语义。
 > - 每种配置均为小样本、取最小值/少数轮次（详见各节参数），**没有置信区间、没有统计显著性检验**；原生后端之间的毫秒级差异尤其容易落在噪声范围内，不应据此做函数指针级微优化或宣传性结论。
-> - 基准结果由本地脚本生成，原始输出在本地 `artifacts/bench-*.txt`（已 `.gitignore`，不随仓库提交）。下表 `bench-backends` 采用 2026-12-17 长跑记录（NativeAOT 17.85 ms 那次），`bench-scripts` 与 `bench-gating` 为 2026-12-18 本机刷新值。需要复核时请运行对应脚本重新测量，不要只引用数字。
+> - 基准结果由本地脚本生成，原始输出在本地 `artifacts/bench-*.txt`（已 `.gitignore`，不随仓库提交）。下表 `bench-backends` 采用 2026-12-18 长跑记录（NativeAOT 17.47 ms 那次，release runner/packs 与 release CoreCLR bridge），`bench-scripts` 与 `bench-gating` 为 2026-12-18 本机刷新值。需要复核时请运行对应脚本重新测量，不要只引用数字。
 
 ### 1. 跨后端全局帧微基准（`bench-backends.ps1`）
 
-命令/参数：`.\bench-backends.ps1 -Ticks 300 -Warmup 20 -Rounds 5`（release；16 个对象；每项取 min of 5）。下表采用 2026-12-17 长跑记录（NativeAOT 17.85 ms 那次）；2026-12-18 复跑存在约 1 ms 级波动，见下方边界说明。
+命令/参数：`.\bench-backends.ps1 -Ticks 300 -Warmup 20 -Rounds 5`（release；16 个对象；每项取 min of 5）。下表采用 2026-12-18 长跑记录（NativeAOT 17.47 ms 那次）；2026-12-18 多次复跑存在约 1 ms 级波动，见下方边界说明。
+
+构建口径：bench-runner、NativeAOT/Rust-native pack、CoreCLR pack（`dotnet build -c Release`）与 CoreCLR bridge（`cargo build --release`）均为 release；Lua/TypeScript 两个 wasm 模块为本地预构建产物，`bench-backends.ps1` 不重建它们，其编译参数未在脚本中记录（Rust wasm/native 为 release 构建）。CoreCLR 早期数据曾使用 debug bridge，本表已全部改用 release bridge 重新测量。
 
 Workload：16 个 Russian MTNK；每帧每对象 4 次 `Get`（Health/Owner/Cell/Type）+ 4 轮整数 checksum + 1 次 1-frame `FirepowerMultiplier` modifier（+256，source=self，group=1）。C#/Rust-native 通过 Hook 4/1 记录并遍历 handle；Lua/TS/Rust wasm 首帧收集 handle 后稳态遍历。`no-extension` 无该 workload，默认不参与功能对比（仅 `-IncludeEmptyBaseline` 作空载参考）。
 
 | 功能后端 | min_ms / 300 tick | µs/tick |
 |---|---:|---:|
-| NativeAOT (C#) | 17.85 | 59.5 |
-| Rust-native (cdylib) | 19.00 | 63.3 |
-| CoreCLR (C# + bridge) | 21.49 | 71.6 |
-| TypeScript wasm | 38.19 | 127.3 |
+| NativeAOT (C#) | 17.47 | 58.2 |
+| Rust-native (cdylib) | 18.15 | 60.5 |
+| CoreCLR (C# + release bridge) | 19.83 | 66.1 |
+| TypeScript wasm | 38.80 | 129.3 |
 | Rust wasm | 40.56 | 135.2 |
-| Lua (Lua 5.4 wasm guest) | 82.80 | 276.0 |
+| Lua (Lua 5.4 wasm guest) | 80.63 | 268.8 |
 
-**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；只适合观察**相对量级**。NativeAOT 与 Rust-native 的多次测量差距在 ~1 ms 左右且顺序出现过互换（此前交错复测亦为 18.31 / 18.76 ms 量级），属于共享环境噪声区间，不能据此宣称 NativeAOT 稳定快于 Rust-native。CoreCLR 在多次测量中慢约 20%，JIT/tiering、hostfxr 桥接、托管封装与 `Get`/modifier 调用均有贡献，尚未做隔离或微优化。
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 17–81 ms；只适合观察**相对量级**。NativeAOT 与 Rust-native 的多次测量差距在 ~1 ms 左右且顺序出现过互换（例如另一次 release 复跑为 NativeAOT 17.65 / Rust-native 17.22 ms），属于共享环境噪声区间，不能据此宣称 NativeAOT 稳定快于 Rust-native。CoreCLR 使用 release bridge 后约 19.8–19.9 ms（仍比 NativeAOT 慢约 13–15%）；JIT/tiering、hostfxr 桥接、托管封装与 `Get`/modifier 调用均有贡献，尚未做隔离或微优化；早期 debug bridge 的 21.49/22.79 ms 记录不再作为当前数据。
 
 ### 2. 脚本路径微基准（`bench-scripts.ps1`）
 

@@ -33,13 +33,12 @@ if (-not (Test-Path $packClr)) {
     if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Bench build failed' }
 }
 $bridge = Join-Path $root 'extensions\samples\bridge\oreo_coreclr_bridge.dll'
-if (-not (Test-Path $bridge)) {
-    Push-Location (Join-Path $root 'ext-coreclr-bridge')
-    try {
-        cargo build --offline --quiet
-        Copy-Item -Force (Join-Path $root 'ext-coreclr-bridge\target\debug\oreo_coreclr_bridge.dll') $bridge
-    } finally { Pop-Location }
-}
+Push-Location (Join-Path $root 'ext-coreclr-bridge')
+try {
+    cargo build --release --offline --quiet
+    if ($LASTEXITCODE -ne 0) { throw 'CoreCLR bridge release build failed' }
+    Copy-Item -Force (Join-Path $root 'ext-coreclr-bridge\target\release\oreo_coreclr_bridge.dll') $bridge
+} finally { Pop-Location }
 $manifestClr = Join-Path $root 'extensions\samples\manifest.coreclr.bench.json'
 $luaModule = Join-Path $root 'artifacts\bench-modules\bench-aura.lua'
 $tsModule = Join-Path $root 'artifacts\bench-modules\ts-bench\build\rules.wasm'

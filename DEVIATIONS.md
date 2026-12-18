@@ -262,3 +262,9 @@
   - release 复测（48 MTNK × 12 tick，2 轮取 min）：`none 2.28ms` / `frame-only 1.24ms` / `techno-update 1.47ms`；门控布尔值仍为 `binds_techno_update` 仅 techno-update true、frame-only `serial_hooks=false`。单轮仅约 1–2ms，不作性能排序；历史 debug 数据仅作历史。
   - README 新增「基准结果与范围说明」：`bench-backends` 采用 2026-12-17 长跑记录（NativeAOT 17.85ms 那次），`bench-scripts`/`bench-gating` 为 2026-12-18 刷新值；保留环境/小样本/不可跨 workload 比较/不可外推游戏性能/无统计显著性等范围限制；移除“先叠甲”口语化措辞。
   - 同步 `NIGHTLY-ACCEPTANCE.md`、`PROGRESS.md`、`specs/oreo-csharp-extension-layer.md`、`specs/hook-callsite-mapping.md` 当前 gating 数字与说明；本轮未改 core/C#/ABI/测试，核心测试基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
+
+- **Round 40（2026-12-18，`bench-backends` 构建口径核查与 release bridge 修正）**：
+  - 核查发现 `bench-backends.ps1` 的 bench-runner、NativeAOT/Rust-native pack、CoreCLR pack、Rust wasm 均为 release，但 **CoreCLR bridge 之前由 `cargo build --offline` 以 debug 构建**（`build-and-test.ps1` 同样复制 debug bridge），导致此前 CoreCLR 行混入 debug bridge 开销；Lua/TypeScript wasm 模块为本地预构建产物，脚本不重建，编译参数未记录。
+  - 将 `build-and-test.ps1` 与 `bench-backends.ps1` 的 bridge 构建统一改为 `cargo build --release --offline`，使用 `target\release\oreo_coreclr_bridge.dll`；`build-and-test.ps1` 重跑全绿（`ALL BUILD AND PROBE CHECKS PASSED`，bridge 3 单测 passed，CoreCLR/多 pack 探针通过）。
+  - 以 release bridge 重跑 `bench-backends.ps1 -Ticks 300 -Warmup 20 -Rounds 5`（2026-12-18 长跑，NativeAOT 17.47ms 那次）：NativeAOT **17.47ms/58.2µs**、Rust-native **18.15ms/60.5µs**、CoreCLR **19.83ms/66.1µs**、TS wasm 38.80ms/129.3µs、Rust wasm 40.56ms/135.2µs、Lua 80.63ms/268.8µs。CoreCLR 从 debug-bridge 的 21.49/22.79ms 降到约 19.8ms（仍比 NativeAOT 慢约 13–15%）；Rust-native/NativeAOT 多次复跑约 1ms 级波动/顺序互换（另一次为 17.65/17.22ms），不据此宣称稳定排序。
+  - README「基准结果与范围说明」与 NIGHTLY §3.1 更新为本次 release 长跑表，并明确：runner/packs/Rust 模块与 CoreCLR bridge 为 release；Lua/TS wasm 为预构建、脚本不重建；旧 debug bridge 数据不再作为当前数据。

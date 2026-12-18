@@ -222,12 +222,12 @@ Remove-Item Env:OREO_UI_PREVIEW_CLICK -ErrorAction SilentlyContinue
 Write-Host '=== Native CoreCLR bridge prototype ==='
 $bridgeProj = Join-Path $root 'ext-coreclr-bridge'
   Push-Location $bridgeProj
-  cargo build --offline 2>&1 | Out-Host
+  cargo build --release --offline 2>&1 | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'CoreCLR bridge build failed' }
   cargo test --offline 2>&1 | Out-Host
   if ($LASTEXITCODE -ne 0) { throw 'CoreCLR bridge unit tests failed' }
   Pop-Location
-$bridgeDll = Join-Path $bridgeProj 'target\debug\oreo_coreclr_bridge.dll'
+  $bridgeDll = Join-Path $bridgeProj 'target\release\oreo_coreclr_bridge.dll'
 $bridgeSamplesDir = Join-Path $root 'extensions\samples\bridge'
 New-Item -ItemType Directory -Force -Path $bridgeSamplesDir | Out-Null
 Copy-Item -Force $bridgeDll (Join-Path $bridgeSamplesDir 'oreo_coreclr_bridge.dll')
