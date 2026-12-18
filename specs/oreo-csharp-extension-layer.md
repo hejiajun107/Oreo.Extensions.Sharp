@@ -446,7 +446,7 @@ public sealed class ShieldExtension : OreoExtensionBase
 | 2 | `ScenarioStart` | 通知 | Global | **Deferred (D19)**：不在 schema `hooks[]`，无 engine 调用点；待 client app 场景边界可用后恢复 |
 | 3 | `ScenarioEnd` | 通知 | Global | **Deferred (D19)**：不在 schema `hooks[]`，无 engine 调用点；待 client app 场景边界可用后恢复 |
 | 4 | `ObjectCreated` | 通知 | Type/Object | 对象放置/创建完成后 |
-| 5 | `ObjectDestroyed` | 通知 | Type/Object | 对象被移除/销毁后（句柄已 Gone） |
+| 5 | `ObjectDestroyed` | 通知 | Type/Object | 对象被移除/销毁时（Round 44 原型实际在 UnInit 开始触发，句柄仍可读、UID 尚未清；非 Gone 状态） |
 | 6 | `ObjectUpdate` | 通知 | Type/Object | 对象 turn 完成后的确定点；只对绑定对象调用 |
 | 7 | `TakeDamageDecision` | 决策 | Type/Object | 伤害结算提交前；结果=最终伤害值 |
 | 8 | `DamageApplied` | 通知 | Type/Object | 伤害提交后 |
@@ -891,7 +891,7 @@ DP 的 hook 地址与 Oreo 当前调用点初步映射如下（“待核对”�
 
 | C# Hook | DP 地址/含义 | Oreo 调用位置 | 时序要点 |
 |---|---|---|---|
-| `LogicUpdate` | `0x55AFB3`，`LogicClass::Update` 头部（早于 trigger poll） | `FrameStep::Triggers` 开始时（`master_frame.rs`；Ares `LogicClass_Update_1000` 也在这里） | 在 trigger poll 前；与 Ares hook 的先后需固定/测试 |
+| `LogicUpdate` | `0x55AFB3`，`LogicClass::Update` 头部（早于 trigger poll） | Round 44 实测在 `run_logic_suffix` `first_step == 0` 开头、`SessionCommands` 之前（不是 DP Triggers head；frame 为 1-based committed tick，与 FrameEnd 一致） | 在 trigger poll 前；与 Ares hook 的先后需固定/测试 |
 | `LogicLateUpdate` | `0x55B719`，`LogicClass::Update` 尾部 | 预计在 `FrameStep::Factories` 之后、`FrameStep::Houses` tail 之前（**待核对 0x55B719 对应点**） | 不是帧尾；House tail 之后才是 commit/pending-delete |
 | `ScenarioStart`/`ScenarioClear` | DP `Scenario_Start1`、`Scenario_ClearClasses` | Oreo scenario 初始化/清理边界 | 读档不触发 ScenarioStart（见 5.7） |
 | `TechnoUpdate` | `0x6F9E50`，`TechnoClass::AI` 入口 | `run_live_object_turn` 中 `object_ai_visit_one_with_effects` 入口（`FrameStep::LogicVector` 的每个 Techno 槽位） | 在原生 TechnoAI 之前；之后同一对象还会执行 Foot 移动/开火/facing |

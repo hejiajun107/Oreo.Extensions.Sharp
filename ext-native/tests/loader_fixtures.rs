@@ -86,16 +86,41 @@ pub extern "C" fn oreo_ext_load_state(_data: *const u8, _len: usize) -> i32 {
 }
 "#;
 
-fn build_fixture(crate_name: &str, body: &str) -> PathBuf {
+/// Per-test fixture directory plus the compiled fake runtime. Dropping it
+/// removes the directory, so the tests leave no `.rs`/DLL/PDB artefacts in the
+/// system temp directory. `LoadedRuntime` values are declared after the
+/// fixture, so on Windows the library handle is released before cleanup.
+struct Fixture {
+    dir: PathBuf,
+    library: PathBuf,
+}
+
+impl Fixture {
+    fn library(&self) -> &PathBuf {
+        &self.library
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn build_fixture(crate_name: &str, body: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!(
         "oreo-ext-native-loader-{}-{crate_name}",
         std::process::id()
     ));
+    // A previous crashed run may have reused this PID; start from a clean dir.
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("create fixture directory");
     let source = dir.join(format!("{crate_name}.rs"));
     let library = dir.join(format!("{crate_name}{DLL_SUFFIX}"));
     std::fs::write(&source, format!("{COMMON}\n{body}\n")).expect("write fixture source");
-    let output = Command::new("rustc")
+    // Honor the toolchain cargo selected for this build; fall back to PATH.
+    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
+    let output = Command::new(&rustc)
         .args([
             "--edition",
             "2021",
@@ -110,7 +135,12 @@ fn build_fixture(crate_name: &str, body: &str) -> PathBuf {
         .arg(&library)
         .arg(&source)
         .output()
-        .expect("run rustc to build the fake extension runtime (rustc must be on PATH)");
+        .unwrap_or_else(|error| {
+            panic!(
+                "run rustc to build the fake extension runtime (RUSTC or PATH, tried {}): {error}",
+                rustc.to_string_lossy()
+            )
+        });
     assert!(
         output.status.success(),
         "rustc failed to build fixture {crate_name}:\n{}\n{}",
@@ -118,7 +148,7 @@ fn build_fixture(crate_name: &str, body: &str) -> PathBuf {
         String::from_utf8_lossy(&output.stderr)
     );
     assert!(library.is_file(), "fixture library was not created");
-    library
+    Fixture { dir, library }
 }
 
 fn load_error(library: &PathBuf) -> String {
@@ -133,7 +163,7 @@ fn load_error(library: &PathBuf) -> String {
 
 #[test]
 fn null_describe_runtime_returns_error_instead_of_dereferencing_null() {
-    let library = build_fixture(
+    let fixture = build_fixture(
         "oreo_fixture_null_describe",
         r#"
 #[unsafe(no_mangle)]
@@ -142,7 +172,7 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
 }
 "#,
     );
-    let error = load_error(&library);
+    let error = load_error(fixture.library());
     assert!(
         error.contains("oreo_ext_describe returned NULL"),
         "missing NULL diagnostic: {error}"
@@ -155,7 +185,7 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
 
 #[test]
 fn valid_fixture_runtime_loads_and_exposes_its_descriptor() {
-    let library = build_fixture(
+    let fixture = build_fixture(
         "oreo_fixture_valid",
         r#"
 static ID: &[u8] = b"fixture.runtime\0";
@@ -188,7 +218,7 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
 }
 "#,
     );
-    let runtime = match unsafe { LoadedRuntime::load(&library) } {
+    let runtime = match unsafe { LoadedRuntime::load(fixture.library()) } {
         Ok(runtime) => runtime,
         Err(error) => panic!("valid fixture failed to load: {error}"),
     };
@@ -210,7 +240,7 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
 
 #[test]
 fn descriptor_with_null_runtime_id_is_rejected_by_the_loader() {
-    let library = build_fixture(
+    let fixture = build_fixture(
         "oreo_fixture_null_runtime_id",
         r#"
 static VERSION: &[u8] = b"1.0.0\0";
@@ -231,7 +261,7 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
 }
 "#,
     );
-    let error = load_error(&library);
+    let error = load_error(fixture.library());
     assert!(
         error.contains("null runtime_id pointer"),
         "missing null runtime_id diagnostic: {error}"
@@ -243,7 +273,7 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
 /// the root cause is available through `oreo_ext_last_error()`.
 #[test]
 fn runtime_reported_last_error_is_surfaced_by_the_loader() {
-    let library = build_fixture(
+    let fixture = build_fixture(
         "oreo_fixture_failed_bridge",
         r#"
 static EMPTY_ID: &[u8] = b"oreo.coreclr.bridge\0";
@@ -272,7 +302,7 @@ pub extern "C" fn oreo_ext_last_error() -> *const c_char {
 }
 "#,
     );
-    let error = load_error(&library);
+    let error = load_error(fixture.library());
     assert!(
         error.contains("failed to load"),
         "missing failed-to-load diagnostic: {error}"
@@ -280,5 +310,103 @@ pub extern "C" fn oreo_ext_last_error() -> *const c_char {
     assert!(
         error.contains("managed pack not found: packs/missing.dll"),
         "root cause from oreo_ext_last_error was not surfaced: {error}"
+    );
+}
+
+/// D6/M2 regression: a healthy v1 descriptor must be accepted even when the
+/// runtime still exports a non-empty `oreo_ext_last_error()` (for example a
+/// stale message from an earlier failed load attempt). The old loader queried
+/// last_error unconditionally before validating the descriptor and rejected
+/// this runtime forever.
+#[test]
+fn valid_descriptor_with_stale_last_error_is_not_rejected() {
+    let fixture = build_fixture(
+        "oreo_fixture_valid_stale_last_error",
+        r#"
+static ID: &[u8] = b"fixture.recovered\0";
+static VERSION: &[u8] = b"2.0.0\0";
+static COMPONENT_ID: &[u8] = b"fixture.recovered.component\0";
+static COMPONENT_VERSION: &[u8] = b"1.0.0\0";
+static STALE_ERROR: &[u8] = b"stale failure from an earlier load attempt\0";
+
+static COMPONENT: Static<OreoComponentInfo> = Static(OreoComponentInfo {
+    id: COMPONENT_ID.as_ptr() as *const c_char,
+    version: COMPONENT_VERSION.as_ptr() as *const c_char,
+    flags: 0,
+    schema: 1,
+    padding: 0,
+});
+
+static DESCRIPTOR: Static<OreoRuntimeDescriptor> = Static(OreoRuntimeDescriptor {
+    abi_major: 1,
+    abi_minor: 0,
+    backend_kind: 2,
+    component_count: 1,
+    runtime_id: ID.as_ptr() as *const c_char,
+    runtime_version: VERSION.as_ptr() as *const c_char,
+    components: std::ptr::addr_of!(COMPONENT.0),
+    capabilities: 0x14,
+});
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
+    std::ptr::addr_of!(DESCRIPTOR.0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_last_error() -> *const c_char {
+    STALE_ERROR.as_ptr() as *const c_char
+}
+"#,
+    );
+    let runtime = match unsafe { LoadedRuntime::load(fixture.library()) } {
+        Ok(runtime) => runtime,
+        Err(error) => panic!(
+            "healthy descriptor must not be rejected because of a stale last_error: {error}"
+        ),
+    };
+    assert_eq!(runtime.runtime_id(), "fixture.recovered");
+    assert_eq!(runtime.runtime_version(), "2.0.0");
+    let descriptor = runtime.descriptor();
+    assert_eq!(descriptor.abi_major, 1);
+    assert_eq!(descriptor.abi_minor, 0);
+    assert_eq!(descriptor.backend_kind, 2);
+    assert_eq!(descriptor.capabilities, 0x14);
+    assert_eq!(
+        runtime.components(),
+        vec![(
+            "fixture.recovered.component".to_string(),
+            "1.0.0".to_string(),
+            0,
+            1
+        )]
+    );
+    let mut host = OreoHostApi::new();
+    assert_eq!(runtime.initialize(&mut host), 0);
+    assert_eq!(runtime.shutdown(), 0);
+}
+
+/// Minor m2: the fixture directory (source, DLL and any PDB) is removed when
+/// the guard is dropped, so repeated test runs leave no temp leftovers.
+#[test]
+fn fixture_directory_is_removed_on_drop() {
+    let fixture = build_fixture(
+        "oreo_fixture_cleanup",
+        r#"
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
+    std::ptr::null()
+}
+"#,
+    );
+    let dir = fixture.dir.clone();
+    let library = fixture.library.clone();
+    assert!(dir.is_dir(), "fixture directory exists while guard is alive");
+    assert!(library.is_file(), "fixture library exists while guard is alive");
+    drop(fixture);
+    assert!(
+        !dir.exists(),
+        "fixture directory {} must be removed on drop",
+        dir.display()
     );
 }

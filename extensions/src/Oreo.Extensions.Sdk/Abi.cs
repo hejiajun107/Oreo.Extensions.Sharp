@@ -52,6 +52,15 @@ public static class OreoAbi
 
     public const uint HookCallHasResult = 1u << 0;
     public const uint HookCallDecision = 1u << 1;
+
+    /// <summary>
+    /// Hook 23 <see cref="LaunchCall.Flags"/> bit 0 (wasm
+    /// <c>ProjectileSpec.ABSOLUTE_ORIGIN</c>): OriginX/OriginY/OriginZ are an
+    /// absolute position in leptons, not an offset from the native launch
+    /// position. The engine currently always reports absolute launch
+    /// coordinates, so it always sets this bit.
+    /// </summary>
+    public const int LaunchFlagAbsoluteOrigin = 1;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -218,6 +227,14 @@ public struct TechnoRemoveCall
     public ulong Subject;
 }
 
+/// <summary>
+/// Hook 22 ProjectileFrame input payload. Subject is the bullet handle.
+/// Elapsed is the engine binary frame number (<c>session.binary_frame()</c>,
+/// absolute), NOT the frames since the projectile's module entry started: the
+/// wasm ProjectileFrame event's relative <c>value</c> is not mirrored by the
+/// native ABI yet (the native-only face has no saved per-bullet start frame).
+/// X/Y/Z are the bullet's current position in leptons.
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct ProjectileFramePayload
 {
@@ -275,9 +292,16 @@ public struct ProjectileFrameCall
     public bool Handled;
 }
 
+/// <summary>
+/// Hook 23 Launch input payload. Bytes 0..48 are the original v0 prefix;
+/// D8 appends a wasm ProjectileSpec-aligned tail, so the struct is
+/// append-only (80 bytes; old packs built against the 48-byte prefix still
+/// read it, regenerated packs require the updated engine).
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public struct LaunchPayload
 {
+    // v0 prefix (bytes 0..48), unchanged order and meaning.
     public ulong Subject;
     public ulong Source;
     public ulong Target;
@@ -285,9 +309,31 @@ public struct LaunchPayload
     public int WeaponIndex;
     public int WarheadIndex;
     public int ProjectileTypeIndex;
+    /// <summary>Reserved padding (offset 44); always 0.</summary>
     private int _padding;
+    // D8 append-only tail (bytes 48..80), wasm ProjectileSpec fields.
+    /// <summary>Offset 48: module data bytes 0..7 (wasm <c>data[0..8]</c>) as a little-endian u64. Source: the bullet's module-projectile data table; 0 when it has no entry/data.</summary>
+    public ulong Data0;
+    /// <summary>Offset 56: module data bytes 8..15 (wasm <c>data[8..16]</c>) as a little-endian u64. Source: the bullet's module-projectile data table; 0 when it has no entry/data.</summary>
+    public ulong Data1;
+    /// <summary>Offset 64: wasm <c>ProjectileSpec.flags</c>. Bit 0 (<see cref="OreoAbi.LaunchFlagAbsoluteOrigin"/>) marks OriginX/Y/Z as absolute leptons; the engine sets it because it reports the real launch position.</summary>
+    public int Flags;
+    /// <summary>Offset 68: launch position X in leptons (wasm <c>origin[0]</c>). Source: the bullet's position at the Launch call.</summary>
+    public int OriginX;
+    /// <summary>Offset 72: launch position Y in leptons (wasm <c>origin[1]</c>).</summary>
+    public int OriginY;
+    /// <summary>Offset 76: launch position Z in leptons (wasm <c>origin[2]</c>).</summary>
+    public int OriginZ;
 }
 
+/// <summary>
+/// Hook 23 Launch result buffer (424 bytes). <see cref="PointCount"/> is
+/// clamped to 0..=16 by the engine and the PathSpec header uses the clamped
+/// count. A handled proposal is rejected (logged, no path installed) when the
+/// clamped count is 0, the Kind is not 0..=3, a Parabola/Spiral does not have
+/// exactly one point, or a Spiral's Param1 is not positive. Speed &lt;= 0 is
+/// valid and selects the bullet's current native speed.
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public unsafe struct LaunchResult
 {
@@ -302,13 +348,27 @@ public unsafe struct LaunchResult
 }
 
 /// <summary>
-/// Managed view of Hook 23 whole-structure proposal. D11 sequential chain:
-/// when an earlier pack handled the Hook, Kind/PointCount/Speed/Param0/Param1
-/// and all 48 Points coordinates are seeded from that accumulated proposal and
-/// Handled is true; otherwise it starts zeroed and unhandled. Keep
-/// <see cref="Points"/> null to leave the accumulated points unchanged, or
-/// assign an array to replace a prefix of up to 48 coordinates. A non-handling
-/// pack preserves the prior proposal.
+/// Managed view of Hook 23. The first fields (Subject..ProjectileTypeIndex)
+/// are the v0 payload; D8 appends Data0/Data1/Flags/OriginX/OriginY/OriginZ
+/// from the ProjectileSpec-aligned payload tail. The remaining fields are the
+/// whole-structure proposal.
+///
+/// D11 sequential chain: when an earlier pack handled the Hook,
+/// Kind/PointCount/Speed/Param0/Param1 and all 48 Points coordinates are
+/// seeded from that accumulated proposal and Handled is true; otherwise they
+/// start zeroed and unhandled. Keep <see cref="Points"/> null to leave the
+/// accumulated points unchanged, or assign an array to replace a prefix of up
+/// to 48 coordinates. A non-handling pack preserves the prior proposal.
+///
+/// D8 validation: a handling pack must supply a self-consistent proposal. The
+/// generated dispatch clamps PointCount to 0..=16, requires Points (when
+/// non-null) to hold at least PointCount * 3 coordinates, and requires Kind
+/// 0/3 with 1..=16 points, Kind 1 (Parabola) with exactly one point, or Kind 2
+/// (Spiral) with exactly one point and Param1 &gt; 0. Points may be null only
+/// to keep an earlier handled pack's accumulated coordinates. An invalid
+/// proposal is rejected (dispatch returns OreoStatus.InvalidArgument, nothing
+/// is written back and any earlier handled proposal survives); the engine
+/// repeats the same checks on raw results and logs the rejection.
 /// </summary>
 public struct LaunchCall
 {
@@ -319,6 +379,19 @@ public struct LaunchCall
     public int WeaponIndex;
     public int WarheadIndex;
     public int ProjectileTypeIndex;
+    // D8 append-only input fields (wasm ProjectileSpec alignment).
+    /// <summary>Module data bytes 0..7 as a little-endian u64 (wasm <c>data[0..8]</c>).</summary>
+    public ulong Data0;
+    /// <summary>Module data bytes 8..15 as a little-endian u64 (wasm <c>data[8..16]</c>).</summary>
+    public ulong Data1;
+    /// <summary>wasm <c>ProjectileSpec.flags</c>; bit 0 = absolute origin (<see cref="OreoAbi.LaunchFlagAbsoluteOrigin"/>).</summary>
+    public int Flags;
+    /// <summary>Launch position X in leptons (wasm <c>origin[0]</c>).</summary>
+    public int OriginX;
+    /// <summary>Launch position Y in leptons (wasm <c>origin[1]</c>).</summary>
+    public int OriginY;
+    /// <summary>Launch position Z in leptons (wasm <c>origin[2]</c>).</summary>
+    public int OriginZ;
     public int Kind;
     public int PointCount;
     public long Speed;

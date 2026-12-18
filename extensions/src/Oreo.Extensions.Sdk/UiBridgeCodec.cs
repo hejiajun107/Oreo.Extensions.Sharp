@@ -11,10 +11,12 @@ namespace Oreo.Extensions;
 /// (<see cref="UiSubmitFrame"/>, <see cref="UiEventFrame"/>, <see cref="UiPaintFrame"/>).
 /// All integers are little-endian; strings are a u32 UTF-8 byte length followed
 /// by strict UTF-8 bytes. Encoding never depends on reflection, locale,
-/// process state or hash-code ordering. Decoding validates lengths, enum
-/// ranges, bool values and trailing bytes, and throws
-/// <see cref="UiWireFormatException"/> (or returns false from
-/// <see cref="TryDecode"/>) instead of allocating from untrusted sizes.
+/// process state or hash-code ordering. Decoding validates lengths, node
+/// kinds, property kinds, paint op kinds, bool/flag values, zero inline event
+/// data and trailing bytes, and throws <see cref="UiWireFormatException"/> (or
+/// returns false from <see cref="TryDecode"/>) instead of allocating from
+/// untrusted sizes. Unknown event kinds are intentionally preserved as
+/// forward-compatible values and ignored by <c>UiBridge.Dispatch</c>.
 /// </summary>
 public static class UiWire
 {

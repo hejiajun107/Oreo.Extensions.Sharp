@@ -43,11 +43,17 @@ public static class UiBridgeDefaults
 /// <para>
 /// Each node gets a stable serial in first-submission pre-order. The kind is
 /// fixed at first submission. <see cref="Sync"/> emits only creates for new
-/// nodes, changed properties, and SetText for changed names/labels; because the
-/// prototype <see cref="UiNode"/> has no detach API, removals are only available
-/// as <see cref="UiRemoveNode"/> on the wire/host side. Reparenting an existing
-/// node is rejected. The whole sync is staged: if validation throws, no record
-/// is committed and no frame is produced.
+/// nodes, changed properties, and SetText for changed names/labels. Nodes are
+/// active only while reachable from <see cref="Root"/> through non-detached
+/// children: <see cref="Detach"/> (or an external removal from the prototype
+/// tree) severs a subtree without mutating the frozen UiNode, so events for it
+/// are rejected immediately; the next successful Sync emits
+/// <see cref="UiRemoveNode"/> for its topmost synced serial before new Creates,
+/// then drops its serials/records and frees its names. Detached instances stay
+/// severed and must not be reattached. Reparenting an existing node is rejected.
+/// Sync is transactional: if validation throws, tentative serial mappings,
+/// <see cref="Frame"/> and the serial counter are restored, no record is
+/// committed and no frame is returned.
 /// </para>
 /// </summary>
 public sealed class UiBridge
@@ -64,6 +70,7 @@ public sealed class UiBridge
     private readonly Dictionary<UiNode, int> _serialOf = new(ReferenceEqualityComparer.Instance);
     private readonly Dictionary<int, UiNode> _nodeOf = new();
     private readonly Dictionary<int, SentState> _records = new();
+    private readonly HashSet<UiNode> _detached = new(ReferenceEqualityComparer.Instance);
     private int _nextSerial = 1;
     private long _frame;
 
@@ -78,16 +85,21 @@ public sealed class UiBridge
     /// <summary>Number of the last frame returned by <see cref="Sync"/> (0 before the first).</summary>
     public long Frame => _frame;
 
-    /// <summary>Number of nodes that have been assigned a bridge serial so far.</summary>
+    /// <summary>
+    /// Number of nodes currently holding a bridge serial. Detached or externally
+    /// removed nodes stay counted until the next successful <see cref="Sync"/>
+    /// emits their Remove and prunes them; they never resolve through
+    /// <see cref="TryGetSerial"/> / <see cref="TryGetNode"/> or events.
+    /// </summary>
     public int NodeCount => _serialOf.Count;
 
-    /// <summary>Last node the host reported as hovered (from Hover events).</summary>
+    /// <summary>Last active node the host reported as hovered (from Hover events); cleared when it becomes unreachable.</summary>
     public UiNode? Hover { get; private set; }
 
-    /// <summary>Last node the host reported as focused (from FocusChanged events).</summary>
+    /// <summary>Last active node the host reported as focused (from FocusChanged events); cleared when it becomes unreachable.</summary>
     public UiNode? Focused { get; private set; }
 
-    /// <summary>Last node activated by a host Click event.</summary>
+    /// <summary>Last active node activated by a host Click event; cleared if that node becomes unreachable.</summary>
     public UiNode? LastClicked { get; private set; }
 
     /// <summary>Number of host Click events that activated an enabled interactive node.</summary>
@@ -97,25 +109,53 @@ public sealed class UiBridge
     /// Builds the next submit frame. The first call creates the whole tree; later
     /// calls emit only incremental Set/SetText ops for changed nodes and
     /// Create/SetText ops for newly added descendants. An unchanged synchronous
-    /// call yields a frame with zero ops.
+    /// call yields a frame with zero ops. A successful call first emits
+    /// <see cref="UiRemoveNode"/> for topmost ghost serials (nodes detached or
+    /// no longer reachable from Root) in ascending serial order, then diffs the
+    /// current tree. On validation failure nothing is consumed: the next
+    /// successful call continues at the same frame number and serial; a retry
+    /// after fixing the tree emits any pending ghosts then.
     /// </summary>
     public UiSubmitFrame Sync()
     {
-        var frame = ++_frame;
+        var frame = _frame + 1;
+        var nextSerial = _nextSerial;
         var ops = new List<UiSubmitOp>();
         var seen = new HashSet<UiNode>(ReferenceEqualityComparer.Instance);
         var active = new HashSet<UiNode>(ReferenceEqualityComparer.Instance);
         var names = new HashSet<string>(StringComparer.Ordinal);
         var staged = new Dictionary<int, SentState>();
         var assigned = new List<UiNode>();
+
+        // Ghosts are serials committed by earlier frames that the current tree
+        // no longer reaches (Detach or external removal). Remove only the
+        // topmost serial of each ghost subtree: the host removes descendants.
+        var reachableSerials = new HashSet<int>();
+        CollectReachableSerials(_root, reachableSerials);
+        var ghostSerials = new List<int>();
+        foreach (var serial in _records.Keys)
+        {
+            if (!reachableSerials.Contains(serial))
+                ghostSerials.Add(serial);
+        }
+        ghostSerials.Sort();
+        var ghostSet = new HashSet<int>(ghostSerials);
+        foreach (var serial in ghostSerials)
+        {
+            var parent = _records[serial].ParentSerial;
+            if (parent == 0 || !ghostSet.Contains(parent))
+                ops.Add(new UiRemoveNode(serial));
+        }
+
         try
         {
-            Walk(_root, 0, ops, seen, active, names, staged, assigned);
+            Walk(_root, 0, ops, seen, active, names, staged, assigned, ref nextSerial);
         }
         catch
         {
-            // Roll back serials handed out during this failed sync; committed
-            // records were never touched, so the next Sync sees a clean state.
+            // Roll back serials handed out during this failed sync. _frame and
+            // _nextSerial were only advanced into locals and committed records
+            // were never touched, so a retry continues contiguously.
             foreach (var node in assigned)
             {
                 if (_serialOf.Remove(node, out var serial))
@@ -123,18 +163,63 @@ public sealed class UiBridge
             }
             throw;
         }
+
+        _frame = frame;
+        _nextSerial = nextSerial;
+        foreach (var serial in ghostSerials)
+        {
+            if (_nodeOf.Remove(serial, out var ghost))
+                _serialOf.Remove(ghost);
+            _records.Remove(serial);
+        }
         foreach (var pair in staged)
             _records[pair.Key] = pair.Value;
+        ClearStaleInteraction();
         return new UiSubmitFrame(frame, ops);
+    }
+
+    /// <summary>
+    /// Severs <paramref name="node"/> and its current descendants from the
+    /// bridge without mutating the frozen prototype <see cref="UiNode"/> tree
+    /// (which has no detach API). Returns true when the node was attached and
+    /// newly detached; false when it is already detached, not attached to
+    /// <see cref="Root"/>, or covered by a detached ancestor. Throws for null
+    /// or for <see cref="Root"/> itself.
+    /// <para>
+    /// Detaching takes effect immediately for events and lookups: stale
+    /// Hover/Click/FocusChanged events for the subtree are rejected and
+    /// <see cref="TryGetSerial"/>/<see cref="TryGetNode"/> no longer resolve
+    /// it (Hover/Focused/LastClicked are cleared). The host only learns about
+    /// it at the next successful <see cref="Sync"/>, which emits
+    /// <see cref="UiRemoveNode"/> for the topmost synced serial before new
+    /// Creates and then prunes the subtree's serials/records, freeing its
+    /// names for reuse by new nodes. Detached instances stay severed even
+    /// though the prototype tree still lists them; create new nodes instead
+    /// of reattaching them.
+    /// </para>
+    /// </summary>
+    public bool Detach(UiNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        if (ReferenceEquals(node, _root))
+            throw new InvalidOperationException("the bridge root cannot be detached");
+        if (_detached.Contains(node) || !IsReachableFromRoot(node))
+            return false;
+        _detached.Add(node);
+        ClearStaleInteraction();
+        return true;
     }
 
     /// <summary>
     /// Applies one host event to the extension-side interaction state and
     /// invokes <see cref="UiNode.OnClick"/> for an accepted Click. Returns true
-    /// only when a Click activated a node. Hover enter/leave updates
-    /// <see cref="Hover"/>, FocusChanged updates <see cref="Focused"/>, and other
-    /// event kinds are ignored in Phase A. Node state is not mutated here: the
-    /// host owns the visual hover/pressed/disabled look.
+    /// only when a Click activated an active (reachable, non-detached) node
+    /// with <c>Enabled &amp;&amp; Interactive</c>. Stale events for detached or
+    /// otherwise removed nodes are rejected (Hover leave only clears a matching
+    /// reference). Hover enter/leave updates <see cref="Hover"/>, FocusChanged
+    /// updates <see cref="Focused"/>, and other event kinds are ignored in
+    /// Phase A. Node state is not mutated here: the host owns the visual
+    /// hover/pressed/disabled look.
     /// </summary>
     public bool Dispatch(UiClientEvent ev)
     {
@@ -142,12 +227,14 @@ public sealed class UiBridge
         {
             case UiEventKind.Hover:
             {
-                var node = Resolve(ev.Reference);
+                if (!UiNodeRefs.TryGetSerial(ev.Reference, out var serial) || !_nodeOf.TryGetValue(serial, out var node))
+                    return false;
                 if (ev.Value == 1)
                 {
-                    if (node != null) Hover = node;
+                    if (IsActiveNode(node))
+                        Hover = node;
                 }
-                else if (ev.Value == 0 && node != null && ReferenceEquals(Hover, node))
+                else if (ev.Value == 0 && ReferenceEquals(Hover, node))
                 {
                     Hover = null;
                 }
@@ -174,17 +261,29 @@ public sealed class UiBridge
         }
     }
 
-    /// <summary>Serial assigned to <paramref name="node"/> by a successful <see cref="Sync"/> (or earlier).</summary>
+    /// <summary>
+    /// Serial of <paramref name="node"/> when it is active: previously created
+    /// by a successful Sync and still reachable from Root through non-detached
+    /// children. Returns false immediately after <see cref="Detach"/> or an
+    /// external removal, even before the next Sync prunes the record.
+    /// </summary>
     public bool TryGetSerial(UiNode node, out int serial)
     {
         ArgumentNullException.ThrowIfNull(node);
-        return _serialOf.TryGetValue(node, out serial);
+        if (_serialOf.TryGetValue(node, out serial) && IsActiveNode(node))
+            return true;
+        serial = 0;
+        return false;
     }
 
-    /// <summary>Node currently owning <paramref name="serial"/>, if it has been created by this bridge.</summary>
+    /// <summary>
+    /// Active node currently owning <paramref name="serial"/>; returns false
+    /// for unknown serials and for nodes detached or no longer reachable from
+    /// Root (even before the next Sync prunes the record).
+    /// </summary>
     public bool TryGetNode(int serial, out UiNode? node)
     {
-        if (_nodeOf.TryGetValue(serial, out var found))
+        if (_nodeOf.TryGetValue(serial, out var found) && IsActiveNode(found))
         {
             node = found;
             return true;
@@ -201,10 +300,13 @@ public sealed class UiBridge
         HashSet<UiNode> active,
         HashSet<string> names,
         Dictionary<int, SentState> staged,
-        List<UiNode> assigned)
+        List<UiNode> assigned,
+        ref int nextSerial)
     {
         if (node == null)
             throw new InvalidOperationException("UiNode tree contains a null node");
+        if (_detached.Contains(node))
+            return;
         if (!active.Add(node))
             throw new InvalidOperationException($"UiNode tree contains a cycle at '{node.Name}'");
         if (!seen.Add(node))
@@ -223,9 +325,9 @@ public sealed class UiBridge
             var kind = _classify(node);
             if ((ushort)kind > (ushort)UiNodeKind.External)
                 throw new InvalidOperationException($"classifier returned unknown node kind {(ushort)kind} for '{name}'");
-            if (_nextSerial == int.MaxValue)
+            if (nextSerial == int.MaxValue)
                 throw new InvalidOperationException("node serial space is exhausted");
-            serial = _nextSerial++;
+            serial = nextSerial++;
             _serialOf.Add(node, serial);
             _nodeOf.Add(serial, node);
             assigned.Add(node);
@@ -271,7 +373,7 @@ public sealed class UiBridge
         }
 
         foreach (var child in node.Children)
-            Walk(child, serial, ops, seen, active, names, staged, assigned);
+            Walk(child, serial, ops, seen, active, names, staged, assigned, ref nextSerial);
         active.Remove(node);
     }
 
@@ -306,7 +408,58 @@ public sealed class UiBridge
     {
         if (!UiNodeRefs.TryGetSerial(reference, out var serial))
             return null;
-        return _nodeOf.TryGetValue(serial, out var node) ? node : null;
+        return TryGetNode(serial, out var node) ? node : null;
+    }
+
+    /// <summary>Whether <paramref name="target"/> is reachable from Root without entering a detached subtree.</summary>
+    private bool IsReachableFromRoot(UiNode target)
+    {
+        var seen = new HashSet<UiNode>(ReferenceEqualityComparer.Instance);
+        return Visit(_root);
+
+        bool Visit(UiNode? node)
+        {
+            if (node == null || _detached.Contains(node) || !seen.Add(node))
+                return false;
+            if (ReferenceEquals(node, target))
+                return true;
+            foreach (var child in node.Children)
+            {
+                if (Visit(child))
+                    return true;
+            }
+            return false;
+        }
+    }
+
+    /// <summary>Collects serials of already-synced nodes reachable from <paramref name="node"/>; detached subtrees are skipped.</summary>
+    private void CollectReachableSerials(UiNode node, HashSet<int> serials)
+    {
+        var seen = new HashSet<UiNode>(ReferenceEqualityComparer.Instance);
+        Visit(node);
+
+        void Visit(UiNode? current)
+        {
+            if (current == null || _detached.Contains(current) || !seen.Add(current))
+                return;
+            if (_serialOf.TryGetValue(current, out var serial))
+                serials.Add(serial);
+            foreach (var child in current.Children)
+                Visit(child);
+        }
+    }
+
+    private bool IsActiveNode(UiNode node) =>
+        _serialOf.ContainsKey(node) && !_detached.Contains(node) && IsReachableFromRoot(node);
+
+    private void ClearStaleInteraction()
+    {
+        if (Hover != null && !IsActiveNode(Hover))
+            Hover = null;
+        if (Focused != null && !IsActiveNode(Focused))
+            Focused = null;
+        if (LastClicked != null && !IsActiveNode(LastClicked))
+            LastClicked = null;
     }
 
     private sealed class SentState

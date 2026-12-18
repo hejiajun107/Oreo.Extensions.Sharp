@@ -1,10 +1,20 @@
 # Oreo C# 扩展层 — 当前验收状态
 
-更新时间：2026-12-18（Round 43：D11 多 pack 顺序链式生效；UI Phase A headless VUI1；D6 loader 加固；Full-Win64 真实环境验证；1C 安全加固）
+更新时间：2026-12-19（Round 44：D8 Launch payload/校验、D7 时序/顺序精化、QA M1/M2/M3 修复、UI Phase A 116 项）
 工作区：`I:\vera`
 结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
 历史归档：Round 15 及以前版本移至 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.round15.md` / `.round13.md` / `.round12.md`（更早：`.pre-round12.md`）；详细偏差维护日志移至 `docs/acceptance-history/DEVIATIONS-history-round11.md`（Round 12–16 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
 
+
+## Round 44 当前状态（优先阅读；Round 43 及更早正文保留为历史）
+
+- **D8（PARTIAL）**：Hook23 Launch payload 48→80 字节 append-only：data0/data1（wasm data[16] LE，来源 projectile module data 表，无 entry=真实0）、flags（bit0 ABSOLUTE_ORIGIN=1）、origin_x/y/z（admit_bullet 时 bullet position，绝对 lepton）；SDK/generator/ext_probe 同步；生成器 + Rust 双层校验（point_count clamp 后写 header、kind/点数形状、短/空/null Points 拒绝且不写 result、非法 kind/Spiral param1<=0/raw0/负警告拒绝、speed<=0 合法 fallback）；真实 FireWeapon bullet 链式 3 帧位置验证；剩余：elapsed 仍绝对 binary frame、subject/引用/per-type 过滤、cell u16 截断、旧预编译 pack 不具 tail/latch。
+- **D11（CLOSED）**：Round 44 QA M1 修复：生成器 16/17/22/23 `handledEver` latch——同包 C1 已处理→C2 清 `Handled=false` 不再吞掉决定；ChainBeta/Gamma 探针与 native/CoreCLR/ext_probe 覆盖；旧预编译 pack 需重新生成。
+- **D7（PARTIAL）**：ObjectCreated 在 TechnoPut drain 后仅对仍存活且非 pending-delete 的 subject 触发（消除 Destroyed-before-Created）；Hook20/21 frame 统一 1-based committed tick 与 FrameEnd 一致；FrameEnd 派发集中 `finish_master_frame` 修复 resume 路径漏发；Hook18 notice/tests（仍 admitted-fire 入口、Cell/no-target→0、weapon_index=module_slot、BunkerAir=1）；Hook20 实际在 run_logic_suffix first_step==0、SessionCommands 之前；新增 9 个 Rust 测试（6 hook+3 frame）。仍非 DP Triggers head/Hook5 清理后时序等，见 DEVIATIONS D7。
+- **D20（CLOSED）**：Round 44 M3：drain 中 Action/Set/Modify 对 pending-delete 的实体目标跳过并 warn（house/cell/var 目标不受影响，AddMoney 仍生效）；16/17 决策只读、Remove 递归/重复防护保持；22/23 写世界未只读、浅校验/可观测性/部分 Action 后置断言仍为文档化缺口。
+- **D6（PARTIAL）**：Round 44 QA M2 修复：bridge last_error 可替换/成功清空（旧指针驻留有效），loader 仅在 NULL/无效 descriptor 时采用 last_error 作根因，健康 descriptor 不受陈旧错误拒绝；fixtures 临时目录 Drop 清理、`RUSTC` 支持、hash 路径 Windows 别名规范化；测试 ext-native 7 lib+7 bin+6 fixtures、bridge 11 tests。完整 app E2E/shutdown 仍待 extension-enabled Oreo.exe。
+- **UI Phase A（D1 OPEN/D12 PARTIAL）**：Round 44 QA 修复 Sync 事务回滚不消耗 frame/serial、节点可达性校验 + `Detach(UiNode)` + ghost Remove 先于 Create/同名复用、renderer Int64 安全裁剪；自检 **116 passed / 0 failed**，11 项既有 golden 不变；真实 `[VeraUI]`/GPU/输入 Phase B 仍待可加载扩展的 Oreo 构建。
+- **最终验证（Round 44）**：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（bridge 11 tests、ext-native 7+7+6、D11 M1 + D8 payload/result 校验、UI 116/0）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`，Pack.All **34 passed**，全量 **6501 passed / 11 failed / 605 ignored = 7117 total**（`artifacts/round44-test-engine.log`、`artifacts/engine-full-test.log`）；11 失败仍为已知上游基线。审计/修复报告归档：`docs/acceptance-history/qa-round44-2026-12-18.md`、`qa-round44-fixes-2026-12-18.md`。
 ## Round 43 当前状态（优先阅读；以下 Round 12–42 正文保留为历史记录）
 
 - **D20**：CLOSED（用户确认 1C：读权威真值、无 overlay、写只排队返回 accepted receipt、固定安全点 FIFO drain、下一 Hook/下一 tick 观察）；Round 43 额外加固：同 subject 嵌套/重复 Remove 防无限递归（`UninitInProgressGuard` + pending-delete/drain 二次检查，状态 9 拒绝）；决策 Hook 16/17 回调内 Host Set/Action/Modify 只读拒绝（状态 8），`Get`/`Log`/`call.Damage`/`call.Handled` 正常；回执/浅校验边界在 API 文档写明。最终验证：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（含 UI Phase A headless 90 passed / 0 failed、D11 chain、D6 loader/bridge 单测）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`，Pack.All 29 passed，全量 **6487 passed / 11 failed / 605 ignored = 7103 total**（`artifacts/final-test-engine.log`、`artifacts/engine-full-test.log`、`artifacts/final-build-and-test.log`）；11 个失败均为用户确认搁置的上游已知基线，无新增。

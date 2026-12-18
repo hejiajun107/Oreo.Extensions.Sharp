@@ -18,11 +18,13 @@
 //!   `component_count`, or a null component `id`/`version` pointer is reported
 //!   as an `Err` that names the runtime and the offending field.
 //! * A runtime may export the optional `oreo_ext_last_error() -> *const c_char`
-//!   hook (the CoreCLR bridge does). A non-empty, NUL-terminated UTF-8 message
-//!   means the runtime failed to initialize (for example a missing managed
-//!   pack, runtimeconfig or hostfxr); `load` then returns that message as the
-//!   `Err` so callers can log the root cause. Runtimes without the export are
-//!   unaffected.
+//!   hook (the CoreCLR bridge does). It reports the most recent failed load
+//!   attempt (for example a missing managed pack, runtimeconfig or hostfxr);
+//!   the hardened bridge clears it on a successful reload. `load` consults it
+//!   only as the root-cause diagnostic when `oreo_ext_describe()` is NULL or
+//!   returns a descriptor that validation rejects (such as the ABI-0 failure
+//!   sentinel); a healthy descriptor is never rejected because of a stale
+//!   error message. Runtimes without the export are unaffected.
 //!
 //! Callers (the engine's `load_state` and `ext_probe`) treat `Err` as "skip
 //! this runtime" and continue fail-open without that extension. The engine
@@ -281,9 +283,10 @@ pub const MAX_RUNTIME_COMPONENTS: u32 = 65_536;
 /// Read the optional `oreo_ext_last_error()` export.
 ///
 /// Returns `None` when the runtime does not export the hook, returns NULL, or
-/// reports an empty message. Any other value is trimmed and returned as the
-/// fatal load error. The runtime must keep the string valid for the lifetime
-/// of the process.
+/// reports an empty message. Any other value is trimmed and used only as the
+/// root-cause diagnostic when the descriptor is NULL or fails validation; a
+/// healthy descriptor is never rejected because of it. The runtime must keep
+/// the string valid for the lifetime of the process.
 unsafe fn query_last_error(last_error: Option<LastErrorFn>) -> Option<String> {
     let function = last_error?;
     let pointer = function();
@@ -386,14 +389,22 @@ impl LoadedRuntime {
             .ok()
             .map(|pointer| std::mem::transmute::<*mut c_void, LastErrorFn>(pointer));
         let raw_descriptor = (describe)();
-        if let Some(message) = query_last_error(last_error) {
-            return Err(format!(
-                "runtime {} failed to load: {message}",
-                path.display()
-            ));
-        }
-        let descriptor = Self::validate_descriptor(raw_descriptor)
-            .map_err(|error| format!("invalid runtime {}: {error}", path.display()))?;
+        let descriptor = match Self::validate_descriptor(raw_descriptor) {
+            Ok(descriptor) => descriptor,
+            Err(error) => {
+                // D6/M2: `last_error` explains this failed/invalid descriptor
+                // (NULL describe or the bridge's ABI-0 sentinel), but a stale
+                // message from an earlier attempt must never veto a healthy
+                // descriptor that validated above.
+                if let Some(message) = query_last_error(last_error) {
+                    return Err(format!(
+                        "runtime {} failed to load: {message}",
+                        path.display()
+                    ));
+                }
+                return Err(format!("invalid runtime {}: {error}", path.display()));
+            }
+        };
         Ok(Self {
             lib,
             descriptor,

@@ -22,10 +22,11 @@
 //!   it and report [`oreo_ext_last_error()`]; older loaders that only compare
 //!   `abi_major != 1` report an ABI mismatch instead of dereferencing NULL.
 //! * `oreo_ext_last_error() -> *const c_char` is an additive v1 export that
-//!   returns the root cause of the last fatal bridge load error as a
+//!   returns the root cause of the most recent failed bridge load attempt as a
 //!   NUL-terminated UTF-8 string valid for the process lifetime, or an empty
-//!   string when no error was recorded. It never returns NULL. Runtimes that
-//!   do not export it are unaffected.
+//!   string when no error is outstanding. A later failed attempt replaces the
+//!   message; a successful load clears it. It never returns NULL. Runtimes
+//!   that do not export it are unaffected.
 //! * `oreo_ext_initialize`, `dispatch`, `save_state`, `load_state` and
 //!   `shutdown` return the existing non-zero failure status `2` when no bridge
 //!   is loaded; `oreo_ext_accepts_subject` keeps returning `1` (accept all)
@@ -692,11 +693,26 @@ fn load_bridge() -> Result<Bridge, String> {
     }
 }
 
-/// Root cause of the last fatal bridge load error, stored once so the pointer
-/// handed out by `oreo_ext_last_error()` stays valid for the process lifetime.
-static LAST_ERROR: OnceLock<CString> = OnceLock::new();
+/// Root cause of the most recent failed bridge load attempt. Unlike the
+/// previous write-once `OnceLock`, a later attempt replaces the message and a
+/// successful load clears it, so a recovered bridge is not rejected by stale
+/// state and diagnostics always describe the latest failure.
+///
+/// `oreo_ext_last_error()` hands out a raw pointer. To keep every pointer it
+/// ever returned valid for the process lifetime, replaced/cleared messages are
+/// moved to `retired` instead of being dropped.
+struct LastErrorState {
+    current: Option<CString>,
+    retired: Vec<CString>,
+}
 
-fn record_last_error(error: &str) {
+static LAST_ERROR: Mutex<LastErrorState> = Mutex::new(LastErrorState {
+    current: None,
+    retired: Vec::new(),
+});
+static LAST_ERROR_POISONED: &[u8] = b"oreo coreclr bridge last_error state is poisoned\0";
+
+fn normalize_error(error: &str) -> CString {
     // The exported message is a C string; replace any embedded NUL instead of
     // panicking or truncating unexpectedly.
     let sanitized = if error.contains('\0') {
@@ -704,17 +720,62 @@ fn record_last_error(error: &str) {
     } else {
         error.to_string()
     };
-    let message = CString::new(sanitized)
-        .unwrap_or_else(|_| CString::new("oreo coreclr bridge failed to load").unwrap());
-    let _ = LAST_ERROR.set(message);
+    CString::new(sanitized)
+        .unwrap_or_else(|_| CString::new("oreo coreclr bridge failed to load").unwrap())
 }
 
-/// NUL-terminated UTF-8 error message, or an empty string when no error was
-/// recorded. Never NULL.
+fn record_last_error(error: &str) {
+    let message = normalize_error(error);
+    // Recover the data from a poisoned lock: reporting the newest load error
+    // must keep working even after an unrelated panic poisoned the mutex.
+    let mut state = match LAST_ERROR.lock() {
+        Ok(state) => state,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    if let Some(previous) = state.current.take() {
+        state.retired.push(previous);
+    }
+    state.current = Some(message);
+}
+
+/// A successful load (or a successful retry) leaves no outstanding error.
+fn clear_last_error() {
+    let mut state = match LAST_ERROR.lock() {
+        Ok(state) => state,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    if let Some(previous) = state.current.take() {
+        state.retired.push(previous);
+    }
+}
+
+/// NUL-terminated UTF-8 error message, or an empty string when no error is
+/// outstanding. Never NULL. If the error state mutex is poisoned, returns a
+/// safe static diagnostic instead of panicking across the FFI boundary.
 fn last_error_pointer() -> *const c_char {
-    match LAST_ERROR.get() {
-        Some(message) => message.as_ptr(),
-        None => c"".as_ptr(),
+    match LAST_ERROR.lock() {
+        Ok(state) => match state.current.as_ref() {
+            Some(message) => message.as_ptr(),
+            None => c"".as_ptr(),
+        },
+        Err(_) => LAST_ERROR_POISONED.as_ptr().cast::<c_char>(),
+    }
+}
+
+/// Publish one bridge load attempt into the observable last-error state.
+/// Success clears any previous error; failure replaces it with this attempt's
+/// message. Kept separate from `ensure_bridge` so the lifecycle is testable
+/// without depending on hostfxr or process-global environment variables.
+fn settle_bridge_load(result: Result<Bridge, String>) -> Result<Bridge, String> {
+    match result {
+        Ok(bridge) => {
+            clear_last_error();
+            Ok(bridge)
+        }
+        Err(error) => {
+            record_last_error(&error);
+            Err(error)
+        }
     }
 }
 
@@ -723,10 +784,9 @@ fn ensure_bridge() -> &'static Mutex<Option<Bridge>> {
     match cell.lock() {
         Ok(mut guard) => {
             if guard.is_none() {
-                match load_bridge() {
+                match settle_bridge_load(load_bridge()) {
                     Ok(bridge) => *guard = Some(bridge),
                     Err(error) => {
-                        record_last_error(&error);
                         eprintln!("oreo coreclr bridge: {error}");
                     }
                 }
@@ -792,10 +852,11 @@ pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
     with_bridge(|bridge| bridge.describe(), empty_descriptor())
 }
 
-/// Additive v1 export (D6): root cause of the last fatal bridge load error.
+/// Additive v1 export (D6): root cause of the most recent failed bridge load
+/// attempt. A successful load clears it and a later failure replaces it.
 ///
 /// Returns a NUL-terminated UTF-8 string valid for the process lifetime, or
-/// an empty string when no error has been recorded. Never returns NULL.
+/// an empty string when no error is outstanding. Never NULL.
 #[unsafe(no_mangle)]
 pub extern "C" fn oreo_ext_last_error() -> *const c_char {
     last_error_pointer()
@@ -1134,6 +1195,84 @@ mod tests {
         assert_eq!(oreo_ext_save_state(std::ptr::null_mut()), 2);
         assert_eq!(oreo_ext_load_state(std::ptr::null(), 0), 2);
         assert_eq!(oreo_ext_accepts_subject(6, 42), 1);
+    }
+
+    /// Read the process-global error through the exported FFI function.
+    fn exported_last_error_string() -> String {
+        let pointer = oreo_ext_last_error();
+        assert!(!pointer.is_null(), "oreo_ext_last_error must never return NULL");
+        unsafe { CStr::from_ptr(pointer) }
+            .to_str()
+            .expect("bridge last_error must be valid UTF-8")
+            .to_owned()
+    }
+
+    /// D6/M2: a failed load followed by a different failure must expose the
+    /// newest diagnostic, not the first one; pointers already handed out stay
+    /// valid for the process lifetime.
+    #[test]
+    fn last_error_replaces_previous_failure_and_keeps_old_pointer_valid() {
+        let _lock = lock_env();
+        clear_last_error();
+        assert_eq!(exported_last_error_string(), "");
+
+        let first_error = "first failure: managed pack A missing";
+        assert!(settle_bridge_load(Err(first_error.to_string())).is_err());
+        let first_pointer = oreo_ext_last_error();
+        assert!(!first_pointer.is_null());
+        assert_eq!(
+            unsafe { CStr::from_ptr(first_pointer) }.to_str().unwrap(),
+            first_error
+        );
+
+        // A second, different failure replaces the visible message.
+        let second_error = "second failure: runtimeconfig B missing";
+        assert!(settle_bridge_load(Err(second_error.to_string())).is_err());
+        let second_pointer = oreo_ext_last_error();
+        assert!(!second_pointer.is_null());
+        assert_eq!(exported_last_error_string(), second_error);
+        // The earlier pointer was not freed/reused when the message changed.
+        assert_eq!(
+            unsafe { CStr::from_ptr(first_pointer) }.to_str().unwrap(),
+            first_error,
+            "a previously returned last_error pointer must stay valid"
+        );
+        clear_last_error();
+        assert_eq!(exported_last_error_string(), "");
+    }
+
+    /// D6/M2 regression: after a failure, a successful retry in the same
+    /// process clears the stale error and yields a healthy descriptor.
+    #[test]
+    fn successful_retry_clears_previous_last_error_and_returns_healthy_bridge() {
+        let _lock = lock_env();
+        clear_last_error();
+        let transient = "transient failure: pack not found on first attempt";
+        assert!(settle_bridge_load(Err(transient.to_string())).is_err());
+        assert_eq!(exported_last_error_string(), transient);
+
+        // Simulates ensure_bridge retrying load_bridge after the environment
+        // or pack files were repaired: the retry succeeds.
+        let recovered = match settle_bridge_load(Ok(bridge(vec![pack(None)]))) {
+            Ok(bridge) => bridge,
+            Err(error) => panic!("simulated repaired retry unexpectedly failed: {error}"),
+        };
+        assert_eq!(
+            exported_last_error_string(),
+            "",
+            "a successful reload must clear the previous failure"
+        );
+        let descriptor = recovered.describe();
+        assert!(!descriptor.is_null());
+        assert_eq!(unsafe { (*descriptor).abi_major }, 1);
+        assert_eq!(unsafe { (*descriptor).abi_minor }, 0);
+        assert_eq!(unsafe { (*descriptor).backend_kind }, 1);
+        assert_eq!(
+            unsafe { CStr::from_ptr((*descriptor).runtime_id) }
+                .to_str()
+                .unwrap(),
+            "test.pack"
+        );
     }
 
     #[cfg(target_os = "windows")]

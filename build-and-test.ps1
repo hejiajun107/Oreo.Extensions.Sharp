@@ -85,11 +85,17 @@ cargo run --offline --quiet --bin ext_probe -- $packChainA *> $outChainA
 if ($LASTEXITCODE -ne 0) { Get-Content $outChainA; throw 'chain pack A probe failed' }
 Get-Content $outChainA
 if (-not (Select-String -Path $outChainA -Pattern 'D11 chain probe alpha=True beta=False gamma=False: PASS' -Quiet)) { throw 'chain pack A probe did not run the D11 chain checks' }
+# D8: Alpha echoes the appended Launch payload tail and rejects inconsistent proposals.
+if (-not (Select-String -Path $outChainA -Pattern 'D8 launch payload: PASS' -Quiet)) { throw 'chain pack A probe did not run the D8 Launch payload checks' }
+if (-not (Select-String -Path $outChainA -Pattern 'D8 launch result validation: PASS' -Quiet)) { throw 'chain pack A probe did not run the D8 Launch result validation checks' }
 $outChainB = Join-Path $artifacts 'probe-chain-pack-b.txt'
 cargo run --offline --quiet --bin ext_probe -- $packChainB *> $outChainB
 if ($LASTEXITCODE -ne 0) { Get-Content $outChainB; throw 'chain pack B probe failed' }
 Get-Content $outChainB
 if (-not (Select-String -Path $outChainB -Pattern 'D11 chain probe alpha=False beta=True gamma=True: PASS' -Quiet)) { throw 'chain pack B probe did not run the D11 chain checks' }
+# M1: Beta (C1 of Pack.ChainB) handles raw inputs and Gamma (C2) clears its
+# Handled copy; the pack must still write the decision/proposal back.
+if (-not (Select-String -Path $outChainB -Pattern 'M1 same-pack handled latch \(prior pack handled=False\): PASS' -Quiet)) { throw 'chain pack B probe did not run the M1 same-pack handled latch checks' }
 
 $manifestAll = Join-Path $root 'extensions\samples\manifest.all.json'
 $out3 = Join-Path $artifacts 'probe-manifest-all.txt'
@@ -329,6 +335,10 @@ if ($LASTEXITCODE -ne 0) { Get-Content $outChainBridge; throw 'multi-pack sequen
 Get-Content $outChainBridge
 if (-not (Select-String -Path $outChainBridge -Pattern 'components=3' -Quiet)) { throw 'chain bridge did not expose all three chain components' }
 if (-not (Select-String -Path $outChainBridge -Pattern 'D11 chain probe alpha=True beta=True gamma=True: PASS' -Quiet)) { throw 'chain bridge did not run the D11 chain checks' }
+# M1 same-pack latch with a prior handling pack and D8 Launch payload/result checks.
+if (-not (Select-String -Path $outChainBridge -Pattern 'M1 same-pack handled latch \(prior pack handled=True\): PASS' -Quiet)) { throw 'chain bridge did not run the M1 same-pack handled latch checks' }
+if (-not (Select-String -Path $outChainBridge -Pattern 'D8 launch payload: PASS' -Quiet)) { throw 'chain bridge did not run the D8 Launch payload checks' }
+if (-not (Select-String -Path $outChainBridge -Pattern 'D8 launch result validation: PASS' -Quiet)) { throw 'chain bridge did not run the D8 Launch result validation checks' }
 if (-not (Select-String -Path $outChainBridge -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'chain bridge state did not roundtrip' }
 if (Select-String -Path $outChainBridge -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through chain CoreCLR bridge' }
 

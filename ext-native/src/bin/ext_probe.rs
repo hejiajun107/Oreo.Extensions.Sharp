@@ -417,6 +417,7 @@ struct ProjectileFrameResult {
 
 #[repr(C)]
 struct LaunchPayload {
+    // v0 prefix (bytes 0..48).
     subject: u64,
     source: u64,
     target: u64,
@@ -425,6 +426,44 @@ struct LaunchPayload {
     warhead_index: i32,
     projectile_type_index: i32,
     padding: i32,
+    // D8 append-only tail (bytes 48..80): wasm ProjectileSpec alignment.
+    data0: u64,
+    data1: u64,
+    flags: i32,
+    origin_x: i32,
+    origin_y: i32,
+    origin_z: i32,
+}
+
+impl LaunchPayload {
+    /// A v0-shaped Launch payload with the D8 tail zeroed (flags 0 = origin
+    /// not claimed absolute, data 0, origin [0, 0, 0]).
+    fn legacy(
+        subject: u64,
+        source: u64,
+        target: u64,
+        cell: u64,
+        weapon_index: i32,
+        warhead_index: i32,
+        projectile_type_index: i32,
+    ) -> Self {
+        Self {
+            subject,
+            source,
+            target,
+            cell,
+            weapon_index,
+            warhead_index,
+            projectile_type_index,
+            padding: 0,
+            data0: 0,
+            data1: 0,
+            flags: 0,
+            origin_x: 0,
+            origin_y: 0,
+            origin_z: 0,
+        }
+    }
 }
 
 #[repr(C)]
@@ -596,10 +635,15 @@ fn expected_chain_launch(source: u64, alpha: bool, beta: bool, gamma: bool) -> L
     expected
 }
 
-fn probe_chain_damage(runtime: &LoadedRuntime, hook_id: u32, damage: i64) -> (i64, u32, i32) {
+fn probe_damage(
+    runtime: &LoadedRuntime,
+    hook_id: u32,
+    subject: u64,
+    damage: i64,
+) -> (i64, u32, i32) {
     if hook_id == 16 {
         let mut payload = TechnoReceiveDamagePayload {
-            subject: 42,
+            subject,
             attacker: 7,
             warhead: 0,
             damage,
@@ -624,7 +668,7 @@ fn probe_chain_damage(runtime: &LoadedRuntime, hook_id: u32, damage: i64) -> (i6
         (result.damage, result.handled, status)
     } else {
         let mut payload = TakeDamagePayload {
-            subject: 42,
+            subject,
             attacker: 7,
             warhead: 0,
             damage,
@@ -646,9 +690,17 @@ fn probe_chain_damage(runtime: &LoadedRuntime, hook_id: u32, damage: i64) -> (i6
     }
 }
 
-fn probe_chain_projectile(runtime: &LoadedRuntime, elapsed: i64) -> (ProjectileFrameResult, i32) {
+fn probe_chain_damage(runtime: &LoadedRuntime, hook_id: u32, damage: i64) -> (i64, u32, i32) {
+    probe_damage(runtime, hook_id, 42, damage)
+}
+
+fn probe_projectile(
+    runtime: &LoadedRuntime,
+    subject: u64,
+    elapsed: i64,
+) -> (ProjectileFrameResult, i32) {
     let mut payload = ProjectileFramePayload {
-        subject: 7,
+        subject,
         elapsed,
         x: 100,
         y: 200,
@@ -668,17 +720,11 @@ fn probe_chain_projectile(runtime: &LoadedRuntime, elapsed: i64) -> (ProjectileF
     (result, status)
 }
 
-fn probe_chain_launch(runtime: &LoadedRuntime, source: u64) -> (LaunchResult, i32) {
-    let mut payload = LaunchPayload {
-        subject: 7,
-        source,
-        target: 9,
-        cell: 0,
-        weapon_index: -1,
-        warhead_index: -1,
-        projectile_type_index: -1,
-        padding: 0,
-    };
+fn probe_chain_projectile(runtime: &LoadedRuntime, elapsed: i64) -> (ProjectileFrameResult, i32) {
+    probe_projectile(runtime, 7, elapsed)
+}
+
+fn probe_launch(runtime: &LoadedRuntime, mut payload: LaunchPayload) -> (LaunchResult, i32) {
     let mut result = LaunchResult::default();
     let mut call = OreoHookCall {
         hook_id: 23,
@@ -690,6 +736,13 @@ fn probe_chain_launch(runtime: &LoadedRuntime, source: u64) -> (LaunchResult, i3
     };
     let status = runtime.dispatch(&mut call);
     (result, status)
+}
+
+fn probe_chain_launch(runtime: &LoadedRuntime, source: u64) -> (LaunchResult, i32) {
+    probe_launch(
+        runtime,
+        LaunchPayload::legacy(7, source, 9, 0, -1, -1, -1),
+    )
 }
 
 fn sha256_file(path: &Path) -> Result<String, String> {
@@ -1135,16 +1188,7 @@ fn run_one(
         return false;
     }
 
-    let mut launch_payload = LaunchPayload {
-        subject: 7,
-        source: 1,
-        target: 9,
-        cell: 0,
-        weapon_index: -1,
-        warhead_index: -1,
-        projectile_type_index: -1,
-        padding: 0,
-    };
+    let mut launch_payload = LaunchPayload::legacy(7, 1, 9, 0, -1, -1, -1);
     let mut launch_result = LaunchResult { ..Default::default() };
     let mut launch_call = OreoHookCall {
         hook_id: 23,
@@ -1307,6 +1351,289 @@ fn run_one(
         );
     }
 
+    // M1 same-pack handled latch: within Pack.ChainB, Beta (C1) handles and
+    // Gamma (C2) clears its copy of Handled. Under the opaque probe subject
+    // 0xBAD0_0000_0000_0001 the generated dispatch must still write Beta's
+    // decision/proposal back. Raw cases start unhandled with or without a
+    // prior pack; prior-handled cases start from Alpha's handling.
+    if has_chain_beta && has_chain_gamma {
+        const M1_SUBJECT: u64 = 0xBAD0_0000_0000_0001;
+        let mut m1_ok = true;
+        // Hooks 16/17 raw: Beta maps 50 -> 41 and handles; Gamma clears.
+        for &(hook_id, label) in &[(16u32, "TechnoReceiveDamage"), (17u32, "TakeDamage")] {
+            let (actual_damage, actual_handled, status) =
+                probe_damage(&runtime, hook_id, M1_SUBJECT, 50);
+            println!(
+                "M1 same-pack {label} raw damage=50 (prior pack handled={has_chain_alpha}) -> status={status} damage={actual_damage} handled={actual_handled} expected=(41,1)"
+            );
+            m1_ok &= status == 0 && actual_damage == 41 && actual_handled == 1;
+        }
+        // Prior-handled: Alpha maps 100 -> 90/80, Beta continues 90 -> 85 /
+        // 80 -> 75, Gamma clears; the written result is 85/75 handled.
+        if has_chain_alpha {
+            for &(hook_id, expected_damage, label) in &[
+                (16u32, 85i64, "TechnoReceiveDamage"),
+                (17u32, 75i64, "TakeDamage"),
+            ] {
+                let (actual_damage, actual_handled, status) =
+                    probe_damage(&runtime, hook_id, M1_SUBJECT, 100);
+                println!(
+                    "M1 same-pack {label} prior handled input=100 -> status={status} damage={actual_damage} handled={actual_handled} expected=({expected_damage},1)"
+                );
+                m1_ok &= status == 0 && actual_damage == expected_damage && actual_handled == 1;
+            }
+        }
+        // Hook 22 raw: Beta proposes flags 2, velocity (10,11,12), position
+        // (7,8,9), data (0xD22,0xD23); Gamma clears.
+        {
+            let (actual, status) = probe_projectile(&runtime, M1_SUBJECT, 50);
+            println!(
+                "M1 same-pack ProjectileFrame raw elapsed=50 (prior pack handled={has_chain_alpha}) -> status={status} flags={} v=({},{},{}) p=({},{},{}) data=({:#x},{:#x}) handled={} expected_flags=2 v=({},{},{}) p=(7,8,9) data=(0xd22,0xd23) handled=1",
+                actual.flags,
+                actual.vx,
+                actual.vy,
+                actual.vz,
+                actual.px,
+                actual.py,
+                actual.pz,
+                actual.data0,
+                actual.data1,
+                actual.handled,
+                10 << 16,
+                11 << 16,
+                12 << 16
+            );
+            m1_ok &= status == 0
+                && actual.flags == 2
+                && actual.vx == 10 << 16
+                && actual.vy == 11 << 16
+                && actual.vz == 12 << 16
+                && actual.px == 7
+                && actual.py == 8
+                && actual.pz == 9
+                && actual.data0 == 0xD22
+                && actual.data1 == 0xD23
+                && actual.handled == 1;
+        }
+        // Hook 22 prior-handled: Alpha (flags 2) then Beta chains (flags 6,
+        // vy 5, px 444, data1 0xBEEF); Gamma clears instead of bumping vz/pz/data0.
+        if has_chain_alpha {
+            let (actual, status) = probe_projectile(&runtime, M1_SUBJECT, 11);
+            println!(
+                "M1 same-pack ProjectileFrame prior handled elapsed=11 -> status={status} flags={} v=({},{},{}) p=({},{},{}) data=({:#x},{:#x}) handled={} expected_flags=6 v=({},{},{}) p=(444,222,333) data=(0x1234,0xbeef) handled=1",
+                actual.flags,
+                actual.vx,
+                actual.vy,
+                actual.vz,
+                actual.px,
+                actual.py,
+                actual.pz,
+                actual.data0,
+                actual.data1,
+                actual.handled,
+                3 << 16,
+                5 << 16,
+                5 << 16
+            );
+            m1_ok &= status == 0
+                && actual.flags == 6
+                && actual.vx == 3 << 16
+                && actual.vy == 5 << 16
+                && actual.vz == 5 << 16
+                && actual.px == 444
+                && actual.py == 222
+                && actual.pz == 333
+                && actual.data0 == 0x1234
+                && actual.data1 == 0xBEEF
+                && actual.handled == 1;
+        }
+        // Hook 23 raw: Beta handles Source 150 with one waypoint (11,22,33)
+        // at speed 65536; Gamma clears.
+        {
+            let (actual, status) = probe_launch(
+                &runtime,
+                LaunchPayload::legacy(M1_SUBJECT, 150, 0, 0, -1, -1, -1),
+            );
+            println!(
+                "M1 same-pack Launch raw source=150 (prior pack handled={has_chain_alpha}) -> status={status} kind={} points={} speed={} p0={} p1={} pts0..3={:?} handled={} expected_kind=3 points=1 speed=65536 p0=0 p1=0 pts0..3=[11, 22, 33] handled=1",
+                actual.kind,
+                actual.point_count,
+                actual.speed,
+                actual.param0,
+                actual.param1,
+                &actual.points[..3],
+                actual.handled
+            );
+            m1_ok &= status == 0
+                && actual.kind == 3
+                && actual.point_count == 1
+                && actual.speed == 65536
+                && actual.param0 == 0
+                && actual.param1 == 0
+                && actual.points[..3] == [11i64, 22, 33][..]
+                && actual.handled == 1;
+        }
+        // Hook 23 prior-handled: Alpha Source 101 (speed 65536, Param1 22,
+        // second waypoint X 400) -> Beta chains (speed 98304, Param1 33,
+        // second waypoint X 450); Gamma clears instead of moving the third
+        // waypoint and Param0.
+        if has_chain_alpha {
+            let (actual, status) = probe_launch(
+                &runtime,
+                LaunchPayload::legacy(M1_SUBJECT, 101, 9, 0, -1, -1, -1),
+            );
+            println!(
+                "M1 same-pack Launch prior handled source=101 -> status={status} kind={} points={} speed={} p0={} p1={} pts0..6={:?} handled={} expected_kind=3 points=2 speed=98304 p0=11 p1=33 pts0..6=[100, 200, 300, 450, 500, 600] handled=1",
+                actual.kind,
+                actual.point_count,
+                actual.speed,
+                actual.param0,
+                actual.param1,
+                &actual.points[..6],
+                actual.handled
+            );
+            m1_ok &= status == 0
+                && actual.kind == 3
+                && actual.point_count == 2
+                && actual.speed == 98304
+                && actual.param0 == 11
+                && actual.param1 == 33
+                && actual.points[..6] == [100i64, 200, 300, 450, 500, 600][..]
+                && actual.handled == 1;
+        }
+        if !m1_ok {
+            println!("M1 same-pack handled latch: FAIL");
+            return false;
+        }
+        println!("M1 same-pack handled latch (prior pack handled={has_chain_alpha}): PASS");
+    }
+
+    // D8: the appended Launch payload tail (Data0/Data1/Flags/OriginX/Y/Z) is
+    // filled by the engine and must reach managed LaunchCall fields through
+    // the generated dispatch. AlphaSource 104 echoes every input field back as
+    // a four-point Bezier proposal; Beta/Gamma decline Kind != 3, so the
+    // result is exactly what Alpha observed.
+    if has_chain_alpha {
+        let d8_payload = LaunchPayload {
+            subject: 7,
+            source: 104,
+            target: 9,
+            cell: 0x0002_0003_0004,
+            weapon_index: 2,
+            warhead_index: 3,
+            projectile_type_index: 4,
+            padding: 0,
+            data0: 0x1122_3344_5566_7788,
+            data1: 0x99AA_BBCC_DDEE_FF00,
+            flags: 1,
+            origin_x: 0x0102_0304,
+            origin_y: 0x0506_0708,
+            origin_z: 0x0A0B_0C0D,
+        };
+        let (actual, status) = probe_launch(&runtime, d8_payload);
+        let expected_speed = 0x1122_3344_5566_7788i64;
+        let expected_param0 = 0x99AA_BBCC_DDEE_FF00u64 as i64;
+        let expected_points: [i64; 12] = [
+            0x0102_0304,
+            0x0506_0708,
+            0x0A0B_0C0D,
+            9,
+            0x0002_0003_0004,
+            104,
+            2,
+            3,
+            4,
+            7,
+            0x1122_3344,
+            0x99AA_BBCC,
+        ];
+        println!(
+            "D8 launch payload -> status={status} kind={} points={} speed={} p0={} p1={} pts0..12={:?} handled={} expected_kind=0 expected_points=4 expected_speed={expected_speed} expected_p0={expected_param0} expected_p1=1 expected_pts0..12={expected_points:?} expected_handled=1",
+            actual.kind,
+            actual.point_count,
+            actual.speed,
+            actual.param0,
+            actual.param1,
+            &actual.points[..12],
+            actual.handled
+        );
+        if status != 0
+            || actual.handled != 1
+            || actual.kind != 0
+            || actual.point_count != 4
+            || actual.speed != expected_speed
+            || actual.param0 != expected_param0
+            || actual.param1 != 1
+            || actual.points[..12] != expected_points
+        {
+            println!("D8 launch payload: FAIL");
+            return false;
+        }
+        println!("D8 launch payload: PASS");
+
+        // D8 managed/generator result validation: each deliberately invalid
+        // proposal must be rejected with OreoStatus.InvalidArgument (1) and
+        // leave the result buffer untouched (handled 0, no path fields).
+        for &(magic, label) in &[
+            (0xD8BA_D000_0000_0001u64, "short Points (2 points, 3 coords)"),
+            (0xD8BA_D000_0000_0002, "empty Points array"),
+            (0xD8BA_D000_0000_0003, "null Points from first handler"),
+            (0xD8BA_D000_0000_0004, "unknown PathKind 9"),
+            (0xD8BA_D000_0000_0005, "Spiral param1=0"),
+            (0xD8BA_D000_0000_0006, "Parabola with 2 points"),
+            (0xD8BA_D000_0000_0007, "negative PointCount -1"),
+        ] {
+            let mut payload = LaunchPayload::legacy(7, 103, 9, 0, -1, -1, -1);
+            payload.data0 = magic;
+            payload.flags = 1;
+            let (result, status) = probe_launch(&runtime, payload);
+            println!(
+                "D8 launch invalid proposal [{label}] -> status={status} handled={} kind={} points={} speed={} p0={} p1={} (expected status=1 handled=0 kind=0 points=0)",
+                result.handled, result.kind, result.point_count, result.speed, result.param0, result.param1
+            );
+            if status != 1
+                || result.handled != 0
+                || result.kind != 0
+                || result.point_count != 0
+                || result.speed != 0
+                || result.param0 != 0
+                || result.param1 != 0
+            {
+                println!("D8 launch invalid proposal: FAIL");
+                return false;
+            }
+        }
+        // Raw PointCount 17 with 48 coordinates: the managed writeback clamps
+        // the count to 16 so the result area stays a consistent 16-point
+        // Bezier; Beta/Gamma decline it because Kind != 3.
+        let mut clamp_payload = LaunchPayload::legacy(7, 103, 9, 0, -1, -1, -1);
+        clamp_payload.data0 = 0xD8BA_D000_0000_0008;
+        clamp_payload.flags = 1;
+        let (clamped, status) = probe_launch(&runtime, clamp_payload);
+        let expected_clamped: Vec<i64> = (1..=48).collect();
+        println!(
+            "D8 launch clamped PointCount 17 -> status={status} kind={} points={} speed={} handled={} points0..12={:?} (expected status=0 kind=0 points=16 speed=65536 handled=1)",
+            clamped.kind,
+            clamped.point_count,
+            clamped.speed,
+            clamped.handled,
+            &clamped.points[..12]
+        );
+        if status != 0
+            || clamped.handled != 1
+            || clamped.kind != 0
+            || clamped.point_count != 16
+            || clamped.speed != 65536
+            || clamped.param0 != 0
+            || clamped.param1 != 0
+            || clamped.points[..] != expected_clamped[..]
+        {
+            println!("D8 launch clamped PointCount: FAIL");
+            return false;
+        }
+        println!("D8 launch result validation: PASS");
+    }
+
     let saved = match runtime.save_state() {
         Ok(bytes) => bytes,
         Err(status) => {
@@ -1466,6 +1793,21 @@ fn normalize_manifest_hash(raw: &str) -> Result<String, String> {
 /// * Coverage is all-or-nothing: as soon as one hash is declared, the bridge
 ///   and every pack must have one, so a partially covered multi-pack bundle
 ///   cannot silently skip the remaining artifacts.
+/// * Paths that name the same existing file are compared canonically, so a
+///   Windows manifest may spell a bridge/pack differently in `bridge`,
+///   `packs` and the `hashes` keys (case or separator alias). Unknown and
+///   merely similar paths are still rejected.
+fn same_coreclr_artifact(left: &Path, right: &Path) -> bool {
+    if left == right {
+        return true;
+    }
+    match (std::fs::canonicalize(left), std::fs::canonicalize(right)) {
+        (Ok(left), Ok(right)) => left == right,
+        // Missing/unreadable paths are never treated as aliases: fail closed.
+        _ => false,
+    }
+}
+
 fn resolve_coreclr_hashes(
     base: &Path,
     bridge: &Path,
@@ -1487,12 +1829,18 @@ fn resolve_coreclr_hashes(
         })?;
         let expected = normalize_manifest_hash(raw_hash)
             .map_err(|error| format!("manifest hash for {raw_path:?} is invalid: {error}"))?;
-        if !required.iter().any(|(_, artifact)| *artifact == resolved) {
+        if !required
+            .iter()
+            .any(|(_, artifact)| same_coreclr_artifact(artifact, &resolved))
+        {
             return Err(format!(
                 "manifest hashes entry {raw_path:?} does not match the bridge or any declared pack"
             ));
         }
-        if normalized.iter().any(|(path, _)| *path == resolved) {
+        if normalized
+            .iter()
+            .any(|(path, _)| same_coreclr_artifact(path, &resolved))
+        {
             return Err(format!(
                 "manifest hashes declares duplicate entries for {raw_path:?}"
             ));
@@ -1502,7 +1850,10 @@ fn resolve_coreclr_hashes(
     let mut coverage = Vec::with_capacity(required.len());
     let mut missing = Vec::new();
     for (label, artifact) in required {
-        match normalized.iter().find(|(path, _)| *path == artifact) {
+        match normalized
+            .iter()
+            .find(|(path, _)| same_coreclr_artifact(path, &artifact))
+        {
             Some((_, expected)) => coverage.push((artifact, expected.clone())),
             None => missing.push(format!("{label} {}", artifact.display())),
         }
@@ -1799,6 +2150,97 @@ mod tests {
         std::fs::write(&manifest, &escaping).unwrap();
         let error = load_manifest(&manifest).expect_err("escaping hash key must be rejected");
         assert!(error.contains("escapes its directory"), "{error}");
+    }
+
+    /// QA n3: on Windows the manifest may spell the same existing bridge/pack
+    /// with different separators or (on a case-insensitive volume) case in
+    /// `bridge`, `packs` and the `hashes` keys. Canonical comparison must
+    /// accept complete coverage while still rejecting unknown/missing entries.
+    #[test]
+    #[cfg(windows)]
+    fn coreclr_hash_paths_accept_windows_separator_and_case_aliases() {
+        let dir = TempDir::new("coreclr-hash-alias");
+        write_coreclr_packs(&dir);
+        let manifest = dir.write("manifest.json", "");
+        let expected = [
+            ("bridge/oreo_coreclr_bridge.dll", 'a'),
+            ("packs/a/OreoPack.A.dll", 'b'),
+            ("packs/b/OreoPack.B.dll", 'c'),
+        ];
+        let check = |text: &str, label: &str| {
+            std::fs::write(&manifest, text).unwrap();
+            let plan = load_manifest(&manifest)
+                .unwrap_or_else(|error| panic!("{label} aliases must be accepted: {error}"));
+            assert_eq!(plan.len(), 1, "{label}");
+            let coreclr = plan[0].3.as_ref().expect("coreclr plan");
+            assert_eq!(coreclr.packs.len(), 2, "{label}");
+            assert_eq!(coreclr.hashes.len(), 3, "{label}");
+            for ((resolved, actual_digest), (relative, digit)) in
+                coreclr.hashes.iter().zip(expected)
+            {
+                assert_eq!(*actual_digest, digest(digit), "{label} hash for {relative}");
+                assert_eq!(
+                    std::fs::canonicalize(resolved).expect("hashed artifact exists"),
+                    std::fs::canonicalize(dir.0.join(relative)).expect("expected artifact exists"),
+                    "{label}: coverage maps alias {relative} to the actual on-disk file"
+                );
+            }
+        };
+
+        // Mixed `/`, `\` and `.` spellings resolve to the same files on every
+        // Windows volume, including case-sensitive directories.
+        let separators = format!(
+            r#"{{
+  "schema": 1,
+  "trust": "trusted",
+  "components": [{{ "id": "demo.a", "version": "1.0.0", "schema": 1 }}],
+  "runtimes": {{
+    "coreclr": {{
+      "kind": "coreclr",
+      "bridge": "bridge\\oreo_coreclr_bridge.dll",
+      "packs": ["packs/a/./OreoPack.A.dll", "packs\\b\\OreoPack.B.dll"],
+      "hashes": {{ "bridge/./oreo_coreclr_bridge.dll": "{}", "packs\\a\\OreoPack.A.dll": "{}", "packs/b/OreoPack.B.dll": "{}" }}
+    }}
+  }}
+}}"#,
+            digest('a'),
+            digest('b'),
+            digest('c')
+        );
+        check(&separators, "separator/dot");
+
+        // Case aliases are the original qa-round44 n3 false rejection. They
+        // are only valid when the volume really resolves them; on a
+        // case-sensitive directory uppercase paths genuinely do not exist, so
+        // fail-closed is the correct result there.
+        let case_alias_supported =
+            std::fs::canonicalize(dir.0.join("BRIDGE/OREOCORECLR_BRIDGE.DLL")).is_ok();
+        if case_alias_supported {
+            let case_aliased = format!(
+                r#"{{
+  "schema": 1,
+  "trust": "trusted",
+  "components": [{{ "id": "demo.a", "version": "1.0.0", "schema": 1 }}],
+  "runtimes": {{
+    "coreclr": {{
+      "kind": "coreclr",
+      "bridge": "BRIDGE/OreoCoreCLR_Bridge.DLL",
+      "packs": ["PACKS/A/OreoPack.A.DLL", "Packs/B/oreopack.b.dll"],
+      "hashes": {{ "bridge\\oreocoreclr_bridge.dll": "{}", "packs/a/oreopack.a.dll": "{}", "packs/b/OreoPack.B.DLL": "{}" }}
+    }}
+  }}
+}}"#,
+                digest('a'),
+                digest('b'),
+                digest('c')
+            );
+            check(&case_aliased, "case-insensitive volume");
+        } else {
+            eprintln!(
+                "note: {} is case-sensitive; uppercase case-alias half not applicable",
+                dir.0.display()
+            );
+        }
     }
 
     #[test]

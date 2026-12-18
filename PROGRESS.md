@@ -1,11 +1,11 @@
 # Oreo C# 扩展层 — 进度总览
 
-更新时间：2026-12-19（Round 43）
+更新时间：2026-12-19（Round 44）
 状态：可行性原型（可验收），继续收敛中
 偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)
 验收摘要：[NIGHTLY-ACCEPTANCE.md](<I:/vera/NIGHTLY-ACCEPTANCE.md>)
 
-## 最近进展（Round 12 → 15）
+## 最近进展（Round 12 → 44）
 
 | 轮次 | 内容 | 可见产物 |
 |---|---|---|
@@ -41,30 +41,32 @@
 | Round 41 | 显式 `[OreoGlobal]` 契约：SDK 新属性、生成器 OREO001 强制 subject hook 显式 scope、接收表/runtime skip 仅按显式声明；样例迁移；`build-and-test` 与全量回归通过（6484/11/605） | `extensions/src/Oreo.Extensions.Sdk/{Attributes,Component}.cs`、`OreoExtensionGenerator.cs`、`extensions/samples/**`、`specs/api/README.md`、`specs/api/oreo-ext-api-v0.json`、`DEVIATIONS.md` Round 41 |
 | Round 42 | D20 1C：读真值/无 overlay/写 accepted receipt/FIFO 安全点 drain；移除 staged 投影与 provisional token；迁移 probes/tests/docs；`build-and-test` 与 `test-engine -Full` 全绿（6484/11/605） | `Oreo/src/sim/ext_native.rs`；`extensions/samples/ActionProbeDemo/*`、`TechnoOnlyDemo/SafeDispatchProbeComponent.cs`、`Oreo.Extensions.Sdk/Component.cs`、`specs/api/*`、`test-engine.ps1`、`DEVIATIONS.md` Round 42 |
 | Round 43 | Swarm：D11 顺序链式生效（16/17/22/23 + FIFO 写）；D20 1C 加固（Remove 递归/重复、16/17 只读）；UI Phase A headless VUI1（90 项）；D6 loader/hashes 加固；Full-Win64 环境验证；独立审计归档；`build-and-test` 与 `test-engine -Full` 全绿（6487/11/605，7103 total） | `Oreo/src/sim/ext_native.rs`、`uninit.rs`；generator/Abi/Component；`Pack.Chain*`/`UiHeadless`/`TechnoOnlyDemo` 探针；`ext-native`/`ext-coreclr-bridge`；`build-and-test.ps1`/`test-engine.ps1`；`specs/`、`docs/acceptance-history/*`、`DEVIATIONS.md` Round43 |
+| Round 44 | D8：Launch payload 48→80B（data[16]/flags/origin）+ 生成器/Rust 双层校验 + 真实 bullet 3 帧飞行；D11 M1 handledEver latch；D7 ObjectCreated 顺序/Hook20-21 1-based frame/FrameEnd resume 漏发/Hook18 notice + 9 测试；QA M2 bridge last_error 生命周期/清理/hash 别名、M3 pending-delete drain 闸门、UI m4–m6（116 自检）；`build-and-test` 与 `test-engine -Full` 全绿（6501/11/605，7117 total） | `Oreo/src/sim/ext_native.rs`、`projectile_delivery.rs`、`ext_modules.rs`、`master_frame.rs`、`reveal.rs`、`world_fire.rs`；generator/Abi/ext_probe；`ext-coreclr-bridge`/`ext-native/tests`；Chain/UiHeadless samples；`specs/api`、`specs/hook-callsite-mapping.md`、`specs/ui-integration.md`；`DEVIATIONS.md` Round 44 |
 
-## 当前验证证据（Round 43）
+## 当前验证证据（Round 44）
 
-- `build-and-test.ps1`（Windows PowerShell 5.1，release；`artifacts/final-build-and-test.log`，2026-12-19 00:37）→ `ALL BUILD AND PROBE CHECKS PASSED`：8 个基础 + 2 个 D11 chain NativeAOT packs（10 个），D11 chain CoreCLR packs，CoreCLR host/bridge/多 pack，ext-native 7 lib+6 bin+4 fixture tests，bridge 9 tests，D6 正/负向 e2e，**UI Phase A headless VUI1 90 passed / 0 failed**；ABI 80、schema 21 Hook + deferred 2/3 检查保持通过。
-- `test-engine.ps1 -Full`（`artifacts/final-test-engine.log` / `artifacts/engine-full-test.log`，2026-12-19 00:50）→ `ENGINE REGRESSION CHECKS PASSED`：
-  - Pack.All 29 passed；ActionProbe、FrameOnly、Scripts 专项 9、safe-dispatch nested 1C（含 RemoveGuard 嵌套/重复/不同 target 断言）、decision hooks（含 16/17 只读 + 真实 Damage 管线 Health 253/261）、D11 native/CoreCLR chain、Mods 自动发现、type-binding、runtime-skip 等全部通过。
-  - 全量 **6487 passed / 11 known baseline failed / 605 ignored = 7103 total**；11 个失败均为用户已确认搁置的上游旧账，无扩展层/新增失败。
-- `docs/acceptance-history/full-win64-runtime-validation-2026-12-18.md`：Full-Win64 1469 条 SHA256 中 1467 一致、2 条为前次运行回写配置；2026-12-14 历史实跑证明同构建真实启动+联机 2 人对局成功；本轮因 CUA 应用审批超时未重启 GUI（未用 shell 绕过），未做本轮存档回归；stock `Oreo.exe` 无扩展加载器。
-- `docs/acceptance-history/audit-1c-2026-12-18.md`、`docs/acceptance-history/d6-hardening-2026-12-18.md`：独立审计与 D6 加固证据归档。
+- `build-and-test.ps1`（Windows PowerShell 5.1，release；`artifacts/round44-build-and-test.log`，2026-12-19 02:04 左右）→ `ALL BUILD AND PROBE CHECKS PASSED`：10 个 NativeAOT packs、D11 chain CoreCLR packs、CoreCLR host/bridge/多 pack，ext-native **7 lib+7 bin+6 loader fixtures** tests，bridge **11 tests**，D11 M1 same-pack latch + D8 Launch payload/result 校验，**UI Phase A 116 passed / 0 failed**；ABI 80、schema 21 Hook + deferred 2/3 检查通过。
+- `test-engine.ps1 -Full`（`artifacts/round44-test-engine.log` / `artifacts/engine-full-test.log`，2026-12-19 02:05–02:06）→ `ENGINE REGRESSION CHECKS PASSED`：
+  - Pack.All **34 passed**；ActionProbe、FrameOnly、Scripts 9、safe-dispatch nested 1C、decision hooks、D11 native/CoreCLR chain（含 M1 latch + D8 payload echo/validation + 真实 FireWeapon bullet 3 帧飞行）、D8 4 个默认单测、D7 9 个新测试、Mods、type-binding、runtime-skip、pending-delete queue gate 等全部通过。
+  - 全量 **6501 passed / 11 known baseline failed / 605 ignored = 7117 total**；11 个失败均为用户搁置的上游已知基线，无扩展层/新增失败。
+- 归档证据：`docs/acceptance-history/full-win64-runtime-validation-2026-12-18.md`（环境校验/历史实跑；本轮未重启 GUI）、`audit-1c-2026-12-18.md`、`qa-round44-2026-12-18.md`（0 Critical/3 Major/6 Minor/3 Nit）、`qa-round44-fixes-2026-12-18.md`、`d6-hardening-2026-12-18.md`、`core-fix-1c-2026-12-18.md`。
 - 基准沿用 Round 39/40 release 口径（本轮未重跑）：`bench-backends` NativeAOT 17.47ms / Rust-native 18.15 / CoreCLR 19.83 / TS wasm 38.80 / Rust wasm 40.56 / Lua 80.63；`bench-scripts` 61.2→136.5 µs/tick；`bench-gating` none 2.28ms / frame-only 1.24ms / techno-update 1.47ms。Lua/TS wasm 为官方预构建外部模块（仓库外 `artifacts/bench-modules/`）。
 
 ## 当前状态 / 后续
 
-- **D20**：CLOSED（用户确认 1C：真值读取、无 overlay、延迟命令、固定安全点 FIFO；Round 43 加固 Remove 递归/重复与决策 16/17 只读）。
-- **D11**：CLOSED（多 pack 按加载顺序依次生效；16/17/22/23 result 顺序链式，写/通知 1C FIFO）。
+- **D20**：CLOSED（1C + Remove 递归/重复防护 + 16/17 只读 + Round 44 pending-delete 实体写闸门）；浅校验/可观测性/22/23 未只读等为文档化边界。
+- **D11**：CLOSED（顺序链式 + Round 44 同包 handledEver latch；旧预编译 pack 需重编）。
+- **D8**：PARTIAL；Launch payload 80B 扩展/双层校验/真实 bullet 飞行完成；elapsed 绝对帧、引用/per-type 过滤、旧 pack 兼容等为后续。
+- **D7**：PARTIAL；ObjectCreated 顺序、Hook20/21 1-based frame、FrameEnd resume 漏发、Hook18 notice/tests 与文档完成；Hook20 非 DP Triggers head/Hook18 cell target/Hook5 清理后时序等仍为原型。
 - **D17**：CLOSED（项目名 Oreo）。
-- **D1/D12**：D1 OPEN，D12 PARTIAL；Phase A headless VUI1 切片已落地并接入 build，真实 `[VeraUI]`/GPU/输入 Phase B 待 extension-enabled Oreo.exe/上游源码。
-- **D6**：PARTIAL；loader NULL/失败回退、CoreCLR hashes 覆盖、ext_probe 发现/错误加固已完成；完整 app 自动拉起/状态提示/真实对局扩展 E2E、shutdown/unload 仍待 extension-enabled exe/后续。
-- **D19**：ENV（等上游提供完整源码/资产；`I:\Oreo-CnCNet-V2-Fix2-Full-Win64` 仅作真实运行环境，不做逆向提取作为正式来源）。
-- **D3/D4**：D3 PARTIAL（真实环境验证与历史实跑证据；本轮未重启 GUI/未做存读档回归）；D4 WAIVED（11 个上游已知基线用户确认先搁置，不阻塞、不允许新增）。
+- **D1/D12**：D1 OPEN、D12 PARTIAL；Phase A headless VUI1 自检 **116 passed / 0 failed**（含 Round 44 QA m4/m5/m6 修复）；真实 `[VeraUI]`/GPU/输入 Phase B 待 extension-enabled Oreo.exe/上游源码。
+- **D6**：PARTIAL；Round 44 QA M2/fixtures/hash 别名修复完成；完整 app 自动拉起/状态提示/真实对局扩展 E2E、shutdown/unload 仍待可加载构建。
+- **D19**：ENV（等上游提供完整源码/资产；Full-Win64 仅真实运行环境，不做逆向提取为正式来源）。
+- **D3/D4**：D3 PARTIAL（环境校验+历史实跑证据，本轮未重启 GUI/未做存读档回归）；D4 WAIVED（11 个上游已知基线先搁置，不阻塞、不允许新增）。
 - **D10**：DEFERRED（本阶段仅 Windows x64）；**D16**：preview helper 保留不扩展；**CI** 暂不启用。
-- **D7/D8 与审计遗留**：D7 精确时序、D8 Launch payload data/flags/origin 对齐、部分 Action 入队浅校验/可观测性（AddMoney Get、Modify handle 查询）及 22/23 写入只读评估、旧预编译 pack 链式兼容等记录为后续项；详见 `docs/acceptance-history/audit-1c-2026-12-18.md` 与 `specs/api/README.md`。
+- **后续建议**：D8 剩余 elapsed/引用/per-type 过滤与旧预编译 pack 兼容、D7 更深 native 时序对齐、浅校验/可观测性/19 Action 后置断言补强、真实 UI Phase B/D6 真机 E2E（待 extension-enabled Oreo.exe/上游源码）。
 
 ## 说明
 
 - `I:\vera` 为 `Oreo.Extensions.Sharp`（main，public），`I:\vera\Oreo` 为独立 fork（feature-charptext）；`Oreo/` 被根仓库 ignore，作为独立 git 仓库维护。
-- 详细轮次记录见 `DEVIATIONS.md` 末尾 Round 42/43；历史轮次只作历史。
+- 详细轮次记录见 `DEVIATIONS.md` 末尾 Round 42–44；历史轮次只作历史。

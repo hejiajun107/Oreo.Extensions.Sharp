@@ -143,7 +143,9 @@ public abstract record UiSubmitOp;
 /// <summary>
 /// Client event kinds. Values 0..9 mirror Oreo wasm-ext <c>client_event</c>
 /// (client.rs / RFC 0001 appendix 4.6). <see cref="FocusChanged"/> is a bridge
-/// v1 extension: Oreo's wasm client has no focus event.
+/// v1 extension: Oreo's wasm client has no focus event. Other numeric values
+/// are preserved by the codec for forward compatibility and ignored by
+/// <c>UiBridge.Dispatch</c> in Phase A.
 /// </summary>
 public enum UiEventKind
 {

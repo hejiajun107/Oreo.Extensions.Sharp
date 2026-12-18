@@ -87,6 +87,9 @@ internal static class Program
             RunMvpPointerScenario();
             RunKeyboardScenario();
             RunMultiNodeScenario();
+            RunTransactionRollbackChecks();
+            RunGhostAndDetachChecks();
+            RunRendererBoundsChecks();
             RunDeterminismChecks();
         }
         catch (Exception ex)
@@ -254,6 +257,25 @@ internal static class Program
         Array.Copy(source, copy, source.Length);
         copy[^1] = value;
         return copy;
+    }
+
+    /// <summary>
+    /// Test-only way to simulate an external tree removal without changing the
+    /// frozen UiNode API: Children returns the live backing List as
+    /// IReadOnlyList, so a caller can still remove from it.
+    /// </summary>
+    private static bool RemoveChildDirectly(UiNode parent, UiNode child) =>
+        parent.Children is List<UiNode> live && live.Remove(child);
+
+    private static int CountNonClearPixels(byte[] rgb, UiColor clear)
+    {
+        var count = 0;
+        for (var offset = 0; offset < rgb.Length; offset += 3)
+        {
+            if (rgb[offset] != clear.R || rgb[offset + 1] != clear.G || rgb[offset + 2] != clear.B)
+                count++;
+        }
+        return count;
     }
 
     // -------------------------------------------------------------- scenarios
@@ -1171,6 +1193,351 @@ internal static class Program
             "host/remove-parent-removes-subtree",
             r.Host.NodeCount == 0 && r.Host.Paint(55).Commands.Count == 0 && r.Host.PendingEventCount == 0,
             "root removal drops all remaining descendants");
+    }
+
+    private static void RunTransactionRollbackChecks()
+    {
+        Section("Sync transaction rollback: failed Sync consumes no frame or serial");
+        var root = new UiNode("", new UiRect(0, 0, Width, Height));
+        var title = new UiNode("title", new UiRect(20, 20, 190, 24), "Shield");
+        root.Add(title);
+        var bridge = new UiBridge(root);
+
+        var firstThrew = false;
+        try
+        {
+            bridge.Sync();
+        }
+        catch (InvalidOperationException)
+        {
+            firstThrew = true;
+        }
+        Check(
+            "rollback/first-sync-failure-throws-and-consumes-nothing",
+            firstThrew && bridge.Frame == 0 && bridge.NodeCount == 0 &&
+            !bridge.TryGetSerial(root, out _) && !bridge.TryGetSerial(title, out _),
+            $"frame={bridge.Frame} nodes={bridge.NodeCount}");
+
+        root.Name = "panel";
+        var first = bridge.Sync();
+        Check(
+            "rollback/retry-after-first-failure-starts-at-frame-1-serial-1",
+            first.Frame == 1 && bridge.Frame == 1 &&
+            first.Ops.Count == 5 &&
+            first.Ops[0] is UiCreateNode { Serial: 1, ParentSerial: 0, Kind: UiNodeKind.Panel } &&
+            first.Ops[1] == new UiSetText(1, UiProp.Name, "panel") &&
+            first.Ops[2] is UiCreateNode { Serial: 2, ParentSerial: 1, Kind: UiNodeKind.Text } &&
+            first.Ops[3] == new UiSetText(2, UiProp.Name, "title") &&
+            first.Ops[4] == new UiSetText(2, UiProp.Label, "Shield") &&
+            bridge.TryGetSerial(root, out var rootSerial) && rootSerial == 1 &&
+            bridge.TryGetSerial(title, out var titleSerial) && titleSerial == 2 &&
+            bridge.NodeCount == 2,
+            "frame=1 serials panel=1 title=2");
+
+        var host = new UiHeadlessHost(Width, Height);
+        host.ApplySubmit((UiSubmitFrame)UiWire.Decode(UiWire.Encode(first)));
+        var extra = new UiNode("extra", new UiRect(100, 70, 80, 24), "OK");
+        var bad = new UiNode("", new UiRect(20, 52, 100, 32), "Bad") { Interactive = true };
+        root.Add(extra);
+        root.Add(bad);
+        var midThrew = false;
+        try
+        {
+            bridge.Sync();
+        }
+        catch (InvalidOperationException)
+        {
+            midThrew = true;
+        }
+        Check(
+            "rollback/mid-session-failure-leaves-frame-serial-mappings-untouched",
+            midThrew && bridge.Frame == 1 && bridge.NodeCount == 2 &&
+            !bridge.TryGetSerial(extra, out _) && !bridge.TryGetSerial(bad, out _) &&
+            host.NodeCount == 2,
+            $"frame={bridge.Frame} bridgeNodes={bridge.NodeCount} hostNodes={host.NodeCount}");
+
+        bad.Name = "bad";
+        var retry = bridge.Sync();
+        var retryKindSequence = new[] { typeof(UiCreateNode), typeof(UiSetText), typeof(UiSetText), typeof(UiCreateNode), typeof(UiSetText), typeof(UiSetText) };
+        Check(
+            "rollback/retry-continues-contiguously-at-frame-2-serial-3",
+            retry.Frame == 2 && bridge.Frame == 2 && retry.Ops.Count == 6 &&
+            retry.Ops[0] is UiCreateNode { Serial: 3, ParentSerial: 1, Kind: UiNodeKind.Text } &&
+            retry.Ops[1] == new UiSetText(3, UiProp.Name, "extra") &&
+            retry.Ops[2] == new UiSetText(3, UiProp.Label, "OK") &&
+            retry.Ops[3] is UiCreateNode { Serial: 4, ParentSerial: 1, Kind: UiNodeKind.Button } &&
+            retry.Ops[4] == new UiSetText(4, UiProp.Name, "bad") &&
+            retry.Ops[5] == new UiSetText(4, UiProp.Label, "Bad") &&
+            retry.Ops.Select(op => op.GetType()).SequenceEqual(retryKindSequence) &&
+            bridge.NodeCount == 4 &&
+            bridge.TryGetSerial(extra, out var extraSerial) && extraSerial == 3 &&
+            bridge.TryGetSerial(bad, out var badSerial) && badSerial == 4,
+            "frame=2 serials extra=3 bad=4 (no gap)");
+        host.ApplySubmit((UiSubmitFrame)UiWire.Decode(UiWire.Encode(retry)));
+        var paint = host.Paint(3);
+        Check(
+            "rollback/retry-frame-applies-cleanly",
+            host.NodeCount == 4 && host.FindByName("extra")?.Serial == 3 && host.FindByName("bad")?.Serial == 4 &&
+            paint.Commands.Count == 5 &&
+            paint.Commands.Select(c => c.Node).SequenceEqual(new[] { 1, 2, 3, 4, 4 }) &&
+            paint.Commands[2] == new UiPaintCommand(3, UiPaintOpKind.Text, new UiPixelRect(100, 70, 80, 24), White, "OK") &&
+            paint.Commands[4] == new UiPaintCommand(4, UiPaintOpKind.Text, new UiPixelRect(20, 52, 100, 32), White, "Bad"),
+            "host nodes 4; paint panel/title/extra/bad");
+    }
+
+    private static void RunGhostAndDetachChecks()
+    {
+        Section("Ghost nodes: stale events rejected, Remove emitted, names reused");
+        var a = CreateMvp();
+        var (aFirst, _) = Submit(a.Bridge, a.Host);
+        var oldButton = a.Button;
+        var removedFromChildren = RemoveChildDirectly(a.Root, oldButton);
+        var staleClick = ClickEv(3);
+        var staleAcceptedBeforeSync = a.Bridge.Dispatch(staleClick);
+        Check(
+            "ghost/externally-removed-node-stale-click-rejected-before-sync",
+            aFirst.Frame == 1 && removedFromChildren && !staleAcceptedBeforeSync &&
+            a.Bridge.Clicks == 0 && oldButton.Text == "Toggle" &&
+            !a.Bridge.TryGetSerial(oldButton, out _) && !a.Bridge.TryGetNode(3, out _) &&
+            a.Bridge.NodeCount == 3 && a.Host.NodeCount == 3 && a.Host.FindNode(3) != null,
+            "stale Click(ref=3) rejected; host still holds node until Sync emits Remove");
+
+        // Add the same-named replacement BEFORE Sync: Remove must precede Create.
+        var replacementClicks = 0;
+        var replacement = new UiNode("button", new UiRect(20, 52, 100, 32), "Retry") { Interactive = true, Focusable = true };
+        replacement.OnClick = node =>
+        {
+            replacementClicks++;
+            node.Text = "Clicked";
+        };
+        a.Root.Add(replacement);
+        var (aSecond, _) = Submit(a.Bridge, a.Host);
+        Check(
+            "ghost/sync-emits-remove-then-create-reusing-name",
+            aSecond.Frame == 2 && aSecond.Ops.Count == 4 &&
+            aSecond.Ops[0] == new UiRemoveNode(3) &&
+            aSecond.Ops[1] is UiCreateNode { Serial: 4, ParentSerial: 1, Kind: UiNodeKind.Button } &&
+            aSecond.Ops[2] == new UiSetText(4, UiProp.Name, "button") &&
+            aSecond.Ops[3] == new UiSetText(4, UiProp.Label, "Retry"),
+            "ops: Remove(3), Create(4,parent=1,Button), Name 'button', Label 'Retry'");
+        Check(
+            "ghost/host-state-after-replacement-sync",
+            a.Host.NodeCount == 3 && a.Host.FindNode(3) == null && a.Host.FindByName("button")?.Serial == 4 &&
+            a.Host.FindNode(4)?.Label == "Retry" && a.Bridge.NodeCount == 3 &&
+            !a.Bridge.TryGetSerial(oldButton, out _) && !a.Bridge.TryGetNode(3, out _) &&
+            a.Bridge.TryGetSerial(replacement, out var replacementSerial) && replacementSerial == 4 &&
+            a.Bridge.TryGetNode(4, out var resolvedReplacement) && ReferenceEquals(resolvedReplacement, replacement),
+            "old serial 3 pruned; name 'button' now owned by serial 4");
+        var ghostPaint = a.Host.Paint(2);
+        Check(
+            "ghost/paint-shows-replacement-only",
+            ghostPaint.Commands.Count == 4 &&
+            ghostPaint.Commands[2] == new UiPaintCommand(4, UiPaintOpKind.Fill, ButtonRect, PanelColor) &&
+            ghostPaint.Commands[3] == new UiPaintCommand(4, UiPaintOpKind.Text, ButtonRect, White, "Retry") &&
+            !ghostPaint.Commands.Any(c => c.Node == 3),
+            "node-3 commands gone; node-4 Retry fill+text present");
+        var staleAfterSync = a.Bridge.Dispatch(staleClick);
+        var replacementAccepted = a.Bridge.Dispatch(ClickEv(4));
+        Check(
+            "ghost/stale-click-still-rejected-new-node-click-accepted",
+            !staleAfterSync && replacementAccepted && a.Bridge.Clicks == 1 && replacementClicks == 1 &&
+            replacement.Text == "Clicked" && oldButton.Text == "Toggle" &&
+            ReferenceEquals(a.Bridge.LastClicked, replacement),
+            "old OnClick not invoked; replacement OnClick invoked; Clicks=1");
+        a.Bridge.Dispatch(new UiClientEvent(UiEventKind.Hover, 0, UiNodeRefs.Create(3), -1, 1));
+        a.Bridge.Dispatch(new UiClientEvent(UiEventKind.FocusChanged, 0, UiNodeRefs.Create(3), -1, 1));
+        Check(
+            "ghost/stale-hover-focus-events-ignored",
+            a.Bridge.Hover == null && a.Bridge.Focused == null,
+            "ghost Hover enter and FocusChanged(ref=3) ignored");
+
+        // Detach API: immediate stale rejection/state clearing, Remove next Sync.
+        var g = CreateMulti();
+        Submit(g.Bridge, g.Host);
+        g.Host.PointerMove(180, 68);
+        var (gHoverEv, _) = Poll(g.Host, g.Bridge, 2);
+        g.Host.PointerDown(180, 68);
+        var (gFocusEv, _) = Poll(g.Host, g.Bridge, 3);
+        g.Host.PointerUp(180, 68);
+        var (gClickEv, _) = Poll(g.Host, g.Bridge, 4);
+        Check(
+            "detach/fixture-has-active-hover-focus-click",
+            gHoverEv.Events.SequenceEqual(new[] { HoverEv(4, 1) }) &&
+            gFocusEv.Events.SequenceEqual(new[] { FocusEv(4) }) &&
+            gClickEv.Events.SequenceEqual(new[] { ClickEv(4) }) &&
+            g.ClicksB == 1 && g.Bridge.Clicks == 1 && g.ButtonB.Text == "HELD" &&
+            ReferenceEquals(g.Bridge.Hover, g.ButtonB) && ReferenceEquals(g.Bridge.Focused, g.ButtonB) &&
+            ReferenceEquals(g.Bridge.LastClicked, g.ButtonB) &&
+            g.Host.HoverSerial == 4 && g.Host.FocusedSerial == 4 && g.Host.PressedSerial == 0,
+            "hold clicked; hover/focus/lastClicked all point at hold");
+        var detached = g.Bridge.Detach(g.ButtonB);
+        var detachedAgain = g.Bridge.Detach(g.ButtonB);
+        var staleDetachedClick = g.Bridge.Dispatch(ClickEv(4));
+        Check(
+            "detach/immediate-state-cleared-and-stale-click-rejected",
+            detached && !detachedAgain && !staleDetachedClick &&
+            g.ClicksB == 1 && g.Bridge.Clicks == 1 && g.ButtonB.Text == "HELD" &&
+            g.Bridge.Hover == null && g.Bridge.Focused == null && g.Bridge.LastClicked == null &&
+            !g.Bridge.TryGetSerial(g.ButtonB, out _) && !g.Bridge.TryGetNode(4, out _) &&
+            g.Bridge.NodeCount == 4 && g.Host.NodeCount == 4 && g.Host.FindNode(4) != null,
+            "Detach true then false; stale Click/Focus/Hover rejected; host still holds node until Sync");
+        CheckThrows<InvalidOperationException>("detach/root-is-rejected", () => g.Bridge.Detach(g.Root));
+        Check(
+            "detach/unattached-node-returns-false",
+            !g.Bridge.Detach(new UiNode("orphan", new UiRect(0, 0, 10, 10))),
+            "node outside Root is not marked detached");
+        var (gSecond, _) = Submit(g.Bridge, g.Host);
+        Check(
+            "detach/sync-emits-remove-for-old-serial",
+            gSecond.Frame == 2 && gSecond.Ops.Count == 1 && gSecond.Ops[0] == new UiRemoveNode(4) &&
+            g.Bridge.NodeCount == 3 && g.Host.NodeCount == 3 && g.Host.FindNode(4) == null &&
+            !g.Bridge.TryGetSerial(g.ButtonB, out _) && !g.Bridge.TryGetNode(4, out _),
+            "frame=2 ops=[Remove(4)]; host and bridge drop serial 4");
+        var (gReconcileEv, _) = Poll(g.Host, g.Bridge, 5);
+        Check(
+            "detach/host-reconcile-events-remain-benign",
+            gReconcileEv.Events.SequenceEqual(new[] { HoverEv(4, 0), FocusEv(0) }) &&
+            g.Host.HoverSerial == 0 && g.Host.FocusedSerial == 0 &&
+            g.Bridge.Hover == null && g.Bridge.Focused == null,
+            "host queues Hover leave(ref=4)+FocusChanged(ref=0); bridge already clean");
+        var gPaint = g.Host.Paint(6);
+        Check(
+            "detach/host-paint-omits-detached-node",
+            gPaint.Commands.Count == 4 && gPaint.Commands.Select(c => c.Node).SequenceEqual(new[] { 1, 2, 3, 3 }) &&
+            !gPaint.Commands.Any(c => c.Node == 4),
+            "paint only panel/title/toggle");
+        var recycledClicks = 0;
+        var recycled = new UiNode("hold", new UiRect(140, 52, 80, 32), "NEW") { Interactive = true, Focusable = true };
+        recycled.OnClick = node =>
+        {
+            recycledClicks++;
+            node.Text = "DONE";
+        };
+        g.Root.Add(recycled);
+        var (gThird, _) = Submit(g.Bridge, g.Host);
+        Check(
+            "detach/name-reused-by-new-serial-after-remove",
+            gThird.Frame == 3 && gThird.Ops.Count == 3 &&
+            gThird.Ops[0] is UiCreateNode { Serial: 5, ParentSerial: 1, Kind: UiNodeKind.Button } &&
+            gThird.Ops[1] == new UiSetText(5, UiProp.Name, "hold") &&
+            gThird.Ops[2] == new UiSetText(5, UiProp.Label, "NEW") &&
+            g.Host.NodeCount == 4 && g.Host.FindByName("hold")?.Serial == 5 && g.Bridge.NodeCount == 4 &&
+            g.Bridge.TryGetSerial(recycled, out var recycledSerial) && recycledSerial == 5 &&
+            !g.Bridge.TryGetSerial(g.ButtonB, out _),
+            "new serial 5 reuses name 'hold' after Remove(4) was applied");
+        var recycledClickAccepted = g.Bridge.Dispatch(ClickEv(5));
+        Check(
+            "detach/reused-name-click-targets-new-node",
+            recycledClickAccepted && recycledClicks == 1 && recycled.Text == "DONE" &&
+            g.ButtonB.Text == "HELD" && g.ClicksB == 1 && g.Bridge.Clicks == 2 &&
+            ReferenceEquals(g.Bridge.LastClicked, recycled),
+            "new callback ran; detached old callback untouched");
+
+        // Detaching a parent emits only the topmost Remove and frees all names.
+        var sRoot = new UiNode("panel", new UiRect(0, 0, Width, Height));
+        var group = new UiNode("group", new UiRect(10, 10, 100, 80));
+        var inner = new UiNode("inner", new UiRect(20, 20, 60, 20), "IN");
+        group.Add(inner);
+        sRoot.Add(group);
+        var sBridge = new UiBridge(sRoot);
+        var sHost = new UiHeadlessHost(Width, Height);
+        var (sFirst, _) = Submit(sBridge, sHost);
+        var groupSerial = sBridge.TryGetSerial(group, out var gs) ? gs : 0;
+        var innerSerial = sBridge.TryGetSerial(inner, out var ins) ? ins : 0;
+        var groupDetached = sBridge.Detach(group);
+        var staleGroupClick = sBridge.Dispatch(ClickEv(2));
+        var staleInnerClick = sBridge.Dispatch(ClickEv(3));
+        Check(
+            "detach/subtree-old-events-rejected-immediately",
+            sFirst.Frame == 1 && groupSerial == 2 && innerSerial == 3 && groupDetached &&
+            !staleGroupClick && !staleInnerClick &&
+            !sBridge.TryGetSerial(group, out _) && !sBridge.TryGetSerial(inner, out _) &&
+            !sBridge.TryGetNode(3, out _) && sBridge.NodeCount == 3,
+            "group=2, inner=3 inactive immediately; Detach consumes no serial");
+        // A failed Sync must not consume the pending ghost Remove.
+        sRoot.Name = "";
+        var ghostFailureThrew = false;
+        try
+        {
+            sBridge.Sync();
+        }
+        catch (InvalidOperationException)
+        {
+            ghostFailureThrew = true;
+        }
+        Check(
+            "detach/pending-ghost-remove-survives-failed-sync",
+            ghostFailureThrew && sBridge.Frame == 1 && sBridge.NodeCount == 3 && sHost.NodeCount == 3,
+            "failed retry leaves ghost serials 2/3 pending, frame still 1");
+        sRoot.Name = "panel";
+        var (sSecond, _) = Submit(sBridge, sHost);
+        var sPaint = sHost.Paint(2);
+        Check(
+            "detach/subtree-emits-single-topmost-remove",
+            sSecond.Frame == 2 && sSecond.Ops.Count == 1 && sSecond.Ops[0] == new UiRemoveNode(2) &&
+            sBridge.NodeCount == 1 && sHost.NodeCount == 1 &&
+            sHost.FindNode(2) == null && sHost.FindNode(3) == null &&
+            sPaint.Commands.Count == 1 && sPaint.Commands[0].Node == 1,
+            "only Remove(2) emitted; host removes descendants; bridge drops serials 2 and 3");
+        var group2 = new UiNode("group", new UiRect(10, 10, 100, 80));
+        group2.Add(new UiNode("inner", new UiRect(20, 20, 60, 20), "IN2"));
+        sRoot.Add(group2);
+        var (sThird, _) = Submit(sBridge, sHost);
+        Check(
+            "detach/subtree-names-reusable-after-remove",
+            sThird.Frame == 3 && sThird.Ops.Count == 5 &&
+            sThird.Ops[0] is UiCreateNode { Serial: 4, ParentSerial: 1, Kind: UiNodeKind.Panel } &&
+            sThird.Ops[1] == new UiSetText(4, UiProp.Name, "group") &&
+            sThird.Ops[2] is UiCreateNode { Serial: 5, ParentSerial: 4, Kind: UiNodeKind.Text } &&
+            sThird.Ops[3] == new UiSetText(5, UiProp.Name, "inner") &&
+            sThird.Ops[4] == new UiSetText(5, UiProp.Label, "IN2") &&
+            sHost.NodeCount == 3 && sHost.FindByName("group")?.Serial == 4 && sHost.FindByName("inner")?.Serial == 5 &&
+            sBridge.NodeCount == 3,
+            "new serials 4/5 reuse names group/inner");
+    }
+
+    private static void RunRendererBoundsChecks()
+    {
+        Section("Reference renderer: Int64 text layout and extreme paint rects");
+        var extreme = new UiPaintFrame(99, new[]
+        {
+            // Old unchecked Int32 center math wrapped this to startX=43 (visible).
+            new UiPaintCommand(1, UiPaintOpKind.Text, new UiPixelRect(-1073741740, 20, int.MinValue, 30), White, "Toggled", Align: 1),
+            // Right alignment and Y offset near Int32.MaxValue must not wrap.
+            new UiPaintCommand(2, UiPaintOpKind.Text, new UiPixelRect(int.MaxValue, 40, int.MaxValue, 20), White, "Toggled", Align: 2),
+            new UiPaintCommand(3, UiPaintOpKind.Text, new UiPixelRect(20, int.MaxValue, 100, int.MaxValue), White, "Toggled", Align: 0),
+            // Left alignment uses rect.X/Y only: extreme width/height still draws T.
+            new UiPaintCommand(4, UiPaintOpKind.Text, new UiPixelRect(10, 20, int.MaxValue, int.MaxValue), White, "T", Align: 0),
+        });
+        var decoded = (UiPaintFrame)UiWire.Decode(UiWire.Encode(extreme));
+        var rgb = UiReferenceRenderer.RenderRgb(decoded, Width, Height, UiReferenceTheme.Default);
+        var ppm = UiReferenceRenderer.RenderPpm(decoded, Width, Height, UiReferenceTheme.Default);
+        var clear = UiReferenceTheme.Default.ViewportClear;
+        Check(
+            "renderer/extreme-text-rects-clip-without-int-wrap",
+            rgb.Length == Width * Height * 3 && ppm.Length == 15 + Width * Height * 3 &&
+            CountNonClearPixels(rgb, clear) == 44 && // one 5x7 'T' at scale 2 = 11 cells * 4 px
+            PixelIs(rgb, Width, 10, 24, 255, 255, 255) &&
+            PixelIs(rgb, Width, 19, 24, 255, 255, 255) &&
+            PixelIs(rgb, Width, 20, 24, clear.R, clear.G, clear.B) &&
+            PixelIs(rgb, Width, 10, 38, clear.R, clear.G, clear.B) &&
+            PixelIs(rgb, Width, 43, 24, clear.R, clear.G, clear.B), // old wrapped glyph position
+            "extreme widths/heights/y clip cleanly; only the normal 'T' renders (44 px)");
+
+        var aligned = new UiPaintFrame(100, new[]
+        {
+            new UiPaintCommand(1, UiPaintOpKind.Text, new UiPixelRect(10, 10, 100, 20), White, "T", Align: 1),
+            new UiPaintCommand(2, UiPaintOpKind.Text, new UiPixelRect(10, 40, 100, 20), White, "T", Align: 2),
+            new UiPaintCommand(3, UiPaintOpKind.Text, new UiPixelRect(10, 70, 100, 20), White, "T", Align: 0),
+        });
+        var alignedRgb = UiReferenceRenderer.RenderRgb(aligned, Width, Height, UiReferenceTheme.Default);
+        Check(
+            "renderer/aligned-text-normal-rects-unchanged",
+            CountNonClearPixels(alignedRgb, clear) == 132 && // three 44-pixel 'T' glyphs
+            PixelIs(alignedRgb, Width, 55, 14, 255, 255, 255) && // center: 10 + (100 - 10) / 2
+            PixelIs(alignedRgb, Width, 100, 44, 255, 255, 255) && // right: 10 + 100 - 10
+            PixelIs(alignedRgb, Width, 10, 74, 255, 255, 255), // left: 10
+            "normal-rect left/center/right starts remain 10 / 55 / 100, 44 px each");
     }
 
     private static void RunDeterminismChecks()

@@ -10,7 +10,11 @@ namespace Oreo.UiHeadless;
 /// It exists only so headless tests can turn a draw list into pixels and
 /// compare hashes; it is not an Oreo renderer and has no GPU dependency. The
 /// bitmap font is the same limited 5x7 glyph set as the frozen
-/// UiSoftwareRenderer prototype (unknown characters advance blank).
+/// UiSoftwareRenderer prototype (unknown characters advance blank). Text
+/// layout uses Int64 arithmetic and clips glyphs to viewport ∩ clip, so
+/// arbitrary Int32 paint rects (including Int32.MinValue/MaxValue extents)
+/// never wrap or write outside the RGB buffer; extreme rects simply place
+/// their glyphs outside the clipped area and draw nothing.
 /// </summary>
 internal static class UiReferenceRenderer
 {
@@ -118,18 +122,29 @@ internal static class UiReferenceRenderer
         }
     }
 
+    /// <summary>
+    /// Draws bitmap text clipped to <paramref name="area"/> (already
+    /// viewport ∩ clip). Widths, offsets and glyph positions are computed in
+    /// <see cref="long"/>: paint rects arrive from the wire as arbitrary Int32
+    /// values, so centering or right-aligning on extreme widths must not wrap
+    /// (which could move glyphs to unintended visible positions). Glyphs whose
+    /// computed position falls outside the clipped area are skipped; normal
+    /// rects inside the viewport keep byte-identical pixels.
+    /// </summary>
     private static void DrawText(byte[] pixels, int width, UiPixelRect rect, string? text, UiColor color, int align, UiPixelRect area)
     {
         if (string.IsNullOrEmpty(text) || color.A == 0)
             return;
-        var textWidth = text.Length * Advance - Scale;
+        var textWidth = (long)text.Length * Advance - Scale;
         var startX = align switch
         {
-            1 => rect.X + (rect.Width - textWidth) / 2,
-            2 => rect.X + rect.Width - textWidth,
-            _ => rect.X,
+            1 => (long)rect.X + ((long)rect.Width - textWidth) / 2,
+            2 => (long)rect.X + rect.Width - textWidth,
+            _ => (long)rect.X,
         };
-        var startY = rect.Y + 4;
+        var startY = (long)rect.Y + 4;
+        var areaRight = (long)area.X + area.Width;
+        var areaBottom = (long)area.Y + area.Height;
         var x = startX;
         foreach (var raw in text)
         {
@@ -147,9 +162,10 @@ internal static class UiReferenceRenderer
                             {
                                 var px = x + col * Scale + sx;
                                 var py = startY + row * Scale + sy;
-                                if (px < area.X || py < area.Y || px >= area.X + area.Width || py >= area.Y + area.Height)
+                                if (px < area.X || py < area.Y || px >= areaRight || py >= areaBottom)
                                     continue;
-                                Blend(pixels, (py * width + px) * 3, color);
+                                // px/py passed the clip bounds (inside the viewport).
+                                Blend(pixels, ((int)py * width + (int)px) * 3, color);
                             }
                         }
                     }

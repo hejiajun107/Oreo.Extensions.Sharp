@@ -15,6 +15,16 @@ namespace ChainBetaDemo;
 /// PositionX, sets Data1 and keeps every other accumulated field. Hook 23:
 /// raises Speed by 0.5, sets Param1=33 and moves the second waypoint's X from
 /// 400 to 450 while keeping Alpha's Kind/PointCount/Param0/other points.
+///
+/// M1 same-pack handled-latch probe (opaque Subject 0xBAD0_0000_0000_0001,
+/// never a real object id): Beta is the first component (C1) of this pack and
+/// handles a raw payload under that subject, then Gamma (C2, same pack)
+/// clears its own copy of Handled. The generated pack dispatch must keep the
+/// handled decision. Triggers: Hook 16/17 Damage 50 -> 41; Hook 22 Elapsed
+/// 50 raw proposal (Flags 2, velocity (10,11,12), position (7,8,9), data
+/// (0xD22,0xD23)); Hook 23 Source 150 raw one-waypoint path (11,22,33) at
+/// speed 65536. With a prior pack (Alpha) handling 100/11/Source 101, Beta
+/// chains as usual and Gamma clears instead of continuing.
 /// </summary>
 [OreoExtension(Id = "demo.chain.beta", Version = "1.0.0", Schema = 1)]
 [OreoHookBinding(
@@ -28,6 +38,8 @@ public partial class ChainBetaComponent : OreoExtensionBase
 {
     private const long TargetCell = 0x0002_0000_0007_0007L;
     private const long TargetHealth = 250;
+    /// <summary>Opaque subject used by the M1 same-pack handled-latch probe.</summary>
+    internal const ulong SamePackClearSubject = 0xBAD0_0000_0000_0001UL;
 
     private ExtensionContext? _context;
 
@@ -53,6 +65,15 @@ public partial class ChainBetaComponent : OreoExtensionBase
 
     public override void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call)
     {
+        // M1: C1 handles a raw damage 50 under the probe subject; Gamma (C2)
+        // then clears Handled. 85 (prior Alpha handled 100 -> 90) and 41
+        // (raw 50) must both survive Gamma's clear.
+        if (call.Subject == SamePackClearSubject && call.Damage == 50)
+        {
+            call.Damage = 41;
+            call.Handled = true;
+            return;
+        }
         if (call.Handled && call.Damage == 90)
         {
             call.Damage = 85;
@@ -62,6 +83,12 @@ public partial class ChainBetaComponent : OreoExtensionBase
 
     public override void OnTakeDamage(ref TakeDamageCall call)
     {
+        if (call.Subject == SamePackClearSubject && call.Damage == 50)
+        {
+            call.Damage = 41;
+            call.Handled = true;
+            return;
+        }
         if (call.Handled && call.Damage == 80)
         {
             call.Damage = 75;
@@ -71,6 +98,20 @@ public partial class ChainBetaComponent : OreoExtensionBase
 
     public override void OnProjectileFrame(ref ProjectileFrameCall call)
     {
+        if (!call.Handled && call.Subject == SamePackClearSubject && call.Elapsed == 50)
+        {
+            call.Flags = 2; // SET_VELOCITY, then Gamma clears Handled
+            call.VelocityX = 10 << 16;
+            call.VelocityY = 11 << 16;
+            call.VelocityZ = 12 << 16;
+            call.PositionX = 7;
+            call.PositionY = 8;
+            call.PositionZ = 9;
+            call.Data0 = 0xD22UL;
+            call.Data1 = 0xD23UL;
+            call.Handled = true;
+            return;
+        }
         if (!call.Handled || call.Flags != 2) return;
         call.Flags |= 4; // keep SET_VELOCITY, add SET_POSITION
         call.VelocityY += 1 << 16;
@@ -81,6 +122,23 @@ public partial class ChainBetaComponent : OreoExtensionBase
 
     public override void OnLaunch(ref LaunchCall call)
     {
+        if (!call.Handled && call.Subject == SamePackClearSubject && call.Source == 150)
+        {
+            // Raw launch under the probe subject: one waypoint at (11,22,33)
+            // at 1 lepton/frame; Gamma clears Handled afterwards.
+            call.Kind = 3; // waypoints
+            call.PointCount = 1;
+            call.Speed = 65536;
+            call.Param0 = 0;
+            call.Param1 = 0;
+            var rawPoints = new long[48];
+            rawPoints[0] = 11;
+            rawPoints[1] = 22;
+            rawPoints[2] = 33;
+            call.Points = rawPoints;
+            call.Handled = true;
+            return;
+        }
         var points = call.Points;
         if (!call.Handled || call.Kind != 3 || points == null) return;
         call.Speed += 32768;
