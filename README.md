@@ -96,8 +96,9 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 ## 当前状态
 
 - 当前全量基线：**6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
-- 已落地：Projectile/生命周期 GameSnapshot 垂直切片、显式 `[OreoGlobal]`/`[OreoTypeBinding]` 类型范围契约（subject hook 缺 scope 报 OREO001）、引擎类型哈希、runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT + CoreCLR）、SuperWeapon generation + D9 snapshot layout 迁移、API schema 同步、self-contained 打包与基准刷新。
-- 环境阻塞：D3/D4（真实零售/11 基线）、D19（client 专有资产，上游公开分支/Releases 已穷尽）、D20（实现侧契约、待产品确认）。详见 `NIGHTLY-ACCEPTANCE.md` 与 `DEVIATIONS.md`。
+- 已落地：Projectile/生命周期 GameSnapshot 垂直切片、显式 `[OreoGlobal]`/`[OreoTypeBinding]` 类型范围契约（subject hook 缺 scope 报 OREO001）、D20 1C 延迟命令/真值读取契约、引擎类型哈希、runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT + CoreCLR）、SuperWeapon generation + D9 snapshot layout 迁移、API schema 同步、self-contained 打包与基准刷新。
+- 主要阻塞：D3/D4（真实零售运行验证/11 个上游已知基线）、D19（client 编译期源码资产；Full-Win64 仅能提供运行环境与部分外部资产）。D20 已按用户确认的 1C 落地（真值读取、无 overlay、延迟命令、固定安全点、FIFO drain）。详见 `NIGHTLY-ACCEPTANCE.md` 与 `DEVIATIONS.md`。
+
 
 
 

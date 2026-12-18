@@ -111,6 +111,8 @@ public sealed unsafe class ExtensionContext
 
     /// <summary>
     /// Reads an object property through the host (API schema property ids).
+    /// D20 1C: during a Hook callback this always returns the authoritative
+    /// read-only world value; queued mutations are never overlaid on Get.
     /// Returns false when no host callback is installed, the object is
     /// unavailable, or the property is unsupported.
     /// </summary>
@@ -125,8 +127,11 @@ public sealed unsafe class ExtensionContext
     }
 
     /// <summary>
-    /// Writes an object property through the host. Currently Health is the
-    /// supported writable property; unsupported properties return false.
+    /// Queues an object property write for the safe-point drain (D20 1C).
+    /// Returns true when the write was accepted for the queue; the same
+    /// callback's Get still returns the old authoritative value. Real effect
+    /// is visible on the next Hook notification / tick. Unsupported properties
+    /// or invalid targets return false.
     /// </summary>
     public bool TrySetProperty(ulong subject, int property, long value)
     {
@@ -135,8 +140,12 @@ public sealed unsafe class ExtensionContext
     }
 
     /// <summary>
-    /// Runs a host action on a target object. Returns false when the host
-    /// lacks the callback or the action/target is unsupported.
+    /// Queues a host action on a target object for the safe-point drain
+    /// (D20 1C). Returns true when the action was accepted; <paramref name="result"/>
+    /// is the accepted receipt (1) for queued actions, or the immediate value
+    /// for Log only. It is never a projected Health/credits/mission/type, a
+    /// provisional token or a real created-object/modifier handle. Returns
+    /// false when the host lacks the callback or validation fails.
     /// </summary>
     public bool TryAction(int action, ulong target, long value, out long result)
     {
@@ -149,10 +158,12 @@ public sealed unsafe class ExtensionContext
     }
 
     /// <summary>
-    /// Adds a timed modifier directly through the host modify callback
-    /// (property id, ModifierOp 0=Add/1=Multiply/2=Override, fixed value,
-    /// frames; negative frames = unlimited, optional source object reference
-    /// and exclusion group). Returns the modifier handle.
+    /// Queues a timed modifier through the host modify callback (property id,
+    /// ModifierOp 0=Add/1=Multiply/2=Override, fixed value, frames; negative
+    /// frames = unlimited, optional source object reference and exclusion
+    /// group). D20 1C: returns true when queued; <paramref name="handle"/> is
+    /// only the accepted receipt (1) in the callback, not the real modifier
+    /// handle, which is bound at the safe-point drain.
     /// </summary>
     public bool TryModify(ulong subject, int property, int op, long value, int frames,
         ulong source, int group, out long handle)

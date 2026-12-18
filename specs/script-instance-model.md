@@ -222,3 +222,12 @@ public abstract class OreoScript : OreoExtensionBase
 > - 新增 `OreoGlobalAttribute`：`[OreoGlobal(HookTechnoUpdate)]` 显式处理该 Hook 全部类型，无参=所有 Hook/全部类型。subject hooks 6..=11 上绑定但既无 `OreoGlobal` 又无 `OreoTypeBinding` 的组件由生成器报 `OREO001` 编译错误；不再隐式接受全部。
 > - 生成器按显式声明生成 `IsHookBound`/capability mask/`AcceptsSubjectType`/`OreoExtAcceptsSubject`；混合 pack 与 runtime skip 语义只由显式声明决定。样例 `ScriptDemo`/probes/`ProjectileComponent`/`ShieldComponent` 等补 `[OreoGlobal]`，`TypeBindingProbe`/`TypeOnlyProbe` 保持 GRIZ 类型绑定。
 > - 验证：临时坏样例触发 `OREO001` 并清理；`build-and-test.ps1` 全绿；`test-engine.ps1 -Full` 全绿（6484/11/605，7100 total）。
+
+---
+
+## Round 42（2026-12-18）：D20 1C 最终写语义（取代早期 staged overlay 设计）
+
+- 用户确认 **1C**：回调内 `Get` 始终读只读世界的权威真值，**不做 staged overlay**；Host 写操作仅入队并返回 accepted receipt（写 Action/Modify 回执 `1`、Log 立即返回值；Set 状态 0），不返回投影 Health/credits/raw mission/type、provisional token 或真实 handle。
+- 固定提交点：当前 Hook 通知（全部 runtime/组件回调）返回后，在安全点执行 FIFO drain；下一 Hook/下一对象/下一 tick 及后续引擎 AI 看到提交结果。嵌套 Hook 有独立 SafeFrame。`CreateObject`/`Modify` 的真实 id/handle 只在 drain 绑定，后续阶段观察/使用。
+- 多步写→读→再写：拆成明确阶段（当前默认下一 Hook 或下一 tick；不新增同步 post-commit Hook/ABI；预览须独立 Preview API）。
+- 代码/测试：`ext_native.rs` 移除 staged/provisional 机制；`deferred_commit_contract_v0`、`safe_dispatch_nested_deferred_commit`、ActionProbe/SafeDispatch 探针迁移并通过 `build-and-test` 与 `test-engine -Full`。

@@ -218,3 +218,12 @@
   - `ScriptManager.ReadState` 先清 pending、更新同 key 活实例，再静默移除不在读入状态内的 stale Attached（不调用 `OnRemove`），解决旧状态回滚/热加载残留新 attach 脚本的问题；新增 `ScriptManager.BindScript` 工厂注册，fresh runtime 读档时 attached 条目用工厂立即实例化并调用 `OnAttach`（缺工厂退回 pending），`ScriptsDemo`/`ProjectileScriptDemoComponent` 已注册 Counter/Faulty/SuperWeapon/Projectile 工厂。
   - 验证：`artifacts/script-state-check` 直接覆盖 factory/pending/reconcile（bytes=68；stale reconcile 无 `OnRemove` 调用）；引擎新增 `script_state_load_reconciles_stale_attached` 并接入 `test-engine.ps1`（旧态→额外 attach→加载旧态字节一致→重放一 tick 与原后续状态一致）；全量 **6478 passed / 11 baseline failed / 605 ignored**；`bench-scripts.ps1` 复测 16→48 MTNK tick 59.5→156.6 µs/tick、state 1043→2323B、保存 15.2→26.0 µs。
   - D20 状态保持 `PARTIAL`，但文档已明确为“实现侧契约、**待产品确认**”；本轮未新增精确化实现。引擎级类型过滤/订阅表仍待后续。
+
+---
+
+## Round 42（2026-12-18）：D20 1C 最终写语义（取代早期 staged overlay 设计）
+
+- 用户确认 **1C**：回调内 `Get` 始终读只读世界的权威真值，**不做 staged overlay**；Host 写操作仅入队并返回 accepted receipt（写 Action/Modify 回执 `1`、Log 立即返回值；Set 状态 0），不返回投影 Health/credits/raw mission/type、provisional token 或真实 handle。
+- 固定提交点：当前 Hook 通知（全部 runtime/组件回调）返回后，在安全点执行 FIFO drain；下一 Hook/下一对象/下一 tick 及后续引擎 AI 看到提交结果。嵌套 Hook 有独立 SafeFrame。`CreateObject`/`Modify` 的真实 id/handle 只在 drain 绑定，后续阶段观察/使用。
+- 多步写→读→再写：拆成明确阶段（当前默认下一 Hook 或下一 tick；不新增同步 post-commit Hook/ABI；预览须独立 Preview API）。
+- 代码/测试：`ext_native.rs` 移除 staged/provisional 机制；`deferred_commit_contract_v0`、`safe_dispatch_nested_deferred_commit`、ActionProbe/SafeDispatch 探针迁移并通过 `build-and-test` 与 `test-engine -Full`。

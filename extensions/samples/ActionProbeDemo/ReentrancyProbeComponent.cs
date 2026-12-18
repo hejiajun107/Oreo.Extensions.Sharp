@@ -4,9 +4,10 @@ namespace ActionProbeDemo;
 
 /// <summary>
 /// Opt-in reentrancy probe: when the disposable Russian tank at cell (4,4) is
-/// destroyed (inside the Remove Action's UnInit/ObjectDestroyed hook), issue
-/// an AddMoney Host Action to the American house. The engine test asserts the
-/// credits delta includes this nested +777.
+/// destroyed (inside the Remove Action's UnInit/ObjectDestroyed hook), it
+/// queues an AddMoney Host Action to the American house and receives only the
+/// accepted receipt 1. The engine test asserts the final credits delta includes
+/// this nested +777 (applied by the nested safe-frame drain).
 /// </summary>
 [OreoExtension(Id = "demo.reentrancy.probe", Version = "1.0.0", Schema = 1)]
 [OreoGlobal]
@@ -40,7 +41,7 @@ public partial class ReentrancyProbeComponent : OreoExtensionBase
         {
             NestedActions += 1;
             NestedCredits = credits;
-            context.Log($"ReentrancyProbe nested AddMoney credits={credits}");
+            context.Log($"ReentrancyProbe nested AddMoney receipt={credits}");
         }
         else
         {

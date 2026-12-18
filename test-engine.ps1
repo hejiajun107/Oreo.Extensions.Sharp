@@ -140,12 +140,12 @@ try {
     if ($code -ne 0) { $out | Out-Host; throw 'ext_native Mods auto-discovery test failed' }
     Show-TestLines ($out -join "`n")
 
-    Write-Host '=== ext_native safe-dispatch Phase 1 prototype test ==='
+    Write-Host '=== ext_native safe-dispatch nested 1C deferred-commit test ==='
     $env:OREO_EXT_TEST_SAFE_DISPATCH = $technoOnly
-    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::safe_dispatch_phase1_heal_and_staged_health 2>&1
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::safe_dispatch_nested_deferred_commit 2>&1
     $code = $LASTEXITCODE
     Remove-Item Env:OREO_EXT_TEST_SAFE_DISPATCH -ErrorAction SilentlyContinue
-    if ($code -ne 0) { $out | Out-Host; throw 'ext_native safe-dispatch Phase 1 prototype test failed' }
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native safe-dispatch nested deferred-commit test failed' }
     Show-TestLines ($out -join "`n")
 
     Write-Host '=== ext_native decision hooks world-context test ==='

@@ -3,12 +3,17 @@ using Oreo.Extensions;
 namespace TechnoOnlyDemo;
 
 /// <summary>
-/// P1/D14 safe-dispatch prototype probe: on the Russian MTNK at cell (7,7)
-/// it reads Health, queues Heal(+7), reads the staged 257, then queues
-/// Remove(1004). During the safe-point drain the Heal applies first (250→257),
-/// then Remove runs UnInit and fires ObjectDestroyed; the nested callback
-/// reads Health 257, queues Heal(+5) + Heal(+1) (staged 262) in its own safe
-/// frame, and the nested drain applies them before UnInit completes.
+/// D20 1C deferred-commit probe for the nested safe-dispatch path.
+///
+/// On the Russian MTNK at cell (7,7) OnTechnoUpdate reads Health 250, queues
+/// Heal(+7) and Remove(1004), and verifies that Get still reports 250 for the
+/// rest of this callback (no staged overlay). Both writes return only the
+/// accepted receipt 1. At the safe-point drain Heal applies first (250 -> 257)
+/// and then Remove runs UnInit, firing OnObjectDestroyed. The nested callback
+/// reads authoritative Health 257, queues Heal(+5)/Heal(+1), sees 257 again
+/// in the same callback, and pays 7 credits (accepted receipt) only when all
+/// of those 1C observations hold. The nested drain applies both heals before
+/// UnInit completes.
 /// </summary>
 [OreoExtension(Id = "demo.safe.dispatch", Version = "1.0.0", Schema = 1)]
 [OreoHookBinding(OreoAbi.HookTechnoUpdate, OreoAbi.HookObjectDestroyed)]
@@ -26,19 +31,25 @@ public partial class SafeDispatchProbeComponent : OreoExtensionBase
     public long Before;
 
     [SaveField]
-    public long After;
+    public long SameCallbackAfterHeal;
 
     [SaveField]
-    public long Staged;
+    public long HealReceipt;
 
     [SaveField]
-    public long RemovedByAction;
+    public long RemoveReceipt;
 
     [SaveField]
-    public long Removed;
+    public long NestedBefore;
+
+    [SaveField]
+    public long NestedSameCallback;
 
     [SaveField]
     public long NestedHeals;
+
+    [SaveField]
+    public long Removed;
 
     public override void OnRegister(ExtensionContext context)
     {
@@ -58,12 +69,12 @@ public partial class SafeDispatchProbeComponent : OreoExtensionBase
         Ran = 1;
         context.TryGetProperty(call.Subject, OreoProperty.Health, out var before);
         Before = before;
-        if (context.TryAction(OreoAction.Heal, call.Subject, 7, out var after))
-            After = after;
-        context.TryGetProperty(call.Subject, OreoProperty.Health, out var staged);
-        Staged = staged;
-        if (context.TryAction(OreoAction.Remove, call.Subject, 0, out var removed))
-            RemovedByAction = removed;
+        if (context.TryAction(OreoAction.Heal, call.Subject, 7, out var healReceipt))
+            HealReceipt = healReceipt;
+        context.TryGetProperty(call.Subject, OreoProperty.Health, out var sameCallback);
+        SameCallbackAfterHeal = sameCallback;
+        if (context.TryAction(OreoAction.Remove, call.Subject, 0, out var removeReceipt))
+            RemoveReceipt = removeReceipt;
     }
 
     public override void OnObjectDestroyed(ref ObjectDestroyedCall call)
@@ -75,24 +86,28 @@ public partial class SafeDispatchProbeComponent : OreoExtensionBase
             return;
         Removed = 1;
         // The outer Heal was applied by the safe-point drain before Remove ran
-        // UnInit, so the nested read must already see 257 (not 250).
-        if (context.TryGetProperty(call.Subject, OreoProperty.Health, out var nestedBefore)
-            && nestedBefore == 257)
+        // UnInit, so the nested read must already see the authoritative 257.
+        if (Before != 250
+            || SameCallbackAfterHeal != 250
+            || HealReceipt != 1
+            || RemoveReceipt != 1)
+            return;
+        if (!context.TryGetProperty(call.Subject, OreoProperty.Health, out var nestedBefore)
+            || nestedBefore != 257)
+            return;
+        NestedBefore = nestedBefore;
+        var first = context.TryAction(OreoAction.Heal, call.Subject, 5, out var firstReceipt)
+            && firstReceipt == 1;
+        context.TryGetProperty(call.Subject, OreoProperty.Health, out var nestedSame);
+        NestedSameCallback = nestedSame;
+        var second = context.TryAction(OreoAction.Heal, call.Subject, 1, out var secondReceipt)
+            && secondReceipt == 1;
+        if (first && second && NestedSameCallback == 257)
         {
-            if (context.TryAction(OreoAction.Heal, call.Subject, 5, out var nestedAfter)
-                && nestedAfter == 262)
-            {
-                NestedHeals += 1;
-            }
-            if (context.TryGetProperty(call.Subject, OreoProperty.Health, out var nestedStaged)
-                && nestedStaged == 262
-                && context.TryAction(OreoAction.Heal, call.Subject, 1, out _))
-            {
-                NestedHeals += 1;
-                // Observable proof that the nested staged read + queued
-                // Heal(+1) applied at the nested safe point.
-                context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0001L, 7, out _);
-            }
+            NestedHeals = 2;
+            // Observable proof that the nested 1C checks passed and the queued
+            // heals were accepted; AddMoney itself returns only accepted (1).
+            context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0001L, 7, out _);
         }
     }
 }

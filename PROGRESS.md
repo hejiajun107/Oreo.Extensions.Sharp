@@ -1,6 +1,6 @@
 # Oreo C# 扩展层 — 进度总览
 
-更新时间：2026-12-18（Round 41）
+更新时间：2026-12-18（Round 42）
 状态：可行性原型（可验收），继续收敛中
 偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)
 验收摘要：[NIGHTLY-ACCEPTANCE.md](<I:/vera/NIGHTLY-ACCEPTANCE.md>)
@@ -38,7 +38,8 @@
 | Round 38 | 跨文档/产物一致性审计：最终 `build-and-test` 全绿 + `test-engine -Full` 全绿（6484/11/605，7100 total）；确认 D3/D4/D19 ENV、D20 产品确认、混合 pack 语义为仅余记录项 | `artifacts/engine-full-test.log`、`DEVIATIONS.md` Round 38、`NIGHTLY-ACCEPTANCE.md`、`PROGRESS.md` |
 | Round 39 | 基准统一为 release：`bench-gating.ps1` 切换 `cargo test --release` 并复测 none 2.28ms / frame-only 1.24ms / techno-update 1.47ms；README 增加 range/scope 说明并采用 NativeAOT 17.85ms 长跑记录；NIGHTLY/规格同步 | `bench-gating.ps1`、`README.md`、`NIGHTLY-ACCEPTANCE.md`、`specs/`、`DEVIATIONS.md` Round 39 |
 | Round 40 | 核查 `bench-backends` 构建口径：runner/packs/Rust 模块为 release，但 CoreCLR bridge 原为 debug；将 `build-and-test.ps1`/`bench-backends.ps1` 改为 release bridge 并重跑长跑（NativeAOT 17.47ms / Rust-native 18.15 / CoreCLR 19.83 / TS 38.80 / Rust wasm 40.56 / Lua 80.63）；README/NIGHTLY 更新并注明 Lua/TS 预构建限制 | `build-and-test.ps1`、`bench-backends.ps1`、`README.md`、`NIGHTLY-ACCEPTANCE.md`、`DEVIATIONS.md` Round 40 |
-| Round 41 | 显式 `[OreoGlobal]` 契约：SDK 新属性、生成器 OREO001 强制 subject hook 显式 scope、接收表/runtime skip 仅按显式声明；样例迁移；`build-and-test` 与全量回归通过（6484/11/605） | `extensions/src/Oreo.Extensions.Sdk/{Attributes,Component}.cs`、`OreoExtensionGenerator.cs`、`extensions/samples/**`、`specs/api/README.md`、`specs/api/oreo-ext-api-v0.json`、`DEVIATIONS.md` Round 41 |
+| Round 41 | 显式 `[OreoGlobal]` 契约：SDK 新属性、生成器 OREO001 强制 subject hook 显式 scope、接收表/runtime skip 仅按显式声明；样例迁移；`build-and-test` 与全量回归通过（6484/11/605） |
+| Round 42 | D20 1C：读真值/无 overlay/写 admitted receipt/FIFO 安全点 drain；移除 staged 投影与 provisional token；迁移 probes/tests/docs；`build-and-test` 与 `test-engine -Full` 全绿（6484/11/605） | `Oreo/src/sim/ext_native.rs`；`extensions/samples/ActionProbeDemo/*`、`TechnoOnlyDemo/SafeDispatchProbeComponent.cs`、`Oreo.Extensions.Sdk/Component.cs`、`specs/api/*`、`test-engine.ps1`、`DEVIATIONS.md` Round 42 | `extensions/src/Oreo.Extensions.Sdk/{Attributes,Component}.cs`、`OreoExtensionGenerator.cs`、`extensions/samples/**`、`specs/api/README.md`、`specs/api/oreo-ext-api-v0.json`、`DEVIATIONS.md` Round 41 |
 
 ## 当前验证证据（Round 40）
 
@@ -53,7 +54,7 @@
 
 ## 当前未完成 / 待决策
 
-- **D20 产品确认**：v0 staged 语义目前是实现侧契约并已文档化/测试（`staged_readback_contract_v0`）；需用户确认是否接受为 v0 语义（若不接受则另立精确读回设计）。
+- **D20**：用户已确认采用 **1C（deferred-command、真值读取、无 overlay）**（Round 42，CLOSED）；剩余仅真实环境/其他范围项。
 - **D18 剩余**：真实零售/完整对局场景脚本恢复（混合 pack 语义已由 Round 41 显式 `OreoGlobal` 契约确定）。Projectile 已纳入 snapshot 切片（Round 16）；最小引擎辅助类型过滤已落地（Round 17）；Techno/Anim/Bullet Hooks 6/7/8/9/10/11 类型哈希已扩展（Round 21/22）；runtime 级类型跳过已实现（Round 23）；SuperWeapon generation + D9 layout 迁移已落地（Round 24）；generation>0 脚本句柄分离已单测覆盖（Round 26）；Convert/Owner 已纳入 GameSnapshot 恢复/重放切片（Round 27）；Remove 生命周期已纳入快照恢复/重放（Round 28）；generation=1 随 GameSnapshot 恢复断言已加入（Round 30）；原生 CoreCLR bridge 可选导出转发已落地（Round 34）。
 - **D19**：Hook 2/3 仍缺 engine callsite；Round 18–20 补齐 i18n、Unifont、36 个 wgsl 与 6 个跨分支资产；client `cargo check` 仍有 48 条 missing-asset 错误（清单 `docs/acceptance-history/d19-client-missing-assets.txt`；剩余 fxaa/smaa/reshade 等不在上游公开分支，属快照/fork 缺失资产）；保持 PARTIAL/ENV。
 - **D3/D4**：真实零售资产/完整对局与 11 个已知基线失败（ENV）；合成快照的 logic membership/完整 state hash 限制归 D3/D4，不混入扩展层结论。
@@ -64,6 +65,7 @@
 
 - `I:\vera` 现为 `Oreo.Extensions.Sharp` git 仓库（main），`I:\vera\Oreo` 为独立 fork 仓库（feature-charptext）；历史快照阶段的未提交说明已过时。
 - 进度体现在上述源码、测试、`specs/`、`artifacts/` 文件时间戳与日志中；本轮修改记录见 `DEVIATIONS.md` 末尾 Round 12–15。
+
 
 
 

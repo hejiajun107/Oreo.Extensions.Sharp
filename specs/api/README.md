@@ -76,35 +76,17 @@
 
 - **TypeNameHash**: read-only object property id 26; returns FNV-1a 64-bit hash of the interned type name (UTF-8), matching `ScriptManager.HashTypeName` in C#; used by L2 type bindings.
 
-## Staged write semantics (D20 v0 contract, 2026-12-17)
+## Deferred-command write semantics (D20 1C contract, 2026-12-18)
 
-**Status: implementation-side v0 contract, pending product confirmation.** The implementation and tests currently adopt staged write semantics for Host writes made inside a safe Hook callback rather than promising exact read-your-writes. This section describes the implemented contract; the user/product owner has not yet explicitly accepted it as the final product decision. Exact projections remain a future, per-need D20 item.
+**Status: accepted by the user on 2026-12-18 as D20 1C.** During a safe Hook callback the world is read-only and **reads are always authoritative**: `Get` returns the current world value and never overlays a queued write. Mutations are deferred commands applied at one fixed safe point after the Hook notification returns. The same-callback staged/projected values, arithmetic damage guesses, raw-mission/type projections and provisional tokens of the earlier v0 implementation have been removed.
 
-- During a Hook callback the engine world is read-only. `Set`, all 19 Actions and the standalone `modify` Host callback validate against that read-only world, enqueue a `SafeCommand`, and return `0` / **accepted** (or a projection described below). Nothing is written until the callback returns and the safe-point drain applies queued commands in FIFO order. Nested Hooks get their own safe frame/queue.
-- `Get` reads the read-only world first and overlays the latest staged value for the same `(subject, property)` when one exists. Staged overlays exist for: `Health(3)` (Heal/Damage/Set Health/Set HealthPercent), `HealthPercent(5)`, `Owner(1)`, `Mission(12)`, `Cell(9)` (Teleport), `Type(0)` (Convert), `Rank(14)` and `Ammo(16)` (Host Set). Credits have no Get property; `AddMoney` returns accumulated staged credits.
-- Authoritative engine state (warhead/armor settlement, clamp, same-mission queue nuance, created object identity, modifier handle, real Type handle) is visible only **after** the callback returns and the drain runs.
-
-| Host call | Returned in callback | Staged Get (`same callback`) | Precision / approximation |
-|---|---|---|---|
-| `Log(1034)` | `value` | — | immediate, exact |
-| `Heal(1007)` | projected Health (`current/staged + amount`) | Health = projection | arithmetic projection; clamp/actual heal at drain |
-| `Damage(1006)` | `1` (accepted) | Health = `current/staged - value` (saturating) | **approximate** vs engine damage settlement (warhead/armor/shield) |
-| `AddMoney(1015)` | accumulated staged credits | — | staged sum; house economy changes at drain |
-| `SetMission(1009)` | requested raw mission id | Mission = requested | **approximate**: queued same-mission `-1` nuance not emulated |
-| `SetOwner(1017)` / Set Owner | `1` / `0` accepted | Owner = requested | request value staged; real owner change at drain |
-| `Teleport(1010)` | `1` | Cell = requested | request value staged; real warp at drain |
-| `Convert(1035)` | `1` | Type = requested target type ref if the target type name is interned, else a distinct provisional value | real conversion at drain; provisional fallback is **approximate** |
-| `CreateObject(1008)` | positive **provisional token** | — | token is not a real object id; real id bound only at drain |
-| `Modify(1022)` / `TryModify` | positive **provisional token** | — | token is not a real modifier handle; real handle bound only at drain |
-| `Set` Health/HealthPercent/Owner/Mission/Rank/Ammo | `0` accepted | corresponding property overlay | request/validated value staged; engine effect at drain |
-| Remove/Kill/FireWeapon/AttachAnim/SpawnAnim/DetonateWarhead/AllowType/LaunchSuperWeapon/SetVar | `1` (accepted where valid) | none | queued only; world unchanged until drain |
-
-**Author guidance:** use the callback return value for acceptance, not as an engine-settled readback. Do not rely on same-callback `Get` matching what the drain will settle; read authoritative values after the Hook returns (next frame/Hook). Exact readback for a specific projection should be designed and tested only when a real feature requires it (D20 remains `PARTIAL`).
-
-
-
-
-
+- **Reads**: `Get` reads the read-only world only. If a Hook callback queues `Damage(10)` while Health is 100, a second `Get(Health)` in that same callback still returns 100 (the authoritative pre-commit value). There is no read-your-writes overlay.
+- **Writes**: `Set`, all 19 Actions and the standalone `modify` callback validate against the read-only world, enqueue a `SafeCommand` and apply nothing until drain. They return only acceptance: `host_action`/`TryAction` writes and `TryModify` return accepted receipt `1` (status 0); `host_set`/`TrySetProperty` return accepted status 0; `Log(1034)` remains immediate and returns its passed value. `CreateObject(1008)` and `Modify(1022)` receipts are **not** object ids or modifier handles; the real id/handle is bound only at drain.
+- **Commit point**: after the current Hook notification returns (for a subject Hook: after all runtimes/components for that Hook invocation), the engine drops the read-only guard and drains the frame's queue FIFO with `&mut Simulation`, using the engine's real settlement rules (warhead/armor/shield/death, economy, mission queue, conversion, object/modifier creation). Nested Hooks raised during drain (e.g. `Remove` → `ObjectDestroyed`) run in their own safe frame and drain at their own safe point before the outer drain continues. The next Hook notification, next object or next tick sees the committed state; engine AI following the Hook sees the effects too.
+- **Multi-step operations**: 1C uses explicit phases. Within a tick, queue commands in `OnTechnoUpdate`/one Hook and read the committed result in `OnTechnoLateUpdate` or another later Hook; otherwise use the next tick. The first 1C cut does not add a synthetic post-commit Hook/ABI; add one later only if a real feature needs write→observe→write inside the same tick. A distinct `Preview`/`DryRun` API may be added later if product needs prediction; it must never be mixed into `Get` or mutation return values.
+- **Author guidance**: plan one phase per "write then observe": in phase N read authoritative state and enqueue commands; the current Hook notification finishes; the engine drains; in phase N+1 (later Hook or next tick) read authoritative results and issue further commands. Never treat `TryAction(..., out result)`/`TryModify(..., out handle)` as final values in the same callback. `CreateObject`/`Modify` results are resolved after drain (e.g. via later queries or `ObjectCreated` events); provisional tokens are gone.
+- **Why**: this removes the "is Get real or predicted?" ambiguity of both 1A (staged overlay) and 1B (exact same-callback readback). 1A was rejected because its overlays disagreed with engine settlement; 1B was rejected because exact enqueue-time settlement would duplicate engine rules (warhead/armor/shield/death/mission/IDs/modifiers) and still not be final after later queued commands. 1C is deterministic, aligns with Vera's phase/command/deferred-drain game logic, and keeps D14's memory safety. DP-style scripts that directly read after a native write need their write→observe steps split across phases; pure read→decide→queue scripts port directly.
+- **Tests**: `deferred_commit_contract_v0` locks authoritative reads + accepted receipts + FIFO drain; `safe_dispatch_nested_deferred_commit` covers nested Remove→ObjectDestroyed with authoritative Health 257 inside the nested callback; `runs_real_frames_with_action_probe_damage_and_kill` exercises the real ActionProbe packs under 1C (same-callback Health unchanged after queueing Damage; actions verified on later callbacks); `safe_queue_consistency_missing_and_duplicate_targets` keeps FIFO/stale-target consistency. `test-engine.ps1` runs the renamed nested safe-dispatch test.
 ## Engine-assisted subject type scope (`[OreoGlobal]` / `[OreoTypeBinding]`, Round 17–41)
 
 - **Explicit scope on subject hooks 6..=11** (Round 41): a component that is bound to any of the type-filterable hooks 6 (`TechnoUpdate`), 7 (`TechnoLateUpdate`), 8 (`AnimUpdate`), 9 (`AnimLateUpdate`), 10 (`BulletUpdate`) or 11 (`BulletLateUpdate`) must explicitly declare its subject scope:
@@ -118,4 +100,6 @@
 - **Runtime-level skip (`oreo_ext_accepts_subject`, Round 23/34)**: generated runtimes export an optional `oreo_ext_accepts_subject(uint hookId, ulong typeNameHash) -> int`. For Hooks 6..=11 it returns 1 when any bound component explicitly accepts the type (`[OreoGlobal]` → all types, or matching `[OreoTypeBinding]` hashes), otherwise 0; non-subject hooks return 1 (the engine never queries them for type skipping). The engine loads the symbol optionally and skips `oreo_ext_dispatch` for a runtime when the export returns 0. Old generators/packs and older bridges lack the export (`None`) and keep the legacy per-component fallback; the current native CoreCLR bridge (Round 34) optionally resolves `OreoExtAcceptsSubject` from each managed pack and exports the aggregate. No `OreoRuntimeDescriptor`/`OreoHookCall` ABI size change and no SDK binding scan table.
 - `Pack.TypeBindingOnly` (`TypeOnlyDemo`) is a single GRIZ-bound Hook-6 component: `runtime_skip_type_bound_pack` verifies MTNK reaches neither the runtime nor credits (dispatch count 0) while GRIZ enters once (+1 credit). `Pack.Scripts` proves the explicit mixed-pack case: `ScriptDemoComponent` declares `[OreoGlobal(HookTechnoUpdate)]`, so the runtime is entered for MTNK (where `ScriptDemo` runs and `TypeBindingProbe` is filtered out) — the runtime skip is now governed by explicit declarations only.
 - The CoreCLR managed facade `OreoManagedEntry.AcceptsSubject(hookId, typeNameHash)` forwards to the generated export for managed hosts that do not load the native symbol; `CoreClrHost` asserts `AcceptsSubject(FrameEnd, 0) == 1` for the current managed packs.
+
+
 

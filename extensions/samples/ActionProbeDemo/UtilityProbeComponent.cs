@@ -3,10 +3,12 @@ using Oreo.Extensions;
 namespace ActionProbeDemo;
 
 /// <summary>
-/// Opt-in engine integration probe for utility actions. On the American test
-/// tank it runs Modify -> DetonateWarhead -> AllowType -> SetVar ->
-/// CreateObject; the created Russian MTNK remains, so an entity count of one
-/// after the action probe kills the original proves every step succeeded.
+/// D20 1C engine integration probe for utility actions. On the American test
+/// tank it queues Modify -> DetonateWarhead -> AllowType -> SetVar ->
+/// CreateObject; every queued action returns only the accepted receipt 1. The
+/// created Russian MTNK is materialized at the safe-point drain and remains,
+/// so an entity count of one after the action probe kills the original proves
+/// every step succeeded.
 /// </summary>
 [OreoExtension(Id = "demo.action.utility_probe", Version = "1.0.0", Schema = 1)]
 [OreoGlobal]
@@ -31,12 +33,12 @@ public partial class UtilityProbeComponent : OreoExtensionBase
             || owner != 140737488355329L)
             return;
         Runs += 1;
-        // FirepowerMultiplier Add 1.0; result handle must be positive.
+        // FirepowerMultiplier Add 1.0; accepted receipt is 1 (not a handle).
         if (!context.TryAction(OreoAction.Modify, call.Subject,
                 unchecked((long)0xFFFF_0027_0001_0000UL), out var modifier)
-            || modifier <= 0)
+            || modifier != 1)
         {
-            context.Log($"UtilityProbe modify failed handle={modifier}");
+            context.Log($"UtilityProbe modify failed receipt={modifier}");
             return;
         }
         if (!context.TryAction(OreoAction.DetonateWarhead, 0x0002_0000_000C_000C, 5, out _))
@@ -74,13 +76,14 @@ public partial class UtilityProbeComponent : OreoExtensionBase
             context.Log("UtilityProbe set var failed");
             return;
         }
-        // Create Russian (house 0) MTNK (type 0) at cell (5,5).
+        // Create Russian (house 0) MTNK (type 0) at cell (5,5); accepted
+        // receipt 1 is not an entity id (the real object exists after drain).
         if (!context.TryAction(OreoAction.CreateObject, 0x0002_0000_0005_0005, 0, out var created)
-            || created <= 0)
+            || created != 1)
         {
-            context.Log($"UtilityProbe create failed id={created}");
+            context.Log($"UtilityProbe create failed receipt={created}");
             return;
         }
-        context.Log($"UtilityProbe all ok created={created}");
+        context.Log($"UtilityProbe all queued receipts ok created={created}");
     }
 }

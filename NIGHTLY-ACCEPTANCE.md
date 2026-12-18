@@ -1,6 +1,6 @@
 # Oreo C# 扩展层 — 当前验收状态
 
-更新时间：2026-12-18（Round 41：显式 [OreoGlobal] 类型范围契约；D17 项目名 Oreo 已确认）
+更新时间：2026-12-18（Round 42：D20 1C deferred-command / 真值读取 / 无 overlay 契约落地；D17 已确认）
 工作区：`I:\vera`
 结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
 历史归档：Round 15 及以前版本移至 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.round15.md` / `.round13.md` / `.round12.md`（更早：`.pre-round12.md`）；详细偏差维护日志移至 `docs/acceptance-history/DEVIATIONS-history-round11.md`（Round 12–16 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
@@ -17,7 +17,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 | 引擎回归（全量） | 通过（11 known baseline） | `test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`；Pack.All 26 passed、manifest 1、ActionProbe 1、FrameOnly 1、Scripts 9（含 reconcile/snapshot/snapshot projectile）、Mods 1、safe 1、decision 1、type-binding 1、runtime-skip 1；全量 **6484 passed / 11 failed / 605 ignored**（`artifacts/engine-full-test.log` 已更新；11 失败为 D4 已知基线） |
 | CoreCLR self-contained 分发 | 通过 | `package-selfcontained.ps1` → `SELF-CONTAINED CORECLR LAYOUT PASSED`；无外部 env 自动选择 `layout=self-contained`；`save/load determinism: PASS` |
 | 脚本路径 P0 + 恢复闭环 + 垂直切片 + 最小类型过滤（D18） | 已完成 Round 12–17 整改；Round 18 generation 试验回退；D18 仍 PARTIAL | `ScriptManager` 按 handle 分桶；`OnSaveState`/`OnLoadState` 边界钩子；二进制状态 v3；`ScriptsDemo`/`ProjectileScriptDemoComponent`/`TypeBindingProbeComponent` 状态持久化与工厂恢复；`ReadState` 静默清理 stale Attached；`artifacts/script-state-check` 通过；引擎脚本专项 9 个 + type-binding 1 个通过；Round 17 `[OreoTypeBinding]` + `Reserved0` 引擎哈希过滤使 `TypeBindingProbeComponent` 不再读取 TypeNameHash/扫描 SDK 表（`type_binding_auto_attach_by_type_name` 仍 +22，证明 MTNK 被过滤、GRIZ 放行；descriptor/运行时级跳过未做）；`script_snapshot_replay_with_type_binding` 覆盖 MTNK+GRIZ+SuperWeaponScript；`script_snapshot_projectile_replay` 覆盖飞行中 ProjectileScript（首帧 +3、快照恢复、重放不重复支付）；两切片均经 `GameSnapshot::load_validated`；合成 arena 需重同步 logic membership，扩展状态/credits 一致，全量 state hash 不复现（D3/D4）；修正 `runs_real_frames_with_native_hooks_and_state_hash` 为 `load_validated` 真正恢复扩展状态；`bench-scripts.ps1` 见 §3 |
-| D20 staged 语义 | 实现侧契约 + 测试；**待产品确认**；PARTIAL | 契约见 `specs/api/README.md`「Staged write semantics (D20 v0 contract)」与 `specs/reentrancy-safety-rfc.md`；新增 `staged_readback_contract_v0`（只读世界/staged 投影/Damage 算术近似/SetMission raw id/provisional token/drain 应用）；用户尚未明确确认接受 v0 staged 语义，确认前不作为既成产品决策 |
+| D20 写语义 | **CLOSED（用户确认 1C，Round 42）**：回调内 `Get` 永远读取权威真值；Set/19 Actions/Modify 只入队并返回 accepted receipt（写=1、Set=0、Log 立即值），不返回投影或 provisional token；`CreateObject`/`Modify` receipt 不是真实 id/handle；当前 Hook 通知全部回调返回后安全点 FIFO drain，下一 Hook/下一 tick 及后续引擎 AI 可见真实结果；嵌套 Hook 独立 SafeFrame。1A/1B 已否决；连续写→读→再写按明确阶段（Update→LateUpdate/下一 tick，当前不新增 post-commit Hook） | `specs/api/README.md` D20 1C；`specs/reentrancy-safety-rfc.md`；`ext_native.rs`；`deferred_commit_contract_v0`、`safe_dispatch_nested_deferred_commit`、ActionProbe 测试；`build-and-test` 与全量回归通过（6484/11/605，7100 total） | 后续真实功能需要同 tick 写→读→再写时再评估同步 post-commit Hook；Preview 如需要须独立 API |
 | D19 Hook 2/3 | **PARTIAL（ENV 阻塞）**，不再记为 CLOSED | Hook 1/16/17 world 上下文已修复并有测试；Hook 2/3 仍无 schema/callsite，客户端构建因缺 `src/i18n/vera20k.en.ini` 受阻；需完整环境接回 |
 | 并行门控（D15 CLOSED） | 通过 | `bench-gating.ps1`（48 MTNK × 12 tick，release test profile，2 轮取 min）：none **2.28ms** / frame-only **1.24ms** / techno-update **1.47ms**（2026-12-18 release 刷新；仅门控语义验证，毫秒差异不作性能排序）；`binds_techno_update` 仅在 techno-update 为 true |
 | 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner/packs/bridge（Lua/TS wasm 使用官方提供版本，放在仓库外本地 `artifacts/bench-modules/`，脚本不重建）；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
@@ -68,7 +68,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
   - D16 SDK 过早抽象（GameObject/协程/OnRender 冻结为 preview）；
   - **D18 实例脚本**（Round 12 P0 + Round 13 恢复闭环 + Round 14–16 垂直切片 + Round 17 最小类型过滤完成；Round 18 SuperWeapon generation 试验因 snapshot layout/迁移基线失败回退；Round 21/22 补齐 Bullet(10/11) 与 Anim(8/9) 类型哈希；Round 23 新增 runtime 级跳过（optional `oreo_ext_accepts_subject`，`Pack.TypeBindingOnly`/`runtime_skip_type_bound_pack`）；Round 24 完成 D9 layout 迁移（0x990D_9F3C→0xA070_B1DF，旧布局补 generation 字段）与 SuperWeapon generation（Hook 13 payload/SDK Generation、句柄 `(generation<<48)|...`、`grant_generation_increments_only_when_regranted`）；Round 25 新增前布局 generation 迁移测试 `superweapon_generation_previous_layout_omits_field`；Round 26 扩展 `superweapon_script_instance_launch` 以 `7 * Launches` 支付验证 generation>0 新句柄/新脚本实例（同 gen0 复用 +21、gen1 新实例 +28）；Round 27 将 Convert/Owner 生命周期纳入 `script_snapshot_replay_with_type_binding`（快照 +4 Russian/+35 American，tick3 +44/+35，恢复/重放 state 一致）；Round 28 再纳入 Remove 生命周期（(4,4) OnRemove +5；快照 +9/+35，tick3 +49/+35，恢复/重放 state 一致）；Round 30 以 generation=1 断言 GameSnapshot 恢复后超级武器 generation 与脚本句柄状态保持（state2/state3 与 +35/+9→+49 断言不变）；Round 31 同步 `specs/api/oreo-ext-api-v0.json`：Hook 13 payload 增 `generation:u64`，notes 记录 optional `oreo_ext_accepts_subject` 导出；Round 32 复验 `package-selfcontained.ps1` 通过（runtime 10.0.16、bridge probes/552B state/determinism），上游 Releases 仅安装包无源码资产，D19 仍 ENV；Round 33 为 `OreoManagedEntry` 增 `AcceptsSubject` 并由 CoreCLR 托管宿主探针断言 FrameEnd 接受（ALL PROBES PASSED）；Round 34 原生 CoreCLR bridge 可选加载并转发 `OreoExtAcceptsSubject` 为 `oreo_ext_accepts_subject`（旧 pack 缺省回退逐组件过滤；bridge/engine 全量回归通过）；Round 35 以新 bridge 重跑 `package-selfcontained.ps1` 通过并校验三处 bridge SHA-256 一致（`B74BBFD7...`）；Round 37 为 bridge `accepts_subject` 多 pack 聚合/旧 pack fallback 增加 3 个 Rust 单测并由 `build-and-test` 执行（3 passed）；Round 38 跨文档/产物最终审计完成；Round 41 以显式 `OreoGlobal`/`OreoTypeBinding` 取代隐式全接受（缺少 scope 报 OREO001，混合 pack 语义由显式声明决定），build-and-test 与全量回归通过（6484/11/605，7100 total）；余真实场景垂直切片；D3/D4/D19 ENV 与 D20 产品确认仍阻塞）；
   - **D19 Hook 2/3**（PARTIAL/ENV 阻塞，见 §2）；
-  - **D20 staged 投影**（实现侧 v0 契约已文档化+测试；**待用户/产品确认**接受 staged 语义；确认后精确化按需）。
+  - **D20 写语义**（已按 1C 关闭，Round 42）：真值 `Get`、无 overlay、写为延迟命令只返回 accepted receipt、固定安全点 FIFO drain；不再保留 staged 投影/provisional token。连续写→读→再写走明确下一阶段；动作探针与嵌套 safe-dispatch 测试已迁移并通过。
 - **OPEN**：D1（真实 Oreo `[VeraUI]`/GPU/输入接入）、D10（CoreCLR bridge 仅 Windows x64）。（D17 已于 2026-12-18 CLOSED：项目名即 Oreo，现有 `Oreo*` 公共命名正式保留。）
 - **ENV**：D3（真实零售对局/存档回归，缺完整 Oreo 环境/零售资产）、D4（11 个已知基线失败，需上游夹具/基线；当前 6484/11/605）。
 
@@ -76,7 +76,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 
 1. **D18 垂直切片继续收口**：Round 14–16 已覆盖 TypeBinding/Counter/TypeBound/SuperWeapon/Faulty/Projectile 实例 + GameSnapshot 校验加载/重放（扩展状态/credits 一致）；下一步补完整渲染/字体资产推进 D19/client build，评估混合 pack/CoreCLR runtime 跳过与 D9 迁移后的 SuperWeapon generation，以及真实零售/完整对局场景（D3/D4），以及带 `state_hash` 的真实规模脚本基准；合成快照的全量模拟 state hash 差异/ logic membership 缺口应归因到 D3/D4，不混入扩展层结论。
 2. **D19 恢复**：在完整 Oreo 工程环境补齐缺失的 client 资产（当前剩余 48 条 missing-asset 错误涉及的 fxaa/smaa/model_resolve/reshade 等不在上游公开分支，需 fork/完整构建资产）后，把 Hook 2/3 从 `deferred_hooks` 恢复回 schema + 引擎 callsite + 生命周期测试；在此之前保持 PARTIAL/ENV 阻塞记录。
-3. **D20 产品确认**：请用户/产品方确认是否接受 v0 staged 语义；若接受，仅当垂直切片依赖时精确化特定投影（Damage 结算预览、SetMission 队列结果、稳定 handle/预留 id）；若不接受，另立精确读回设计并暂不把近似语义当契约。
+3. **D20 已确认（Round 42：1C）**：不再待确认；后续仅当真实功能需要同 tick 写→读→再写时评估同步 post-commit Hook，预览需求走独立 Preview API。
 4. **真实环境回归（D3/D4）**：完整 Oreo/零售资产下跑真实对局与存档；处理 11 个基线失败；当前快照外的事项保留 ENV 记录。
 5. **UI/文档**：D1 按 `specs/ui-integration.md` Phase A/B 推进；命名已确认（项目名 Oreo，D17 CLOSED，不再迁移 Oreo 前缀）；保持 DEVIATIONS/NIGHTLY/API/基准范围同步。当前测试证据：`build-and-test.ps1`（8 packs）、`test-engine.ps1 -Full`（6484/11/605）、`package-selfcontained.ps1`、`bench-scripts.ps1` 与 `artifacts/script-state-check` 均通过。
 
@@ -102,6 +102,7 @@ cd I:\vera
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
 - 公共 API/生成标识采用正式项目名 **Oreo**（`OreoExtension`/`OreoTypeBinding`/`OreoScript` 等，D17 于 2026-12-18 CLOSED），不再做命名迁移。
+
 
 
 
