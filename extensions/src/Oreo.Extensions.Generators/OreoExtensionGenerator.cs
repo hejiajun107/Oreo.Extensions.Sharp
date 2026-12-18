@@ -11,6 +11,24 @@ namespace Oreo.Extensions.Generators;
 [Generator]
 public sealed class OreoExtensionGenerator : IIncrementalGenerator
 {
+    private static readonly uint[] TypeFilteredHooks = { 6, 7, 8, 9, 10, 11 };
+
+    private static readonly DiagnosticDescriptor MissingTypeScope = new(
+        "OREO001",
+        "Explicit subject type scope required",
+        "Component '{0}' binds subject hook {1} without [OreoGlobal] or [OreoTypeBinding]; declare [OreoGlobal(OreoAbi.Hook...)] to handle all subject types or [OreoTypeBinding(...)] for specific types",
+        "Oreo.Extensions",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private sealed class ComponentScope
+    {
+        public HashSet<uint> Hooks { get; } = new();
+        public HashSet<uint> GlobalHooks { get; } = new();
+        public bool GlobalAll { get; set; }
+        public Dictionary<uint, HashSet<ulong>> TypeHashes { get; } = new();
+    }
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         var input = context.CompilationProvider.Combine(context.AnalyzerConfigOptionsProvider);
@@ -24,6 +42,7 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         var saveAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.SaveFieldAttribute");
         var bindingAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoHookBindingAttribute");
         var typeBindingAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoTypeBindingAttribute");
+        var globalAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoGlobalAttribute");
         var baseSym = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoExtensionBase");
         var ifaceSym = compilation.GetTypeByMetadataName("Oreo.Extensions.IOreoExtensionComponent");
         if (extensionAttr == null || saveAttr == null || baseSym == null || ifaceSym == null)
@@ -38,7 +57,7 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         accessor.AppendLine("using System;");
         accessor.AppendLine("using System.IO;");
         foreach (var type in sourceComponents)
-            EmitAccessor(accessor, type, extensionAttr, saveAttr, bindingAttr, typeBindingAttr);
+            EmitAccessor(accessor, type, extensionAttr, saveAttr, bindingAttr, typeBindingAttr, globalAttr, context);
 
         if (accessor.Length > 0)
             context.AddSource("OreoExtensions.Accessors.g.cs", SourceText.From(accessor.ToString(), Encoding.UTF8));
@@ -79,7 +98,7 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         }
 
         var runtimeCode = new StringBuilder();
-        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind);
+        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind);
         context.AddSource("OreoExtensions.Runtime.g.cs", SourceText.From(runtimeCode.ToString(), Encoding.UTF8));
     }
 
@@ -160,8 +179,105 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
             : type.ContainingNamespace.ToDisplayString();
     }
 
+    private static ComponentScope ParseScope(INamedTypeSymbol type, INamedTypeSymbol? bindingAttr,
+        INamedTypeSymbol? typeBindingAttr, INamedTypeSymbol? globalAttr)
+    {
+        var scope = new ComponentScope();
+        HashSet<uint>? explicitHooks = null;
+        if (bindingAttr != null)
+        {
+            var binding = GetAttribute(type, bindingAttr);
+            if (binding != null
+                && binding.ConstructorArguments.Length > 0
+                && binding.ConstructorArguments[0].Kind == TypedConstantKind.Array)
+            {
+                var values = binding.ConstructorArguments[0].Values;
+                if (values.Length > 0)
+                {
+                    explicitHooks = new HashSet<uint>();
+                    foreach (var value in values)
+                        explicitHooks.Add(Convert.ToUInt32(value.Value));
+                }
+            }
+        }
+        if (globalAttr != null)
+        {
+            foreach (var attr in type.GetAttributes()
+                .Where(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, globalAttr)))
+            {
+                var parsed = new List<uint>();
+                foreach (var arg in attr.ConstructorArguments)
+                {
+                    if (arg.Kind == TypedConstantKind.Array)
+                    {
+                        foreach (var value in arg.Values)
+                            parsed.Add(Convert.ToUInt32(value.Value));
+                    }
+                    else if (arg.Kind == TypedConstantKind.Primitive && arg.Value != null)
+                    {
+                        parsed.Add(Convert.ToUInt32(arg.Value));
+                    }
+                }
+                if (parsed.Count == 0)
+                    scope.GlobalAll = true;
+                else
+                    foreach (var hook in parsed)
+                        scope.GlobalHooks.Add(hook);
+            }
+        }
+        if (typeBindingAttr != null)
+        {
+            foreach (var attr in type.GetAttributes()
+                .Where(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, typeBindingAttr)))
+            {
+                uint hookId = 6u;
+                string? typeName = null;
+                foreach (var arg in attr.ConstructorArguments)
+                {
+                    if (arg.Kind == TypedConstantKind.Primitive && arg.Value is string s)
+                        typeName = s;
+                    else if (arg.Kind == TypedConstantKind.Primitive && arg.Value is uint u)
+                        hookId = u;
+                    else if (arg.Kind == TypedConstantKind.Primitive && arg.Value is int i)
+                        hookId = (uint)i;
+                }
+                if (string.IsNullOrEmpty(typeName)) continue;
+                if (!scope.TypeHashes.TryGetValue(hookId, out var hashes))
+                {
+                    hashes = new HashSet<ulong>();
+                    scope.TypeHashes[hookId] = hashes;
+                }
+                hashes.Add(Fnv1a64(typeName!));
+            }
+        }
+        if (scope.GlobalAll)
+        {
+            for (uint hook = 1; hook <= 23; hook++)
+                scope.Hooks.Add(hook);
+        }
+        else
+        {
+            if (explicitHooks != null)
+                foreach (var hook in explicitHooks)
+                    scope.Hooks.Add(hook);
+            foreach (var hook in scope.GlobalHooks)
+                scope.Hooks.Add(hook);
+            foreach (var hook in scope.TypeHashes.Keys)
+                scope.Hooks.Add(hook);
+            if (explicitHooks == null && scope.GlobalHooks.Count == 0 && scope.TypeHashes.Count == 0)
+            {
+                // Legacy unbound component: subscribed to every hook. Subject
+                // hooks still require an explicit global/type scope below.
+                for (uint hook = 1; hook <= 23; hook++)
+                    scope.Hooks.Add(hook);
+            }
+        }
+        return scope;
+    }
+
     private static void EmitAccessor(StringBuilder sb, INamedTypeSymbol type, INamedTypeSymbol extensionAttr,
-        INamedTypeSymbol saveAttr, INamedTypeSymbol? bindingAttr, INamedTypeSymbol? typeBindingAttr)
+        INamedTypeSymbol saveAttr, INamedTypeSymbol? bindingAttr, INamedTypeSymbol? typeBindingAttr,
+        INamedTypeSymbol? globalAttr, SourceProductionContext context)
     {
         if (type.ContainingType != null)
             return;
@@ -178,59 +294,47 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         }
         sb.AppendLine("partial class " + type.Name + " : global::Oreo.Extensions.IOreoExtensionComponent");
         sb.AppendLine("{");
-        if (bindingAttr != null)
+        var scope = ParseScope(type, bindingAttr, typeBindingAttr, globalAttr);
+        foreach (var hook in TypeFilteredHooks)
         {
-            var binding = GetAttribute(type, bindingAttr);
-            if (binding != null
-                && binding.ConstructorArguments.Length > 0
-                && binding.ConstructorArguments[0].Kind == TypedConstantKind.Array)
+            if (!scope.Hooks.Contains(hook)) continue;
+            var hasGlobal = scope.GlobalAll || scope.GlobalHooks.Contains(hook);
+            if (!hasGlobal && !scope.TypeHashes.ContainsKey(hook))
             {
-                var hooks = binding.ConstructorArguments[0].Values
-                    .Select(v => Convert.ToUInt32(v.Value))
-                    .Distinct()
-                    .OrderBy(v => v)
-                    .Select(v => v + "u")
-                    .ToList();
-                if (hooks.Count > 0)
-                    sb.AppendLine("    public override bool IsHookBound(uint hookId) => " +
-                        string.Join(" || ", hooks.Select(h => "hookId == " + h)) + ";");
+                context.ReportDiagnostic(Diagnostic.Create(
+                    MissingTypeScope, type.Locations.FirstOrDefault(), type.Name, hook));
             }
         }
-        if (typeBindingAttr != null)
+        if (scope.Hooks.Count == 23)
         {
-            var typeBindings = new List<(uint HookId, string TypeName)>();
-            foreach (var binding in type.GetAttributes()
-                .Where(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, typeBindingAttr)))
+            sb.AppendLine("    public override bool IsHookBound(uint hookId) => true;");
+        }
+        else if (scope.Hooks.Count > 0)
+        {
+            sb.AppendLine("    public override bool IsHookBound(uint hookId) => " +
+                string.Join(" || ", scope.Hooks.OrderBy(h => h).Select(h => "hookId == " + h + "u")) + ";");
+        }
+        var hasSubjectScope = scope.GlobalAll || scope.GlobalHooks.Count > 0 || scope.TypeHashes.Count > 0;
+        if (hasSubjectScope)
+        {
+            sb.AppendLine("    public override bool AcceptsSubjectType(uint hookId, ulong typeNameHash)");
+            sb.AppendLine("    {");
+            if (scope.GlobalAll)
             {
-                uint hookId = 6u;
-                string? typeName = null;
-                if (binding.ConstructorArguments.Length >= 2)
-                {
-                    try { hookId = Convert.ToUInt32(binding.ConstructorArguments[0].Value); }
-                    catch { continue; }
-                    typeName = binding.ConstructorArguments[1].Value as string;
-                }
-                else if (binding.ConstructorArguments.Length == 1)
-                {
-                    typeName = binding.ConstructorArguments[0].Value as string;
-                }
-                if (!string.IsNullOrEmpty(typeName))
-                    typeBindings.Add((hookId, typeName!));
+                sb.AppendLine("        return true;");
             }
-            if (typeBindings.Count > 0)
+            else
             {
-                sb.AppendLine("    public override bool AcceptsSubjectType(uint hookId, ulong typeNameHash)");
-                sb.AppendLine("    {");
-                foreach (var group in typeBindings.GroupBy(b => b.HookId).OrderBy(g => g.Key))
+                foreach (var hook in scope.GlobalHooks.OrderBy(h => h))
+                    sb.AppendLine("        if (hookId == " + hook + "u) return true;");
+                foreach (var group in scope.TypeHashes.OrderBy(kv => kv.Key))
                 {
-                    var hashes = group.Select(b => Fnv1a64(b.TypeName)).Distinct()
-                        .Select(h => "0x" + h.ToString("x16") + "UL");
-                    sb.AppendLine("        if (hookId == " + group.Key + "u) return " +
-                        string.Join(" || ", hashes.Select(h => "typeNameHash == " + h)) + ";");
+                    var hashes = group.Value.OrderBy(h => h).Select(h => "typeNameHash == 0x" + h.ToString("x16") + "UL");
+                    sb.AppendLine("        if (hookId == " + group.Key + "u) return " + string.Join(" || ", hashes) + ";");
                 }
                 sb.AppendLine("        return true;");
-                sb.AppendLine("    }");
             }
+            sb.AppendLine("    }");
         }
         sb.AppendLine("    string global::Oreo.Extensions.IOreoExtensionComponent.ComponentId => \"" + Escape(id) + "\";");
         sb.AppendLine("    string global::Oreo.Extensions.IOreoExtensionComponent.ComponentVersion => \"" + Escape(version) + "\";");
@@ -305,16 +409,15 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
 
     private static void EmitRuntime(StringBuilder sb, List<INamedTypeSymbol> components,
         INamedTypeSymbol extensionAttr, INamedTypeSymbol? bindingAttr, INamedTypeSymbol? typeBindingAttr,
-        string assemblyName, string backendKind)
+        INamedTypeSymbol? globalAttr, string assemblyName, string backendKind)
     {
         var ids = new List<string>();
         var versions = new List<string>();
         var schemas = new List<int>();
         var types = new List<string>();
         // Hook capability mask: bit `hook_id` set means a component in this
-        // runtime may handle that hook. A component without a binding (or an
-        // empty binding) defaults to every hook (1..=23). Legacy runtimes that
-        // report 0 are treated by the engine as binding every hook.
+        // runtime may handle that hook. Legacy runtimes that report 0 are
+        // treated by the engine as binding every hook.
         ulong hookMask = 0;
         foreach (var type in components)
         {
@@ -323,79 +426,35 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
             versions.Add(NamedString(attr, "Version", "1.0.0"));
             schemas.Add(NamedInt(attr, "Schema", 1));
             types.Add(TypeName(type));
-            var binding = bindingAttr != null ? GetAttribute(type, bindingAttr) : null;
-            if (binding != null
-                && binding.ConstructorArguments.Length > 0
-                && binding.ConstructorArguments[0].Kind == TypedConstantKind.Array
-                && binding.ConstructorArguments[0].Values.Length > 0)
-            {
-                foreach (var value in binding.ConstructorArguments[0].Values)
-                    hookMask |= 1UL << (int)Convert.ToUInt32(value.Value);
-            }
-            else
-            {
-                for (var id = 1; id <= 23; id++)
-                    hookMask |= 1UL << id;
-            }
+            var scope = ParseScope(type, bindingAttr, typeBindingAttr, globalAttr);
+            foreach (var hook in scope.Hooks)
+                hookMask |= 1UL << (int)hook;
         }
 
         // Runtime-level subject acceptance for the optional
         // `oreo_ext_accepts_subject` export. The engine uses it to skip a
-        // runtime before dispatch when every component bound to the hook is
-        // type-bound and none accepts the subject's type hash. A component
-        // bound to a hook without a binding for that hook accepts every
-        // subject, so the whole runtime accepts every subject. Runtimes
-        // without the export (old generator/CoreCLR bridge) fall back to the
+        // runtime before dispatch for subject hooks 6..=11 unless some
+        // component explicitly accepts the type. Only explicit declarations
+        // count: OreoGlobal(hook) accepts every type on that hook, and an
+        // OreoTypeBinding(hook, type) contributes the type's FNV-1a hash.
+        // Omission never means accept-all for a subject hook; the accessor
+        // generator reports OREO001 for such components. Runtimes without
+        // this export (old generator/CoreCLR bridge) fall back to the
         // per-component FilterComponents path and are never skipped.
         var hookAcceptsAll = new SortedSet<uint>();
         var hookTypeHashes = new SortedDictionary<uint, HashSet<ulong>>();
-        var runtimeAcceptsAll = false;
         foreach (var type in components)
         {
-            var binding = bindingAttr != null ? GetAttribute(type, bindingAttr) : null;
-            HashSet<uint>? hooks = null;
-            if (binding != null
-                && binding.ConstructorArguments.Length > 0
-                && binding.ConstructorArguments[0].Kind == TypedConstantKind.Array
-                && binding.ConstructorArguments[0].Values.Length > 0)
+            var scope = ParseScope(type, bindingAttr, typeBindingAttr, globalAttr);
+            foreach (var hook in TypeFilteredHooks)
             {
-                hooks = new HashSet<uint>();
-                foreach (var value in binding.ConstructorArguments[0].Values)
-                    hooks.Add(Convert.ToUInt32(value.Value));
-            }
-            else
-            {
-                runtimeAcceptsAll = true;
-                continue;
-            }
-            var typeHashes = new Dictionary<uint, HashSet<ulong>>();
-            if (typeBindingAttr != null)
-            {
-                foreach (var attr in type.GetAttributes().Where(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, typeBindingAttr)))
+                if (!scope.Hooks.Contains(hook)) continue;
+                if (scope.GlobalAll || scope.GlobalHooks.Contains(hook))
                 {
-                    uint hookId = 6u;
-                    string? typeName = null;
-                    foreach (var arg in attr.ConstructorArguments)
-                    {
-                        if (arg.Kind == TypedConstantKind.Primitive && arg.Value is string s)
-                            typeName = s;
-                        else if (arg.Kind == TypedConstantKind.Primitive && arg.Value is uint u)
-                            hookId = u;
-                        else if (arg.Kind == TypedConstantKind.Primitive && arg.Value is int i)
-                            hookId = (uint)i;
-                    }
-                    if (string.IsNullOrEmpty(typeName)) continue;
-                    if (!typeHashes.TryGetValue(hookId, out var hashes))
-                    {
-                        hashes = new HashSet<ulong>();
-                        typeHashes[hookId] = hashes;
-                    }
-                    hashes.Add(Fnv1a64(typeName!));
+                    hookAcceptsAll.Add(hook);
+                    continue;
                 }
-            }
-            foreach (var hook in hooks)
-            {
-                if (typeHashes.TryGetValue(hook, out var hashes))
+                if (scope.TypeHashes.TryGetValue(hook, out var hashes))
                 {
                     if (!hookTypeHashes.TryGetValue(hook, out var all))
                     {
@@ -404,10 +463,6 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
                     }
                     foreach (var hash in hashes)
                         all.Add(hash);
-                }
-                else
-                {
-                    hookAcceptsAll.Add(hook);
                 }
             }
         }
@@ -451,39 +506,27 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("        [UnmanagedCallersOnly(EntryPoint = \"oreo_ext_accepts_subject\", CallConvs = new Type[] { typeof(CallConvCdecl) })]");
         sb.AppendLine("        public static int OreoExtAcceptsSubject(uint hookId, ulong typeNameHash)");
         sb.AppendLine("        {");
-        if (runtimeAcceptsAll)
+        sb.AppendLine("            switch (hookId)");
+        sb.AppendLine("            {");
+        foreach (var hook in TypeFilteredHooks)
         {
-            sb.AppendLine("            return 1;");
-        }
-        else
-        {
-            var hooks = new SortedSet<uint>(hookAcceptsAll);
-            hooks.UnionWith(hookTypeHashes.Keys);
-            if (hooks.Count == 0)
+            if (hookAcceptsAll.Contains(hook))
             {
-                sb.AppendLine("            return 0;");
+                sb.AppendLine("                case " + hook + "u: return 1;");
+            }
+            else if (hookTypeHashes.TryGetValue(hook, out var hashes))
+            {
+                var expr = string.Join(" || ", hashes.OrderBy(h => h)
+                    .Select(h => "typeNameHash == 0x" + h.ToString("x16") + "UL"));
+                sb.AppendLine("                case " + hook + "u: return (" + expr + ") ? 1 : 0;");
             }
             else
             {
-                sb.AppendLine("            switch (hookId)");
-                sb.AppendLine("            {");
-                foreach (var hook in hooks)
-                {
-                    if (hookAcceptsAll.Contains(hook))
-                    {
-                        sb.AppendLine("                case " + hook + "u: return 1;");
-                    }
-                    else
-                    {
-                        var expr = string.Join(" || ", hookTypeHashes[hook].OrderBy(h => h)
-                            .Select(h => "typeNameHash == 0x" + h.ToString("x16") + "UL"));
-                        sb.AppendLine("                case " + hook + "u: return (" + expr + ") ? 1 : 0;");
-                    }
-                }
-                sb.AppendLine("                default: return 0;");
-                sb.AppendLine("            }");
+                sb.AppendLine("                case " + hook + "u: return 0;");
             }
         }
+        sb.AppendLine("                default: return 1;");
+        sb.AppendLine("            }");
         sb.AppendLine("        }");
         sb.AppendLine();
 

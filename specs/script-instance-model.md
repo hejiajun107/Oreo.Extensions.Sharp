@@ -217,3 +217,8 @@ public abstract class OreoScript : OreoExtensionBase
 > Round 34（2026-12-18，原生 CoreCLR bridge 转发 `oreo_ext_accepts_subject`）：
 > - `ext-coreclr-bridge` 为每个 managed pack 可选加载 `OreoExtAcceptsSubject`（缺失 fallback None）；多 pack 聚合任一接受即 1，否则 0；导出 `#[no_mangle] oreo_ext_accepts_subject`（无 bridge fallback 1）。`OreoHookCall`/descriptor 未变。
 > - 验证：`build-and-test.ps1` 重编译 bridge 全绿（bridge 多 pack 探针 ALL PROBES PASSED）；`test-engine.ps1 -Full` 全绿（Pack.All 26；全量 **6484 passed / 11 baseline failed / 605 ignored**，7100 total）。
+
+> Round 41（2026-12-18，显式 `[OreoGlobal]` 类型范围契约）：
+> - 新增 `OreoGlobalAttribute`：`[OreoGlobal(HookTechnoUpdate)]` 显式处理该 Hook 全部类型，无参=所有 Hook/全部类型。subject hooks 6..=11 上绑定但既无 `OreoGlobal` 又无 `OreoTypeBinding` 的组件由生成器报 `OREO001` 编译错误；不再隐式接受全部。
+> - 生成器按显式声明生成 `IsHookBound`/capability mask/`AcceptsSubjectType`/`OreoExtAcceptsSubject`；混合 pack 与 runtime skip 语义只由显式声明决定。样例 `ScriptDemo`/probes/`ProjectileComponent`/`ShieldComponent` 等补 `[OreoGlobal]`，`TypeBindingProbe`/`TypeOnlyProbe` 保持 GRIZ 类型绑定。
+> - 验证：临时坏样例触发 `OREO001` 并清理；`build-and-test.ps1` 全绿；`test-engine.ps1 -Full` 全绿（6484/11/605，7100 total）。

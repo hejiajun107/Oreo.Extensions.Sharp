@@ -7,7 +7,8 @@
     "The spec's early M0 placeholder hook table is superseded by this schema.",
     "Property/action ids that overlap wasm-ext use the same numeric ids and semantics where possible; new ids are append-only.",
     "Optional runtime export oreo_ext_accepts_subject(uint hookId, ulong typeNameHash) -> int lets the engine skip a runtime before dispatch for subject hooks 6..11 when no component accepts the subject type; absent in old generators/CoreCLR bridge (engine falls back to per-component filtering).",
-    "Hook 13 SuperWeaponLaunch payload carries generation (u64, appended after cell; payload size 32 bytes) to key SuperWeapon script instances across grants."
+    "Hook 13 SuperWeaponLaunch payload carries generation (u64, appended after cell; payload size 32 bytes) to key SuperWeapon script instances across grants.",
+    "Subject hooks 6..=11 use an explicit type scope: a component bound to one of those hooks must declare [OreoGlobal(hook)] to handle all subjects or [OreoTypeBinding(hook, typeName)] for specific types; a bound subject hook with neither is a generator error (OREO001), never an implicit accept-all."
   ],
   "hooks": [
     { "id": 1, "name": "FrameEnd", "kind": "notification", "bindings": ["global"], "payload": [ { "name": "frame", "type": "i64" } ], "tier": "m0" },

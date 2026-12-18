@@ -1,6 +1,6 @@
 # Oreo C# 扩展层 — 当前验收状态
 
-更新时间：2026-12-18（Round 38：最终一致性审计 + 全量回归）
+更新时间：2026-12-18（Round 41：显式 [OreoGlobal] 类型范围契约；D17 项目名 Oreo 已确认）
 工作区：`I:\vera`
 结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
 历史归档：Round 15 及以前版本移至 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.round15.md` / `.round13.md` / `.round12.md`（更早：`.pre-round12.md`）；详细偏差维护日志移至 `docs/acceptance-history/DEVIATIONS-history-round11.md`（Round 12–16 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
@@ -48,7 +48,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 | 16 | 1.84 | 61.2 | 1059 | 14.33 |
 | 48 | 4.09 | 136.5 | 2339 | 33.29 |
 
-**边界**：对象数 3× → tick 时间约 2.73×、状态大小约 2.21×、保存耗时约 2.02×，接近线性；证明当前路径不再随对象数平方增长，但仍是小规模微基准，不覆盖真实脚本复杂度或全量对局 state_hash 开销。单轮毫秒级数据受机器负载影响（Round 12–14 绝对 tick 有波动），需在安静环境重复测量。
+**边界**：对象数 3× → tick 时间约 2.23×（61.2→136.5 µs/tick）、状态大小约 2.21×（1059→2339 B）、保存耗时约 2.32×（14.33→33.29 µs），接近线性；证明当前路径不再随对象数平方增长，但仍是小规模微基准，不覆盖真实脚本复杂度或全量对局 state_hash 开销。单轮毫秒级数据受机器负载影响（Round 12–14 绝对 tick 有波动），需在安静环境重复测量。
 
 ### 3.3 并行门控基准（`bench-gating.ps1`，release test profile）
 
@@ -66,7 +66,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
   - D11 多 pack 同 Hook last-pack-wins；
   - D12 UI 输入路径仅 SDK 原型；
   - D16 SDK 过早抽象（GameObject/协程/OnRender 冻结为 preview）；
-  - **D18 实例脚本**（Round 12 P0 + Round 13 恢复闭环 + Round 14–16 垂直切片 + Round 17 最小类型过滤完成；Round 18 SuperWeapon generation 试验因 snapshot layout/迁移基线失败回退；Round 21/22 补齐 Bullet(10/11) 与 Anim(8/9) 类型哈希；Round 23 新增 runtime 级跳过（optional `oreo_ext_accepts_subject`，`Pack.TypeBindingOnly`/`runtime_skip_type_bound_pack`）；Round 24 完成 D9 layout 迁移（0x990D_9F3C→0xA070_B1DF，旧布局补 generation 字段）与 SuperWeapon generation（Hook 13 payload/SDK Generation、句柄 `(generation<<48)|...`、`grant_generation_increments_only_when_regranted`）；Round 25 新增前布局 generation 迁移测试 `superweapon_generation_previous_layout_omits_field`；Round 26 扩展 `superweapon_script_instance_launch` 以 `7 * Launches` 支付验证 generation>0 新句柄/新脚本实例（同 gen0 复用 +21、gen1 新实例 +28）；Round 27 将 Convert/Owner 生命周期纳入 `script_snapshot_replay_with_type_binding`（快照 +4 Russian/+35 American，tick3 +44/+35，恢复/重放 state 一致）；Round 28 再纳入 Remove 生命周期（(4,4) OnRemove +5；快照 +9/+35，tick3 +49/+35，恢复/重放 state 一致）；Round 30 以 generation=1 断言 GameSnapshot 恢复后超级武器 generation 与脚本句柄状态保持（state2/state3 与 +35/+9→+49 断言不变）；Round 31 同步 `specs/api/oreo-ext-api-v0.json`：Hook 13 payload 增 `generation:u64`，notes 记录 optional `oreo_ext_accepts_subject` 导出；Round 32 复验 `package-selfcontained.ps1` 通过（runtime 10.0.16、bridge probes/552B state/determinism），上游 Releases 仅安装包无源码资产，D19 仍 ENV；Round 33 为 `OreoManagedEntry` 增 `AcceptsSubject` 并由 CoreCLR 托管宿主探针断言 FrameEnd 接受（ALL PROBES PASSED）；Round 34 原生 CoreCLR bridge 可选加载并转发 `OreoExtAcceptsSubject` 为 `oreo_ext_accepts_subject`（旧 pack 缺省回退逐组件过滤；bridge/engine 全量回归通过）；Round 35 以新 bridge 重跑 `package-selfcontained.ps1` 通过并校验三处 bridge SHA-256 一致（`B74BBFD7...`）；Round 37 为 bridge `accepts_subject` 多 pack 聚合/旧 pack fallback 增加 3 个 Rust 单测并由 `build-and-test` 执行（3 passed）；Round 38 跨文档/产物最终审计完成，最终全量 6484/11/605（7100 total）；余混合 pack 未绑定组件语义、真实场景垂直切片；D3/D4/D19 ENV 与 D20 产品确认仍阻塞）；
+  - **D18 实例脚本**（Round 12 P0 + Round 13 恢复闭环 + Round 14–16 垂直切片 + Round 17 最小类型过滤完成；Round 18 SuperWeapon generation 试验因 snapshot layout/迁移基线失败回退；Round 21/22 补齐 Bullet(10/11) 与 Anim(8/9) 类型哈希；Round 23 新增 runtime 级跳过（optional `oreo_ext_accepts_subject`，`Pack.TypeBindingOnly`/`runtime_skip_type_bound_pack`）；Round 24 完成 D9 layout 迁移（0x990D_9F3C→0xA070_B1DF，旧布局补 generation 字段）与 SuperWeapon generation（Hook 13 payload/SDK Generation、句柄 `(generation<<48)|...`、`grant_generation_increments_only_when_regranted`）；Round 25 新增前布局 generation 迁移测试 `superweapon_generation_previous_layout_omits_field`；Round 26 扩展 `superweapon_script_instance_launch` 以 `7 * Launches` 支付验证 generation>0 新句柄/新脚本实例（同 gen0 复用 +21、gen1 新实例 +28）；Round 27 将 Convert/Owner 生命周期纳入 `script_snapshot_replay_with_type_binding`（快照 +4 Russian/+35 American，tick3 +44/+35，恢复/重放 state 一致）；Round 28 再纳入 Remove 生命周期（(4,4) OnRemove +5；快照 +9/+35，tick3 +49/+35，恢复/重放 state 一致）；Round 30 以 generation=1 断言 GameSnapshot 恢复后超级武器 generation 与脚本句柄状态保持（state2/state3 与 +35/+9→+49 断言不变）；Round 31 同步 `specs/api/oreo-ext-api-v0.json`：Hook 13 payload 增 `generation:u64`，notes 记录 optional `oreo_ext_accepts_subject` 导出；Round 32 复验 `package-selfcontained.ps1` 通过（runtime 10.0.16、bridge probes/552B state/determinism），上游 Releases 仅安装包无源码资产，D19 仍 ENV；Round 33 为 `OreoManagedEntry` 增 `AcceptsSubject` 并由 CoreCLR 托管宿主探针断言 FrameEnd 接受（ALL PROBES PASSED）；Round 34 原生 CoreCLR bridge 可选加载并转发 `OreoExtAcceptsSubject` 为 `oreo_ext_accepts_subject`（旧 pack 缺省回退逐组件过滤；bridge/engine 全量回归通过）；Round 35 以新 bridge 重跑 `package-selfcontained.ps1` 通过并校验三处 bridge SHA-256 一致（`B74BBFD7...`）；Round 37 为 bridge `accepts_subject` 多 pack 聚合/旧 pack fallback 增加 3 个 Rust 单测并由 `build-and-test` 执行（3 passed）；Round 38 跨文档/产物最终审计完成；Round 41 以显式 `OreoGlobal`/`OreoTypeBinding` 取代隐式全接受（缺少 scope 报 OREO001，混合 pack 语义由显式声明决定），build-and-test 与全量回归通过（6484/11/605，7100 total）；余真实场景垂直切片；D3/D4/D19 ENV 与 D20 产品确认仍阻塞）；
   - **D19 Hook 2/3**（PARTIAL/ENV 阻塞，见 §2）；
   - **D20 staged 投影**（实现侧 v0 契约已文档化+测试；**待用户/产品确认**接受 staged 语义；确认后精确化按需）。
 - **OPEN**：D1（真实 Oreo `[VeraUI]`/GPU/输入接入）、D10（CoreCLR bridge 仅 Windows x64）。（D17 已于 2026-12-18 CLOSED：项目名即 Oreo，现有 `Oreo*` 公共命名正式保留。）
@@ -102,6 +102,9 @@ cd I:\vera
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
 - 公共 API/生成标识采用正式项目名 **Oreo**（`OreoExtension`/`OreoTypeBinding`/`OreoScript` 等，D17 于 2026-12-18 CLOSED），不再做命名迁移。
+
+
+
 
 
 

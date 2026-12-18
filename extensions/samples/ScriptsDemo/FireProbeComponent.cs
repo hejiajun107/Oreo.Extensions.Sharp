@@ -9,6 +9,7 @@ namespace ScriptsDemo;
 /// </summary>
 [OreoExtension(Id = "demo.fire.probe", Version = "1.0.0", Schema = 1)]
 [OreoHookBinding(OreoAbi.HookTechnoUpdate)]
+[OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class FireProbeComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;

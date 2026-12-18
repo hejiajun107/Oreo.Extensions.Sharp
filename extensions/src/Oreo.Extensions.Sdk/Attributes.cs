@@ -16,8 +16,10 @@ public sealed class SaveFieldAttribute : Attribute
 }
 
 /// <summary>
-/// Restricts dispatch to the listed hook IDs. When absent, every hook reaches
-/// the component. Hook IDs use the constants on <c>OreoAbi</c>.
+/// Restricts dispatch to the listed hook IDs. Hook IDs use the constants on
+/// <c>OreoAbi</c>. For type-filterable subject hooks (6..=11) this is only the
+/// hook subscription; the component must also state its subject scope with an
+/// explicit <see cref="OreoGlobalAttribute"/> or <see cref="OreoTypeBindingAttribute"/>.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class OreoHookBindingAttribute : Attribute
@@ -31,12 +33,33 @@ public sealed class OreoHookBindingAttribute : Attribute
 }
 
 /// <summary>
-/// Minimal engine-assisted type filter: the generated runtime dispatches this
+/// Explicitly declares that this component handles every subject type on the
+/// listed type-filterable hook(s) (or every hook when called with no
+/// arguments). This mirrors DP's explicit "global" script scope: subject hooks
+/// 6..=11 never default to accept-all when the declaration is omitted; a
+/// component that binds such a hook must declare either <c>OreoGlobal</c> or
+/// one or more <see cref="OreoTypeBindingAttribute"/>s for it.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+public sealed class OreoGlobalAttribute : Attribute
+{
+    public uint[] Hooks { get; }
+
+    public OreoGlobalAttribute(params uint[] hooks)
+    {
+        Hooks = hooks;
+    }
+}
+
+/// <summary>
+/// Engine-assisted type filter: the generated runtime dispatches this
 /// component for <paramref name="hookId"/> only when the engine-supplied
 /// subject type-name hash matches <paramref name="typeName"/>. The engine
-/// currently fills the hash into <c>OreoHookCall.Reserved0</c> for Techno
-/// Update/LateUpdate (Hooks 6/7); an unbound hook is not filtered. Multiple
-/// attributes may be applied to the same component.
+/// fills the hash into <c>OreoHookCall.Reserved0</c> for Techno/Anim/Bullet
+/// hooks 6..=11. A component that binds one of those hooks without either an
+/// <see cref="OreoGlobalAttribute"/> or an <see cref="OreoTypeBindingAttribute"/>
+/// for that hook is rejected by the generator. Multiple attributes may be
+/// applied to the same component.
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
 public sealed class OreoTypeBindingAttribute : Attribute

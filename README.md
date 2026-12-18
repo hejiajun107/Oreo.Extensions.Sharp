@@ -70,7 +70,7 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 | 16 | 1.84 | 61.2 | 1059 | 14.33 |
 | 48 | 4.09 | 136.5 | 2339 | 33.29 |
 
-对象数 3× 时，tick 时间约 2.73×、状态大小约 2.21×、保存耗时约 2.02×，当前路径在 48 对象内接近线性；这只是合成脚本 workload 的小规模结果，不覆盖真实 Mod 脚本复杂度、完整对局 `state_hash`、GC/分配压力或长时间运行。单轮毫秒级数值对系统负载敏感，Round 12–17 的绝对 µs 曾有波动；需要安静环境、更多轮次和统计处理才能作为性能门禁。
+对象数 3× 时，tick 时间约 2.23×（61.2→136.5 µs/tick）、状态大小约 2.21×（1059→2339 B）、保存耗时约 2.32×（14.33→33.29 µs），当前路径在 48 对象内接近线性；这只是合成脚本 workload 的小规模结果，不覆盖真实 Mod 脚本复杂度、完整对局 `state_hash`、GC/分配压力或长时间运行。单轮毫秒级数值对系统负载敏感，Round 12–17 的绝对 µs 曾有波动；需要安静环境、更多轮次和统计处理才能作为性能门禁。
 
 ### 3. 并行门控验证（`bench-gating.ps1`）
 
@@ -96,7 +96,8 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 ## 当前状态
 
 - 当前全量基线：**6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
-- 已落地：Projectile/生命周期 GameSnapshot 垂直切片、`[OreoTypeBinding]` + 引擎类型哈希、runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT + CoreCLR）、SuperWeapon generation + D9 snapshot layout 迁移、API schema 同步、self-contained 打包与基准刷新。
+- 已落地：Projectile/生命周期 GameSnapshot 垂直切片、显式 `[OreoGlobal]`/`[OreoTypeBinding]` 类型范围契约（subject hook 缺 scope 报 OREO001）、引擎类型哈希、runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT + CoreCLR）、SuperWeapon generation + D9 snapshot layout 迁移、API schema 同步、self-contained 打包与基准刷新。
 - 环境阻塞：D3/D4（真实零售/11 基线）、D19（client 专有资产，上游公开分支/Releases 已穷尽）、D20（实现侧契约、待产品确认）。详见 `NIGHTLY-ACCEPTANCE.md` 与 `DEVIATIONS.md`。
+
 
 

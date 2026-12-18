@@ -15,15 +15,21 @@ public interface IOreoExtensionComponent
 
 public abstract class OreoExtensionBase
 {
-    /// <summary>Generated components with [OreoHookBinding] override this.</summary>
+    /// <summary>
+    /// Generated components override this from their explicit
+    /// [OreoHookBinding], [OreoGlobal] and [OreoTypeBinding] declarations.
+    /// </summary>
     public virtual bool IsHookBound(uint hookId) => true;
 
     /// <summary>
-    /// Generated components with [OreoTypeBinding] override this. The engine
-    /// supplies the subject's interned type-name FNV-1a hash in
-    /// <c>OreoHookCall.Reserved0</c> for Hooks 6/7; a zero hash does not match
-    /// a binding, so an old host that does not provide the hash will not call
-    /// a type-bound component for that hook.
+    /// Generated components override this from their explicit
+    /// [OreoTypeBinding] / [OreoGlobal] declarations. The engine supplies the
+    /// subject's interned type-name FNV-1a hash in
+    /// <c>OreoHookCall.Reserved0</c> for Hooks 6..=11; a zero hash does not
+    /// match a type binding, so an old host that does not provide the hash
+    /// will not call a type-bound component for that hook. Components bound
+    /// to a subject hook without [OreoGlobal] or [OreoTypeBinding] are
+    /// rejected by the generator (OREO001).
     /// </summary>
     public virtual bool AcceptsSubjectType(uint hookId, ulong typeNameHash) => true;
 

@@ -8,6 +8,7 @@ namespace TechnoOnlyDemo;
 /// </summary>
 [OreoExtension(Id = "demo.techno.only", Version = "1.0.0", Schema = 1)]
 [OreoHookBinding(OreoAbi.HookTechnoUpdate)]
+[OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class TechnoOnlyComponent : OreoExtensionBase
 {
     [SaveField]

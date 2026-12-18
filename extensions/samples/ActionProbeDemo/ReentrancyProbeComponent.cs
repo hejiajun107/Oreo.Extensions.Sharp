@@ -9,6 +9,7 @@ namespace ActionProbeDemo;
 /// credits delta includes this nested +777.
 /// </summary>
 [OreoExtension(Id = "demo.reentrancy.probe", Version = "1.0.0", Schema = 1)]
+[OreoGlobal]
 public partial class ReentrancyProbeComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;

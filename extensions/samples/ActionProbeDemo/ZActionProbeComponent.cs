@@ -10,6 +10,7 @@ namespace ActionProbeDemo;
 /// entity-count assertions fail.
 /// </summary>
 [OreoExtension(Id = "demo.action.probe", Version = "1.0.0", Schema = 1)]
+[OreoGlobal]
 public partial class ZActionProbeComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;

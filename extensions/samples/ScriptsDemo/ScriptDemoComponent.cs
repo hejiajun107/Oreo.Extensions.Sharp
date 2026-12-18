@@ -109,6 +109,7 @@ public sealed class SuperWeaponScript : OreoScript
     OreoAbi.HookTechnoUpdate,
     OreoAbi.HookObjectDestroyed,
     OreoAbi.HookSuperWeaponLaunch)]
+[OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class ScriptDemoComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;

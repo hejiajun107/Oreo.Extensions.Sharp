@@ -9,6 +9,7 @@ namespace ActionProbeDemo;
 /// after the action probe kills the original proves every step succeeded.
 /// </summary>
 [OreoExtension(Id = "demo.action.utility_probe", Version = "1.0.0", Schema = 1)]
+[OreoGlobal]
 public partial class UtilityProbeComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;

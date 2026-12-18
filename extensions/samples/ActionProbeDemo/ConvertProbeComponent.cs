@@ -9,6 +9,7 @@ namespace ActionProbeDemo;
 /// test's "one entity remains" assertion fail.
 /// </summary>
 [OreoExtension(Id = "demo.action.convert_probe", Version = "1.0.0", Schema = 1)]
+[OreoGlobal]
 public partial class ConvertProbeComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;

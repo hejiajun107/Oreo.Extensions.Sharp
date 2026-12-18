@@ -12,6 +12,7 @@ namespace ProjectileDemo;
     OreoAbi.HookBulletLateUpdate,
     OreoAbi.HookProjectileFrame,
     OreoAbi.HookLaunch)]
+[OreoGlobal(OreoAbi.HookBulletUpdate, OreoAbi.HookBulletLateUpdate)]
 public partial class ProjectileComponent : OreoExtensionBase
 {
     private GameObject? _gameObject;

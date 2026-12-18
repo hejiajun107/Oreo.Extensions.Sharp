@@ -12,6 +12,7 @@ namespace TechnoOnlyDemo;
 /// </summary>
 [OreoExtension(Id = "demo.safe.dispatch", Version = "1.0.0", Schema = 1)]
 [OreoHookBinding(OreoAbi.HookTechnoUpdate, OreoAbi.HookObjectDestroyed)]
+[OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class SafeDispatchProbeComponent : OreoExtensionBase
 {
     private const long Cell77 = 0x0002_0000_0007_0007L;

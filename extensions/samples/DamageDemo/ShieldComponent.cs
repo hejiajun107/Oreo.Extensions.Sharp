@@ -3,6 +3,7 @@ using Oreo.Extensions;
 namespace DamageDemo;
 
 [OreoExtension(Id = "demo.damage.shield", Version = "1.0.0", Schema = 1)]
+[OreoGlobal]
 public partial class ShieldComponent : OreoExtensionBase
 {
     private ExtensionContext? _context;
