@@ -1,6 +1,6 @@
-# D15 gating validation only: debug test profile, 48 MTNK x 12 ticks, 2 rounds
-# taking the minimum. These numbers are NOT release-build performance and must
-# not be compared with artifacts/bench-backends.txt / bench-scripts.txt.
+# D15 gating validation: release test profile, 48 MTNK x 12 ticks, 2 rounds
+# taking the minimum. It validates the D15 parallel/serial capability gating
+# and is still a small synthetic gating probe, not a gameplay benchmark.
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $artifacts = Join-Path $root 'artifacts'
@@ -24,7 +24,7 @@ try {
         Remove-Item Env:OREO_EXT_TEST_BENCH, Env:OREO_EXT_TEST_BENCH_LABEL, Env:OREO_NATIVE_EXTENSIONS -ErrorAction SilentlyContinue
         $env:OREO_EXT_TEST_BENCH = if ($null -eq $case.Pack) { 'none' } else { $case.Pack }
         $env:OREO_EXT_TEST_BENCH_LABEL = $case.Label
-        $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::gating_perf_probe --nocapture 2>&1
+        $out = cargo test --release -p vera20k-core --lib -- --exact sim::ext_native::tests::gating_perf_probe --nocapture 2>&1
         $code = $LASTEXITCODE
         if ($code -ne 0) { $out | Out-Host; throw "gating benchmark failed for $($case.Label)" }
         $line = ($out | Select-String -Pattern '^gating_bench:').Line | Select-Object -Last 1
@@ -36,6 +36,6 @@ try {
     Remove-Item Env:OREO_EXT_TEST_BENCH, Env:OREO_EXT_TEST_BENCH_LABEL, Env:OREO_NATIVE_EXTENSIONS -ErrorAction SilentlyContinue
 }
 $rows | Set-Content $outFile
-Write-Host '=== GATING BENCHMARK (debug test profile, 48 MTNK x 12 ticks, 2 rounds min; validation only) ==='
+Write-Host '=== GATING BENCHMARK (release test profile, 48 MTNK x 12 ticks, 2 rounds min; validation only) ==='
 $rows | ForEach-Object { Write-Host $_ }
 Write-Host '=== GATING BENCHMARK COMPLETED ==='

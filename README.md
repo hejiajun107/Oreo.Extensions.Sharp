@@ -40,32 +40,32 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 `Oreo/` 需要检出 `feature-charptext` 分支；其本地 `.cargo/config.toml` 设置 `RUST_MIN_STACK=16777216` 供 snapshot/migration 测试使用。
 
-## 基准结果与边界声明
+## 基准结果与范围说明
 
-> **先叠甲（请先读）**
+> **测试范围与限制**
 >
 > - 以下全部是**开发机上的微基准**，不是游戏帧率、真实对局、完整对象 Hook、真实 Mod 脚本或 20k 单位规模的性能结论，也不能外推到零售游戏或其它地图/规则。
 > - 测量环境为共享 Windows 10 x64（Intel i5-9600KF，6 核；.NET SDK 11.0.101，release 包使用 .NET 10.0.16 runtime；`rustc 1.100.1`）。**未独占机器、未绑核、未锁频、未关闭后台负载**，因此绝对毫秒/微秒值会随机器状态波动；不同日期、不同轮次的数字不可直接当作回归阈值。
-> - 三个基准测量的是不同 workload，**不可互相比较或混用**：`bench-backends` 是 16 个对象、单个全局 `FrameEnd` 回调、300 tick；`bench-scripts` 是 16→48 个单位走真实脚本路径、30 tick；`bench-gating` 是 **debug test profile**，仅用于验证 D15 并行门控语义。
+> - 三个基准测量的是不同 workload，**不可互相比较或混用**：`bench-backends` 是 16 个对象、单个全局 `FrameEnd` 回调、300 tick；`bench-scripts` 是 16→48 个单位走真实脚本路径、30 tick；`bench-gating` 是 **release test profile**，仅用于验证 D15 并行门控语义。
 > - 每种配置均为小样本、取最小值/少数轮次（详见各节参数），**没有置信区间、没有统计显著性检验**；原生后端之间的毫秒级差异尤其容易落在噪声范围内，不应据此做函数指针级微优化或宣传性结论。
-> - 基准结果由本地脚本生成，原始输出在本地 `artifacts/bench-*.txt`（已 `.gitignore`，不随仓库提交）；下表是 2026-12-18 在本机刷新后的记录。需要复核时请运行对应脚本重新测量，不要只引用数字。
+> - 基准结果由本地脚本生成，原始输出在本地 `artifacts/bench-*.txt`（已 `.gitignore`，不随仓库提交）。下表 `bench-backends` 采用 2026-12-17 长跑记录（NativeAOT 17.85 ms 那次），`bench-scripts` 与 `bench-gating` 为 2026-12-18 本机刷新值。需要复核时请运行对应脚本重新测量，不要只引用数字。
 
 ### 1. 跨后端全局帧微基准（`bench-backends.ps1`）
 
-命令/参数：`.\bench-backends.ps1 -Ticks 300 -Warmup 20 -Rounds 5`（release；16 个对象；每项取 min of 5）。
+命令/参数：`.\bench-backends.ps1 -Ticks 300 -Warmup 20 -Rounds 5`（release；16 个对象；每项取 min of 5）。下表采用 2026-12-17 长跑记录（NativeAOT 17.85 ms 那次）；2026-12-18 复跑存在约 1 ms 级波动，见下方边界说明。
 
 Workload：16 个 Russian MTNK；每帧每对象 4 次 `Get`（Health/Owner/Cell/Type）+ 4 轮整数 checksum + 1 次 1-frame `FirepowerMultiplier` modifier（+256，source=self，group=1）。C#/Rust-native 通过 Hook 4/1 记录并遍历 handle；Lua/TS/Rust wasm 首帧收集 handle 后稳态遍历。`no-extension` 无该 workload，默认不参与功能对比（仅 `-IncludeEmptyBaseline` 作空载参考）。
 
 | 功能后端 | min_ms / 300 tick | µs/tick |
 |---|---:|---:|
-| Rust-native (cdylib) | 17.75 | 59.2 |
-| NativeAOT (C#) | 18.73 | 62.4 |
-| CoreCLR (C# + bridge) | 22.79 | 76.0 |
-| TypeScript wasm | 38.34 | 127.8 |
-| Rust wasm | 40.90 | 136.3 |
-| Lua (Lua 5.4 wasm guest) | 83.30 | 277.7 |
+| NativeAOT (C#) | 17.85 | 59.5 |
+| Rust-native (cdylib) | 19.00 | 63.3 |
+| CoreCLR (C# + bridge) | 21.49 | 71.6 |
+| TypeScript wasm | 38.19 | 127.3 |
+| Rust wasm | 40.56 | 135.2 |
+| Lua (Lua 5.4 wasm guest) | 82.80 | 276.0 |
 
-**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；只适合观察**相对量级**。此前交错顺序的复测中，原生三后端为 Rust-native 18.31 ms / NativeAOT 18.76 ms / CoreCLR 22.44 ms（区间重叠）；本次 NativeAOT 与 Rust-native 顺序互换，说明二者差异在噪声内，不能据此判定谁“更快”。CoreCLR 在多次测量中慢约 20% 左右，JIT/tiering、hostfxr 桥接、托管封装与 `Get`/modifier 调用均有贡献，尚未做隔离或微优化。
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；只适合观察**相对量级**。NativeAOT 与 Rust-native 的多次测量差距在 ~1 ms 左右且顺序出现过互换（此前交错复测亦为 18.31 / 18.76 ms 量级），属于共享环境噪声区间，不能据此宣称 NativeAOT 稳定快于 Rust-native。CoreCLR 在多次测量中慢约 20%，JIT/tiering、hostfxr 桥接、托管封装与 `Get`/modifier 调用均有贡献，尚未做隔离或微优化。
 
 ### 2. 脚本路径微基准（`bench-scripts.ps1`）
 
@@ -78,17 +78,17 @@ Workload：16 个 Russian MTNK；每帧每对象 4 次 `Get`（Health/Owner/Cell
 
 **边界**：对象数 3× → tick 时间约 **2.73×**、状态大小约 **2.21×**、保存耗时约 **2.02×**，接近线性；支持“当前脚本路径不再随对象数平方增长”的判断，但仍只是小规模合成工作负载，不覆盖真实 Mod 脚本复杂度、完整对局 `state_hash`、GC/分配压力或长时间运行。单轮毫秒级数据受系统负载影响，Round 12–17 的绝对 µs 曾明显波动；需要安静环境、更多轮次与统计处理才能作为性能门禁。
 
-### 3. 并行门控验证（`bench-gating.ps1`，仅 debug）
+### 3. 并行门控验证（`bench-gating.ps1`，release test profile）
 
-命令/参数：`.\bench-gating.ps1`（**debug test profile**；48 MTNK × 12 tick；2 轮取 min；仅验证 D15 门控行为）。
+命令/参数：`.\bench-gating.ps1`（**release test profile**；48 MTNK × 12 tick；2 轮取 min；仅验证 D15 门控行为）。
 
 | 配置 | min_ms | loaded | serial_hooks | binds_techno_update | binds_frame_end |
 |---|---:|---|---|---|---|
-| none | 32.39 | false | false | false | false |
-| frame-only | 31.96 | true | false | false | true |
-| techno-update | 63.98 | true | true | true | false |
+| none | 2.28 | false | false | false | false |
+| frame-only | 1.24 | true | false | false | true |
+| techno-update | 1.47 | true | true | true | false |
 
-**边界**：这是 **debug** 数字，只用于证明 `frame-only` 仍走并行路径、`techno-update` 关闭并行路径以及 capability 门控绑定正确；**不得**与上面的 release 数字比较，也不能当作发布性能或游戏 FPS。该配置仅 2 轮取 min，同样受共享环境负载影响；精确输出见本地 `artifacts/bench-gating.txt`。
+**边界**：该配置使用 release test profile，且只用于证明 `frame-only` 仍走并行路径、`techno-update` 关闭并行路径以及 capability 门控绑定正确。单轮仅约 1–2 ms 且只有 2 轮取 min，`none`/`frame-only`/`techno-update` 的毫秒差异不代表性能排序；**不得**与上面的 `bench-backends`/`bench-scripts` workload 比较，也不能当作发布性能或游戏 FPS。精确输出见本地 `artifacts/bench-gating.txt`。
 
 ### 如何复现
 

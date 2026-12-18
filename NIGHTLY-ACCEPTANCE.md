@@ -19,25 +19,25 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 | 脚本路径 P0 + 恢复闭环 + 垂直切片 + 最小类型过滤（D18） | 已完成 Round 12–17 整改；Round 18 generation 试验回退；D18 仍 PARTIAL | `ScriptManager` 按 handle 分桶；`OnSaveState`/`OnLoadState` 边界钩子；二进制状态 v3；`ScriptsDemo`/`ProjectileScriptDemoComponent`/`TypeBindingProbeComponent` 状态持久化与工厂恢复；`ReadState` 静默清理 stale Attached；`artifacts/script-state-check` 通过；引擎脚本专项 9 个 + type-binding 1 个通过；Round 17 `[OreoTypeBinding]` + `Reserved0` 引擎哈希过滤使 `TypeBindingProbeComponent` 不再读取 TypeNameHash/扫描 SDK 表（`type_binding_auto_attach_by_type_name` 仍 +22，证明 MTNK 被过滤、GRIZ 放行；descriptor/运行时级跳过未做）；`script_snapshot_replay_with_type_binding` 覆盖 MTNK+GRIZ+SuperWeaponScript；`script_snapshot_projectile_replay` 覆盖飞行中 ProjectileScript（首帧 +3、快照恢复、重放不重复支付）；两切片均经 `GameSnapshot::load_validated`；合成 arena 需重同步 logic membership，扩展状态/credits 一致，全量 state hash 不复现（D3/D4）；修正 `runs_real_frames_with_native_hooks_and_state_hash` 为 `load_validated` 真正恢复扩展状态；`bench-scripts.ps1` 见 §3 |
 | D20 staged 语义 | 实现侧契约 + 测试；**待产品确认**；PARTIAL | 契约见 `specs/api/README.md`「Staged write semantics (D20 v0 contract)」与 `specs/reentrancy-safety-rfc.md`；新增 `staged_readback_contract_v0`（只读世界/staged 投影/Damage 算术近似/SetMission raw id/provisional token/drain 应用）；用户尚未明确确认接受 v0 staged 语义，确认前不作为既成产品决策 |
 | D19 Hook 2/3 | **PARTIAL（ENV 阻塞）**，不再记为 CLOSED | Hook 1/16/17 world 上下文已修复并有测试；Hook 2/3 仍无 schema/callsite，客户端构建因缺 `src/i18n/vera20k.en.ini` 受阻；需完整环境接回 |
-| 并行门控（D15 CLOSED） | 通过 | `bench-gating.ps1`（48 MTNK × 12 tick，debug test profile，2 轮取 min）：none **32.39ms** / frame-only **31.96ms** / techno-update **63.98ms**（Round 36 刷新）；`binds_techno_update` 仅在 techno-update 为 true |
+| 并行门控（D15 CLOSED） | 通过 | `bench-gating.ps1`（48 MTNK × 12 tick，release test profile，2 轮取 min）：none **2.28ms** / frame-only **1.24ms** / techno-update **1.47ms**（2026-12-18 release 刷新；仅门控语义验证，毫秒差异不作性能排序）；`binds_techno_update` 仅在 techno-update 为 true |
 | 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
 
 ## 3. 基准数据与适用范围
 
-### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release；2026-12-18 以当前 bench-runner 按 300 tick / warmup 20 / rounds 5 刷新）
+### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release；采用 2026-12-17 长跑记录 / NativeAOT 17.85ms 那次，300 tick / warmup 20 / rounds 5）
 
 场景：16 个 Russian MTNK；每帧对每个对象 4 次 `Get`（Health/Owner/Cell/Type）+ 4 轮整数 checksum + 1 次 1-frame `FirepowerMultiplier` modifier（+256，source=self，group=1）。C#/Rust-native 通过 Hook 4/1 记录并遍历 handle；Lua/TS/Rust wasm 首帧收集 handle 后稳态遍历。`no-extension` 不实现该 workload，默认不参与功能对比（仅 `-IncludeEmptyBaseline` 作空载参考）。
 
 | 功能后端 | min_ms（300 tick） | µs/tick |
 |---|---:|---:|
-| Rust-native (cdylib) | 17.75 | 59.2 |
-| NativeAOT (C#) | 18.73 | 62.4 |
-| CoreCLR (C# + bridge) | 22.79 | 76.0 |
-| TypeScript wasm | 38.34 | 127.8 |
-| Rust wasm | 40.90 | 136.3 |
-| Lua (Lua 5.4 wasm guest) | 83.30 | 277.7 |
+| NativeAOT (C#) | 17.85 | 59.5 |
+| Rust-native (cdylib) | 19.00 | 63.3 |
+| CoreCLR (C# + bridge) | 21.49 | 71.6 |
+| TypeScript wasm | 38.19 | 127.3 |
+| Rust wasm | 40.56 | 135.2 |
+| Lua (Lua 5.4 wasm guest) | 82.80 | 276.0 |
 
-**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本次刷新中 Rust-native 与 NativeAOT 相差不足 1ms、顺序与更早一次交错复测（Rust-native 18.31ms / NativeAOT 18.76ms / CoreCLR 22.44ms）互换，属于共享环境噪声；CoreCLR 多次测量约慢 20%，JIT/桥接/托管封装均有贡献，未做函数指针级微优化。完整边界声明见 [README.md](<I:/vera/README.md>) 的“基准结果与边界声明”。
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本表采用 2026-12-17 长跑记录（NativeAOT 17.85ms 那次）；2026-12-18 复跑约 1ms 级波动且 Rust-native/NativeAOT 顺序互换（约 17.75/18.73ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 多次测量约慢 20%，JIT/桥接/托管封装均有贡献，未做函数指针级微优化。完整范围说明见 [README.md](<I:/vera/README.md>) 的“基准结果与范围说明”。
 
 ### 3.2 脚本路径基准（`bench-scripts.ps1`，release；Round 29 以当前源码重建 bench-runner 后刷新，见 `artifacts/bench-scripts.txt`）
 
@@ -50,9 +50,9 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 
 **边界**：对象数 3× → tick 时间约 2.73×、状态大小约 2.21×、保存耗时约 2.02×，接近线性；证明当前路径不再随对象数平方增长，但仍是小规模微基准，不覆盖真实脚本复杂度或全量对局 state_hash 开销。单轮毫秒级数据受机器负载影响（Round 12–14 绝对 tick 有波动），需在安静环境重复测量。
 
-### 3.3 并行门控基准（`bench-gating.ps1`，debug）
+### 3.3 并行门控基准（`bench-gating.ps1`，release test profile）
 
-仅用于验证 D15 门控行为（`binds_techno_update`/`serial_hooks`），非发布性能数字；当前值见 §2。`bench-gating` 为 debug test profile，场景 48 MTNK × 12 tick，2 轮取最小。
+仅用于验证 D15 门控行为（`binds_techno_update`/`serial_hooks`），非发布性能数字；当前值见 §2。`bench-gating` 现使用 release test profile，场景 48 MTNK × 12 tick，2 轮取最小；单轮仅约 1–2ms，毫秒差异不作性能排序，也不与 `bench-backends`/`bench-scripts` workload 比较。
 
 ## 4. 当前偏差摘要
 
@@ -89,7 +89,7 @@ cd I:\vera
 & .\build-and-test.ps1
 & .\test-engine.ps1 -Full
 & .\package-selfcontained.ps1
-& .\bench-gating.ps1          # debug 并行门控验证
+& .\bench-gating.ps1          # release test profile 并行门控验证
 & .\bench-scripts.ps1         # 脚本路径/保存边界基准
 & .\bench-backends.ps1        # 需要 artifacts/bench-modules 与 bench-runner（见脚本）
 ```
@@ -102,7 +102,6 @@ cd I:\vera
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
 - 变量命名、公共 API 前缀仍为原型占位，D17 未决。
-
 
 
 

@@ -1,6 +1,6 @@
 # Oreo C# 扩展层 — 进度总览
 
-更新时间：2026-12-18（Round 38）
+更新时间：2026-12-18（Round 39）
 状态：可行性原型（可验收），继续收敛中
 偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)
 验收摘要：[NIGHTLY-ACCEPTANCE.md](<I:/vera/NIGHTLY-ACCEPTANCE.md>)
@@ -36,8 +36,9 @@
 | Round 36 | 重跑 `bench-gating.ps1`：none 32.39ms / frame-only 31.96ms / techno-update 63.98ms；清理 NIGHTLY D18 当前剩余项中已完成文案；未改代码/测试，基线 6484/11/605 | `artifacts/bench-gating.txt`、`NIGHTLY-ACCEPTANCE.md`、`DEVIATIONS.md` Round 36 |
 | Round 37 | `ext-coreclr-bridge` 新增 3 个 `accepts_subject` 聚合/fallback Rust 单测并接入 `build-and-test.ps1`（3 passed）；bridge/probe 全绿；未改 core/C#/ABI/计数 | `ext-coreclr-bridge/src/lib.rs`、`build-and-test.ps1`、`DEVIATIONS.md` Round 37 |
 | Round 38 | 跨文档/产物一致性审计：最终 `build-and-test` 全绿 + `test-engine -Full` 全绿（6484/11/605，7100 total）；确认 D3/D4/D19 ENV、D20 产品确认、混合 pack 语义为仅余记录项 | `artifacts/engine-full-test.log`、`DEVIATIONS.md` Round 38、`NIGHTLY-ACCEPTANCE.md`、`PROGRESS.md` |
+| Round 39 | 基准统一为 release：`bench-gating.ps1` 切换 `cargo test --release` 并复测 none 2.28ms / frame-only 1.24ms / techno-update 1.47ms；README 增加 range/scope 说明并采用 NativeAOT 17.85ms 长跑记录；NIGHTLY/规格同步 | `bench-gating.ps1`、`README.md`、`NIGHTLY-ACCEPTANCE.md`、`specs/`、`DEVIATIONS.md` Round 39 |
 
-## 当前验证证据（Round 38）
+## 当前验证证据（Round 39）
 
 - `build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（7 个 NativeAOT 包；ABI 80；schema 21 Hook + deferred 2/3；CoreCLR/bridge/多 pack）
 - `test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`
@@ -46,7 +47,7 @@
 - `package-selfcontained.ps1` → `SELF-CONTAINED CORECLR LAYOUT PASSED`
 - `bench-scripts.ps1`（release，Round 29 刷新，ScriptsDemo 16→48 MTNK）：tick **61.2→136.5 µs/tick**；state **1059→2339 B**；单次保存边界 **14.33→33.29 µs**（`artifacts/bench-scripts.txt`；共享环境单次测量波动，无结构性回退）
 - `bench-backends.ps1` 长跑（16 MTNK × 300 tick，release）：NativeAOT 17.85ms / Rust-native 19.00ms / CoreCLR 21.49ms / TS wasm 38.19ms / Rust wasm 40.56ms / Lua 82.80ms（`artifacts/bench-backends.txt`）
-- `bench-gating.ps1`（debug，48 MTNK × 12 tick，仅门控验证；Round 36 刷新）：none 32.39ms / frame-only 31.96ms / techno-update 63.98ms（`artifacts/bench-gating.txt`）
+- `bench-gating.ps1`（release test profile，48 MTNK × 12 tick，2 轮取 min，仅门控验证；Round 39 刷新）：none 2.28ms / frame-only 1.24ms / techno-update 1.47ms（`artifacts/bench-gating.txt`；毫秒差异不作性能排序）
 
 ## 当前未完成 / 待决策
 
@@ -61,7 +62,6 @@
 
 - `I:\vera` 不是 git 仓库；`I:\vera\Oreo` 有大量既有未提交改动（本轮未提交、未 reset）。
 - 进度体现在上述源码、测试、`specs/`、`artifacts/` 文件时间戳与日志中；本轮修改记录见 `DEVIATIONS.md` 末尾 Round 12–15。
-
 
 
 
