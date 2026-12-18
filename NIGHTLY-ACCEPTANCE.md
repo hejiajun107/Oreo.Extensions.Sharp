@@ -20,7 +20,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 | D20 staged 语义 | 实现侧契约 + 测试；**待产品确认**；PARTIAL | 契约见 `specs/api/README.md`「Staged write semantics (D20 v0 contract)」与 `specs/reentrancy-safety-rfc.md`；新增 `staged_readback_contract_v0`（只读世界/staged 投影/Damage 算术近似/SetMission raw id/provisional token/drain 应用）；用户尚未明确确认接受 v0 staged 语义，确认前不作为既成产品决策 |
 | D19 Hook 2/3 | **PARTIAL（ENV 阻塞）**，不再记为 CLOSED | Hook 1/16/17 world 上下文已修复并有测试；Hook 2/3 仍无 schema/callsite，客户端构建因缺 `src/i18n/vera20k.en.ini` 受阻；需完整环境接回 |
 | 并行门控（D15 CLOSED） | 通过 | `bench-gating.ps1`（48 MTNK × 12 tick，release test profile，2 轮取 min）：none **2.28ms** / frame-only **1.24ms** / techno-update **1.47ms**（2026-12-18 release 刷新；仅门控语义验证，毫秒差异不作性能排序）；`binds_techno_update` 仅在 techno-update 为 true |
-| 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner/packs/bridge（Lua/TS wasm 为本地预构建模块，脚本不重建）；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
+| 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner/packs/bridge（Lua/TS wasm 使用官方提供版本，放在仓库外本地 `artifacts/bench-modules/`，脚本不重建）；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
 
 ## 3. 基准数据与适用范围
 
@@ -37,7 +37,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 | Rust wasm | 40.56 | 135.2 |
 | Lua (Lua 5.4 wasm guest) | 80.63 | 268.8 |
 
-**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 17–81 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本表采用 2026-12-18 长跑记录（NativeAOT 17.47ms 那次；release runner/packs 与 release CoreCLR bridge）；多次复跑约 1ms 级波动且 Rust-native/NativeAOT 顺序互换（例如 17.65/17.22ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 使用 release bridge 后约 19.8–19.9ms（仍比 NativeAOT 慢约 13–15%；早期 debug bridge 的 21.49/22.79ms 不再作为当前数据），JIT/桥接/托管封装均有贡献，未做函数指针级微优化。Lua/TS wasm 模块为本地预构建产物，`bench-backends.ps1` 不重建，编译参数未记录在脚本中。完整范围说明见 [README.md](<I:/vera/README.md>) 的“基准结果与范围说明”。
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 17–81 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本表采用 2026-12-18 长跑记录（NativeAOT 17.47ms 那次；release runner/packs 与 release CoreCLR bridge）；多次复跑约 1ms 级波动且 Rust-native/NativeAOT 顺序互换（例如 17.65/17.22ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 使用 release bridge 后约 19.8–19.9ms（仍比 NativeAOT 慢约 13–15%；早期 debug bridge 的 21.49/22.79ms 不再作为当前数据），JIT/桥接/托管封装均有贡献，未做函数指针级微优化。Lua/TS wasm 模块使用官方提供的版本，放在仓库外本地 `artifacts/bench-modules/`（已 ignore），`bench-backends.ps1` 只校验存在、不重建。完整范围说明见 [README.md](<I:/vera/README.md>) 的“基准结果与范围说明”。
 
 ### 3.2 脚本路径基准（`bench-scripts.ps1`，release；Round 29 以当前源码重建 bench-runner 后刷新，见 `artifacts/bench-scripts.txt`）
 
@@ -69,7 +69,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
   - **D18 实例脚本**（Round 12 P0 + Round 13 恢复闭环 + Round 14–16 垂直切片 + Round 17 最小类型过滤完成；Round 18 SuperWeapon generation 试验因 snapshot layout/迁移基线失败回退；Round 21/22 补齐 Bullet(10/11) 与 Anim(8/9) 类型哈希；Round 23 新增 runtime 级跳过（optional `oreo_ext_accepts_subject`，`Pack.TypeBindingOnly`/`runtime_skip_type_bound_pack`）；Round 24 完成 D9 layout 迁移（0x990D_9F3C→0xA070_B1DF，旧布局补 generation 字段）与 SuperWeapon generation（Hook 13 payload/SDK Generation、句柄 `(generation<<48)|...`、`grant_generation_increments_only_when_regranted`）；Round 25 新增前布局 generation 迁移测试 `superweapon_generation_previous_layout_omits_field`；Round 26 扩展 `superweapon_script_instance_launch` 以 `7 * Launches` 支付验证 generation>0 新句柄/新脚本实例（同 gen0 复用 +21、gen1 新实例 +28）；Round 27 将 Convert/Owner 生命周期纳入 `script_snapshot_replay_with_type_binding`（快照 +4 Russian/+35 American，tick3 +44/+35，恢复/重放 state 一致）；Round 28 再纳入 Remove 生命周期（(4,4) OnRemove +5；快照 +9/+35，tick3 +49/+35，恢复/重放 state 一致）；Round 30 以 generation=1 断言 GameSnapshot 恢复后超级武器 generation 与脚本句柄状态保持（state2/state3 与 +35/+9→+49 断言不变）；Round 31 同步 `specs/api/oreo-ext-api-v0.json`：Hook 13 payload 增 `generation:u64`，notes 记录 optional `oreo_ext_accepts_subject` 导出；Round 32 复验 `package-selfcontained.ps1` 通过（runtime 10.0.16、bridge probes/552B state/determinism），上游 Releases 仅安装包无源码资产，D19 仍 ENV；Round 33 为 `OreoManagedEntry` 增 `AcceptsSubject` 并由 CoreCLR 托管宿主探针断言 FrameEnd 接受（ALL PROBES PASSED）；Round 34 原生 CoreCLR bridge 可选加载并转发 `OreoExtAcceptsSubject` 为 `oreo_ext_accepts_subject`（旧 pack 缺省回退逐组件过滤；bridge/engine 全量回归通过）；Round 35 以新 bridge 重跑 `package-selfcontained.ps1` 通过并校验三处 bridge SHA-256 一致（`B74BBFD7...`）；Round 37 为 bridge `accepts_subject` 多 pack 聚合/旧 pack fallback 增加 3 个 Rust 单测并由 `build-and-test` 执行（3 passed）；Round 38 跨文档/产物最终审计完成，最终全量 6484/11/605（7100 total）；余混合 pack 未绑定组件语义、真实场景垂直切片；D3/D4/D19 ENV 与 D20 产品确认仍阻塞）；
   - **D19 Hook 2/3**（PARTIAL/ENV 阻塞，见 §2）；
   - **D20 staged 投影**（实现侧 v0 契约已文档化+测试；**待用户/产品确认**接受 staged 语义；确认后精确化按需）。
-- **OPEN**：D1（真实 Oreo `[VeraUI]`/GPU/输入接入）、D10（CoreCLR bridge 仅 Windows x64）、D17（公共命名 `Oreo*` 待定；不再新增公共 API 面）。
+- **OPEN**：D1（真实 Oreo `[VeraUI]`/GPU/输入接入）、D10（CoreCLR bridge 仅 Windows x64）。（D17 已于 2026-12-18 CLOSED：项目名即 Oreo，现有 `Oreo*` 公共命名正式保留。）
 - **ENV**：D3（真实零售对局/存档回归，缺完整 Oreo 环境/零售资产）、D4（11 个已知基线失败，需上游夹具/基线；当前 6484/11/605）。
 
 ## 5. 下一步（产品/工程优先级）
@@ -78,7 +78,7 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 2. **D19 恢复**：在完整 Oreo 工程环境补齐缺失的 client 资产（当前剩余 48 条 missing-asset 错误涉及的 fxaa/smaa/model_resolve/reshade 等不在上游公开分支，需 fork/完整构建资产）后，把 Hook 2/3 从 `deferred_hooks` 恢复回 schema + 引擎 callsite + 生命周期测试；在此之前保持 PARTIAL/ENV 阻塞记录。
 3. **D20 产品确认**：请用户/产品方确认是否接受 v0 staged 语义；若接受，仅当垂直切片依赖时精确化特定投影（Damage 结算预览、SetMission 队列结果、稳定 handle/预留 id）；若不接受，另立精确读回设计并暂不把近似语义当契约。
 4. **真实环境回归（D3/D4）**：完整 Oreo/零售资产下跑真实对局与存档；处理 11 个基线失败；当前快照外的事项保留 ENV 记录。
-5. **UI/命名/文档**：D1 按 `specs/ui-integration.md` Phase A/B 推进；冻结增量后做 D17 命名决策；保持 DEVIATIONS/NIGHTLY/API/基准范围同步。当前测试证据：`build-and-test.ps1`（8 packs）、`test-engine.ps1 -Full`（6484/11/605）、`package-selfcontained.ps1`、`bench-scripts.ps1` 与 `artifacts/script-state-check` 均通过。
+5. **UI/文档**：D1 按 `specs/ui-integration.md` Phase A/B 推进；命名已确认（项目名 Oreo，D17 CLOSED，不再迁移 Oreo 前缀）；保持 DEVIATIONS/NIGHTLY/API/基准范围同步。当前测试证据：`build-and-test.ps1`（8 packs）、`test-engine.ps1 -Full`（6484/11/605）、`package-selfcontained.ps1`、`bench-scripts.ps1` 与 `artifacts/script-state-check` 均通过。
 
 **明确不做（当前阶段）**：继续新增 Hook/Action/UI/平台分发 API；对 CoreCLR bridge/函数指针做微优化（当前非瓶颈，且 P2）；把 `bench-backends` 微基准外推为真实玩法性能结论。
 
@@ -101,7 +101,7 @@ cd I:\vera
 - 无零售资产/不完整 Oreo 源码快照：完整 app 启动、真实对局、真实存档回归不可运行（D3/D4/D6/D19 的 ENV 成分）；
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
-- 变量命名、公共 API 前缀仍为原型占位，D17 未决。
+- 公共 API/生成标识采用正式项目名 **Oreo**（`OreoExtension`/`OreoTypeBinding`/`OreoScript` 等，D17 于 2026-12-18 CLOSED），不再做命名迁移。
 
 
 

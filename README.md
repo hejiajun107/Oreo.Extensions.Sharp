@@ -59,7 +59,7 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 | Rust wasm | 40.56 | 135.2 | 2.32× |
 | Lua (Lua 5.4 wasm guest) | 80.63 | 268.8 | 4.62× |
 
-构建口径上，bench-runner、NativeAOT/Rust-native pack、CoreCLR pack（`dotnet build -c Release`）和 CoreCLR bridge（`cargo build --release`）均为 release；Lua/TypeScript 两个 wasm 模块是本地预构建产物，脚本不重建它们，编译参数也未记录在脚本中（Rust wasm/native 为 release 构建）。CoreCLR 早期数据曾用 debug bridge，本表已用 release bridge 重测。这个 workload 只有 16 个对象、单个全局 `FrameEnd` 回调、300 tick，单轮总耗时约 17–81 ms，适合看相对量级；NativeAOT 与 Rust-native 多次测量差距在 ~1 ms 左右并出现过顺序互换（例如另一次 release 复跑为 NativeAOT 17.65 / Rust-native 17.22 ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 使用 release bridge 后约 19.8–19.9 ms（仍比 NativeAOT 慢约 13–15%），JIT/tiering、hostfxr 桥接、托管封装与 `Get`/modifier 调用均可能有贡献，尚未做隔离或微优化。
+构建口径上，bench-runner、NativeAOT/Rust-native pack、CoreCLR pack（`dotnet build -c Release`）和 CoreCLR bridge（`cargo build --release`）均为 release；Lua/TypeScript 两个 wasm 模块使用官方提供的版本，放在仓库外本地 `artifacts/bench-modules/`（已 ignore），脚本只校验存在、不重建它们（Rust wasm/native 为 release 构建）。CoreCLR 早期数据曾用 debug bridge，本表已用 release bridge 重测。这个 workload 只有 16 个对象、单个全局 `FrameEnd` 回调、300 tick，单轮总耗时约 17–81 ms，适合看相对量级；NativeAOT 与 Rust-native 多次测量差距在 ~1 ms 左右并出现过顺序互换（例如另一次 release 复跑为 NativeAOT 17.65 / Rust-native 17.22 ms），属于共享环境噪声，不能据此宣称 NativeAOT 稳定快于 Rust-native；CoreCLR 使用 release bridge 后约 19.8–19.9 ms（仍比 NativeAOT 慢约 13–15%），JIT/tiering、hostfxr 桥接、托管封装与 `Get`/modifier 调用均可能有贡献，尚未做隔离或微优化。
 
 ### 2. 脚本路径微基准（`bench-scripts.ps1`）
 
@@ -98,4 +98,5 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 - 当前全量基线：**6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
 - 已落地：Projectile/生命周期 GameSnapshot 垂直切片、`[OreoTypeBinding]` + 引擎类型哈希、runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT + CoreCLR）、SuperWeapon generation + D9 snapshot layout 迁移、API schema 同步、self-contained 打包与基准刷新。
 - 环境阻塞：D3/D4（真实零售/11 基线）、D19（client 专有资产，上游公开分支/Releases 已穷尽）、D20（实现侧契约、待产品确认）。详见 `NIGHTLY-ACCEPTANCE.md` 与 `DEVIATIONS.md`。
+
 
