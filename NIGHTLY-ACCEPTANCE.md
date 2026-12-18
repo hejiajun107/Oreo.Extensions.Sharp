@@ -24,20 +24,20 @@ Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正�
 
 ## 3. 基准数据与适用范围
 
-### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release）
+### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release；2026-12-18 以当前 bench-runner 按 300 tick / warmup 20 / rounds 5 刷新）
 
 场景：16 个 Russian MTNK；每帧对每个对象 4 次 `Get`（Health/Owner/Cell/Type）+ 4 轮整数 checksum + 1 次 1-frame `FirepowerMultiplier` modifier（+256，source=self，group=1）。C#/Rust-native 通过 Hook 4/1 记录并遍历 handle；Lua/TS/Rust wasm 首帧收集 handle 后稳态遍历。`no-extension` 不实现该 workload，默认不参与功能对比（仅 `-IncludeEmptyBaseline` 作空载参考）。
 
 | 功能后端 | min_ms（300 tick） | µs/tick |
 |---|---:|---:|
-| NativeAOT (C#) | 17.85 | 59.5 |
-| Rust-native (cdylib) | 19.00 | 63.3 |
-| CoreCLR (C# + bridge) | 21.49 | 71.6 |
-| TypeScript wasm | 38.19 | 127.3 |
-| Rust wasm | 40.56 | 135.2 |
-| Lua (Lua 5.4 wasm guest) | 82.80 | 276.0 |
+| Rust-native (cdylib) | 17.75 | 59.2 |
+| NativeAOT (C#) | 18.73 | 62.4 |
+| CoreCLR (C# + bridge) | 22.79 | 76.0 |
+| TypeScript wasm | 38.34 | 127.8 |
+| Rust wasm | 40.90 | 136.3 |
+| Lua (Lua 5.4 wasm guest) | 83.30 | 277.7 |
 
-**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。交错顺序的原生类三后端中位复测：Rust-native 18.31ms / NativeAOT 18.76ms / CoreCLR 22.44ms（范围重叠，NativeAOT≈Rust-native；CoreCLR 约慢 20%，JIT/桥接/托管封装均有贡献，未做函数指针级微优化）。
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。本次刷新中 Rust-native 与 NativeAOT 相差不足 1ms、顺序与更早一次交错复测（Rust-native 18.31ms / NativeAOT 18.76ms / CoreCLR 22.44ms）互换，属于共享环境噪声；CoreCLR 多次测量约慢 20%，JIT/桥接/托管封装均有贡献，未做函数指针级微优化。完整边界声明见 [README.md](<I:/vera/README.md>) 的“基准结果与边界声明”。
 
 ### 3.2 脚本路径基准（`bench-scripts.ps1`，release；Round 29 以当前源码重建 bench-runner 后刷新，见 `artifacts/bench-scripts.txt`）
 
@@ -102,7 +102,6 @@ cd I:\vera
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
 - 变量命名、公共 API 前缀仍为原型占位，D17 未决。
-
 
 
 
