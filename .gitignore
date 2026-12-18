@@ -1,0 +1,23 @@
+# Workspace / build outputs (kept local, not versioned)
+/Oreo/
+/artifacts/
+/poc/
+
+# Rust / .NET build outputs
+**/target/
+**/bin/
+**/obj/
+**/publish/
+
+# Generated native bridge binary (built by build-and-test.ps1 from ext-coreclr-bridge)
+/extensions/samples/bridge/*.dll
+
+# Editor / OS / temporary files
+**/__pycache__/
+**/*.py[co]
+.vs/
+.idea/
+*.tmp
+*.log
+Thumbs.db
+.DS_Store

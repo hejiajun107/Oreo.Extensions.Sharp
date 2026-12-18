@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "com.example.oreo-samples",
+  "name": "Oreo C# extension samples (spec manifest)",
+  "version": "0.1.0",
+  "components": [
+    { "id": "demo.damage.shield", "version": "1.0.0", "schema": 1 },
+    { "id": "demo.projectile.behavior", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": {
+    "win-x64": {
+      "kind": "nativeaot-pack",
+      "path": "Pack.All/bin/Release/net10.0/win-x64/publish/OreoPack.All.dll"
+    },
+    "linux-x64": {
+      "kind": "nativeaot-pack",
+      "path": "Pack.All/bin/Release/net10.0/linux-x64/publish/OreoPack.All.dll"
+    }
+  },
+  "trust": "trusted",
+  "permissions": []
+}

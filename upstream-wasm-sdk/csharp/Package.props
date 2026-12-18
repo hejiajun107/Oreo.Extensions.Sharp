@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <Authors>YuriPlanet</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/YuriPlanet/wasm-sdk</RepositoryUrl>
+    <PackageProjectUrl>$(RepositoryUrl)</PackageProjectUrl>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageTags>vera20k;wasm;red-alert-2;modding</PackageTags>
+  </PropertyGroup>
+</Project>

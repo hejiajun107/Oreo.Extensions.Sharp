@@ -1,0 +1,20 @@
+<Project Sdk="NetWasm.Sdk">
+  <Import Project="../Package.props" />
+  <PropertyGroup>
+    <PackageId>Vera20k.Sdk</PackageId>
+    <Version>0.1.0-preview.4</Version>
+    <Description>C# API and NetWasm build integration for VERA20K rules, UI and bot modules.</Description>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <LangVersion>14.0</LangVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../build/Vera20k.Mod.targets" Pack="true" PackagePath="build/Vera20k.Sdk.targets" />
+    <None Include="../tools/vera.cs;../tools/abi.json" Pack="true" PackagePath="tools/%(Filename)%(Extension)" />
+    <None Include="../README.NuGet.md" Pack="true" PackagePath="README.md" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

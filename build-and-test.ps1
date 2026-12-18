@@ -1,0 +1,314 @@
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$artifacts = Join-Path $root 'artifacts'
+New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
+
+Write-Host '=== Build / publish C# extension packs (NativeAOT) ==='
+$apiSchemaPath = Join-Path $root 'specs\api\oreo-ext-api-v0.json'
+try { $apiSchema = Get-Content -Path $apiSchemaPath -Raw | ConvertFrom-Json } catch { throw "API schema JSON invalid: $($_.Exception.Message)" }
+if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 80) { throw 'API schema host_api host_struct_size must be 80' }
+$abiText = Get-Content -Path (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk\Abi.cs') -Raw
+$hookConstants = @{}
+foreach ($m in [regex]::Matches($abiText, 'public const uint Hook(?<name>\w+) = (?<id>\d+);')) {
+    $hookConstants[[int]$m.Groups['id'].Value] = $m.Groups['name'].Value
+}
+foreach ($hook in $apiSchema.hooks) {
+    $id = [int]$hook.id
+    if (-not $hookConstants.ContainsKey($id) -or $hookConstants[$id] -ne $hook.name) {
+        throw "API schema hook $id ($($hook.name)) is not mirrored by OreoAbi constant in Abi.cs"
+    }
+}
+function Get-ConstConstants([string]$className) {
+    $match = [regex]::Match($abiText, "class $className\s*\{(?s:(?<body>.*?))\n\s*\}")
+    if (-not $match.Success) { throw "SDK class $className not found in Abi.cs" }
+    $map = @{}
+    foreach ($m in [regex]::Matches($match.Groups['body'].Value, 'public const int (?<name>\w+) = (?<id>\d+);')) {
+        $map[[int]$m.Groups['id'].Value] = $m.Groups['name'].Value
+    }
+    return $map
+}
+$propertyConstants = Get-ConstConstants 'OreoProperty'
+foreach ($property in $apiSchema.properties) {
+    $id = [int]$property.id
+    if (-not $propertyConstants.ContainsKey($id) -or $propertyConstants[$id] -ne $property.name) {
+        throw "API schema property $id ($($property.name)) is not mirrored by OreoProperty in Abi.cs"
+    }
+}
+$actionConstants = Get-ConstConstants 'OreoAction'
+foreach ($action in $apiSchema.actions) {
+    $id = [int]$action.id
+    if (-not $actionConstants.ContainsKey($id) -or $actionConstants[$id] -ne $action.name) {
+        throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in Abi.cs"
+    }
+}
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly') {
+    $proj = Join-Path $root "extensions\samples\$p"
+    Push-Location $proj
+    dotnet publish -c Release -r win-x64 --nologo
+    if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed for $p" }
+    Pop-Location
+}
+
+Write-Host '=== Rust ABI/loader crate ==='
+Push-Location (Join-Path $root 'ext-native')
+cargo test --offline
+if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
+
+$packAll = Join-Path $root 'extensions\samples\Pack.All\bin\Release\net10.0\win-x64\publish\OreoPack.All.dll'
+$packDamage = Join-Path $root 'extensions\samples\Pack.Damage\bin\Release\net10.0\win-x64\publish\OreoPack.Damage.dll'
+$packProjectile = Join-Path $root 'extensions\samples\Pack.Projectile\bin\Release\net10.0\win-x64\publish\OreoPack.Projectile.dll'
+
+$out1 = Join-Path $artifacts 'probe-pack-all.txt'
+cargo run --offline --quiet --bin ext_probe -- $packAll *> $out1
+if ($LASTEXITCODE -ne 0) { Get-Content $out1; throw 'Pack.All probe failed' }
+if (-not (Select-String -Path $out1 -Pattern 'ShieldComponent modify callback' -Quiet)) { throw 'Host modify callback was not invoked by the Pack.All probe' }
+Get-Content $out1
+
+$out2 = Join-Path $artifacts 'probe-independent-dlls.txt'
+cargo run --offline --quiet --bin ext_probe -- $packDamage $packProjectile *> $out2
+if ($LASTEXITCODE -ne 0) { Get-Content $out2; throw 'independent DLL probe failed' }
+Get-Content $out2
+
+$manifestAll = Join-Path $root 'extensions\samples\manifest.all.json'
+$out3 = Join-Path $artifacts 'probe-manifest-all.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $manifestAll *> $out3
+if ($LASTEXITCODE -ne 0) { Get-Content $out3; throw 'manifest probe failed' }
+Get-Content $out3
+
+$manifestIndependent = Join-Path $root 'extensions\samples\manifest.independent.json'
+$out4 = Join-Path $artifacts 'probe-manifest-independent.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $manifestIndependent *> $out4
+if ($LASTEXITCODE -ne 0) { Get-Content $out4; throw 'independent manifest probe failed' }
+Get-Content $out4
+
+$manifestSpec = Join-Path $root 'extensions\samples\manifest.spec.json'
+$outSpec = Join-Path $artifacts 'probe-manifest-spec.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $manifestSpec *> $outSpec
+if ($LASTEXITCODE -ne 0) { Get-Content $outSpec; throw 'spec manifest probe failed' }
+Get-Content $outSpec
+
+function Assert-ManifestRejected([string]$name, [string]$json, [string]$pattern) {
+    $manifest = Join-Path $root "extensions\samples\$name"
+    Set-Content -Path $manifest -Value $json -Encoding utf8
+    $out = Join-Path $artifacts "$name.out.txt"
+    cargo run --offline --quiet --bin ext_probe -- --manifest $manifest *> $out
+    $code = $LASTEXITCODE
+    Remove-Item -Force $manifest -ErrorAction SilentlyContinue
+    if ($code -eq 0) { Get-Content $out; throw "negative manifest $name unexpectedly passed" }
+    if (-not (Select-String -Path $out -Pattern $pattern -Quiet)) { Get-Content $out; throw "negative manifest $name did not report $pattern" }
+    Write-Host "negative manifest check PASS: $name"
+}
+
+$packRel = 'Pack.All/bin/Release/net10.0/win-x64/publish/OreoPack.All.dll'
+Assert-ManifestRejected 'manifest.bad-components.tmp.json' (@{
+    schema = 1; trust = 'trusted';
+    components = @(@{ id = 'bogus.component'; version = '1.0.0'; schema = 1 });
+    runtimes = @(@{ kind = 'nativeaot-pack'; path = $packRel })
+} | ConvertTo-Json -Depth 8) 'manifest components mismatch'
+Assert-ManifestRejected 'manifest.untrusted.tmp.json' (@{
+    schema = 1; trust = 'untrusted';
+    runtimes = @(@{ kind = 'nativeaot-pack'; path = $packRel })
+} | ConvertTo-Json -Depth 8) 'untrusted native extension'
+Assert-ManifestRejected 'manifest.escape.tmp.json' (@{
+    schema = 1; trust = 'trusted';
+    runtimes = @(@{ kind = 'nativeaot-pack'; path = '../Pack.All/bin/Release/net10.0/win-x64/publish/OreoPack.All.dll' })
+} | ConvertTo-Json -Depth 8) 'path escapes its directory'
+Assert-ManifestRejected 'manifest.bad-sha.tmp.json' (@{
+    schema = 1; trust = 'trusted';
+    components = @(
+        @{ id = 'demo.damage.shield'; version = '1.0.0'; schema = 1 },
+        @{ id = 'demo.projectile.behavior'; version = '1.0.0'; schema = 1 });
+    runtimes = @(@{ kind = 'nativeaot-pack'; path = $packRel; sha256 = ('0' * 64) })
+} | ConvertTo-Json -Depth 8) 'manifest sha256 mismatch'
+
+$packAllHash = (Get-FileHash $packAll -Algorithm SHA256).Hash.ToLower()
+$hashManifest = Join-Path $root 'extensions\samples\manifest.hash.test.json'
+$hashJson = @"
+{
+  "schema": 1,
+  "trust": "trusted",
+  "components": [
+    { "id": "demo.damage.shield", "version": "1.0.0", "schema": 1 },
+    { "id": "demo.projectile.behavior", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": [
+    {
+      "kind": "nativeaot-pack",
+      "path": "Pack.All/bin/Release/net10.0/win-x64/publish/OreoPack.All.dll",
+      "sha256": "$packAllHash"
+    }
+  ]
+}
+"@
+Set-Content -Path $hashManifest -Value $hashJson -Encoding utf8
+$outHash = Join-Path $artifacts 'probe-manifest-sha256.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $hashManifest *> $outHash
+if ($LASTEXITCODE -ne 0) { Get-Content $outHash; throw 'sha256 manifest probe failed' }
+Get-Content $outHash
+Remove-Item -Force $hashManifest
+
+$modsRoot = Join-Path $artifacts 'Mods'
+$modExt = Join-Path $modsRoot 'DemoMod\extensions'
+$modRuntime = Join-Path $modExt 'win-x64'
+New-Item -ItemType Directory -Force -Path $modRuntime | Out-Null
+Copy-Item -Force $packAll (Join-Path $modRuntime 'OreoPack.All.dll')
+$modManifest = @"
+{
+  "schema": 1,
+  "id": "com.example.demo-mod",
+  "name": "Demo Mod",
+  "version": "0.1.0",
+  "trust": "trusted",
+  "components": [
+    { "id": "demo.damage.shield", "version": "1.0.0", "schema": 1 },
+    { "id": "demo.projectile.behavior", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": {
+    "win-x64": { "kind": "nativeaot-pack", "path": "win-x64/OreoPack.All.dll", "sha256": "$packAllHash" }
+  }
+}
+"@
+Set-Content -Path (Join-Path $modExt 'manifest.json') -Value $modManifest -Encoding utf8
+$outMods = Join-Path $artifacts 'probe-mods-dir.txt'
+cargo run --offline --quiet --bin ext_probe -- --mods-dir $modsRoot *> $outMods
+if ($LASTEXITCODE -ne 0) { Get-Content $outMods; throw 'mods-dir probe failed' }
+Get-Content $outMods
+
+foreach ($probeOut in @($out1, $out2, $out3, $out4, $outSpec, $outHash, $outMods)) {
+    if (Test-Path $probeOut) {
+        if (Select-String -Path $probeOut -Pattern 'bound-filter-leak' -Quiet) {
+            throw "hook binding filter leaked in $probeOut"
+        }
+    }
+}
+
+Write-Host '=== CoreCLR managed host prototype ==='
+$packCoreClrProj = Join-Path $root 'extensions\samples\Pack.CoreClr\Pack.CoreClr.csproj'
+dotnet build $packCoreClrProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr build failed' }
+$packCoreClrDamageProj = Join-Path $root 'extensions\samples\Pack.CoreClr.Damage\Pack.CoreClr.Damage.csproj'
+dotnet build $packCoreClrDamageProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Damage build failed' }
+$packCoreClrProjectileProj = Join-Path $root 'extensions\samples\Pack.CoreClr.Projectile\Pack.CoreClr.Projectile.csproj'
+dotnet build $packCoreClrProjectileProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Projectile build failed' }
+$hostProj = Join-Path $root 'extensions\samples\CoreClrHost\CoreClrHost.csproj'
+dotnet build $hostProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'CoreClrHost build failed' }
+$hostDll = Join-Path $root 'extensions\samples\CoreClrHost\bin\Release\net10.0\Oreo.CoreClrHost.dll'
+$packCoreClrDll = Join-Path $root 'extensions\samples\Pack.CoreClr\bin\Release\net10.0\OreoPack.CoreClr.dll'
+$out5 = Join-Path $artifacts 'coreclr-host.txt'
+$env:OREO_UI_PREVIEW = Join-Path $artifacts 'ui-preview.ppm'
+$env:OREO_UI_PREVIEW_CLICK = Join-Path $artifacts 'ui-preview-clicked.ppm'
+dotnet $hostDll $packCoreClrDll *> $out5
+if ($LASTEXITCODE -ne 0) { Get-Content $out5; throw 'CoreCLR host probe failed' }
+Get-Content $out5
+if (Select-String -Path $out5 -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked in CoreCLR host (generated dispatch)' }
+if (-not (Test-Path (Join-Path $artifacts 'ui-preview.ppm'))) { throw 'ui preview was not written' }
+if (-not (Test-Path (Join-Path $artifacts 'ui-preview-clicked.ppm'))) { throw 'ui clicked preview was not written' }
+if (-not (Select-String -Path $out5 -Pattern 'ui prototype:.*hit=button.*clicked=True clicks=1 text=Toggled' -Quiet)) { throw 'UI interaction did not hover/click/toggle Toggle button' }
+if (-not (Select-String -Path $out5 -Pattern 'ui prototype keyboard: focused=button clicked=True clicks=1 text=Toggled' -Quiet)) { throw 'UI keyboard Tab/Enter focus activation failed' }
+$out6 = Join-Path $artifacts 'coreclr-manifest.txt'
+$coreClrManifest = Join-Path $root 'extensions\samples\manifest.coreclr.json'
+dotnet $hostDll --manifest $coreClrManifest *> $out6
+if ($LASTEXITCODE -ne 0) { Get-Content $out6; throw 'CoreCLR manifest probe failed' }
+Get-Content $out6
+if (Select-String -Path $out6 -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked in CoreCLR manifest run' }
+Remove-Item Env:OREO_UI_PREVIEW -ErrorAction SilentlyContinue
+Remove-Item Env:OREO_UI_PREVIEW_CLICK -ErrorAction SilentlyContinue
+
+Write-Host '=== Native CoreCLR bridge prototype ==='
+$bridgeProj = Join-Path $root 'ext-coreclr-bridge'
+  Push-Location $bridgeProj
+  cargo build --offline 2>&1 | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'CoreCLR bridge build failed' }
+  cargo test --offline 2>&1 | Out-Host
+  if ($LASTEXITCODE -ne 0) { throw 'CoreCLR bridge unit tests failed' }
+  Pop-Location
+$bridgeDll = Join-Path $bridgeProj 'target\debug\oreo_coreclr_bridge.dll'
+$bridgeSamplesDir = Join-Path $root 'extensions\samples\bridge'
+New-Item -ItemType Directory -Force -Path $bridgeSamplesDir | Out-Null
+Copy-Item -Force $bridgeDll (Join-Path $bridgeSamplesDir 'oreo_coreclr_bridge.dll')
+$env:OREO_CORECLR_PACK = $packCoreClrDll
+$env:OREO_CORECLR_RUNTIMECONFIG = Join-Path (Split-Path $packCoreClrDll) 'OreoPack.CoreClr.runtimeconfig.json'
+$outBridge = Join-Path $artifacts 'probe-coreclr-bridge.txt'
+cargo run --offline --quiet --bin ext_probe -- $bridgeDll *> $outBridge
+$bridgeExit = $LASTEXITCODE
+Remove-Item Env:OREO_CORECLR_PACK -ErrorAction SilentlyContinue
+Remove-Item Env:OREO_CORECLR_RUNTIMECONFIG -ErrorAction SilentlyContinue
+if ($bridgeExit -ne 0) { Get-Content $outBridge; throw 'native CoreCLR bridge probe failed' }
+Get-Content $outBridge
+if (Select-String -Path $outBridge -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through native CoreCLR bridge' }
+$bridgeManifest = Join-Path $root 'extensions\samples\manifest.coreclr.bridge.json'
+$outBridgeManifest = Join-Path $artifacts 'probe-manifest-coreclr-bridge.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $bridgeManifest *> $outBridgeManifest
+if ($LASTEXITCODE -ne 0) { Get-Content $outBridgeManifest; throw 'manifest CoreCLR bridge probe failed' }
+Get-Content $outBridgeManifest
+if (Select-String -Path $outBridgeManifest -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through manifest CoreCLR bridge' }
+
+Write-Host '=== Multi-pack CoreCLR bridge prototype ==='
+$packCoreClrDamageDll = Join-Path $root 'extensions\samples\Pack.CoreClr.Damage\bin\Release\net10.0\OreoPack.CoreClr.Damage.dll'
+$packCoreClrProjectileDll = Join-Path $root 'extensions\samples\Pack.CoreClr.Projectile\bin\Release\net10.0\OreoPack.CoreClr.Projectile.dll'
+$env:OREO_CORECLR_PACK = "$packCoreClrDamageDll;$packCoreClrProjectileDll"
+$env:OREO_CORECLR_RUNTIMECONFIG = Join-Path (Split-Path $packCoreClrDamageDll) 'OreoPack.CoreClr.Damage.runtimeconfig.json'
+$outBridgeMulti = Join-Path $artifacts 'probe-coreclr-bridge-multipack.txt'
+cargo run --offline --quiet --bin ext_probe -- $bridgeDll *> $outBridgeMulti
+$multiExit = $LASTEXITCODE
+Remove-Item Env:OREO_CORECLR_PACK -ErrorAction SilentlyContinue
+Remove-Item Env:OREO_CORECLR_RUNTIMECONFIG -ErrorAction SilentlyContinue
+if ($multiExit -ne 0) { Get-Content $outBridgeMulti; throw 'multi-pack CoreCLR bridge probe failed' }
+Get-Content $outBridgeMulti
+if (-not (Select-String -Path $outBridgeMulti -Pattern 'components=2' -Quiet)) { throw 'multi-pack bridge did not expose both components' }
+if (-not (Select-String -Path $outBridgeMulti -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'multi-pack bridge state did not roundtrip' }
+if (Select-String -Path $outBridgeMulti -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through multi-pack CoreCLR bridge' }
+$multiManifest = Join-Path $root 'extensions\samples\manifest.coreclr.multipack.json'
+$outBridgeMultiManifest = Join-Path $artifacts 'probe-manifest-coreclr-bridge-multipack.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $multiManifest *> $outBridgeMultiManifest
+if ($LASTEXITCODE -ne 0) { Get-Content $outBridgeMultiManifest; throw 'manifest multi-pack CoreCLR bridge probe failed' }
+Get-Content $outBridgeMultiManifest
+if (-not (Select-String -Path $outBridgeMultiManifest -Pattern 'components=2' -Quiet)) { throw 'manifest multi-pack bridge did not expose both components' }
+if (-not (Select-String -Path $outBridgeMultiManifest -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'manifest multi-pack bridge state did not roundtrip' }
+if (Select-String -Path $outBridgeMultiManifest -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through manifest multi-pack CoreCLR bridge' }
+
+Write-Host '=== Package CoreCLR multi-pack extension layout ==='
+$distDir = Join-Path $artifacts 'dist\OreoSampleCoreClr'
+if (Test-Path $distDir) { Remove-Item -Recurse -Force $distDir }
+New-Item -ItemType Directory -Force -Path (Join-Path $distDir 'packs\damage'), (Join-Path $distDir 'packs\projectile'), (Join-Path $distDir 'bridge') | Out-Null
+Copy-Item -Force (Join-Path $root 'extensions\samples\Pack.CoreClr.Damage\bin\Release\net10.0\*') (Join-Path $distDir 'packs\damage')
+Copy-Item -Force (Join-Path $root 'extensions\samples\Pack.CoreClr.Projectile\bin\Release\net10.0\*') (Join-Path $distDir 'packs\projectile')
+Copy-Item -Force $bridgeDll (Join-Path $distDir 'bridge\oreo_coreclr_bridge.dll')
+$distManifest = @{
+    schema = 1
+    id = 'com.example.oreo-samples-dist'
+    name = 'Oreo C# extension samples (CoreCLR packaged layout)'
+    version = '0.1.0'
+    components = @(
+        @{ id = 'demo.damage.shield'; version = '1.0.0'; schema = 1 },
+        @{ id = 'demo.projectile.behavior'; version = '1.0.0'; schema = 1 }
+    )
+    runtimes = @{
+        coreclr = @{
+            kind = 'coreclr'
+            packs = @(
+                'packs/damage/OreoPack.CoreClr.Damage.dll',
+                'packs/projectile/OreoPack.CoreClr.Projectile.dll'
+            )
+            bridge = 'bridge/oreo_coreclr_bridge.dll'
+        }
+    }
+    trust = 'trusted'
+    permissions = @()
+}
+Set-Content -Path (Join-Path $distDir 'manifest.json') -Value ($distManifest | ConvertTo-Json -Depth 10) -Encoding utf8
+$outDist = Join-Path $artifacts 'probe-coreclr-dist.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest (Join-Path $distDir 'manifest.json') *> $outDist
+if ($LASTEXITCODE -ne 0) { Get-Content $outDist; throw 'packaged CoreCLR multi-pack probe failed' }
+Get-Content $outDist
+if (-not (Select-String -Path $outDist -Pattern 'components=2' -Quiet)) { throw 'packaged layout did not expose both components' }
+if (-not (Select-String -Path $outDist -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'packaged layout state did not roundtrip' }
+if (Select-String -Path $outDist -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through packaged CoreCLR layout' }
+
+Pop-Location
+Write-Host '=== ALL BUILD AND PROBE CHECKS PASSED ==='

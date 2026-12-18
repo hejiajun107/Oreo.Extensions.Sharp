@@ -1,0 +1,7 @@
+<Project Sdk="NetWasm.Sdk">
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.props" />
+  <PropertyGroup>
+    <VeraWorld>rules</VeraWorld>
+  </PropertyGroup>
+  <Import Project="$(VeraSdkPath)/build/Vera20k.Mod.targets" />
+</Project>

@@ -1,0 +1,15 @@
+<Project>
+  <!-- These settings must be available on the first restore, before NuGet build imports. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0-netwasm</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ShouldUnsetParentConfigurationAndPlatform>false</ShouldUnsetParentConfigurationAndPlatform>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <LangVersion>14.0</LangVersion>
+    <NetWasmManagedLoopVectorization>Disabled</NetWasmManagedLoopVectorization>
+    <NetWasmRawWasm>true</NetWasmRawWasm>
+    <!-- Early restore default; Vera20k.Mod.targets applies the validated module memory policy. -->
+    <NetWasmMaximumMemorySizeBytes>16777216</NetWasmMaximumMemorySizeBytes>
+  </PropertyGroup>
+</Project>

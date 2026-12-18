@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "id": "com.example.oreo-samples-bridge",
+  "name": "Oreo C# extension samples (CoreCLR bridge)",
+  "version": "0.1.0",
+  "components": [
+    { "id": "demo.damage.shield", "version": "1.0.0", "schema": 1 },
+    { "id": "demo.projectile.behavior", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": {
+    "coreclr": {
+      "kind": "coreclr",
+      "path": "Pack.CoreClr/bin/Release/net10.0/OreoPack.CoreClr.dll",
+      "bridge": "bridge/oreo_coreclr_bridge.dll"
+    }
+  },
+  "trust": "trusted",
+  "permissions": []
+}

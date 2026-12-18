@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "id": "com.example.oreo-samples",
+  "name": "Oreo C# extension samples",
+  "version": "0.1.0",
+  "runtimes": [
+    {
+      "kind": "nativeaot-pack",
+      "path": "Pack.All/bin/Release/net10.0/win-x64/publish/OreoPack.All.dll",
+      "components": [
+        { "id": "demo.damage.shield", "version": "1.0.0", "schema": 1 },
+        { "id": "demo.projectile.behavior", "version": "1.0.0", "schema": 1 }
+      ]
+    }
+  ]
+}

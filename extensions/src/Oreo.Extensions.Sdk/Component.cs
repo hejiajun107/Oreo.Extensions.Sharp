@@ -1,0 +1,161 @@
+using System;
+using System.IO;
+using System.Text;
+
+namespace Oreo.Extensions;
+
+public interface IOreoExtensionComponent
+{
+    string ComponentId { get; }
+    string ComponentVersion { get; }
+    int SchemaVersion { get; }
+    void WriteState(BinaryWriter writer);
+    void ReadState(BinaryReader reader);
+}
+
+public abstract class OreoExtensionBase
+{
+    /// <summary>Generated components with [OreoHookBinding] override this.</summary>
+    public virtual bool IsHookBound(uint hookId) => true;
+
+    /// <summary>
+    /// Generated components with [OreoTypeBinding] override this. The engine
+    /// supplies the subject's interned type-name FNV-1a hash in
+    /// <c>OreoHookCall.Reserved0</c> for Hooks 6/7; a zero hash does not match
+    /// a binding, so an old host that does not provide the hash will not call
+    /// a type-bound component for that hook.
+    /// </summary>
+    public virtual bool AcceptsSubjectType(uint hookId, ulong typeNameHash) => true;
+
+    public virtual void OnRegister(ExtensionContext context) { }
+    public virtual void OnFrame(long frame) { }
+    public virtual void OnScenarioStart() { }
+    public virtual void OnScenarioEnd() { }
+    public virtual void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call) { }
+    public virtual void OnTakeDamage(ref TakeDamageCall call) { }
+    public virtual void OnTechnoFireAt(ref TechnoFireAtCall call) { }
+    public virtual void OnTechnoUpdate(ref TechnoUpdateCall call) { }
+    public virtual void OnTechnoLateUpdate(ref TechnoLateUpdateCall call) { }
+    public virtual void OnAnimUpdate(ref AnimUpdateCall call) { }
+    public virtual void OnAnimLateUpdate(ref AnimLateUpdateCall call) { }
+    public virtual void OnBulletUpdate(ref BulletUpdateCall call) { }
+    public virtual void OnBulletLateUpdate(ref BulletLateUpdateCall call) { }
+    public virtual void OnHouseUpdate(ref HouseUpdateCall call) { }
+    public virtual void OnSuperWeaponLaunch(ref SuperWeaponLaunchCall call) { }
+    public virtual void OnTechnoPut(ref TechnoPutCall call) { }
+    public virtual void OnTechnoRemove(ref TechnoRemoveCall call) { }
+    public virtual void OnProjectileFrame(ref ProjectileFrameCall call) { }
+    public virtual void OnLaunch(ref LaunchCall call) { }
+    public virtual void OnLogicUpdate(ref LogicUpdateCall call) { }
+    public virtual void OnLogicLateUpdate(ref LogicLateUpdateCall call) { }
+    public virtual void OnObjectCreated(ref ObjectCreatedCall call) { }
+    public virtual void OnObjectDestroyed(ref ObjectDestroyedCall call) { }
+    public virtual void OnBulletDetonate(ref BulletDetonateCall call) { }
+    public virtual void OnDestroy() { }
+
+    /// <summary>
+    /// Called after the generated <c>WriteState</c> has written all
+    /// <c>[SaveField]</c> values. Use this for derived state that should only
+    /// be serialized at the real save / state-hash boundary, never in a
+    /// per-object update.
+    /// </summary>
+    public virtual void OnSaveState(BinaryWriter writer) { }
+
+    /// <summary>
+    /// Called after the generated <c>ReadState</c> has read all
+    /// <c>[SaveField]</c> values. Use this to restore derived state once at the
+    /// real load boundary.
+    /// </summary>
+    public virtual void OnLoadState(BinaryReader reader) { }
+}
+
+public sealed unsafe class ExtensionContext
+{
+    private readonly OreoHostApi* _host;
+
+    public ExtensionContext(OreoHostApi* host)
+    {
+        _host = host;
+    }
+
+    public long Frame
+    {
+        get
+        {
+            if (_host == null || _host->Frame == null) return 0;
+            return _host->Frame(_host->Ctx);
+        }
+    }
+
+    public int Random(int lo, int hi)
+    {
+        if (_host == null || _host->Random == null) return lo;
+        return _host->Random(_host->Ctx, lo, hi);
+    }
+
+    public void Log(string text)
+    {
+        if (_host == null || _host->Log == null) return;
+        var bytes = Encoding.UTF8.GetBytes(text);
+        fixed (byte* p = bytes)
+        {
+            _host->Log(_host->Ctx, 0, p, (uint)bytes.Length);
+        }
+    }
+
+    /// <summary>
+    /// Reads an object property through the host (API schema property ids).
+    /// Returns false when no host callback is installed, the object is
+    /// unavailable, or the property is unsupported.
+    /// </summary>
+    public bool TryGetProperty(ulong subject, int property, out long value)
+    {
+        value = 0;
+        if (_host == null || _host->Get == null) return false;
+        long result = 0;
+        var status = _host->Get(_host->Ctx, subject, property, &result);
+        value = result;
+        return status == 0;
+    }
+
+    /// <summary>
+    /// Writes an object property through the host. Currently Health is the
+    /// supported writable property; unsupported properties return false.
+    /// </summary>
+    public bool TrySetProperty(ulong subject, int property, long value)
+    {
+        if (_host == null || _host->Set == null) return false;
+        return _host->Set(_host->Ctx, subject, property, value) == 0;
+    }
+
+    /// <summary>
+    /// Runs a host action on a target object. Returns false when the host
+    /// lacks the callback or the action/target is unsupported.
+    /// </summary>
+    public bool TryAction(int action, ulong target, long value, out long result)
+    {
+        result = 0;
+        if (_host == null || _host->Action == null) return false;
+        long output = 0;
+        var status = _host->Action(_host->Ctx, action, target, value, &output);
+        result = output;
+        return status == 0;
+    }
+
+    /// <summary>
+    /// Adds a timed modifier directly through the host modify callback
+    /// (property id, ModifierOp 0=Add/1=Multiply/2=Override, fixed value,
+    /// frames; negative frames = unlimited, optional source object reference
+    /// and exclusion group). Returns the modifier handle.
+    /// </summary>
+    public bool TryModify(ulong subject, int property, int op, long value, int frames,
+        ulong source, int group, out long handle)
+    {
+        handle = 0;
+        if (_host == null || _host->Modify == null) return false;
+        long output = 0;
+        var status = _host->Modify(_host->Ctx, subject, property, op, value, frames, source, group, &output);
+        handle = output;
+        return status == 0;
+    }
+}

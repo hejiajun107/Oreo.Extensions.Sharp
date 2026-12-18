@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "com.example.oreo-bench",
+  "name": "Oreo C# extension benchmark (CoreCLR)",
+  "version": "0.1.0",
+  "components": [
+    { "id": "demo.bench.aura", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": {
+    "coreclr": {
+      "kind": "coreclr",
+      "packs": [
+        "Pack.CoreClr.Bench/bin/Release/net10.0/OreoPack.CoreClr.Bench.dll"
+      ],
+      "bridge": "bridge/oreo_coreclr_bridge.dll"
+    }
+  },
+  "trust": "trusted",
+  "permissions": []
+}

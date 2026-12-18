@@ -1,0 +1,6 @@
+<Project>
+  <Import Project="Vera20k.NetWasm.props" />
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../Vera20k.Sdk/Vera20k.Sdk.csproj" />
+  </ItemGroup>
+</Project>

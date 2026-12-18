@@ -1,0 +1,778 @@
+//! Native CoreCLR bridge prototype.
+//!
+//! Exports the same `oreo_ext_*` C ABI as a NativeAOT pack, but forwards every
+//! call to the generated `OreoRuntimeExports` methods of a managed pack loaded
+//! through hostfxr. The bridge reads the managed pack path from
+//! `OREO_CORECLR_PACK` (and optionally `OREO_CORECLR_RUNTIMECONFIG`,
+//! `OREO_HOSTFXR`) so the prototype can be exercised with `ext_probe` before
+//! manifest-driven bridge configuration is finalized.
+
+#![allow(clippy::missing_safety_doc)]
+#![allow(unsafe_op_in_unsafe_fn)]
+
+use std::ffi::{c_char, c_void, CString};
+use std::path::{Path, PathBuf};
+use std::cell::Cell;
+use std::sync::{Mutex, OnceLock};
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OreoComponentInfo {
+    pub id: *const c_char,
+    pub version: *const c_char,
+    pub flags: u64,
+    pub schema: u32,
+    pub _padding: u32,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OreoRuntimeDescriptor {
+    pub abi_major: u32,
+    pub abi_minor: u32,
+    pub backend_kind: u32,
+    pub component_count: u32,
+    pub runtime_id: *const c_char,
+    pub runtime_version: *const c_char,
+    pub components: *const OreoComponentInfo,
+    pub capabilities: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OreoHookCall {
+    pub hook_id: u32,
+    pub flags: u32,
+    pub payload_size: u32,
+    pub result_cap: u32,
+    pub payload: *mut c_void,
+    pub result: *mut c_void,
+    pub result_len: u32,
+    pub _padding: u32,
+    pub reserved0: u64,
+    pub reserved1: u64,
+    pub reserved2: u64,
+}
+
+pub type OreoStateWriteFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, data: *const u8, len: usize) -> i32>;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OreoStateWriter {
+    pub ctx: *mut c_void,
+    pub write: OreoStateWriteFn,
+    pub max_size: usize,
+}
+
+pub type OreoFrameFn = Option<unsafe extern "C" fn(ctx: *mut c_void) -> i32>;
+pub type OreoRandomFn = Option<unsafe extern "C" fn(ctx: *mut c_void, lo: i32, hi: i32) -> i32>;
+pub type OreoLogFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, level: i32, utf8: *const u8, len: u32)>;
+pub type OreoGetFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, subject: u64, property: i32, out: *mut i64) -> i32>;
+pub type OreoSetFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, subject: u64, property: i32, value: i64) -> i32>;
+pub type OreoActionFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, action: i32, target: u64, value: i64, result: *mut i64) -> i32>;
+pub type OreoModifyFn = Option<
+    unsafe extern "C" fn(
+        ctx: *mut c_void,
+        subject: u64,
+        property: i32,
+        op: i32,
+        value: i64,
+        frames: i32,
+        source: u64,
+        group: i32,
+        result: *mut i64,
+    ) -> i32,
+>;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct OreoHostApi {
+    pub abi_version: u32,
+    pub struct_size: u32,
+    pub capabilities: u64,
+    pub ctx: *mut c_void,
+    pub frame: OreoFrameFn,
+    pub random: OreoRandomFn,
+    pub log: OreoLogFn,
+    pub get: OreoGetFn,
+    pub set: OreoSetFn,
+    pub action: OreoActionFn,
+    pub modify: OreoModifyFn,
+}
+
+type DescribeFn = unsafe extern "C" fn() -> *const OreoRuntimeDescriptor;
+type InitializeFn = unsafe extern "C" fn(*mut OreoHostApi, *const u8, usize) -> i32;
+type ShutdownFn = unsafe extern "C" fn() -> i32;
+type DispatchFn = unsafe extern "C" fn(*mut OreoHookCall) -> i32;
+type SaveStateFn = unsafe extern "C" fn(*mut OreoStateWriter) -> i32;
+type LoadStateFn = unsafe extern "C" fn(*const u8, usize) -> i32;
+type AcceptsSubjectFn = unsafe extern "C" fn(u32, u64) -> i32;
+
+struct ManagedPack {
+    describe: DescribeFn,
+    initialize: InitializeFn,
+    shutdown: ShutdownFn,
+    dispatch: DispatchFn,
+    save_state: SaveStateFn,
+    load_state: LoadStateFn,
+    /// Optional runtime-level subject filter (newer packs); `None` keeps the
+    /// old per-component filtering behavior.
+    accepts_subject: Option<AcceptsSubjectFn>,
+}
+
+struct Bridge {
+    _hostfxr: *mut c_void,
+    _runtime: *mut c_void,
+    close: unsafe extern "C" fn(*mut c_void) -> i32,
+    packs: Vec<ManagedPack>,
+    /// Aggregate descriptor for a multi-pack bridge; `None` for one pack.
+    aggregate: Option<Box<OreoRuntimeDescriptor>>,
+    components: Vec<OreoComponentInfo>,
+    _runtime_id: CString,
+    _runtime_version: CString,
+}
+
+// The bridge handle is only reached through the process-wide Mutex below; all
+// CoreCLR calls are made under that lock.
+unsafe impl Send for Bridge {}
+
+impl Bridge {
+    fn describe(&self) -> *const OreoRuntimeDescriptor {
+        if let Some(aggregate) = &self.aggregate {
+            return aggregate.as_ref() as *const OreoRuntimeDescriptor;
+        }
+        self.packs
+            .first()
+            .map_or(std::ptr::null(), |pack| unsafe { (pack.describe)() })
+    }
+
+    fn initialize(&self, host: *mut OreoHostApi, config: *const u8, config_len: usize) -> i32 {
+        let mut status = 0;
+        for pack in &self.packs {
+            let current = unsafe { (pack.initialize)(host, config, config_len) };
+            if current != 0 && status == 0 {
+                status = current;
+            }
+        }
+        status
+    }
+
+    fn shutdown(&self) -> i32 {
+        let mut status = 0;
+        for pack in &self.packs {
+            let current = unsafe { (pack.shutdown)() };
+            if current != 0 && status == 0 {
+                status = current;
+            }
+        }
+        status
+    }
+
+    fn dispatch(&self, call: *mut OreoHookCall) -> i32 {
+        let mut status = 0;
+        for pack in &self.packs {
+            let current = unsafe { (pack.dispatch)(call) };
+            if current != 0 && status == 0 {
+                status = current;
+            }
+        }
+        status
+    }
+
+    fn save_state(&self, writer: *mut OreoStateWriter) -> i32 {
+        if self.packs.len() == 1 {
+            return unsafe { (self.packs[0].save_state)(writer) };
+        }
+        for pack in &self.packs {
+            let mut buffer = Vec::new();
+            let mut inner = OreoStateWriter {
+                ctx: (&mut buffer as *mut Vec<u8>).cast::<c_void>(),
+                write: Some(collect_state),
+                max_size: usize::MAX,
+            };
+            let status = unsafe { (pack.save_state)(&mut inner) };
+            if status != 0 {
+                return status;
+            }
+            let len_bytes = (buffer.len() as u64).to_le_bytes();
+            let status = unsafe { write_outer(writer, &len_bytes) };
+            if status != 0 {
+                return status;
+            }
+            let status = unsafe { write_outer(writer, &buffer) };
+            if status != 0 {
+                return status;
+            }
+        }
+        0
+    }
+
+    fn load_state(&self, data: *const u8, len: usize) -> i32 {
+        if self.packs.len() == 1 {
+            return unsafe { (self.packs[0].load_state)(data, len) };
+        }
+        if len > 0 && data.is_null() {
+            return 1;
+        }
+        let bytes = if len == 0 {
+            &[][..]
+        } else {
+            unsafe { std::slice::from_raw_parts(data, len) }
+        };
+        let mut offset = 0usize;
+        for pack in &self.packs {
+            if offset + 8 > bytes.len() {
+                return 1;
+            }
+            let length = u64::from_le_bytes(bytes[offset..offset + 8].try_into().unwrap()) as usize;
+            offset += 8;
+            if length == usize::MAX || offset + length > bytes.len() {
+                return 1;
+            }
+            let status = unsafe { (pack.load_state)(bytes[offset..offset + length].as_ptr(), length) };
+            if status != 0 {
+                return status;
+            }
+            offset += length;
+        }
+        if offset != bytes.len() { 1 } else { 0 }
+    }
+
+    fn accepts_subject(&self, hook_id: u32, type_name_hash: u64) -> i32 {
+        for pack in &self.packs {
+            match pack.accepts_subject {
+                Some(accepts) => {
+                    if unsafe { accepts(hook_id, type_name_hash) } != 0 {
+                        return 1;
+                    }
+                }
+                None => return 1,
+            }
+        }
+        0
+    }
+}
+
+unsafe extern "C" fn collect_state(ctx: *mut c_void, data: *const u8, len: usize) -> i32 {
+    if ctx.is_null() || (data.is_null() && len != 0) {
+        return 1;
+    }
+    let out = unsafe { &mut *(ctx as *mut Vec<u8>) };
+    if len > 0 {
+        out.extend_from_slice(unsafe { std::slice::from_raw_parts(data, len) });
+    }
+    0
+}
+
+unsafe fn write_outer(writer: *mut OreoStateWriter, data: &[u8]) -> i32 {
+    if writer.is_null() {
+        return 1;
+    }
+    let writer = unsafe { &*writer };
+    let Some(write) = writer.write else {
+        return 1;
+    };
+    unsafe { write(writer.ctx, data.as_ptr(), data.len()) }
+}
+
+static BRIDGE: OnceLock<Mutex<Option<Bridge>>> = OnceLock::new();
+
+thread_local! {
+    static BRIDGE_DEPTH: Cell<usize> = const { Cell::new(0) };
+    static BRIDGE_PTR: Cell<*const Bridge> = const { Cell::new(std::ptr::null()) };
+}
+
+#[cfg(target_os = "windows")]
+mod platform {
+    use super::*;
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+
+    type Hmodule = *mut c_void;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn LoadLibraryW(name: *const u16) -> Hmodule;
+        fn GetProcAddress(module: Hmodule, name: *const c_char) -> *mut c_void;
+    }
+
+    pub fn wide(value: &OsStr) -> Vec<u16> {
+        value.encode_wide().chain(std::iter::once(0)).collect()
+    }
+
+    pub unsafe fn load_library(path: &Path) -> Option<Hmodule> {
+        let wide = wide(path.as_os_str());
+        let module = LoadLibraryW(wide.as_ptr());
+        (!module.is_null()).then_some(module)
+    }
+
+    pub unsafe fn symbol(module: Hmodule, name: &str) -> Option<*mut c_void> {
+        let name = CString::new(name).ok()?;
+        let symbol = GetProcAddress(module, name.as_ptr());
+        (!symbol.is_null()).then_some(symbol)
+    }
+
+    pub fn find_hostfxr() -> Option<PathBuf> {
+        if let Ok(path) = std::env::var("OREO_HOSTFXR") {
+            let path = PathBuf::from(path);
+            if path.is_file() {
+                return Some(path);
+            }
+        }
+        let root = std::env::var("DOTNET_ROOT")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(r"C:\Program Files\dotnet"));
+        let fxr = root.join("host").join("fxr");
+        let mut versions: Vec<(Vec<u32>, PathBuf)> = std::fs::read_dir(&fxr)
+            .ok()?
+            .flatten()
+            .filter_map(|entry| {
+                let path = entry.path();
+                let candidate = path.join("hostfxr.dll");
+                if !candidate.is_file() {
+                    return None;
+                }
+                let version: Vec<u32> = entry
+                    .file_name()
+                    .to_string_lossy()
+                    .split('.')
+                    .map(|part| part.parse::<u32>().unwrap_or(0))
+                    .collect();
+                Some((version, candidate))
+            })
+            .collect();
+        versions.sort_by(|a, b| a.0.cmp(&b.0));
+        versions.pop().map(|(_, path)| path)
+    }
+}
+
+fn load_bridge() -> Result<Bridge, String> {
+    #[cfg(not(target_os = "windows"))]
+    {
+        return Err("CoreCLR bridge prototype currently supports Windows only".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        use crate::platform::*;
+        type HostfxrInitFn =
+            unsafe extern "C" fn(*const u16, *const c_void, *mut *mut c_void) -> i32;
+        type HostfxrGetDelegateFn = unsafe extern "C" fn(*mut c_void, i32, *mut *mut c_void) -> i32;
+        type HostfxrCloseFn = unsafe extern "C" fn(*mut c_void) -> i32;
+        type LoadAssemblyAndGetFn = unsafe extern "C" fn(
+            *const u16,
+            *const u16,
+            *const u16,
+            *const u16,
+            *mut c_void,
+            *mut *mut c_void,
+        ) -> i32;
+
+        let pack_spec = std::env::var("OREO_CORECLR_PACK")
+            .map_err(|_| "OREO_CORECLR_PACK is not set".to_string())?;
+        let packs: Vec<PathBuf> = pack_spec
+            .split(';')
+            .map(str::trim)
+            .filter(|part| !part.is_empty())
+            .map(PathBuf::from)
+            .collect();
+        if packs.is_empty() {
+            return Err("OREO_CORECLR_PACK has no pack paths".to_string());
+        }
+        for pack in &packs {
+            if !pack.is_file() {
+                return Err(format!("managed pack not found: {}", pack.display()));
+            }
+        }
+        // The prototype hosts all packs in one CoreCLR runtime context, so
+        // they must share a compatible runtimeconfig (the first pack's, or
+        // the explicit OREO_CORECLR_RUNTIMECONFIG).
+        let runtimeconfig = std::env::var("OREO_CORECLR_RUNTIMECONFIG")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| packs[0].with_extension("runtimeconfig.json"));
+        if !runtimeconfig.is_file() {
+            return Err(format!("runtimeconfig not found: {}", runtimeconfig.display()));
+        }
+        let hostfxr_path = find_hostfxr().ok_or_else(|| "hostfxr.dll not found".to_string())?;
+        let hostfxr = unsafe { load_library(&hostfxr_path) }
+            .ok_or_else(|| format!("load {}", hostfxr_path.display()))?;
+
+        let init: HostfxrInitFn = unsafe {
+            std::mem::transmute(
+                symbol(hostfxr, "hostfxr_initialize_for_runtime_config")
+                    .ok_or_else(|| "hostfxr_initialize_for_runtime_config missing".to_string())?,
+            )
+        };
+        let get_delegate: HostfxrGetDelegateFn = unsafe {
+            std::mem::transmute(
+                symbol(hostfxr, "hostfxr_get_runtime_delegate")
+                    .ok_or_else(|| "hostfxr_get_runtime_delegate missing".to_string())?,
+            )
+        };
+        let close: HostfxrCloseFn = unsafe {
+            std::mem::transmute(
+                symbol(hostfxr, "hostfxr_close")
+                    .ok_or_else(|| "hostfxr_close missing".to_string())?,
+            )
+        };
+
+        let runtimeconfig_wide = wide(runtimeconfig.as_os_str());
+        let mut runtime: *mut c_void = std::ptr::null_mut();
+        let status = unsafe { init(runtimeconfig_wide.as_ptr(), std::ptr::null(), &mut runtime) };
+        if status != 0 || runtime.is_null() {
+            return Err(format!("hostfxr_initialize_for_runtime_config failed: {status:#x}"));
+        }
+        let mut load_assembly_ptr: *mut c_void = std::ptr::null_mut();
+        // hostfxr_delegate_type::hdt_load_assembly_and_get_function_pointer == 5
+        let status = unsafe { get_delegate(runtime, 5, &mut load_assembly_ptr) };
+        if status != 0 || load_assembly_ptr.is_null() {
+            unsafe { close(runtime) };
+            return Err(format!("hostfxr_get_runtime_delegate failed: {status:#x}"));
+        }
+        let load_assembly: LoadAssemblyAndGetFn = unsafe { std::mem::transmute(load_assembly_ptr) };
+
+        let mut managed_packs = Vec::new();
+        let mut components: Vec<OreoComponentInfo> = Vec::new();
+        for pack in &packs {
+            let pack_wide = wide(pack.as_os_str());
+            let assembly_name = pack
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let type_name = format!(
+                "Oreo.Extensions.Generated.OreoRuntimeExports, {assembly_name}"
+            );
+            let type_wide = wide(std::ffi::OsStr::new(&type_name));
+            let unmanaged_marker = usize::MAX as *const u16;
+            let mut pointers: Vec<*mut c_void> = Vec::new();
+            for method in [
+                "OreoExtDescribe",
+                "OreoExtInitialize",
+                "OreoExtShutdown",
+                "OreoExtDispatch",
+                "OreoExtSaveState",
+                "OreoExtLoadState",
+            ] {
+                let method_wide = wide(std::ffi::OsStr::new(method));
+                let mut function: *mut c_void = std::ptr::null_mut();
+                let status = unsafe {
+                    load_assembly(
+                        pack_wide.as_ptr(),
+                        type_wide.as_ptr(),
+                        method_wide.as_ptr(),
+                        unmanaged_marker,
+                        std::ptr::null_mut(),
+                        &mut function,
+                    )
+                };
+                if status != 0 || function.is_null() {
+                    unsafe { close(runtime) };
+                    return Err(format!(
+                        "load_assembly_and_get_function_pointer {method} for {} failed: {status:#x}",
+                        pack.display()
+                    ));
+                }
+                pointers.push(function);
+            }
+            let optional_accepts_wide = wide(std::ffi::OsStr::new("OreoExtAcceptsSubject"));
+            let mut optional_accepts_ptr: *mut c_void = std::ptr::null_mut();
+            let optional_accepts_status = unsafe {
+                load_assembly(
+                    pack_wide.as_ptr(),
+                    type_wide.as_ptr(),
+                    optional_accepts_wide.as_ptr(),
+                    unmanaged_marker,
+                    std::ptr::null_mut(),
+                    &mut optional_accepts_ptr,
+                )
+            };
+            let accepts_subject = if optional_accepts_status == 0 && !optional_accepts_ptr.is_null() {
+                Some(unsafe {
+                    std::mem::transmute::<*mut c_void, AcceptsSubjectFn>(optional_accepts_ptr)
+                })
+            } else {
+                None
+            };
+            let managed = ManagedPack {
+                describe: unsafe { std::mem::transmute(pointers[0]) },
+                initialize: unsafe { std::mem::transmute(pointers[1]) },
+                shutdown: unsafe { std::mem::transmute(pointers[2]) },
+                dispatch: unsafe { std::mem::transmute(pointers[3]) },
+                save_state: unsafe { std::mem::transmute(pointers[4]) },
+                load_state: unsafe { std::mem::transmute(pointers[5]) },
+                accepts_subject,
+            };
+            let descriptor = unsafe { (managed.describe)() };
+            if descriptor.is_null() {
+                unsafe { close(runtime) };
+                return Err(format!("describe for {} returned null", pack.display()));
+            }
+            let descriptor = unsafe { &*descriptor };
+            if descriptor.component_count > 0 {
+                if descriptor.components.is_null() {
+                    unsafe { close(runtime) };
+                    return Err(format!("components for {} are null", pack.display()));
+                }
+                let slice = unsafe {
+                    std::slice::from_raw_parts(
+                        descriptor.components,
+                        descriptor.component_count as usize,
+                    )
+                };
+                components.extend_from_slice(slice);
+            }
+            managed_packs.push(managed);
+        }
+        let mut bridge = Bridge {
+            _hostfxr: hostfxr,
+            _runtime: runtime,
+            close,
+            packs: managed_packs,
+            aggregate: None,
+            components,
+            _runtime_id: CString::new("oreo.coreclr.bridge").unwrap(),
+            _runtime_version: CString::new("multi-pack").unwrap(),
+        };
+        if bridge.packs.len() > 1 {
+            let first = unsafe { (bridge.packs[0].describe)() };
+            if first.is_null() {
+                return Err("first pack describe returned null".to_string());
+            }
+            let mut descriptor = unsafe { *first };
+            // Hook capability bits: bit `hook_id` (1..=23); a legacy pack
+            // reporting 0 binds every hook, so the aggregate must do the same.
+            const ALL_HOOKS: u64 = 0x00FF_FFFE;
+            let mut capabilities = 0u64;
+            let mut legacy_all = false;
+            for pack in &bridge.packs {
+                let current = unsafe { (pack.describe)() };
+                if !current.is_null() {
+                    let caps = unsafe { (*current).capabilities };
+                    if caps == 0 {
+                        legacy_all = true;
+                    } else {
+                        capabilities |= caps;
+                    }
+                }
+            }
+            if legacy_all {
+                capabilities = ALL_HOOKS;
+            }
+            descriptor.capabilities = capabilities;
+            descriptor.component_count = bridge.components.len() as u32;
+            descriptor.components = if bridge.components.is_empty() {
+                std::ptr::null()
+            } else {
+                bridge.components.as_ptr()
+            };
+            descriptor.runtime_id = bridge._runtime_id.as_ptr();
+            descriptor.runtime_version = bridge._runtime_version.as_ptr();
+            bridge.aggregate = Some(Box::new(descriptor));
+        }
+        Ok(bridge)
+    }
+}
+
+fn ensure_bridge() -> &'static Mutex<Option<Bridge>> {
+    let cell = BRIDGE.get_or_init(|| Mutex::new(None));
+    if let Ok(mut guard) = cell.lock() {
+        if guard.is_none() {
+            match load_bridge() {
+                Ok(bridge) => *guard = Some(bridge),
+                Err(error) => eprintln!("oreo coreclr bridge: {error}"),
+            }
+        }
+    }
+    cell
+}
+
+/// Run `f` against the loaded bridge. A Hook dispatch can call a Host API
+/// action that re-enters the engine and dispatches a nested Hook on the same
+/// thread; the outer call already holds the bridge Mutex, so nested calls
+/// reuse its stable pointer instead of locking again.
+fn with_bridge<R>(f: impl FnOnce(&Bridge) -> R, fallback: R) -> R {
+    let depth = BRIDGE_DEPTH.with(Cell::get);
+    if depth > 0 {
+        let pointer = BRIDGE_PTR.with(Cell::get);
+        if pointer.is_null() {
+            return fallback;
+        }
+        BRIDGE_DEPTH.with(|cell| cell.set(depth + 1));
+        // SAFETY: the outer call holds the MutexGuard and the bridge is not
+        // mutated after loading.
+        let result = f(unsafe { &*pointer });
+        BRIDGE_DEPTH.with(|cell| cell.set(depth));
+        return result;
+    }
+    let cell = ensure_bridge();
+    let Ok(guard) = cell.lock() else {
+        return fallback;
+    };
+    let Some(bridge) = guard.as_ref() else {
+        return fallback;
+    };
+    let pointer: *const Bridge = bridge as *const Bridge;
+    BRIDGE_PTR.with(|cell| cell.set(pointer));
+    BRIDGE_DEPTH.with(|cell| cell.set(1));
+    // SAFETY: the guard stays held until f returns; nested calls reuse this
+    // pointer while the bridge cannot move.
+    let result = f(unsafe { &*pointer });
+    BRIDGE_DEPTH.with(|cell| cell.set(0));
+    BRIDGE_PTR.with(|cell| cell.set(std::ptr::null()));
+    result
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
+    with_bridge(|bridge| bridge.describe(), std::ptr::null())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_initialize(
+    host: *mut OreoHostApi,
+    config: *const u8,
+    config_len: usize,
+) -> i32 {
+    with_bridge(|bridge| bridge.initialize(host, config, config_len), 2)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_shutdown() -> i32 {
+    with_bridge(|bridge| bridge.shutdown(), 2)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_dispatch(call: *mut OreoHookCall) -> i32 {
+    with_bridge(|bridge| bridge.dispatch(call), 2)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_save_state(writer: *mut OreoStateWriter) -> i32 {
+    with_bridge(|bridge| bridge.save_state(writer), 2)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_load_state(data: *const u8, len: usize) -> i32 {
+    with_bridge(|bridge| bridge.load_state(data, len), 2)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_accepts_subject(hook_id: u32, type_name_hash: u64) -> i32 {
+    // No bridge or old packs accept everything so the engine's per-component
+    // filter remains the fallback.
+    with_bridge(|bridge| bridge.accepts_subject(hook_id, type_name_hash), 1)
+}
+
+#[allow(dead_code)]
+fn _keep_close_referenced(bridge: &Bridge) -> i32 {
+    unsafe { (bridge.close)(std::ptr::null_mut()) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    unsafe extern "C" fn dummy_describe() -> *const OreoRuntimeDescriptor {
+        std::ptr::null()
+    }
+    unsafe extern "C" fn dummy_initialize(
+        _host: *mut OreoHostApi,
+        _config: *const u8,
+        _len: usize,
+    ) -> i32 {
+        0
+    }
+    unsafe extern "C" fn dummy_shutdown() -> i32 {
+        0
+    }
+    unsafe extern "C" fn dummy_dispatch(_call: *mut OreoHookCall) -> i32 {
+        0
+    }
+    unsafe extern "C" fn dummy_save_state(_writer: *mut OreoStateWriter) -> i32 {
+        0
+    }
+    unsafe extern "C" fn dummy_load_state(_data: *const u8, _len: usize) -> i32 {
+        0
+    }
+    unsafe extern "C" fn dummy_close(_runtime: *mut c_void) -> i32 {
+        0
+    }
+
+    unsafe extern "C" fn accept_none(_hook: u32, _hash: u64) -> i32 {
+        0
+    }
+    unsafe extern "C" fn accept_all(_hook: u32, _hash: u64) -> i32 {
+        1
+    }
+    unsafe extern "C" fn accept_hook6_hash42(hook: u32, hash: u64) -> i32 {
+        i32::from(hook == 6 && hash == 42)
+    }
+
+    fn pack(accepts: Option<AcceptsSubjectFn>) -> ManagedPack {
+        ManagedPack {
+            describe: dummy_describe,
+            initialize: dummy_initialize,
+            shutdown: dummy_shutdown,
+            dispatch: dummy_dispatch,
+            save_state: dummy_save_state,
+            load_state: dummy_load_state,
+            accepts_subject: accepts,
+        }
+    }
+
+    fn bridge(packs: Vec<ManagedPack>) -> Bridge {
+        Bridge {
+            _hostfxr: std::ptr::null_mut(),
+            _runtime: std::ptr::null_mut(),
+            close: dummy_close,
+            packs,
+            aggregate: None,
+            components: Vec::new(),
+            _runtime_id: CString::new("test").unwrap(),
+            _runtime_version: CString::new("test").unwrap(),
+        }
+    }
+
+    #[test]
+    fn old_pack_without_optional_accepts_all_as_fallback() {
+        let b = bridge(vec![pack(None)]);
+        assert_eq!(b.accepts_subject(6, 0), 1);
+        assert_eq!(b.accepts_subject(10, 42), 1);
+    }
+
+    #[test]
+    fn typed_pack_forwards_hook_and_type_hash() {
+        let b = bridge(vec![pack(Some(accept_hook6_hash42))]);
+        assert_eq!(b.accepts_subject(6, 42), 1);
+        assert_eq!(b.accepts_subject(6, 7), 0);
+        assert_eq!(b.accepts_subject(10, 42), 0);
+        let rejecting = bridge(vec![pack(Some(accept_none))]);
+        assert_eq!(rejecting.accepts_subject(6, 42), 0);
+        let accepting = bridge(vec![pack(Some(accept_all))]);
+        assert_eq!(accepting.accepts_subject(11, 0), 1);
+    }
+
+    #[test]
+    fn multi_pack_acceptance_is_a_union_and_old_pack_accepts_all() {
+        let union = bridge(vec![
+            pack(Some(accept_hook6_hash42)),
+            pack(Some(accept_all)),
+        ]);
+        assert_eq!(union.accepts_subject(6, 7), 1);
+        let all_reject = bridge(vec![
+            pack(Some(accept_none)),
+            pack(Some(accept_hook6_hash42)),
+        ]);
+        assert_eq!(all_reject.accepts_subject(6, 42), 1);
+        assert_eq!(all_reject.accepts_subject(6, 7), 0);
+        let legacy = bridge(vec![
+            pack(Some(accept_none)),
+            pack(None),
+        ]);
+        assert_eq!(legacy.accepts_subject(6, 7), 1);
+    }
+}

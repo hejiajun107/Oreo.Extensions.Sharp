@@ -1,0 +1,104 @@
+# Oreo C# 扩展层 — 当前验收状态
+
+更新时间：2026-12-17（Round 13：D18 恢复闭环 / ReadState reconcile / D20 待产品确认）
+工作区：`I:\vera`
+结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
+历史归档：Round 12 及以前文件移至 `artifacts/NIGHTLY-ACCEPTANCE.round12.md`（更早：`artifacts/NIGHTLY-ACCEPTANCE.pre-round12.md`）；详细偏差维护日志移至 `artifacts/DEVIATIONS-history-round11.md`（Round 12/13 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
+
+## 1. 一句话状态
+
+Oreo C# 原生扩展层仍是**可验收的可行性原型**，主线方向正确且已收敛；Round 12 按 [2026-12-17 阶段评审](<I:/vera/specs/oreo-csharp-stage-review-2026-12-17.md>) 完成脚本热路径性能整改（handle 分桶 + 保存/加载边界序列化，移除每对象 Update 的 Base64 全量同步）、D20 v0 实现侧契约与回归测试、D19 状态纠偏与文档单一来源。Round 13 按追加评审完成 **ReadState stale Attached reconcile** 与 **fresh-runtime 脚本工厂恢复**（`BindScript`，SuperWeapon/Projectile 等不再依赖后续 Hook 重挂），并补回归测试；D20 明确为“实现侧契约、**待产品确认**”。**仍不是最终实现**：下一步应完成真实场景脚本垂直切片与容量/语义验证，而不是继续扩 Hook/Action/UI 平台面。
+
+## 2. Round 12 验证状态
+
+| 项目 | 状态 | 证据 |
+|---|---|---|
+| 构建 / 探针 / ABI | 通过 | `build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`；7 个 NativeAOT 包；Host API ABI 80；Get 16 项（含 TypeNameHash 26）；schema 21 Hook + `deferred_hooks` 2/3；CoreCLR host / bridge / 多 pack / 分发目录探针通过 |
+| 引擎回归（全量） | 通过（11 known baseline） | `test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`；Pack.All 22 passed、manifest 1、ActionProbe 1、FrameOnly 1、Scripts 7（含 reconcile）、Mods 1、safe 1、decision 1、type-binding 1；全量 **6478 passed / 11 failed / 605 ignored**（`artifacts/engine-full-test.log` 已更新；11 失败为 D4 已知基线） |
+| CoreCLR self-contained 分发 | 通过 | `package-selfcontained.ps1` → `SELF-CONTAINED CORECLR LAYOUT PASSED`；无外部 env 自动选择 `layout=self-contained`；`save/load determinism: PASS` |
+| 脚本路径 P0 + 恢复闭环（D18） | 已完成 Round 12/13 整改；D18 仍 PARTIAL | `ScriptManager` 按 handle 分桶；`OnSaveState`/`OnLoadState` 边界钩子；二进制状态 v3；`ScriptsDemo`/`ProjectileScriptDemoComponent` 移除 Update 热路径序列化/Base64；Round 13 新增 `BindScript` 工厂恢复、`ReadState` 静默清理 stale Attached；`artifacts/script-state-check` 直接校验通过；引擎 `script_state_load_reconciles_stale_attached` 等 7 个脚本专项 + type-binding 通过；`bench-scripts.ps1` 见 §3 |
+| D20 staged 语义 | 实现侧契约 + 测试；**待产品确认**；PARTIAL | 契约见 `specs/api/README.md`「Staged write semantics (D20 v0 contract)」与 `specs/reentrancy-safety-rfc.md`；新增 `staged_readback_contract_v0`（只读世界/staged 投影/Damage 算术近似/SetMission raw id/provisional token/drain 应用）；用户尚未明确确认接受 v0 staged 语义，确认前不作为既成产品决策 |
+| D19 Hook 2/3 | **PARTIAL（ENV 阻塞）**，不再记为 CLOSED | Hook 1/16/17 world 上下文已修复并有测试；Hook 2/3 仍无 schema/callsite，客户端构建因缺 `src/i18n/vera20k.en.ini` 受阻；需完整环境接回 |
+| 并行门控（D15 CLOSED） | 通过 | `bench-gating.ps1`（48 MTNK × 12 tick，debug test profile，2 轮取 min）：none **36.20ms** / frame-only **39.41ms** / techno-update **79.44ms**；`binds_techno_update` 仅在 techno-update 为 true |
+| 跨后端基准（P2 范围） | 仅微基准参考 | `artifacts/bench-backends.txt`：16 MTNK、全局 FrameEnd workload、300 tick、warmup 20、rounds 5、release runner；见 §3 适用边界，不推出逐对象 Hook/脚本/20k 单位性能 |
+
+## 3. 基准数据与适用范围
+
+### 3.1 跨后端全局帧微基准（`bench-backends.ps1`，release）
+
+场景：16 个 Russian MTNK；每帧对每个对象 4 次 `Get`（Health/Owner/Cell/Type）+ 4 轮整数 checksum + 1 次 1-frame `FirepowerMultiplier` modifier（+256，source=self，group=1）。C#/Rust-native 通过 Hook 4/1 记录并遍历 handle；Lua/TS/Rust wasm 首帧收集 handle 后稳态遍历。`no-extension` 不实现该 workload，默认不参与功能对比（仅 `-IncludeEmptyBaseline` 作空载参考）。
+
+| 功能后端 | min_ms（300 tick） | µs/tick |
+|---|---:|---:|
+| NativeAOT (C#) | 17.85 | 59.5 |
+| Rust-native (cdylib) | 19.00 | 63.3 |
+| CoreCLR (C# + bridge) | 21.49 | 71.6 |
+| TypeScript wasm | 38.19 | 127.3 |
+| Rust wasm | 40.56 | 135.2 |
+| Lua (Lua 5.4 wasm guest) | 82.80 | 276.0 |
+
+**边界**：只有 16 个对象、单个全局帧回调、300 tick，单轮总耗时约 18–83 ms；适合观察相对量级，不能代表逐对象 Hook、脚本路径、真实对局或 20k 单位规模。交错顺序的原生类三后端中位复测：Rust-native 18.31ms / NativeAOT 18.76ms / CoreCLR 22.44ms（范围重叠，NativeAOT≈Rust-native；CoreCLR 约慢 20%，JIT/桥接/托管封装均有贡献，未做函数指针级微优化）。
+
+### 3.2 脚本路径基准（`bench-scripts.ps1`，release）
+
+场景：真实 `Pack.Scripts`（ScriptsDemo：每辆 MTNK 自动挂 CounterScript，FaultyScript 首帧抛一次并被故障隔离；每 tick 走真实脚本 Attach/Update/ObserveType/ObserveOwner + 保存边界序列化），16→48 MTNK，30 tick，warmup 5，rounds 3。`state_save_us` 为单次 `state_bytes()`（保存/哈希边界）的组件状态序列化耗时。
+
+| units | min_ms / 30 tick | µs/tick | state_bytes | state_save_us |
+|---:|---:|---:|---:|---:|
+| 16 | 1.78 | 59.5 | 1043 | 15.22 |
+| 48 | 4.70 | 156.6 | 2323 | 26.03 |
+
+**边界**：对象数 3× → tick 时间约 2.64×、状态大小/保存耗时接近线性；证明当前路径不再随对象数平方增长，但仍是小规模微基准，不覆盖真实脚本复杂度或全量对局 state_hash 开销。单轮毫秒级数据受机器负载影响（Round 12 与 Round 13 的绝对 tick 有波动），需在安静环境重复测量。
+
+### 3.3 并行门控基准（`bench-gating.ps1`，debug）
+
+仅用于验证 D15 门控行为（`binds_techno_update`/`serial_hooks`），非发布性能数字；当前值见 §2。`bench-gating` 为 debug test profile，场景 48 MTNK × 12 tick，2 轮取最小。
+
+## 4. 当前偏差摘要
+
+以 [DEVIATIONS.md](<I:/vera/DEVIATIONS.md>) 为准；当前分组：
+
+- **CLOSED**：D2（ActionProbe 三组件 19/19 Action 真实帧覆盖）、D5（独立 `TryModify` 回调 + 80 字节 HostApi）、D13（其余 Action 真实帧断言）、D14（safe-dispatch 只读世界/入队/安全点 drain）、D15（capability mask 精确并行门控）。
+- **PARTIAL**：
+  - D6 CoreCLR 自动拉起/发现（`Mods/` 与分发布局已验证；完整 app 启动/回退未验）；
+  - D7/D8 Hook 时序与 `Launch` payload 原型形状（`data/flags/origin` 缺）；
+  - D9 snapshot 布局迁移（旧 `.sav` 夹具限制）；
+  - D11 多 pack 同 Hook last-pack-wins；
+  - D12 UI 输入路径仅 SDK 原型；
+  - D16 SDK 过早抽象（GameObject/协程/OnRender 冻结为 preview）；
+  - **D18 实例脚本**（Round 12 P0 + Round 13 恢复闭环完成；余引擎级过滤/订阅表、`[OreoTypeBinding]`、SuperWeapon generation、真实场景垂直切片）；
+  - **D19 Hook 2/3**（PARTIAL/ENV 阻塞，见 §2）；
+  - **D20 staged 投影**（实现侧 v0 契约已文档化+测试；**待用户/产品确认**接受 staged 语义；确认后精确化按需）。
+- **OPEN**：D1（真实 Oreo `[VeraUI]`/GPU/输入接入）、D10（CoreCLR bridge 仅 Windows x64）、D17（公共命名 `Oreo*` 待定；不再新增公共 API 面）。
+- **ENV**：D3（真实零售对局/存档回归，缺完整 Oreo 环境/零售资产）、D4（11 个已知基线失败，需上游夹具/基线；当前 6478/11/605）。
+
+## 5. 下一步（产品/工程优先级）
+
+1. **D18 真实场景脚本垂直切片收口**：用真实场景（如 Shield/Aura 或 SuperWeapon 实例脚本）覆盖挂载、状态恢复、Convert/Owner/Remove、故障隔离与保存/哈希；fresh-runtime 工厂恢复与 stale reconcile 已具备并有直接/引擎回归；继续验证真实读档流程与不存档运行一致；补真实规模脚本基准（含 `state_hash`）。
+2. **D19 恢复**：在完整 Oreo 工程环境补齐 client i18n/资产，把 Hook 2/3 从 `deferred_hooks` 恢复回 schema + 引擎 callsite + 生命周期测试；在此之前保持 PARTIAL/ENV 阻塞记录。
+3. **D20 产品确认**：请用户/产品方确认是否接受 v0 staged 语义；若接受，仅当垂直切片依赖时精确化特定投影（Damage 结算预览、SetMission 队列结果、稳定 handle/预留 id）；若不接受，另立精确读回设计并暂不把近似语义当契约。
+4. **真实环境回归（D3/D4）**：完整 Oreo/零售资产下跑真实对局与存档；处理 11 个基线失败；当前快照外的事项保留 ENV 记录。
+5. **UI/命名/文档**：D1 按 `specs/ui-integration.md` Phase A/B 推进；冻结增量后做 D17 命名决策；保持 DEVIATIONS/NIGHTLY/API/基准范围同步。
+
+**明确不做（当前阶段）**：继续新增 Hook/Action/UI/平台分发 API；对 CoreCLR bridge/函数指针做微优化（当前非瓶颈，且 P2）；把 `bench-backends` 微基准外推为真实玩法性能结论。
+
+## 6. 运行方式
+
+```powershell
+cd I:\vera
+& .\build-and-test.ps1
+& .\test-engine.ps1 -Full
+& .\package-selfcontained.ps1
+& .\bench-gating.ps1          # debug 并行门控验证
+& .\bench-scripts.ps1         # 脚本路径/保存边界基准
+& .\bench-backends.ps1        # 需要 artifacts/bench-modules 与 bench-runner（见脚本）
+```
+
+`bench-backends.ps1` 默认只跑 6 个实现了同一 workload 的功能后端（`-IncludeEmptyBaseline` 才追加无 workload 的空引擎参考）；`bench-scripts.ps1` 依赖 `extensions/samples/Pack.Scripts` 与 `artifacts/bench-runner`。
+
+## 7. 运行环境与限制
+
+- 无零售资产/不完整 Oreo 源码快照：完整 app 启动、真实对局、真实存档回归不可运行（D3/D4/D6/D19 的 ENV 成分）；
+- 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
+- Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
+- 变量命名、公共 API 前缀仍为原型占位，D17 未决。

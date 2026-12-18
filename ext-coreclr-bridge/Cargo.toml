@@ -1,0 +1,10 @@
+[package]
+name = "oreo-coreclr-bridge"
+version = "0.1.0"
+edition = "2024"
+description = "Prototype native ABI bridge that hosts the managed CoreCLR extension pack via hostfxr"
+license = "GPL-3.0-or-later"
+
+[lib]
+path = "src/lib.rs"
+crate-type = ["cdylib"]

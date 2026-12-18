@@ -1,0 +1,425 @@
+{
+  "frame": {
+    "module": "vera:sim@1.0",
+    "parameters": [],
+    "result": "i32"
+  },
+  "random": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "log": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "none"
+  },
+  "has_kind": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "lookup": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "name_of": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "get": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "get_many": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "set": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "modify": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32",
+      "i64",
+      "i32",
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "unmodify": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "rules_get": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "rules_set": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "var_get": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "var_set": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "find": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "trigger_create": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "trigger_remove": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "trigger_bind": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "trigger_unbind": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "action": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i64",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "send_notify": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "order": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "ini_register": {
+    "module": "vera:sim@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_frame": {
+    "module": "vera:client@1.0",
+    "parameters": [],
+    "result": "i32"
+  },
+  "client_random": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_log": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "none"
+  },
+  "client_has_kind": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_lookup": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_name_of": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_get": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_get_many": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_find": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_var_get": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_set": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "client_set_bytes": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i64",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_node_create": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i64",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_node_remove": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i64"
+    ],
+    "result": "i32"
+  },
+  "client_node_find": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_action": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i64",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_send_order": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_send_message": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_storage_read": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_storage_write": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32",
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  },
+  "client_status": {
+    "module": "vera:client@1.0",
+    "parameters": [
+      "i32",
+      "i32"
+    ],
+    "result": "i32"
+  }
+}

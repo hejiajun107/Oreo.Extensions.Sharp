@@ -1,0 +1,196 @@
+param([switch]$Full)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
+$artifacts = Join-Path $root 'artifacts'
+New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
+
+function Show-TestLines([string]$text) {
+    $text -split "`r?`n" | Where-Object { $_ -match '^test |^test result:|^running ' } | ForEach-Object { Write-Host $_ }
+}
+
+Push-Location (Join-Path $root 'Oreo')
+try {
+    Write-Host '=== cargo check -p vera20k-core ==='
+    $out = cargo check -p vera20k-core 2>&1
+    if ($LASTEXITCODE -ne 0) { $out | Out-Host; throw 'cargo check -p vera20k-core failed' }
+    $out | Select-String -Pattern 'Finished' | Select-Object -Last 1 | ForEach-Object { Write-Host 'cargo check: ' + $_.Line.Trim() }
+
+    $packAll = Join-Path $root 'extensions\samples\Pack.All\bin\Release\net10.0\win-x64\publish\OreoPack.All.dll'
+    $manifest = Join-Path $root 'extensions\samples\manifest.coreclr.multipack.json'
+    $actionProbe = Join-Path $root 'extensions\samples\Pack.ActionProbe\bin\Release\net10.0\win-x64\publish\OreoPack.ActionProbe.dll'
+    $frameOnly = Join-Path $root 'extensions\samples\Pack.FrameOnly\bin\Release\net10.0\win-x64\publish\OreoPack.FrameOnly.dll'
+    $scriptsPack = Join-Path $root 'extensions\samples\Pack.Scripts\bin\Release\net10.0\win-x64\publish\OreoPack.Scripts.dll'
+    $technoOnly = Join-Path $root 'extensions\samples\Pack.TechnoOnly\bin\Release\net10.0\win-x64\publish\OreoPack.TechnoOnly.dll'
+    $typeBindingOnly = Join-Path $root 'extensions\samples\Pack.TypeBindingOnly\bin\Release\net10.0\win-x64\publish\OreoPack.TypeBindingOnly.dll'
+    foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly)) {
+        if (-not (Test-Path $required)) { throw "missing build artifact $required; run build-and-test.ps1 first" }
+    }
+
+    Write-Host '=== ext_native opt-in engine tests (Pack.All) ==='
+    $env:OREO_EXT_TEST_RUNTIME = $packAll
+    $out = cargo test -p vera20k-core --lib sim::ext_native::tests 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_RUNTIME -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native Pack.All tests failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native manifest multi-pack bridge test ==='
+    $env:OREO_EXT_TEST_MANIFEST = $manifest
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::runs_real_frames_with_manifest_multipack_bridge 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_MANIFEST -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native manifest multi-pack bridge test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native ActionProbe Damage/Kill test ==='
+    $env:OREO_EXT_TEST_ACTION_PROBE = $actionProbe
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::runs_real_frames_with_action_probe_damage_and_kill 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_ACTION_PROBE -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native ActionProbe Damage/Kill test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native FrameOnly capability-mask test ==='
+    $env:OREO_EXT_TEST_FRAME_ONLY = $frameOnly
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::frame_only_pack_keeps_parallel_paths_enabled 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_FRAME_ONLY -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native FrameOnly capability-mask test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native instance-script MVP test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::script_instance_state_persists_and_restores 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native instance-script MVP test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native script state reconcile test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::script_state_load_reconciles_stale_attached 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native script state reconcile test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native script snapshot replay test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::script_snapshot_replay_with_type_binding 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native script snapshot replay test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native projectile snapshot replay test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::script_snapshot_projectile_replay 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native projectile snapshot replay test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native superweapon-script MVP test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::superweapon_script_instance_launch 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native superweapon-script MVP test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native projectile-script MVP test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::projectile_script_instance_frame 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native projectile-script MVP test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native projectile non-detonation cleanup test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::projectile_non_detonation_cleanup 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native projectile non-detonation cleanup test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native convert-script MVP test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::convert_script_instance_lifecycle 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native convert-script MVP test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native owner-script MVP test ==='
+    $env:OREO_EXT_TEST_SCRIPTS = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::owner_script_instance_lifecycle 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SCRIPTS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native owner-script MVP test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native Mods auto-discovery test ==='
+    $env:OREO_EXT_TEST_MODS_PACK = $frameOnly
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::mods_dir_auto_discovery_loads_manifest 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_MODS_PACK -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native Mods auto-discovery test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native safe-dispatch Phase 1 prototype test ==='
+    $env:OREO_EXT_TEST_SAFE_DISPATCH = $technoOnly
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::safe_dispatch_phase1_heal_and_staged_health 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_SAFE_DISPATCH -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native safe-dispatch Phase 1 prototype test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native decision hooks world-context test ==='
+    $env:OREO_EXT_TEST_DECISION_HOOKS = $technoOnly
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::decision_hooks_have_world_context 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_DECISION_HOOKS -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native decision hooks world-context test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native type-binding auto-attach test ==='
+    $env:OREO_EXT_TEST_TYPE_BINDING = $scriptsPack
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::type_binding_auto_attach_by_type_name 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_TYPE_BINDING -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native type-binding auto-attach test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native runtime-skip type-only pack test ==='
+    $env:OREO_EXT_TEST_TYPE_ONLY = $typeBindingOnly
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::runtime_skip_type_bound_pack 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_TYPE_ONLY -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native runtime-skip type-only pack test failed' }
+    Show-TestLines ($out -join "`n")
+
+    if ($Full) {
+        Write-Host '=== full Oreo core lib test suite ==='
+        $out = cargo test -p vera20k-core --lib 2>&1
+        $code = $LASTEXITCODE
+        $out | Set-Content (Join-Path $artifacts 'engine-full-test.log')
+        $result = ($out | Select-String -Pattern '^test result:' | Select-Object -Last 1).Line
+        Write-Host $result
+        if ($result -match '(\d+) passed; (\d+) failed') {
+            $passed = [int]$Matches[1]
+            $failed = [int]$Matches[2]
+            Write-Host ("full suite: {0} passed / {1} failed (known baseline: 11)" -f $passed, $failed)
+            if ($failed -gt 11) { throw "full suite has $failed failures, above the known baseline of 11" }
+        } elseif ($code -ne 0) {
+            throw 'full core test suite failed without a parsable result line'
+        }
+    }
+    Write-Host '=== ENGINE REGRESSION CHECKS PASSED ==='
+    exit 0
+} finally {
+    Pop-Location
+    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY -ErrorAction SilentlyContinue
+}
