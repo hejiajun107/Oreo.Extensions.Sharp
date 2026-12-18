@@ -6,6 +6,31 @@
 //! `OREO_CORECLR_PACK` (and optionally `OREO_CORECLR_RUNTIMECONFIG`,
 //! `OREO_HOSTFXR`) so the prototype can be exercised with `ext_probe` before
 //! manifest-driven bridge configuration is finalized.
+//!
+//! # Failure handling (D6 hardening)
+//!
+//! A bridge DLL can be present while its managed pack, runtimeconfig, hostfxr
+//! or a pack export is missing or broken. Loading is attempted lazily on the
+//! first `oreo_ext_*` call and every failure is contained:
+//!
+//! * `oreo_ext_describe()` **never returns NULL**. When the bridge is not
+//!   loaded, the healthy runtime is absent, or a managed pack's describe
+//!   returned NULL, it returns a stable static sentinel descriptor with
+//!   `abi_major == 0` (incompatible with every engine ABI), `abi_minor == 0`,
+//!   `backend_kind == 0`, `component_count == 0`, `capabilities == 0` and
+//!   non-null static `runtime_id`/`runtime_version` strings. New loaders reject
+//!   it and report [`oreo_ext_last_error()`]; older loaders that only compare
+//!   `abi_major != 1` report an ABI mismatch instead of dereferencing NULL.
+//! * `oreo_ext_last_error() -> *const c_char` is an additive v1 export that
+//!   returns the root cause of the last fatal bridge load error as a
+//!   NUL-terminated UTF-8 string valid for the process lifetime, or an empty
+//!   string when no error was recorded. It never returns NULL. Runtimes that
+//!   do not export it are unaffected.
+//! * `oreo_ext_initialize`, `dispatch`, `save_state`, `load_state` and
+//!   `shutdown` return the existing non-zero failure status `2` when no bridge
+//!   is loaded; `oreo_ext_accepts_subject` keeps returning `1` (accept all)
+//!   so the engine falls back to its per-component filter. No export panics
+//!   or dereferences a NULL managed function pointer.
 
 #![allow(clippy::missing_safety_doc)]
 #![allow(unsafe_op_in_unsafe_fn)]
@@ -125,6 +150,36 @@ struct ManagedPack {
     accepts_subject: Option<AcceptsSubjectFn>,
 }
 
+/// Wrapper that lets the immutable raw-pointer sentinel descriptor live in a
+/// `static`. The descriptor is never mutated and only contains pointers to
+/// static NUL-terminated byte strings (or NULL for the empty component table).
+pub(crate) struct StaticDescriptor(pub(crate) OreoRuntimeDescriptor);
+unsafe impl Sync for StaticDescriptor {}
+
+static EMPTY_RUNTIME_ID: &[u8] = b"oreo.coreclr.bridge\0";
+static EMPTY_RUNTIME_VERSION: &[u8] = b"failed\0";
+static EMPTY_DESCRIPTOR: StaticDescriptor = StaticDescriptor(OreoRuntimeDescriptor {
+    // Deliberately incompatible with every engine ABI so both old and new
+    // loaders reject it cleanly instead of reading a NULL describe result.
+    abi_major: 0,
+    abi_minor: 0,
+    backend_kind: 0,
+    component_count: 0,
+    runtime_id: EMPTY_RUNTIME_ID.as_ptr() as *const c_char,
+    runtime_version: EMPTY_RUNTIME_VERSION.as_ptr() as *const c_char,
+    components: std::ptr::null(),
+    capabilities: 0,
+});
+
+/// Stable, non-null "bridge failed" descriptor returned by `oreo_ext_describe`.
+fn empty_descriptor() -> *const OreoRuntimeDescriptor {
+    &EMPTY_DESCRIPTOR.0 as *const OreoRuntimeDescriptor
+}
+
+/// Largest component table accepted from one managed pack descriptor. Real
+/// packs declare a handful of components; this only bounds a corrupt counter.
+const MAX_PACK_COMPONENTS: u32 = 65_536;
+
 struct Bridge {
     _hostfxr: *mut c_void,
     _runtime: *mut c_void,
@@ -146,9 +201,15 @@ impl Bridge {
         if let Some(aggregate) = &self.aggregate {
             return aggregate.as_ref() as *const OreoRuntimeDescriptor;
         }
-        self.packs
-            .first()
-            .map_or(std::ptr::null(), |pack| unsafe { (pack.describe)() })
+        if let Some(pack) = self.packs.first() {
+            let raw = unsafe { (pack.describe)() };
+            if !raw.is_null() {
+                return raw;
+            }
+        }
+        // Never hand a NULL descriptor to a caller: a managed pack that
+        // returned NULL is treated exactly like a failed bridge load.
+        empty_descriptor()
     }
 
     fn initialize(&self, host: *mut OreoHostApi, config: *const u8, config_len: usize) -> i32 {
@@ -512,6 +573,38 @@ fn load_bridge() -> Result<Bridge, String> {
                 return Err(format!("describe for {} returned null", pack.display()));
             }
             let descriptor = unsafe { &*descriptor };
+            if descriptor.abi_major != 1 || descriptor.abi_minor > 0 {
+                unsafe { close(runtime) };
+                return Err(format!(
+                    "managed pack {} reported unsupported ABI {}.{} (bridge supports 1.0)",
+                    pack.display(),
+                    descriptor.abi_major,
+                    descriptor.abi_minor
+                ));
+            }
+            if descriptor.backend_kind > 2 {
+                unsafe { close(runtime) };
+                return Err(format!(
+                    "managed pack {} reported unknown backend kind {}",
+                    pack.display(),
+                    descriptor.backend_kind
+                ));
+            }
+            if descriptor.runtime_id.is_null() || descriptor.runtime_version.is_null() {
+                unsafe { close(runtime) };
+                return Err(format!(
+                    "managed pack {} descriptor has a null runtime id/version pointer",
+                    pack.display()
+                ));
+            }
+            if descriptor.component_count > MAX_PACK_COMPONENTS {
+                unsafe { close(runtime) };
+                return Err(format!(
+                    "managed pack {} declares too many components ({})",
+                    pack.display(),
+                    descriptor.component_count
+                ));
+            }
             if descriptor.component_count > 0 {
                 if descriptor.components.is_null() {
                     unsafe { close(runtime) };
@@ -523,6 +616,22 @@ fn load_bridge() -> Result<Bridge, String> {
                         descriptor.component_count as usize,
                     )
                 };
+                for (index, component) in slice.iter().enumerate() {
+                    if component.id.is_null() || component.version.is_null() {
+                        unsafe { close(runtime) };
+                        return Err(format!(
+                            "component {index} for {} has a null id/version pointer",
+                            pack.display()
+                        ));
+                    }
+                }
+                let total = components.len().checked_add(slice.len());
+                if total.is_none_or(|total| total > MAX_PACK_COMPONENTS as usize) {
+                    unsafe { close(runtime) };
+                    return Err(format!(
+                        "total component count across packs exceeds {MAX_PACK_COMPONENTS}"
+                    ));
+                }
                 components.extend_from_slice(slice);
             }
             managed_packs.push(managed);
@@ -540,6 +649,7 @@ fn load_bridge() -> Result<Bridge, String> {
         if bridge.packs.len() > 1 {
             let first = unsafe { (bridge.packs[0].describe)() };
             if first.is_null() {
+                unsafe { close(runtime) };
                 return Err("first pack describe returned null".to_string());
             }
             let mut descriptor = unsafe { *first };
@@ -550,13 +660,18 @@ fn load_bridge() -> Result<Bridge, String> {
             let mut legacy_all = false;
             for pack in &bridge.packs {
                 let current = unsafe { (pack.describe)() };
-                if !current.is_null() {
-                    let caps = unsafe { (*current).capabilities };
-                    if caps == 0 {
-                        legacy_all = true;
-                    } else {
-                        capabilities |= caps;
-                    }
+                if current.is_null() {
+                    unsafe { close(runtime) };
+                    return Err(
+                        "a managed pack describe returned null while aggregating capabilities"
+                            .to_string(),
+                    );
+                }
+                let caps = unsafe { (*current).capabilities };
+                if caps == 0 {
+                    legacy_all = true;
+                } else {
+                    capabilities |= caps;
                 }
             }
             if legacy_all {
@@ -577,14 +692,51 @@ fn load_bridge() -> Result<Bridge, String> {
     }
 }
 
+/// Root cause of the last fatal bridge load error, stored once so the pointer
+/// handed out by `oreo_ext_last_error()` stays valid for the process lifetime.
+static LAST_ERROR: OnceLock<CString> = OnceLock::new();
+
+fn record_last_error(error: &str) {
+    // The exported message is a C string; replace any embedded NUL instead of
+    // panicking or truncating unexpectedly.
+    let sanitized = if error.contains('\0') {
+        error.replace('\0', " ")
+    } else {
+        error.to_string()
+    };
+    let message = CString::new(sanitized)
+        .unwrap_or_else(|_| CString::new("oreo coreclr bridge failed to load").unwrap());
+    let _ = LAST_ERROR.set(message);
+}
+
+/// NUL-terminated UTF-8 error message, or an empty string when no error was
+/// recorded. Never NULL.
+fn last_error_pointer() -> *const c_char {
+    match LAST_ERROR.get() {
+        Some(message) => message.as_ptr(),
+        None => c"".as_ptr(),
+    }
+}
+
 fn ensure_bridge() -> &'static Mutex<Option<Bridge>> {
     let cell = BRIDGE.get_or_init(|| Mutex::new(None));
-    if let Ok(mut guard) = cell.lock() {
-        if guard.is_none() {
-            match load_bridge() {
-                Ok(bridge) => *guard = Some(bridge),
-                Err(error) => eprintln!("oreo coreclr bridge: {error}"),
+    match cell.lock() {
+        Ok(mut guard) => {
+            if guard.is_none() {
+                match load_bridge() {
+                    Ok(bridge) => *guard = Some(bridge),
+                    Err(error) => {
+                        record_last_error(&error);
+                        eprintln!("oreo coreclr bridge: {error}");
+                    }
+                }
             }
+        }
+        Err(_) => {
+            // A previous panic while the state lock was held must not turn
+            // every later call into a silent crash: report it and let callers
+            // use the fail-open fallbacks.
+            record_last_error("bridge state mutex is poisoned");
         }
     }
     cell
@@ -626,9 +778,27 @@ fn with_bridge<R>(f: impl FnOnce(&Bridge) -> R, fallback: R) -> R {
     result
 }
 
+/// Describe the hosted runtime.
+///
+/// Never returns NULL. On any bridge load failure (missing/invalid managed
+/// pack, runtimeconfig or hostfxr; missing pack export; failed or null pack
+/// descriptor) this returns a stable static sentinel descriptor with
+/// `abi_major == 0`, `component_count == 0`, static non-null runtime id/version
+/// strings and `capabilities == 0`. Query [`oreo_ext_last_error`] for the
+/// diagnostic. Older loaders that only check `abi_major != 1` reject the
+/// sentinel as an ABI mismatch instead of dereferencing NULL.
 #[unsafe(no_mangle)]
 pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
-    with_bridge(|bridge| bridge.describe(), std::ptr::null())
+    with_bridge(|bridge| bridge.describe(), empty_descriptor())
+}
+
+/// Additive v1 export (D6): root cause of the last fatal bridge load error.
+///
+/// Returns a NUL-terminated UTF-8 string valid for the process lifetime, or
+/// an empty string when no error has been recorded. Never returns NULL.
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_last_error() -> *const c_char {
+    last_error_pointer()
 }
 
 #[unsafe(no_mangle)]
@@ -675,8 +845,25 @@ fn _keep_close_referenced(bridge: &Bridge) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::ffi::CStr;
+
+    static TEST_RUNTIME_ID: &[u8] = b"test.pack\0";
+    static TEST_RUNTIME_VERSION: &[u8] = b"1.0.0\0";
+    static TEST_DESCRIPTOR: StaticDescriptor = StaticDescriptor(OreoRuntimeDescriptor {
+        abi_major: 1,
+        abi_minor: 0,
+        backend_kind: 1,
+        component_count: 0,
+        runtime_id: TEST_RUNTIME_ID.as_ptr() as *const c_char,
+        runtime_version: TEST_RUNTIME_VERSION.as_ptr() as *const c_char,
+        components: std::ptr::null(),
+        capabilities: 0x2,
+    });
 
     unsafe extern "C" fn dummy_describe() -> *const OreoRuntimeDescriptor {
+        &TEST_DESCRIPTOR.0 as *const OreoRuntimeDescriptor
+    }
+    unsafe extern "C" fn null_describe() -> *const OreoRuntimeDescriptor {
         std::ptr::null()
     }
     unsafe extern "C" fn dummy_initialize(
@@ -774,5 +961,311 @@ mod tests {
             pack(None),
         ]);
         assert_eq!(legacy.accepts_subject(6, 7), 1);
+    }
+
+    #[test]
+    fn describe_never_returns_null_for_missing_or_failing_pack() {
+        let empty_bridge = bridge(Vec::new());
+        let sentinel = empty_bridge.describe();
+        assert!(!sentinel.is_null());
+        assert_eq!(sentinel, empty_descriptor());
+        let d = unsafe { &*sentinel };
+        assert_eq!(
+            (
+                d.abi_major,
+                d.abi_minor,
+                d.backend_kind,
+                d.component_count,
+                d.capabilities
+            ),
+            (0, 0, 0, 0, 0)
+        );
+        assert_eq!(d.runtime_id, EMPTY_RUNTIME_ID.as_ptr() as *const c_char);
+        assert_eq!(
+            d.runtime_version,
+            EMPTY_RUNTIME_VERSION.as_ptr() as *const c_char
+        );
+        assert_eq!(d.components, std::ptr::null());
+
+        // A managed pack whose describe export returns NULL is treated like a
+        // failed bridge load: the sentinel is returned, never NULL.
+        let null_pack = Bridge {
+            packs: vec![ManagedPack {
+                describe: null_describe,
+                ..pack(None)
+            }],
+            ..bridge(Vec::new())
+        };
+        let sentinel = null_pack.describe();
+        assert!(!sentinel.is_null());
+        assert_eq!(sentinel, empty_descriptor());
+        assert_eq!(
+            unsafe { CStr::from_ptr((*sentinel).runtime_id) }
+                .to_str()
+                .unwrap(),
+            "oreo.coreclr.bridge"
+        );
+
+        // A healthy single pack keeps returning its own descriptor unchanged.
+        let healthy = bridge(vec![pack(None)]);
+        let healthy_descriptor = healthy.describe();
+        assert!(!healthy_descriptor.is_null());
+        assert_eq!(
+            healthy_descriptor,
+            &TEST_DESCRIPTOR.0 as *const OreoRuntimeDescriptor
+        );
+        assert_eq!(unsafe { (*healthy_descriptor).abi_major }, 1);
+    }
+
+    // Environment variables are process-global: every test that mutates them
+    // takes this lock and restores the previous values with `EnvGuard`.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+    const ENV_NAMES: &[&str] = &[
+        "OREO_CORECLR_PACK",
+        "OREO_CORECLR_RUNTIMECONFIG",
+        "OREO_HOSTFXR",
+        "DOTNET_ROOT",
+    ];
+
+    fn lock_env() -> std::sync::MutexGuard<'static, ()> {
+        ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    struct EnvGuard {
+        saved: Vec<(&'static str, Option<std::ffi::OsString>)>,
+    }
+
+    impl EnvGuard {
+        fn new() -> Self {
+            Self {
+                saved: ENV_NAMES
+                    .iter()
+                    .map(|name| (*name, std::env::var_os(name)))
+                    .collect(),
+            }
+        }
+
+        fn set(&self, name: &str, value: impl AsRef<std::ffi::OsStr>) {
+            unsafe { std::env::set_var(name, value) };
+        }
+
+        fn remove(&self, name: &str) {
+            unsafe { std::env::remove_var(name) };
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            for (name, value) in &self.saved {
+                unsafe {
+                    match value {
+                        Some(value) => std::env::set_var(name, value),
+                        None => std::env::remove_var(name),
+                    }
+                }
+            }
+        }
+    }
+
+    /// The exported ABI with a failing bridge: `oreo_ext_describe` must return
+    /// a stable non-null sentinel, `oreo_ext_last_error` must expose the root
+    /// cause, and no forwarding export may panic or dispatch.
+    #[test]
+    fn exported_describe_is_non_null_and_last_error_reports_failure() {
+        let _lock = lock_env();
+        let env = EnvGuard::new();
+        env.set(
+            "OREO_CORECLR_PACK",
+            "C:\\oreo-d6-missing\\DefinitelyMissingPack.dll",
+        );
+        env.remove("OREO_CORECLR_RUNTIMECONFIG");
+        env.remove("OREO_HOSTFXR");
+        env.remove("DOTNET_ROOT");
+
+        let first = oreo_ext_describe();
+        let second = oreo_ext_describe();
+        assert!(
+            !first.is_null(),
+            "failed bridge must return a non-null sentinel descriptor"
+        );
+        assert_eq!(first, second, "sentinel descriptor must be stable");
+        let d = unsafe { &*first };
+        assert_eq!(
+            (
+                d.abi_major,
+                d.abi_minor,
+                d.backend_kind,
+                d.component_count,
+                d.capabilities
+            ),
+            (0, 0, 0, 0, 0)
+        );
+        assert!(!d.runtime_id.is_null());
+        assert!(!d.runtime_version.is_null());
+        assert_eq!(
+            unsafe { CStr::from_ptr(d.runtime_id) }.to_str().unwrap(),
+            "oreo.coreclr.bridge"
+        );
+        assert_eq!(
+            unsafe { CStr::from_ptr(d.runtime_version) }.to_str().unwrap(),
+            "failed"
+        );
+        assert!(d.components.is_null());
+
+        let error_pointer = oreo_ext_last_error();
+        assert!(!error_pointer.is_null());
+        let error = unsafe { CStr::from_ptr(error_pointer) }
+            .to_str()
+            .expect("bridge error message must be valid UTF-8");
+        #[cfg(target_os = "windows")]
+        assert!(error.contains("managed pack not found"), "{error}");
+        #[cfg(not(target_os = "windows"))]
+        assert!(!error.is_empty());
+
+        // Failure statuses for every forwarding export: no panic, no dispatch.
+        assert_eq!(
+            oreo_ext_initialize(std::ptr::null_mut(), std::ptr::null(), 0),
+            2
+        );
+        assert_eq!(oreo_ext_shutdown(), 2);
+        assert_eq!(oreo_ext_dispatch(std::ptr::null_mut()), 2);
+        assert_eq!(oreo_ext_save_state(std::ptr::null_mut()), 2);
+        assert_eq!(oreo_ext_load_state(std::ptr::null(), 0), 2);
+        assert_eq!(oreo_ext_accepts_subject(6, 42), 1);
+    }
+
+    #[cfg(target_os = "windows")]
+    struct TestDir(PathBuf);
+
+    #[cfg(target_os = "windows")]
+    impl TestDir {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "oreo-coreclr-bridge-test-{}-{name}",
+                std::process::id()
+            ));
+            let _ = std::fs::remove_dir_all(&path);
+            std::fs::create_dir_all(&path).expect("create bridge test directory");
+            Self(path)
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    impl Drop for TestDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    fn load_bridge_error() -> String {
+        match load_bridge() {
+            Ok(_) => panic!("load_bridge unexpectedly succeeded"),
+            Err(error) => error,
+        }
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn unset_empty_or_missing_pack_is_reported() {
+        let _lock = lock_env();
+        let env = EnvGuard::new();
+        env.remove("OREO_CORECLR_PACK");
+        env.remove("OREO_CORECLR_RUNTIMECONFIG");
+        let error = load_bridge_error();
+        assert!(error.contains("OREO_CORECLR_PACK is not set"), "{error}");
+
+        env.set("OREO_CORECLR_PACK", " ; ; ");
+        let error = load_bridge_error();
+        assert!(error.contains("has no pack paths"), "{error}");
+
+        env.set(
+            "OREO_CORECLR_PACK",
+            "C:\\oreo-d6-missing\\DefinitelyMissingPack.dll",
+        );
+        let error = load_bridge_error();
+        assert!(error.contains("managed pack not found"), "{error}");
+        assert!(error.contains("DefinitelyMissingPack.dll"), "{error}");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn missing_runtimeconfig_is_reported() {
+        let _lock = lock_env();
+        let env = EnvGuard::new();
+        let dir = TestDir::new("missing-runtimeconfig");
+        let pack = dir.0.join("DummyPack.dll");
+        std::fs::write(&pack, b"not a managed assembly").unwrap();
+        env.set("OREO_CORECLR_PACK", &pack);
+        env.remove("OREO_CORECLR_RUNTIMECONFIG");
+        env.remove("OREO_HOSTFXR");
+        let error = load_bridge_error();
+        assert!(error.contains("runtimeconfig not found"), "{error}");
+        assert!(error.contains("DummyPack.runtimeconfig.json"), "{error}");
+
+        let explicit = dir.0.join("explicit-missing.runtimeconfig.json");
+        env.set("OREO_CORECLR_RUNTIMECONFIG", &explicit);
+        let error = load_bridge_error();
+        assert!(error.contains("runtimeconfig not found"), "{error}");
+        assert!(error.contains("explicit-missing.runtimeconfig.json"), "{error}");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn missing_or_invalid_hostfxr_is_reported() {
+        let _lock = lock_env();
+        let env = EnvGuard::new();
+        let dir = TestDir::new("hostfxr");
+        let pack = dir.0.join("DummyPack.dll");
+        let runtimeconfig = dir.0.join("DummyPack.runtimeconfig.json");
+        std::fs::write(&pack, b"not a managed assembly").unwrap();
+        std::fs::write(&runtimeconfig, b"{}").unwrap();
+        env.set("OREO_CORECLR_PACK", &pack);
+        env.set("OREO_CORECLR_RUNTIMECONFIG", &runtimeconfig);
+        let missing_hostfxr = dir.0.join("missing-hostfxr.dll");
+        env.set("OREO_HOSTFXR", &missing_hostfxr);
+        env.set("DOTNET_ROOT", &dir.0);
+        let error = load_bridge_error();
+        assert!(error.contains("hostfxr.dll not found"), "{error}");
+
+        // A file that exists but is not a loadable DLL must also produce an
+        // error instead of crashing inside the bridge.
+        let bogus_hostfxr = dir.0.join("bogus-hostfxr.dll");
+        std::fs::write(&bogus_hostfxr, b"this is not a portable executable").unwrap();
+        env.set("OREO_HOSTFXR", &bogus_hostfxr);
+        let error = load_bridge_error();
+        assert!(error.contains("load "), "{error}");
+        assert!(error.contains("bogus-hostfxr.dll"), "{error}");
+    }
+
+    #[test]
+    #[cfg(target_os = "windows")]
+    fn malformed_runtimeconfig_fails_without_crashing() {
+        let _lock = lock_env();
+        let env = EnvGuard::new();
+        let dir = TestDir::new("bad-runtimeconfig");
+        let pack = dir.0.join("DummyPack.dll");
+        let runtimeconfig = dir.0.join("Bad.runtimeconfig.json");
+        std::fs::write(&pack, b"not a managed assembly").unwrap();
+        std::fs::write(&runtimeconfig, b"{ this is not valid runtimeconfig json").unwrap();
+        env.set("OREO_CORECLR_PACK", &pack);
+        env.set("OREO_CORECLR_RUNTIMECONFIG", &runtimeconfig);
+        env.remove("OREO_HOSTFXR");
+        env.remove("DOTNET_ROOT");
+        let Some(hostfxr) = crate::platform::find_hostfxr() else {
+            eprintln!("skipping malformed_runtimeconfig test: no installed hostfxr.dll found");
+            return;
+        };
+        env.set("OREO_HOSTFXR", hostfxr);
+        let error = load_bridge_error();
+        assert!(
+            error.contains("hostfxr_initialize_for_runtime_config failed"),
+            "unexpected malformed-runtimeconfig error: {error}"
+        );
+        // The failed load must not leave a bridge behind.
+        let cell = BRIDGE.get_or_init(|| Mutex::new(None));
+        assert!(cell.lock().map(|guard| guard.is_none()).unwrap_or(false));
     }
 }

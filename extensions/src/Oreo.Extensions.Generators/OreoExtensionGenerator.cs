@@ -96,6 +96,14 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
                     allComponents.Add(type);
             }
         }
+        // D11: within one pack, components execute in a deterministic generated
+        // registration order (the `_components` array below). Sort by fully
+        // qualified type name so that order is explicit and independent of
+        // reference/metadata enumeration order; multiple packs run in manifest
+        // or OREO_NATIVE_EXTENSIONS / OREO_CORECLR_PACK load order.
+        allComponents.Sort((left, right) => string.CompareOrdinal(
+            left.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+            right.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
 
         var runtimeCode = new StringBuilder();
         EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind);
@@ -696,8 +704,23 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(ProjectileFramePayload)) return (int)OreoStatus.InvalidArgument;");
         sb.AppendLine("                        var p = *(ProjectileFramePayload*)call->Payload;");
         sb.AppendLine("                        var managed = new ProjectileFrameCall { Subject = p.Subject, Elapsed = p.Elapsed, X = p.X, Y = p.Y, Z = p.Z };");
+        sb.AppendLine("                        // D11 sequential chain: a handled result from an earlier pack is this pack's baseline; otherwise start from an empty proposal.");
+        sb.AppendLine("                        bool hasResult = call->Result != null && call->ResultCap >= sizeof(ProjectileFrameResult);");
+        sb.AppendLine("                        if (hasResult)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            var current = (ProjectileFrameResult*)call->Result;");
+        sb.AppendLine("                            if (current->Handled != 0)");
+        sb.AppendLine("                            {");
+        sb.AppendLine("                                managed.Flags = current->Flags;");
+        sb.AppendLine("                                managed.VelocityX = current->VelocityX; managed.VelocityY = current->VelocityY; managed.VelocityZ = current->VelocityZ;");
+        sb.AppendLine("                                managed.PositionX = current->PositionX; managed.PositionY = current->PositionY; managed.PositionZ = current->PositionZ;");
+        sb.AppendLine("                                managed.Data0 = current->Data0; managed.Data1 = current->Data1;");
+        sb.AppendLine("                                managed.Handled = true;");
+        sb.AppendLine("                            }");
+        sb.AppendLine("                        }");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnProjectileFrame(ref managed);");
-        sb.AppendLine("                        if (call->Result != null && call->ResultCap >= sizeof(ProjectileFrameResult) && managed.Handled)");
+        sb.AppendLine("                        // A non-handling pack keeps the accumulated baseline untouched; a handling pack writes its proposal.");
+        sb.AppendLine("                        if (hasResult && managed.Handled)");
         sb.AppendLine("                        {");
         sb.AppendLine("                            var result = (ProjectileFrameResult*)call->Result;");
         sb.AppendLine("                            result->Flags = managed.Flags;");
@@ -714,8 +737,23 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(LaunchPayload)) return (int)OreoStatus.InvalidArgument;");
         sb.AppendLine("                        var p = *(LaunchPayload*)call->Payload;");
         sb.AppendLine("                        var managed = new LaunchCall { Subject = p.Subject, Source = p.Source, Target = p.Target, Cell = p.Cell, WeaponIndex = p.WeaponIndex, WarheadIndex = p.WarheadIndex, ProjectileTypeIndex = p.ProjectileTypeIndex };");
+        sb.AppendLine("                        // D11 whole-structure proposal chain: copy a handled LaunchResult (including all 48 point coordinates) as the baseline.");
+        sb.AppendLine("                        bool hasResult = call->Result != null && call->ResultCap >= sizeof(LaunchResult);");
+        sb.AppendLine("                        if (hasResult)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            var current = (LaunchResult*)call->Result;");
+        sb.AppendLine("                            if (current->Handled != 0)");
+        sb.AppendLine("                            {");
+        sb.AppendLine("                                managed.Kind = current->Kind; managed.PointCount = current->PointCount; managed.Speed = current->Speed; managed.Param0 = current->Param0; managed.Param1 = current->Param1;");
+        sb.AppendLine("                                var points = new long[48];");
+        sb.AppendLine("                                for (int i = 0; i < 48; i++) points[i] = current->Points[i];");
+        sb.AppendLine("                                managed.Points = points;");
+        sb.AppendLine("                                managed.Handled = true;");
+        sb.AppendLine("                            }");
+        sb.AppendLine("                        }");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnLaunch(ref managed);");
-        sb.AppendLine("                        if (call->Result != null && call->ResultCap >= sizeof(LaunchResult) && managed.Handled)");
+        sb.AppendLine("                        // A non-handling pack keeps the accumulated baseline untouched; a handling pack writes its proposal.");
+        sb.AppendLine("                        if (hasResult && managed.Handled)");
         sb.AppendLine("                        {");
         sb.AppendLine("                            var result = (LaunchResult*)call->Result;");
         sb.AppendLine("                            result->Kind = managed.Kind; result->PointCount = managed.PointCount; result->Speed = managed.Speed; result->Param0 = managed.Param0; result->Param1 = managed.Param1;");
@@ -776,8 +814,21 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                            PreventPassengerEscape = p.PreventPassengerEscape != 0,");
         sb.AppendLine("                            AttackingHouse = p.AttackingHouse");
         sb.AppendLine("                        };");
+        sb.AppendLine("                        // D11 sequential chain: when an earlier pack handled this Hook, start from its");
+        sb.AppendLine("                        // Damage and Handled=true; otherwise start from the incoming payload damage.");
+        sb.AppendLine("                        bool hasResult = call->Result != null && call->ResultCap >= sizeof(TechnoReceiveDamageResult);");
+        sb.AppendLine("                        if (hasResult)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            var current = (TechnoReceiveDamageResult*)call->Result;");
+        sb.AppendLine("                            if (current->Handled != 0)");
+        sb.AppendLine("                            {");
+        sb.AppendLine("                                managed.Damage = current->Damage;");
+        sb.AppendLine("                                managed.Handled = true;");
+        sb.AppendLine("                            }");
+        sb.AppendLine("                        }");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTechnoReceiveDamage(ref managed);");
-        sb.AppendLine("                        if (call->Result != null && call->ResultCap >= sizeof(TechnoReceiveDamageResult) && managed.Handled)");
+        sb.AppendLine("                        // A non-handling pack writes the accumulated baseline back unchanged; a handling pack writes its decision.");
+        sb.AppendLine("                        if (hasResult && managed.Handled)");
         sb.AppendLine("                        {");
         sb.AppendLine("                            var result = (TechnoReceiveDamageResult*)call->Result;");
         sb.AppendLine("                            result->Damage = managed.Damage;");
@@ -793,8 +844,21 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        {");
         sb.AppendLine("                            Subject = p.Subject, Attacker = p.Attacker, Warhead = p.Warhead, Damage = p.Damage");
         sb.AppendLine("                        };");
+        sb.AppendLine("                        // D11 sequential chain: when an earlier pack handled this Hook, start from its");
+        sb.AppendLine("                        // Damage and Handled=true; otherwise start from the incoming payload damage.");
+        sb.AppendLine("                        bool hasResult = call->Result != null && call->ResultCap >= sizeof(TakeDamageResult);");
+        sb.AppendLine("                        if (hasResult)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            var current = (TakeDamageResult*)call->Result;");
+        sb.AppendLine("                            if (current->Handled != 0)");
+        sb.AppendLine("                            {");
+        sb.AppendLine("                                managed.Damage = current->Damage;");
+        sb.AppendLine("                                managed.Handled = true;");
+        sb.AppendLine("                            }");
+        sb.AppendLine("                        }");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTakeDamage(ref managed);");
-        sb.AppendLine("                        if (call->Result != null && call->ResultCap >= sizeof(TakeDamageResult) && managed.Handled)");
+        sb.AppendLine("                        // A non-handling pack writes the accumulated baseline back unchanged; a handling pack writes its decision.");
+        sb.AppendLine("                        if (hasResult && managed.Handled)");
         sb.AppendLine("                        {");
         sb.AppendLine("                            var result = (TakeDamageResult*)call->Result;");
         sb.AppendLine("                            result->Damage = managed.Damage;");

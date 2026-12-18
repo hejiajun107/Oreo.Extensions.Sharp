@@ -113,6 +113,7 @@ public sealed unsafe class ExtensionContext
     /// Reads an object property through the host (API schema property ids).
     /// D20 1C: during a Hook callback this always returns the authoritative
     /// read-only world value; queued mutations are never overlaid on Get.
+    /// Reading remains available inside read-only decision Hooks 16/17.
     /// Returns false when no host callback is installed, the object is
     /// unavailable, or the property is unsupported.
     /// </summary>
@@ -132,6 +133,15 @@ public sealed unsafe class ExtensionContext
     /// callback's Get still returns the old authoritative value. Real effect
     /// is visible on the next Hook notification / tick. Unsupported properties
     /// or invalid targets return false.
+    /// Receipt semantics and limits: true (host status 0) only means the
+    /// enqueue gate accepted and queued the write, not that the drain will
+    /// apply it. Enqueue validation is shallow (for example Health accepts
+    /// zero/negative values; Ammo is clamped to the current maximum at
+    /// drain); later drain failures are logged and the command is not applied.
+    /// While a read-only damage decision Hook (16 OnTechnoReceiveDamage or
+    /// 17 OnTakeDamage) dispatches, every Set attempt returns false (host
+    /// status 8) and queues nothing; decide through call.Damage/call.Handled
+    /// instead. Log and Get remain available there.
     /// </summary>
     public bool TrySetProperty(ulong subject, int property, long value)
     {
@@ -146,6 +156,23 @@ public sealed unsafe class ExtensionContext
     /// for Log only. It is never a projected Health/credits/mission/type, a
     /// provisional token or a real created-object/modifier handle. Returns
     /// false when the host lacks the callback or validation fails.
+    /// Receipt 1 / true only means validated-and-queued at the enqueue gate,
+    /// not that the drain will apply it: enqueue validation is shallow for
+    /// many actions (Damage sign/warhead/alive state, FireWeapon slot,
+    /// AttachAnim/SpawnAnim index, DetonateWarhead value/cell/warhead,
+    /// LaunchSuperWeapon readiness, CreateObject placement/terrain, Convert
+    /// support, Teleport destination, Modify property/store capacity, SetVar
+    /// scope are checked at drain); drain failures are logged and not applied.
+    /// Observe actual results through later authoritative Get/state, not the
+    /// receipt (AddMoney credits have no Host Get property yet).
+    /// Remove safety: Remove on a target already inside UnInit (for example
+    /// from its own OnObjectDestroyed/OnTechnoRemove) or pending deletion
+    /// returns false with host status 9 and queues nothing; removing a
+    /// different live target is still accepted. A duplicate Remove already
+    /// queued before drain is skipped at drain and fires no second hooks.
+    /// Decision hooks: in OnTechnoReceiveDamage/OnTakeDamage every Action
+    /// except Log returns false (host status 8) and queues nothing, while Log
+    /// (immediate value result), Get and call.Damage/Handled edits still work.
     /// </summary>
     public bool TryAction(int action, ulong target, long value, out long result)
     {
@@ -164,6 +191,13 @@ public sealed unsafe class ExtensionContext
     /// group). D20 1C: returns true when queued; <paramref name="handle"/> is
     /// only the accepted receipt (1) in the callback, not the real modifier
     /// handle, which is bound at the safe-point drain.
+    /// Receipt 1 only means queued at the enqueue gate; the property must be a
+    /// wired stat of the right ownership (object vs house) and the store must
+    /// accept insertion at drain, otherwise the failure is logged and nothing
+    /// is applied. The real handle is not returned to or queryable by scripts
+    /// (manage modifiers through group/frames and gameplay effects). Inside
+    /// read-only decision Hooks 16/17 returns false (host status 8) with
+    /// handle untouched at 0 and queues nothing.
     /// </summary>
     public bool TryModify(ulong subject, int property, int op, long value, int frames,
         ulong source, int group, out long handle)

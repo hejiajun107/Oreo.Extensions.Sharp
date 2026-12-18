@@ -1,8 +1,8 @@
-# C# UI 接入 Oreo 现有 UI / 渲染 / 输入路径（D1 设计草案）
+# C# UI 接入 Oreo 现有 UI / 渲染 / 输入路径（D1 设计 + Phase A 切片）
 
-> 状态：设计草案（对应 `DEVIATIONS.md` D1 / D12）。外部复核结论已采纳：**冻结独立 `UiFramework` / `UiSoftwareRenderer` 作为可行性原型，不再扩面**；M3 的正式实现必须复用 Oreo 现有 `[VeraUI]` 节点树、状态模板、`HudPaint`/GPU draw 管线和输入路由。
+> 状态（2026-12-18）：**D1 仍 `OPEN`，D12 仍 `PARTIAL`**（对应 `DEVIATIONS.md` D1 / D12）。真实 Oreo `[VeraUI]`/`Gui` 节点树、GPU `HudPaint`/draw pass、真实输入路由仍未接入；本文档 §3–§5 记录刚完成的 **Phase A 纯托管 headless bridge 切片**（协议 + SDK `UiBridge` + 参考 host + 90 项无 GPU/无桌面自检）以及仍未完成的 Rust/引擎侧工作。
 >
-> 现有 SDK 原型（`extensions/src/Oreo.Extensions.Sdk/UiFramework.cs`、`UiSoftwareRenderer.cs`、`CoreClrHost` 预览）仅保留作确定性 UI 逻辑/预览测试，不进入 Oreo 实际渲染路径。
+> 外部复核结论保持：**冻结独立 `UiFramework` / `UiSoftwareRenderer` 作为可行性原型，不再扩面**；本轮未修改 `UiFramework.cs`、`UiSoftwareRenderer.cs`、`CoreClrHost/Program.cs` 或 `Oreo/**`。M3 正式实现仍必须复用 Oreo 现有 `[VeraUI]` 节点树、状态模板、`HudPaint`/GPU draw 管线和输入路由；Phase A 的参考 host 只是可验证协议模型，不是 Oreo 引擎。
 
 ## 1. 目标与不变量
 
@@ -15,58 +15,173 @@
 
 ### 2.1 数据模型
 
-| C# 原型 | Oreo 目标 |
-|---|---|
-| `UiNode`（Name/Rect/Text/Layer/Visible/Enabled/Children/Interactive/Focusable） | `Gui` 节点（`Name`、`Rect`、`Label`、父子/层级、`Visible`、`Enabled`）或 `[VeraUI]` 布局 part |
-| `UiStateTemplate` / `UiState`（Normal/Hover/Pressed/Disabled） | Oreo 现有按钮状态/主题（`ButtonLook`、`SidebarChrome`、填充/文本色） |
-| `OnClick` | 按钮命令/`ClientEvent` 风格点击回调（由 UI bridge 转到 C#） |
-| `UiInput`/`UiInteraction` | Oreo 的指针/键盘命中测试与焦点状态（C# 侧不再自行 hit-test） |
-| `UiDrawList` | `HudPaint` 生成的 `SpriteInstance`/runs（由 Oreo draw pass 提交） |
-| `UiSoftwareRenderer`（PPM） | **仅测试/预览**；正式输出走 GPU 绘制管线 |
+| C# 原型 | Oreo 目标 | Phase A 状态 |
+|---|---|---|
+| `UiNode`（Name/Rect/Text/Layer/Visible/Enabled/Children/Interactive/Focusable） | `Gui` 节点（`Name`、`Rect`、`Label`、父子/层级、`Visible`、`Enabled`）或 `[VeraUI]` 布局 part | 已有 `UiBridge` 映射与 VUI1 submit；host 仍为参考实现 |
+| `UiStateTemplate` / `UiState`（Normal/Hover/Pressed/Disabled） | Oreo 现有按钮状态/主题（`ButtonLook`、`SidebarChrome`、填充/文本色） | 不随 wire 发送；参考 host 用固定 `UiReferenceTheme`，真实主题待 Phase B |
+| `OnClick` | 按钮命令/`ClientEvent` 风格点击回调（由 UI bridge 转到 C#） | 已通过 host `Click` 事件 → `UiBridge.Dispatch` → `UiNode.OnClick` 验证 |
+| `UiInput`/`UiInteraction` | Oreo 的指针/键盘命中测试与焦点状态（C# 侧不再自行 hit-test） | 参考 host 已实现指针/Tab/Enter 路由；Oreo 真实路由待 Phase B |
+| `UiDrawList` | `HudPaint` 生成的 `SpriteInstance`/runs（由 Oreo draw pass 提交） | 参考 host 产出 `PaintCmd` 形状的 `UiPaintFrame`（`Fill`/`Text` 等）；不是 Oreo 绘制 |
+| `UiSoftwareRenderer`（PPM） | **仅测试/预览**；正式输出走 GPU 绘制管线 | 冻结未改；新增独立 `UiReferenceRenderer` 仅渲染 Phase A `UiPaintFrame` 供逐像素/哈希断言 |
 
 ### 2.2 渲染
 
-- 画布坐标系使用 Oreo 渲染像素/屏空间（`screen` rect、`HudSpace`）；
+- 画布坐标系使用 Oreo 渲染像素/屏空间（`screen` rect、`HudSpace`）；Phase A 参考 host 使用绝对屏幕像素整数 rect（`X/Y/Width/Height`），**没有**复刻 `[VeraUI]` 的 Row/Column 流式布局或剪裁属性；
 - 矩形/文本/图片等命令映射到 `render::hud_paint` 的 `Material::{Solid,Glyphs,Pictures,...}` 与 `SpriteInstance`；
-- 层序沿用 Oreo 现有 UI layer（sidebar/battlefield overlays/chrome/render passes），不新开独立 GPU pass；
+- 层序沿用 Oreo 现有 UI layer（sidebar/battlefield overlays/chrome/render passes），不新开独立 GPU pass。Phase A 参考 host 的绘制顺序是参考 `Gui::paint` 的“父节点先于子节点、后插入的兄弟在上”，**不发送**原型 `UiNode.Layer`（预览专用）；
 - 图片/SHP/PCX 资产通过现有 `AssetManager`/`UiPictures` 解析，C# 只传资产名。
 
 ### 2.3 输入
 
 - 指针：Oreo 现有 `pointer_moved`/`pointer_button`/UI 树命中测试决定 hover/press/release；命中到 C# 节点时生成 UI 事件；
 - 键盘：使用 Oreo 现有焦点/热键处理；`Tab`/`Enter` 等可配置为焦点导航与激活（当前 SDK 已原型化 `Focusable`/Tab/Enter 语义）；
-- 事件以有序队列形式交付 C#，在下一模拟 tick（或 render frame 同步阶段）处理；C# 回调只修改 UI 状态/发 Host Action，不直接绘制。
+- 事件以有序队列形式交付 C#，在下一模拟 tick（或 render frame 同步阶段）处理；C# 回调只修改 UI 状态/发 Host Action，不直接绘制。Phase A 参考 host 已按“输入入队 → 下一次 poll 取回 → `Dispatch` → 下一次 submit 生效”验证。
 
-## 3. 传输与 ABI 方案（待实现）
+## 3. Phase A 已实现切片（纯托管，无 GPU/无桌面）
 
-复用 Oreo wasm 客户端模块已有的节点/绘制协议（`wasm-ext` 的 `client_node_*` / `PaintCmd` 布局，RFC 0001 附录）作为桥接载荷，避免另造一套 UI 语言：
+### 3.1 文件与公共接口
 
-1. **Host API 增加 `ui` 回调**（`OreoHostApi` 72 → 80 字节，或独立 `OreoUiApi` 指针/表，优先评估独立表以减少 ABI 震动）：
-   - `op=Submit`：提交/更新节点树（增量 create/update/remove，节点 id 稳定）；
-   - `op=PollInput`：取回待处理输入事件（pointer/key/focus）；
-   - `op=QueryScreen`：屏幕尺寸/DPI/字体度量；
-2. **引擎侧 UI bridge**（建议位于 app 层，UI 线程）：
-   - 把 C# 节点映射到 `vera20k_gui::Gui` 节点/现有样式；
-   - 在 `ui_modules::paint`/`render` 的同一帧阶段构建 `HudPaint` 并提交到现有 draw pass；
-   - 在现有指针/键盘入口把事件路由给 C# 节点并回填 `PollInput` 队列；
-3. **线程边界**：C# 组件在模拟线程执行；UI bridge 在渲染线程执行；只通过无锁/有界队列交换 `Submit`/`PollInput` 消息，禁止跨线程持有世界引用。
-4. **MVP 可先单线程**：在 headless/测试路径中由测试驱动 `Submit`+`PollInput`，验证节点树→paint 命令与命中结果一致。
+SDK（`extensions/src/Oreo.Extensions.Sdk/`，均为新增 `Ui*.cs`，纯托管、无 unsafe、无反射；SDK 项目 `IsAotCompatible=true` 下 0 warning）：
+
+- `UiBridgeProtocol.cs`：`UiProtocol`（version=1、20 字节帧头、32 字节事件记录等常量）、`UiNodeRefs`、`UiNodeKind`、`UiProp`、`UiPropValue`、`UiSubmitOp`（`UiCreateNode`/`UiSetProp`/`UiSetText`/`UiRemoveNode`）、`UiEventKind`、`UiClientEvent`、`UiPixelRect`、`UiPaintOpKind`、`UiPaintCommand`、`UiWireFrame`（`UiSubmitFrame`/`UiEventFrame`/`UiPaintFrame`）、`UiWireFormatException`；
+- `UiBridgeCodec.cs`：`UiWire.Encode(UiWireFrame)`、`UiWire.Decode(ReadOnlySpan<byte>)`、非抛异常的 `UiWire.TryDecode(...)`；显式 little-endian、严格 UTF-8、长度/枚举/bool/尾随字节校验；不按不可信 count 直接大分配；
+- `UiBridge.cs`：`UiBridgeDefaults.Classify(UiNode)` 与 `UiBridge`（扩展侧适配器）。
+
+样例（`extensions/samples/UiHeadless/`，新项目 `UiHeadless.csproj` → `Oreo.UiHeadless.dll`，`TreatWarningsAsErrors=true`）：
+
+- `Program.cs`：自检入口/断言（90 项）与 `--out <dir>` 工件写出；
+- `UiHeadlessHost.cs`：`UiHeadlessHost`、`UiHostNode`、`UiKey`（参考 host 的节点树、布局/剔除、指针/焦点/键盘路由、事件队列与 `PaintCmd` 形状输出）；
+- `UiReferenceTheme.cs`：固定宿主主题（panel/button normal·hover·pressed·disabled、文本色）；
+- `UiReferenceRenderer.cs`：`UiReferenceRenderer.RenderRgb/RenderPpm`，确定性软件预览（仅测试用；沿用旧原型的 5×7 点阵字形集合与 PPM 输出风格）。
+
+### 3.2 VUI1 交换格式（version 1）
+
+所有整数 little-endian；字符串为 `u32` UTF-8 字节长度 + 严格 UTF-8 字节（上限 64 KiB）；每帧记录数上限 65,536。
+
+**帧头（20 字节，三种帧共用）**
+
+| 偏移 | 大小 | 字段 |
+|---|---|---|
+| 0 | 4 | ASCII `"VUI1"` |
+| 4 | u16 | version = 1 |
+| 6 | u16 | frame kind：`1=Submit`（扩展→host）、`2=Events`（host→扩展，PollInput 结果）、`3=Paint`（host 观测输出，供快照/跨语言测试） |
+| 8 | i64 | frame number（发送方给定） |
+| 16 | u32 | record count |
+
+**Submit 操作（tag u16 开头，顺序应用）**
+
+| tag | 操作 | 载荷（紧随 tag） |
+|---|---|---|
+| 1 | `Create` | `serial u32`（≥1）、`parentSerial u32`（0=顶层）、`kind u16`（`UiNodeKind`）、`initCount u16`（≤32）、`initCount × [prop u16, value i64]`；init 仅允许数值/bool 属性 |
+| 2 | `Set` | `serial u32`、`prop u16`、`value i64` |
+| 3 | `SetText` | `serial u32`、`prop u16`（仅 `Name`/`Label`）、UTF-8 string |
+| 4 | `Remove` | `serial u32`（连同后代移除） |
+
+**节点引用（`UiNodeRefs`）**：`reference = (5L << 48) | (serial & 0x0000FFFFFFFFFFFF)`。kind=5 位于 48..52 位、低 48 位为 serial，与本地 Oreo 源码 `wasm-ext/src/client.rs` 的 `REF_KIND_NODE = 5`、`src/app/ui_modules/tree.rs::handle(serial)` 一致。VUI1 中 Create/Set/Remove/Paint 记录携带 `serial` 本身，事件记录的 `reference` 携带上述 handle。
+
+**节点种类（`UiNodeKind`）**：数值取 `vera20k_gui::NodeKind` 声明顺序（本地 Oreo `gui/src/node.rs`）：`Panel=0, Dialog=1, Text=2, Button=3, Checkbox=4, Combo=5, List=6, Trackbar=7, Edit=8, ScrollBar=9, Image=10, Bar=11, External=12`。注意这**不是**沙箱 wasm `node_kind` 的编号（后者从 Text=0 开始、Button=1）；VUI1 面向 Gui 级节点，Phase B host 可直接 `gui.create_root/create_by(kind as i32)`，沙箱客户端载荷需另做适配。
+
+**属性表（`UiProp`，bridge v1 自有稳定编号，不是 wasm-ext `PROPERTIES` 下标）**
+
+| id | 名称 | wire 类型 | 来源 `UiNode` | 目标映射 |
+|---|---|---|---|---|
+| 1 | `X` | i32 | `Rect.X`（四舍五入到整像素，远离零） | `Gui` 节点 rect 的 X |
+| 2 | `Y` | i32 | `Rect.Y` | rect Y |
+| 3 | `Width` | i32 | `Rect.Width` | rect 宽 |
+| 4 | `Height` | i32 | `Rect.Height` | rect 高 |
+| 5 | `Visible` | bool 0/1 | `Visible` | `Prop::Visible` |
+| 6 | `Enabled` | bool 0/1 | `Enabled` | `Prop::Enabled` |
+| 7 | `Clickable` | bool 0/1 | `Interactive` | 点击命中/`Clickable` 语义 |
+| 8 | `Hoverable` | bool 0/1 | `Interactive` | Hover 事件/高亮资格 |
+| 9 | `Focusable` | bool 0/1 | `Focusable` | 焦点/Tab 停止点（**bridge 扩展**；wasm 客户端节点无此属性） |
+| 10 | `Name` | text | `Name`（非空且树内唯一） | `Prop::Name`，供 host `FindByName`/后续 `client_node_find` |
+| 11 | `Label` | text | `Text`（空=清除） | `Prop::Label`/`Text` |
+
+原型的 `State`、`StateTemplate`、`Layer`、`EffectiveState` 及模板颜色**不发送**：状态由 host 根据 hover/pressed/disabled 派生，颜色由 host 主题负责（真实 Oreo 用现有 `ButtonLook`/`[VeraUI]` 主题；参考 host 用固定 `UiReferenceTheme`）。因此 `UiFramework.UiStateTemplate` 的实际颜色在 Phase A 不进入 wire；这是对设计草案“`UiStateTemplate` 映射到 host 主题”的落地解释。
+
+**Events 帧**：`count` 条 32 字节记录，布局逐字节对齐 Oreo `ClientEventRecord`（本地 `wasm-ext/src/client.rs`）：`kind i32, source i32, reference i64, id i32, value i32, data i32, data_len i32`。bridge v1 无 inline delivery area，`data` 与 `data_len` 必须为 0（编码恒写 0，解码遇非 0 拒绝）。`kind`：`Click=0, Hover=1, Hotkey=2, Dismiss=3, MapClick=4, SelectionChanged=5, Notify=6, SimEvent=7, PlacementEnded=8, ArtEnded=9` 与 wasm `client_event` 相同；`FocusChanged=16` 为 **bridge 扩展**（`reference`=新焦点节点 handle 或 0=清空；`value`=1 获得/0 清空；`id`=-1）。未知 kind 在编解码层保留，`UiBridge.Dispatch` 忽略。
+
+**Paint 帧**（host 观测输出；每条记录公共布局）：`node u32, op u16(Fill=1, Image=2, Text=3, External=4), hasClip u8(0/1), rect i32×4, [clip i32×4 若 hasClip=1], rgba 4×u8, align i32, enabled u8(0/1), key string`。语义对应 Oreo `gui/src/paint.rs` 的 `PaintCmd { node, clip, op: PaintOp::{Fill, Image, Text, External} }`。空/`null` key 在 wire 上归一为空串、解码回 `null`。编解码向量覆盖四种 op（含 clip/align/enabled=false/Unicode）；参考 host 的 MVP 路径实际产出 `Fill` 与 `Text`，另对 `Image`/`External` 有最小分支（未作为 MVP 断言重点；预览器对 Image 只画平色 tint，External 不绘制）。
+
+### 3.3 与 Oreo 现有协议的对应关系（只读核对，不改 Oreo）
+
+只读参照本地 `Oreo/` checkout（HEAD `f668592`）的 `wasm-ext/src/client.rs`、`wasm-ext/src/client_host.rs`、`gui/src/node.rs`、`gui/src/paint.rs`、`src/app/ui_modules/tree.rs`：
+
+- **已对齐**：节点 handle 的 kind/位布局；`ClientEventRecord` 的 32 字节字段顺序；`Click/Hover/...` 事件 kind 数值；Gui `NodeKind` 数值顺序；`PaintCmd`/`PaintOp` 四类操作及 `node/clip/op/rect/color/align/enabled/key` 字段语义；submit 操作形状沿用 `client_node_create`（kind+parent+PropValues）、`client_set`/`client_set_bytes`、`client_node_remove` 的 create/set/remove 划分；
+- **不是字节级 wasm ABI**：VUI1 是 native host 交换格式，不是 `client_node_*` 沙箱内存参数布局（例如 `NodeInit` 在 wasm-ext 是另一种定长编码）；属性编号是 bridge 自有表；`Focusable`、`FocusChanged` 为 bridge 扩展（wasm 客户端节点无 Focusable，也没有焦点事件）；
+- **语义差异待 Phase B 决策**：
+  - Click 时机：真实 Oreo `Gui` 的普通按钮是 release-inside 激活，而 wasm `UiTree::pointer_down` 对模块 `Clickable` 节点在 press 时即发 `Click`；参考 host 采用 **release-inside / Enter 激活**，与 MVP 的 hover→press→release 表述及 `Gui` 按钮一致；真实 Oreo 模块接入时需按来源/节点类型统一或分别适配；
+  - 串号归属：Phase A 由 `UiBridge` 预分配稳定 serial 并编码为 `(5<<48)|serial` 的 handle；真实 `UiTree` 由 host 分配 serial/handle 并在 create 返回。Phase B 需二选一：host 接受 bridge 分配的串号，或引入 create ack/handle 映射表；
+  - 键盘焦点：Oreo `UiTree` 没有 `FocusChanged`，wasm 客户端也没有 Tab/Enter→Click 的直接事件；参考 host 的 Tab/BackTab/Enter 路由是 bridge 扩展行为，真实引擎焦点/激活接入仍待 Phase B；
+  - host 键盘候选为“shown + 有效 enabled + `Focusable` + button-like kind”按绘制序循环；`Enter` 仅对同时 `Clickable` 的焦点节点发 `Click`；指针按下可把焦点移到 focusable 按钮并额外发 `FocusChanged`（真实 Oreo `FocusOnPress` 的简化模型）。
+
+### 3.4 SDK `UiBridge` 行为
+
+- 构造：`new UiBridge(UiNode root, Func<UiNode, UiNodeKind>? classify = null)`；默认分类：`Interactive || Focusable || OnClick != null` → `Button`；有子节点 → `Panel`；有文本的叶子 → `Text`；其余叶子 → `Panel`。可传自定义 classifier。参考 host 的 `Panel` 只画底色、不画 `Label`（与 `Gui::paint` 一致），带子节点的节点要显示标题请放一个 `Text` 子节点，或自定义 classifier 映射为 `Dialog`（host 对 Dialog 绘制底色+标题）。
+- `Sync() -> UiSubmitFrame`：按先序为首次出现的节点分配稳定 serial（父先于子），发 `Create` + `SetText(Name)`（+ 非空 `Label`）；之后仅对发生变化的数值属性发 `Set`、变化的名字/标签发 `SetText`（空标签发空串以清除），新加入的后代发 `Create/SetText`；无变化时返回 20 字节空帧。节点类型在首次提交时固定；不支持对已有节点改父；整个同步是 staged 的——校验失败（重名、空名、NaN/越界 rect、环、重复引用等）会回滚本轮新分配的 serial 且不提交记录。原型 `UiNode` 没有 detach API，故 `UiBridge` 不会发 `Remove`（host 与 wire 支持 `Remove`，供后续 host 清理/测试）。
+- `Dispatch(UiClientEvent) -> bool`：`Hover(enter=1/leave=0)` 更新 `Hover`；`FocusChanged`（`reference=0` 清空，否则解析节点）更新 `Focused`；`Click` 仅在目标存在且 `Enabled && Interactive` 时递增 `Clicks`、记录 `LastClicked`、调用 `OnClick(node)` 并返回 true（否则 false）；其他 kind 忽略。`Dispatch` **不修改** `UiNode.State`——视觉状态由 host 主题所有。属性：`Root`、`Frame`、`NodeCount`、`Hover`、`Focused`、`LastClicked`、`Clicks`；`TryGetSerial`/`TryGetNode` 供观测。
+- 事件与提交都在帧边界生效：host 在 C# 回调修改 `Text` 之前仍绘制旧标签，直到下一次 `Sync` 的 `SetText` 被 host 应用。
+
+### 3.5 参考 host 与软件预览行为
+
+- **布局**：按提交的绝对像素 rect 布置（无流式布局）；父节点 `Visible=false` 隐藏整棵子树；祖先 `Enabled=false` 使后代有效禁用；绘制先序（父节点自身命令先于子节点，后插入兄弟在上）；与视口 `(0,0,width,height)` 无正面积交集的命令被剔除；`Clip` 目前恒为 `null`。
+- **主题**（`UiReferenceTheme.Default`，全不透明）：视口清屏 `(18,24,34)`；Panel `(64,64,64)`；Button normal `(64,64,64)`、hover `(96,96,96)`、pressed `(32,32,32)`、disabled `(40,40,40)`；按钮文本白/禁用 `(140,140,140)`；Text 白/禁用 `(140,140,140)`。`Panel` 与 `ButtonNormal` 同色是沿用旧原型默认模板的观感；hover/pressed/disabled 可由像素断言区分。禁用优先于 hover；pressed 视觉要求左键按住且指针当前仍在捕获节点上。
+- **指针**：`PointerMove` 在 topmost shown `Hoverable` 节点变化时先发旧节点 `Hover(value=0)` 再发新节点 `Hover(value=1)`；重复移动不重复发；禁用但 `Hoverable` 的节点仍会收到 Hover（视觉仍为 Disabled）。`PointerDown` 捕获 topmost shown 且有效 enabled 的 `Clickable` 节点为 pressed；若其为 focusable 按钮则发 `FocusChanged`。`PointerUp` 仅当释放点 topmost enabled `Clickable` 仍是该 pressed 节点时发 `Click(reference=节点, id=-1, value=-1)`；拖出后释放取消，不触发 `OnClick`。右键/热键/Dismiss/MapClick 未在参考 host 实现。
+- **键盘**：`PressKey(UiKey.Tab)` 正向循环焦点，`UiKey.BackTab` 反向循环（均 wrap；无候选时清空焦点并发 `FocusChanged(ref=0,value=0)`，仅一个候选时 Tab 不发重复事件）；`UiKey.Enter` 对当前焦点且 shown/enabled/Clickable 节点发同一个 `Click` 事件，不改变焦点；无焦点或禁用时无操作。焦点本身不改变按钮主题观感（无 focus ring 预览）。
+- **提交后协调（Reconcile）**：`ApplySubmit` 后若当前 hover 节点被隐藏/移除/不再 Hoverable，补发 `Hover(value=0)`；pressed 节点失效则静默清除捕获；焦点节点被隐藏/禁用/移除则清空并补发 `FocusChanged(ref=0,value=0)`。测试覆盖 `Remove` 在不先取走队列时产生 `Hover enter` 后接 `Hover leave`。
+- **帧交换**：自检里 submit/events 都先经 `UiWire.Encode → Decode` 再交给对端（验证真实字节路径）；Paint 帧同样可经 wire 往返后再渲染，与直接渲染逐字节一致。参考 host 是单线程内存模型，不代表 Phase B 的跨线程队列/双缓冲。
+
+### 3.6 本地验证命令、结果与工件
+
+```powershell
+dotnet build extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release --nologo
+dotnet build extensions/samples/UiHeadless/UiHeadless.csproj -c Release --nologo
+dotnet run --project extensions/samples/UiHeadless/UiHeadless.csproj -c Release -- --out artifacts/ui-headless
+```
+
+预期（2026-12-18 实测，SDK/sample 均 0 warning、0 error）：标准输出末两行 `ui headless: 90 passed, 0 failed` / `ui headless: OK`，退出码 0；无 GPU、无窗口、无 Oreo 进程、无 NuGet 包。`--out` 写出 13 个确定性工件：6 张 P6 PPM 预览（normal/hover/pressed/clicked-pointer/keyboard-clicked/disabled，240×120，86,415 字节）与 7 个 VUI1 原始帧（submit-initial/toggled、events-click、paint-normal/clicked/disabled、multi-initial），可用于后续 Rust host 的跨语言向量。关键 SHA-256 由 `Program.cs` 常量锁定：initial submit `c8d67222…f6cbb`、toggled diff `25b0483f…78ba`、Click event frame `3ed36ca6…9b815`、paint normal `693e0883…4b97`、paint clicked `387717a5…ea76`、normal PPM `8e5ddc0d…c7a0`、clicked-pointer PPM `62bbcc22…a7ee84`、keyboard-clicked PPM `57a280b8…c2c6c`、disabled PPM `ced094c8…b83dc`（完整值在 `Program.cs` 的 `Expected*Sha256` 常量）。旧 `CoreClrHost` 原型仍构建通过并输出 `ui prototype: commands=5 ppm=86415 hit=button clicked=True clicks=1 text=Toggled` 与 `ui prototype keyboard: focused=button clicked=True clicks=1 text=Toggled`；本轮未改该原型，新路径不参与旧断言、旧路径不参与新断言。
+
+**建议接入 `build-and-test.ps1`（本轮未改脚本，由 lead 集成）**：放在旧 CoreCLR 原型 `ui prototype` 断言之后、`=== Native CoreCLR bridge prototype ===` 之前：
+
+```powershell
+Write-Host '=== UI Phase A headless bridge ==='
+$uiHeadlessProj = Join-Path $root 'extensions\samples\UiHeadless\UiHeadless.csproj'
+$uiHeadlessOut = Join-Path $artifacts 'ui-headless'
+$uiHeadlessLog = Join-Path $artifacts 'ui-headless.txt'
+dotnet run --project $uiHeadlessProj -c Release -- --out $uiHeadlessOut *> $uiHeadlessLog
+if ($LASTEXITCODE -ne 0) { Get-Content $uiHeadlessLog; throw 'UI Phase A headless bridge probe failed' }
+Get-Content $uiHeadlessLog
+if (-not (Select-String -Path $uiHeadlessLog -Pattern '^ui headless: \d+ passed, 0 failed$' -Quiet)) { throw 'UI Phase A headless bridge checks did not all pass' }
+if (-not (Select-String -Path $uiHeadlessLog -Pattern '^ui headless: OK$' -Quiet)) { throw 'UI Phase A headless bridge did not finish OK' }
+foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', 'ui-headless-submit-initial.vui')) {
+    if (-not (Test-Path (Join-Path $uiHeadlessOut $uiArtifact))) { throw "UI Phase A artifact missing: $uiArtifact" }
+}
+```
+
+### 3.7 Phase A 尚未完成 / 明确不在本切片内
+
+- **未写 Oreo Rust/app 层 headless 测试**：用真实 `Gui`/`UiTree`/`UiModules` 执行 VUI1 或等价 `client_node_*` 的测试仍需改 `Oreo/**`（本轮写作用域不含 Oreo，且没有 extension-enabled 构建）；这是 Phase B 前最直接的下一步；
+- **未定义/实现最终 `OreoUiApi`/Host API `ui` 回调**：`Submit`/`PollInput`/`QueryScreen` 中仅 Submit 与 PollInput 的参考载荷已实现；`QueryScreen`、Hotkey 注册、Dismiss/MapClick、`client_node_find` 请求帧、create ack/错误回执均未实现（参考 host 对非法提交直接抛异常、单帧非原子）；
+- **未接入真实渲染/输入/主题/布局**：无 `HudPaint`/GPU/`SpriteInstance`/`AssetManager`、无 `[VeraUI]` 解析、无 Row/Column 流式布局与剪裁、无真实字体度量；图片/列表/条/复选框等节点类型只有枚举/回退，无完整绘制；
+- **未做跨线程队列/双缓冲/时序/存档**：参考 host 单线程；事件时序、UI 是否影响模拟哈希等留待 Phase B；
+- **旧原型保持冻结**：`UiFramework.cs`/`UiSoftwareRenderer.cs`/`CoreClrHost/Program.cs` 未改，旧 `UiDrawList`/PPM 路径仍只用于原型断言。
 
 ## 4. 分期落地
 
 ### Phase A（无 GPU 的桥接验证）
 
-1. 定义 `ui` 载荷格式（与 wasm client 节点操作对齐）；
-2. SDK 新增 `UiBridge`：把 `UiNode`/`UiStateTemplate` 映射为 submit 命令，把输入事件映射到 `UiInteraction`；
-3. 在 Oreo Rust 侧实现 **headless UI bridge 测试**：构造节点 → 生成与 `UiTree`/`UiModules` 相同的 `Gui` 节点与 paint 命令 → 模拟指针点击/`Tab`+`Enter` → 断言状态/点击结果；
-4. 此阶段不修改实际 GPU draw pass，只验证数据模型/协议一致性。
+1. 定义 `ui` 载荷格式（与 wasm client 节点操作对齐）——**已落地 managed VUI1 格式**；Rust 侧对齐/最终 ABI 规约待 Phase B 决策；
+2. SDK 新增 `UiBridge`：把 `UiNode`/`UiStateTemplate` 映射为 submit 命令，把输入事件映射到 `UiInteraction`——**已落地 `UiBridge`**：映射 `UiNode` 为 submit 并分发 host 事件；状态颜色改为 host 主题（见 §3.2/§3.4），`UiInteraction` 保留为冻结本地原型，bridge 路由不复用它；
+3. 在 Oreo Rust 侧实现 headless UI bridge 测试——**未完成（纯托管参考 host `UiHeadlessHost` 已替代验证数据模型/绘制/输入行为；真实 `Gui`/`UiTree`/`UiModules` 测试待 Oreo 侧改动）**；
+4. 此阶段不修改实际 GPU draw pass，只验证数据模型/协议一致性——**遵守：未改 Oreo/GPU/真实 draw pass**。
 
 ### Phase B（真实渲染/输入接入）
 
 1. `AppState`/`MatchState` 增加 extension UI 源（类似 `ui_modules` 的可选内容）；
 2. 在现有 `paint::build`/`draw_passes` 的层中绘制 C# UI 节点；无扩展时零开销；
 3. 在 `pointer_moved`/`pointer_button`/键盘入口接入命中与事件队列；
-4. `CoreClrHost` 的独立 `UiSoftwareRenderer` 仅保留为预览/单元验证工具，不参与正式对局。
+4. `CoreClrHost` 的独立 `UiSoftwareRenderer` 仅保留为预览/单元验证工具，不参与正式对局；
+5. 将 VUI1/reference host 验证过的节点/事件/绘制语义映射到真实 `Gui`/`UiTree`，并决定 §3.3 的串号归属、Click 时机、键盘焦点扩展与主题/diff 策略。
 
 ### Phase C（可选）
 
@@ -75,24 +190,29 @@
 
 ## 5. MVP 验收切片
 
-- 场景：C# 扩展提交一个面板 + 标题文本 + 一个 Toggle 按钮（使用与 `CoreClrHost` 原型相同的节点/状态语义）；
-- 断言：
-  1. 提交节点树后，Oreo UI 树中出现对应节点/文本（headless 断言或 draw 命令快照）；
-  2. 指针 hover→press→release 命中按钮后，C# 收到点击并更新文本 `Toggle`→`Toggled`；
-  3. `Tab`/`Enter` 键盘路径得到相同结果；
-  4. 无扩展时 Oreo 原渲染/输入路径无变化（零开销路径仍生效）。
+参考 host 已自动验证（对应 §3.6 的 90 项检查）：
 
-## 6. 待决策问题
+1. 提交节点树后，host 树中出现对应节点/文本：root `panel`、title `Shield`、button `Toggle`，名称/标签/rect/flags 经 VUI1 解码，生成 `Fill/Text/Fill/Text` 四条 `PaintCmd`，软件预览逐像素匹配；
+2. 指针 hover→press→release 命中按钮：Hover enter/leave、pressed 主题、release 发 `Click`，C# `OnClick` 将 `Toggle`→`Toggled`，增量 submit 仅 1 条 `SetText`，重绘/预览显示 `Toggled`；重复点击可切回；拖出后释放不触发点击；禁用节点不触发点击；
+3. `Tab`/`Enter` 键盘路径得到相同 `Click` 与 `Toggle`→`Toggled` 结果（fresh session 无指针移动；`Tab` 聚焦发 `FocusChanged`，`Enter` 发 `Click`，重复 `Enter` 切回；多按钮时 Tab/BackTab 循环并只激活焦点按钮）；
+4. 无扩展时原有路径无变化：本轮未改 Oreo/旧 CoreClrHost，旧 `ui prototype` 两条断言仍通过；参考 host 是独立新项目，不参与正式对局/旧脚本路径。真正“Oreo 无 C# UI 时零开销 draw pass”仍需 Phase B 在引擎内验证。
 
-- UI 桥接放在 app 层（推荐）还是 `sim::ext_native` + app 协作；
-- 独立 `OreoUiApi` 表 vs 扩展 `OreoHostApi`（ABI 震动最小化）；
-- 节点 id 生命周期与多组件/多 pack 命名空间（需与公共命名迁移 D17 一并考虑）；
-- C# UI 是否允许在 render frame 之外修改，以及修改合并/双缓冲策略；
-- 输入事件时序（模拟 tick 之前/之后）与确定性要求（UI 不应影响模拟哈希）。
+真实 Oreo 内验收（仍待 Phase B）：在 extension-enabled `Oreo.exe` + 上游源码下，把同样的面板+标题+Toggle 场景通过真实 `[VeraUI]`/`Gui`/`HudPaint`/输入路由重放，断言真实 UI 树/paint 命令、真实指针与键盘激活、无扩展零开销路径。
+
+## 6. 待决策与未完成项
+
+- UI 桥接放 app 层（推荐）还是 `sim::ext_native` + app 协作；
+- 独立 `OreoUiApi` 表 vs 扩展 `OreoHostApi`（ABI 震动最小化）；`QueryScreen`、ack/错误状态、Hotkey 注册等载荷；
+- 节点 id 生命周期与多组件/多 pack 命名空间：Phase A 由 `UiBridge` 持有串号并假定 handle `(5<<48)|serial`，真实 `UiTree` 由 host 分配，需 host 接受客户端串号或增加 create ack/handle 映射；
+- Click 时机（`Gui` release-inside vs wasm `UiTree` press）与键盘焦点/激活是否作为正式 `ui` 事件扩展加入 Oreo；
+- 参考 host 的视觉状态/主题/禁用文本规则如何在真实 `[VeraUI]`/`ButtonLook` 上泛化（Phase A 不发送 `UiStateTemplate` 颜色）；
+- 真实 `[VeraUI]` 布局（Row/Column/Hold/Clip/字体度量）与 C# 原型绝对 rect 的映射，以及是否允许 C# 在 render frame 之外修改、修改合并/双缓冲；
+- 输入事件时序（模拟 tick 之前/之后）与确定性要求（UI 不应影响模拟哈希）；
+- 本轮未修改 `Oreo/**`、generator、ActionProbe/Scripts/TechnoOnly、`build-and-test.ps1`、`test-engine.ps1`、README/DEVIATIONS/PROGRESS/NIGHTLY；`build-and-test.ps1` 接入建议见 §3.6，由 lead 集成。
 
 ## 7. 与现有偏差的关系
 
-- D1：本文件给出映射与分期方案；**真实渲染/输入接入仍未实现**，状态仍为 `OPEN`；
-- D12：SDK 已原型化 hover/press/click、Focusable、Tab/Enter、`Focused`；正式输入路由依赖本文件的 Phase B；
-- D16：`UiFramework` 与 `GameObject`/协程同为 preview helper，不继续扩展独立能力；
-- D17：本文件涉及的新公共类型（如 `UiBridge`）应避免新增 `Oreo*` 前缀，等待项目定名。
+- D1：Phase A **managed headless bridge 切片已落地并有 90 项可运行验证**（VUI1 协议、`UiBridge`、参考 host、软件预览、指针/键盘/焦点/多节点 diff/disabled/hidden/cull/remove）；但真实 Oreo 节点树/GPU draw pass/输入路由接入仍未实现，**状态仍为 `OPEN`**；
+- D12：SDK 已有 hover/press/click、Focusable、Tab/Enter、Focused 原型；Phase A 在参考 host 上验证了事件驱动的 `Hover`/`Click`/`FocusChanged` 路由；Oreo 正式输入路由依赖 Phase B，D12 保持 `PARTIAL`；
+- D16：`UiFramework` 与 `UiSoftwareRenderer` 为冻结 preview helper；本轮仅新增 `UiBridge*`/UiHeadless 独立文件与项目，未扩面旧类；
+- D17：已有项目名 Oreo 正式保留；本轮新增公共类型沿用 `Ui*` 前缀（`UiBridge`、`UiWire`、`UiProp` 等），不新增 `Oreo*` 前缀。

@@ -1,9 +1,21 @@
 # Oreo C# 扩展层 — 当前验收状态
 
-更新时间：2026-12-18（Round 42：D20 1C deferred-command / 真值读取 / 无 overlay 契约落地；D17 已确认）
+更新时间：2026-12-18（Round 43：D11 多 pack 顺序链式生效；UI Phase A headless VUI1；D6 loader 加固；Full-Win64 真实环境验证；1C 安全加固）
 工作区：`I:\vera`
 结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
 历史归档：Round 15 及以前版本移至 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.round15.md` / `.round13.md` / `.round12.md`（更早：`.pre-round12.md`）；详细偏差维护日志移至 `docs/acceptance-history/DEVIATIONS-history-round11.md`（Round 12–16 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
+
+## Round 43 当前状态（优先阅读；以下 Round 12–42 正文保留为历史记录）
+
+- **D20**：CLOSED（用户确认 1C：读权威真值、无 overlay、写只排队返回 accepted receipt、固定安全点 FIFO drain、下一 Hook/下一 tick 观察）；Round 43 额外加固：同 subject 嵌套/重复 Remove 防无限递归（`UninitInProgressGuard` + pending-delete/drain 二次检查，状态 9 拒绝）；决策 Hook 16/17 回调内 Host Set/Action/Modify 只读拒绝（状态 8），`Get`/`Log`/`call.Damage`/`call.Handled` 正常；回执/浅校验边界在 API 文档写明。最终验证：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（含 UI Phase A headless 90 passed / 0 failed、D11 chain、D6 loader/bridge 单测）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`，Pack.All 29 passed，全量 **6487 passed / 11 failed / 605 ignored = 7103 total**（`artifacts/final-test-engine.log`、`artifacts/engine-full-test.log`、`artifacts/final-build-and-test.log`）；11 个失败均为用户确认搁置的上游已知基线，无新增。
+- **D11**：CLOSED（用户确认多 pack 按加载顺序依次生效，不排他）。写/通知类 Hook：所有 pack 顺序调用，1C FIFO drain（同属性后写覆盖但前序命令/副作用仍执行）；决策/结果类 Hook 16/17/22/23：后 pack 基于前 pack 的当前累计 result 续改，不处理不覆盖；CoreCLR 多 pack 同样顺序链式。新增 `Pack.ChainA/B`、`Pack.CoreClr.ChainA/B`、`manifest.coreclr.chain.json`、ext_probe chain 校验、`multi_pack_sequential_chain_native`/`_coreclr_bridge` 测试；旧预编译 pack 需用新生成器重编才具链式语义。
+- **D1/D12**：D1 仍 OPEN（真实 `[VeraUI]`/GPU/输入 Phase B 待 extension-enabled Oreo.exe/上游源码）；**Phase A headless 切片已完成**：VUI1 Submit/Events/Paint 协议、SDK `UiBridge`、参考 host 与软件 PPM，`UiHeadless` 90 项自检通过并接入 `build-and-test.ps1`；旧 UI 原型回归保持通过。D12 真实引擎输入路由仍待 Phase B，headless 指针/键盘链路已验证。
+- **D6**：PARTIAL，真实 app 内自动拉起/状态提示/真实对局扩展 E2E 仍待 extension-enabled Oreo.exe；本轮加固：loader 对 `describe()==NULL`/descriptor 校验（坏 runtime fail-open 不崩溃）、CoreCLR bridge 失败返回稳定非空 ABI-0 sentinel + `oreo_ext_last_error()`、CoreCLR manifest 可选 `hashes` 全覆盖 bridge+全部 packs（旧单一 `sha256` 拒绝）、ext_probe 失败不 panic/坏 manifest 跳过；`ext-native` 7+6+4 tests、bridge 9 tests 与 e2e 负向/正向探针通过。
+- **D19**：ENV（等上游）。用户确认先不提供完整源码/嵌入资产，等上游；`I:\Oreo-CnCNet-V2-Fix2-Full-Win64` 仅作真实运行环境，不做逆向提取作为正式来源；client build 与 Hook 2/3 挂起。
+- **D3/D4**：D3 PARTIAL（Full-Win64 完整性校验 1467/1469 一致，2 条为前次运行回写配置；历史 2026-12-14 实跑日志证明同构建真实启动+联机 2 人对局成功；本轮 CUA 审批超时未重启 GUI，未做本轮存档回归）；D4 WAIVED（11 个上游已知基线失败用户确认先搁置；全量仍记录 11 failed 且不允许新增）。详见 `docs/acceptance-history/full-win64-runtime-validation-2026-12-18.md`。
+- **D10**：DEFERRED（用户确认先跑 Windows x64，Linux/macOS 暂不纳入）。
+- **D17**：CLOSED（项目名 Oreo）；**D16**：preview helper 保留不扩展；**D18**：真实零售场景脚本恢复仍待 D19/D3/D4；**CI** 暂不启用。
+- 其他证据归档：`docs/acceptance-history/audit-1c-2026-12-18.md`（1C/D11/D7/D8 独立审计）、`docs/acceptance-history/d6-hardening-2026-12-18.md`、`specs/d19-embedded-assets-investigation.md`、`docs/acceptance-history/full-win64-runtime-validation-2026-12-18.md`。**本节以下 Round 12–42 正文中的旧计数、D11 last-pack-wins、D19 缺 i18n、D20 staged 等描述均为历史，不作为当前状态。**
 
 ## 1. 一句话状态
 
@@ -102,62 +114,3 @@ cd I:\vera
 - 本机为共享 Windows 环境，毫秒级微基准受系统负载影响（`bench-backends`/`bench-scripts` 记录的是单次测量，需谨慎解读）；
 - Miri 未运行（环境无 nightly/miri 组件）；D14 安全性以借用结构、拒绝路径、队列一致性与测试为证据；
 - 公共 API/生成标识采用正式项目名 **Oreo**（`OreoExtension`/`OreoTypeBinding`/`OreoScript` 等，D17 于 2026-12-18 CLOSED），不再做命名迁移。
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

@@ -9,6 +9,10 @@
 **/obj/
 **/publish/
 
+# ext_probe is a hand-written Rust source under src/bin (not a build output).
+!ext-native/src/bin/
+!ext-native/src/bin/ext_probe.rs
+
 # Generated native bridge binary (built by build-and-test.ps1 from ext-coreclr-bridge)
 /extensions/samples/bridge/*.dll
 

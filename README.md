@@ -97,8 +97,4 @@ $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 
 - 当前全量基线：**6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
 - 已落地：Projectile/生命周期 GameSnapshot 垂直切片、显式 `[OreoGlobal]`/`[OreoTypeBinding]` 类型范围契约（subject hook 缺 scope 报 OREO001）、D20 1C 延迟命令/真值读取契约、引擎类型哈希、runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT + CoreCLR）、SuperWeapon generation + D9 snapshot layout 迁移、API schema 同步、self-contained 打包与基准刷新。
-- 主要阻塞：D3/D4（真实零售运行验证/11 个上游已知基线）、D19（client 编译期源码资产；Full-Win64 仅能提供运行环境与部分外部资产）。D20 已按用户确认的 1C 落地（真值读取、无 overlay、延迟命令、固定安全点、FIFO drain）。详见 `NIGHTLY-ACCEPTANCE.md` 与 `DEVIATIONS.md`。
-
-
-
-
+- 当前状态（Round 43）：D20 1C 已落地并加固（Remove 递归/重复防护、决策 16/17 只读）；D11 多 pack 顺序链式生效已实现并验证；UI Phase A headless VUI1（90 项）已接入 `build-and-test.ps1`，真实 UI Phase B 待 extension-enabled Oreo.exe/上游源码；D6 loader NULL 回退/CoreCLR hashes/ext_probe 加固完成，完整 app E2E 仍待可加载扩展的构建；D3/D4 使用用户提供的 `I:\Oreo-CnCNet-V2-Fix2-Full-Win64` 完成完整性/历史实跑证据验证（本轮 CUA 审批超时未重启 GUI；扩展层真机 E2E 待可加载构建）；D19 等上游提供源码资产；11 个已知基线失败先搁置（不阻塞、不允许新增）；D10 本阶段仅 Windows x64；CI 暂不启用。最终：`build-and-test` 全过，`test-engine -Full` **6487 passed / 11 failed / 605 ignored = 7103 total**。详见 `NIGHTLY-ACCEPTANCE.md` 与 `DEVIATIONS.md` Round 43。

@@ -1,4 +1,8 @@
-$ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 turns redirected native stderr (cargo/dotnet progress)
+# into a terminating NativeCommandError while ErrorActionPreference is Stop.
+# Keep Stop for cmdlet errors that terminate on their own (throw, ConvertFrom-Json)
+# and rely on the explicit $LASTEXITCODE check after every native invocation.
+$ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
@@ -43,7 +47,7 @@ foreach ($action in $apiSchema.actions) {
         throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in Abi.cs"
     }
 }
-foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly') {
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB') {
     $proj = Join-Path $root "extensions\samples\$p"
     Push-Location $proj
     dotnet publish -c Release -r win-x64 --nologo
@@ -59,6 +63,8 @@ if ($LASTEXITCODE -ne 0) { throw 'cargo test failed' }
 $packAll = Join-Path $root 'extensions\samples\Pack.All\bin\Release\net10.0\win-x64\publish\OreoPack.All.dll'
 $packDamage = Join-Path $root 'extensions\samples\Pack.Damage\bin\Release\net10.0\win-x64\publish\OreoPack.Damage.dll'
 $packProjectile = Join-Path $root 'extensions\samples\Pack.Projectile\bin\Release\net10.0\win-x64\publish\OreoPack.Projectile.dll'
+$packChainA = Join-Path $root 'extensions\samples\Pack.ChainA\bin\Release\net10.0\win-x64\publish\OreoPack.ChainA.dll'
+$packChainB = Join-Path $root 'extensions\samples\Pack.ChainB\bin\Release\net10.0\win-x64\publish\OreoPack.ChainB.dll'
 
 $out1 = Join-Path $artifacts 'probe-pack-all.txt'
 cargo run --offline --quiet --bin ext_probe -- $packAll *> $out1
@@ -70,6 +76,20 @@ $out2 = Join-Path $artifacts 'probe-independent-dlls.txt'
 cargo run --offline --quiet --bin ext_probe -- $packDamage $packProjectile *> $out2
 if ($LASTEXITCODE -ne 0) { Get-Content $out2; throw 'independent DLL probe failed' }
 Get-Content $out2
+
+# D11 sequential multi-pack chain sample packs, each probed alone first:
+# Pack.ChainA (Alpha) must handle its triggered values; Pack.ChainB
+# (Beta+Gamma) must decline raw unhandled payloads and stay at baseline.
+$outChainA = Join-Path $artifacts 'probe-chain-pack-a.txt'
+cargo run --offline --quiet --bin ext_probe -- $packChainA *> $outChainA
+if ($LASTEXITCODE -ne 0) { Get-Content $outChainA; throw 'chain pack A probe failed' }
+Get-Content $outChainA
+if (-not (Select-String -Path $outChainA -Pattern 'D11 chain probe alpha=True beta=False gamma=False: PASS' -Quiet)) { throw 'chain pack A probe did not run the D11 chain checks' }
+$outChainB = Join-Path $artifacts 'probe-chain-pack-b.txt'
+cargo run --offline --quiet --bin ext_probe -- $packChainB *> $outChainB
+if ($LASTEXITCODE -ne 0) { Get-Content $outChainB; throw 'chain pack B probe failed' }
+Get-Content $outChainB
+if (-not (Select-String -Path $outChainB -Pattern 'D11 chain probe alpha=False beta=True gamma=True: PASS' -Quiet)) { throw 'chain pack B probe did not run the D11 chain checks' }
 
 $manifestAll = Join-Path $root 'extensions\samples\manifest.all.json'
 $out3 = Join-Path $artifacts 'probe-manifest-all.txt'
@@ -93,8 +113,15 @@ function Assert-ManifestRejected([string]$name, [string]$json, [string]$pattern)
     $manifest = Join-Path $root "extensions\samples\$name"
     Set-Content -Path $manifest -Value $json -Encoding utf8
     $out = Join-Path $artifacts "$name.out.txt"
+    # Negative manifests make ext_probe exit non-zero and report the reason on
+    # stderr. Windows PowerShell 5.1 turns native stderr into a terminating
+    # NativeCommandError under $ErrorActionPreference='Stop', so relax it only
+    # for this expected-failure invocation and check $LASTEXITCODE ourselves.
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
     cargo run --offline --quiet --bin ext_probe -- --manifest $manifest *> $out
     $code = $LASTEXITCODE
+    $ErrorActionPreference = $previousErrorAction
     Remove-Item -Force $manifest -ErrorAction SilentlyContinue
     if ($code -eq 0) { Get-Content $out; throw "negative manifest $name unexpectedly passed" }
     if (-not (Select-String -Path $out -Pattern $pattern -Quiet)) { Get-Content $out; throw "negative manifest $name did not report $pattern" }
@@ -194,6 +221,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Damage build failed' }
 $packCoreClrProjectileProj = Join-Path $root 'extensions\samples\Pack.CoreClr.Projectile\Pack.CoreClr.Projectile.csproj'
 dotnet build $packCoreClrProjectileProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Projectile build failed' }
+$packCoreClrChainAProj = Join-Path $root 'extensions\samples\Pack.CoreClr.ChainA\Pack.CoreClr.ChainA.csproj'
+dotnet build $packCoreClrChainAProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ChainA build failed' }
+$packCoreClrChainBProj = Join-Path $root 'extensions\samples\Pack.CoreClr.ChainB\Pack.CoreClr.ChainB.csproj'
+dotnet build $packCoreClrChainBProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ChainB build failed' }
 $hostProj = Join-Path $root 'extensions\samples\CoreClrHost\CoreClrHost.csproj'
 dotnet build $hostProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'CoreClrHost build failed' }
@@ -218,6 +251,20 @@ Get-Content $out6
 if (Select-String -Path $out6 -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked in CoreCLR manifest run' }
 Remove-Item Env:OREO_UI_PREVIEW -ErrorAction SilentlyContinue
 Remove-Item Env:OREO_UI_PREVIEW_CLICK -ErrorAction SilentlyContinue
+
+Write-Host '=== UI Phase A headless bridge ==='
+$uiHeadlessProj = Join-Path $root 'extensions\samples\UiHeadless\UiHeadless.csproj'
+$uiHeadlessOut = Join-Path $artifacts 'ui-headless'
+if (Test-Path $uiHeadlessOut) { Remove-Item -Recurse -Force $uiHeadlessOut }
+$uiHeadlessLog = Join-Path $artifacts 'ui-headless.txt'
+dotnet run --project $uiHeadlessProj -c Release -- --out $uiHeadlessOut *> $uiHeadlessLog
+if ($LASTEXITCODE -ne 0) { Get-Content $uiHeadlessLog -Tail 40; throw 'UI Phase A headless bridge probe failed' }
+Get-Content $uiHeadlessLog
+if (-not (Select-String -Path $uiHeadlessLog -Pattern '^ui headless: \d+ passed, 0 failed$' -Quiet)) { throw 'UI Phase A headless bridge checks did not all pass' }
+if (-not (Select-String -Path $uiHeadlessLog -Pattern '^ui headless: OK$' -Quiet)) { throw 'UI Phase A headless bridge did not finish OK' }
+foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', 'ui-headless-submit-initial.vui')) {
+    if (-not (Test-Path (Join-Path $uiHeadlessOut $uiArtifact))) { throw "UI Phase A artifact missing: $uiArtifact" }
+}
 
 Write-Host '=== Native CoreCLR bridge prototype ==='
 $bridgeProj = Join-Path $root 'ext-coreclr-bridge'
@@ -271,6 +318,19 @@ Get-Content $outBridgeMultiManifest
 if (-not (Select-String -Path $outBridgeMultiManifest -Pattern 'components=2' -Quiet)) { throw 'manifest multi-pack bridge did not expose both components' }
 if (-not (Select-String -Path $outBridgeMultiManifest -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'manifest multi-pack bridge state did not roundtrip' }
 if (Select-String -Path $outBridgeMultiManifest -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through manifest multi-pack CoreCLR bridge' }
+
+# D11 sequential chain through the real two-pack CoreCLR bridge: the bridge
+# dispatches Pack.CoreClr.ChainA then Pack.CoreClr.ChainB (Beta, Gamma) in
+# manifest packs order; ext_probe checks the exact chained outcomes.
+$chainManifest = Join-Path $root 'extensions\samples\manifest.coreclr.chain.json'
+$outChainBridge = Join-Path $artifacts 'probe-chain-coreclr-bridge.txt'
+cargo run --offline --quiet --bin ext_probe -- --manifest $chainManifest *> $outChainBridge
+if ($LASTEXITCODE -ne 0) { Get-Content $outChainBridge; throw 'multi-pack sequential chain CoreCLR bridge probe failed' }
+Get-Content $outChainBridge
+if (-not (Select-String -Path $outChainBridge -Pattern 'components=3' -Quiet)) { throw 'chain bridge did not expose all three chain components' }
+if (-not (Select-String -Path $outChainBridge -Pattern 'D11 chain probe alpha=True beta=True gamma=True: PASS' -Quiet)) { throw 'chain bridge did not run the D11 chain checks' }
+if (-not (Select-String -Path $outChainBridge -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'chain bridge state did not roundtrip' }
+if (Select-String -Path $outChainBridge -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through chain CoreCLR bridge' }
 
 Write-Host '=== Package CoreCLR multi-pack extension layout ==='
 $distDir = Join-Path $artifacts 'dist\OreoSampleCoreClr'

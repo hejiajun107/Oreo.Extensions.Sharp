@@ -1,6 +1,10 @@
 param([switch]$Full)
 
-$ErrorActionPreference = 'Stop'
+# Windows PowerShell 5.1 turns redirected native stderr (cargo progress/warnings)
+# into a terminating NativeCommandError while ErrorActionPreference is Stop.
+# Keep Stop for cmdlet errors that terminate on their own (throw) and rely on
+# the explicit $LASTEXITCODE check after every cargo invocation below.
+$ErrorActionPreference = 'Continue'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 $artifacts = Join-Path $root 'artifacts'
@@ -24,7 +28,10 @@ try {
     $scriptsPack = Join-Path $root 'extensions\samples\Pack.Scripts\bin\Release\net10.0\win-x64\publish\OreoPack.Scripts.dll'
     $technoOnly = Join-Path $root 'extensions\samples\Pack.TechnoOnly\bin\Release\net10.0\win-x64\publish\OreoPack.TechnoOnly.dll'
     $typeBindingOnly = Join-Path $root 'extensions\samples\Pack.TypeBindingOnly\bin\Release\net10.0\win-x64\publish\OreoPack.TypeBindingOnly.dll'
-    foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly)) {
+    $chainA = Join-Path $root 'extensions\samples\Pack.ChainA\bin\Release\net10.0\win-x64\publish\OreoPack.ChainA.dll'
+    $chainB = Join-Path $root 'extensions\samples\Pack.ChainB\bin\Release\net10.0\win-x64\publish\OreoPack.ChainB.dll'
+    $chainManifest = Join-Path $root 'extensions\samples\manifest.coreclr.chain.json'
+    foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly, $chainA, $chainB, $chainManifest)) {
         if (-not (Test-Path $required)) { throw "missing build artifact $required; run build-and-test.ps1 first" }
     }
 
@@ -156,6 +163,22 @@ try {
     if ($code -ne 0) { $out | Out-Host; throw 'ext_native decision hooks world-context test failed' }
     Show-TestLines ($out -join "`n")
 
+    Write-Host '=== ext_native D11 multi-pack sequential chain (native A;B) ==='
+    $env:OREO_EXT_TEST_CHAIN_NATIVE = "$chainA;$chainB"
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::multi_pack_sequential_chain_native 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_CHAIN_NATIVE -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native D11 native multi-pack chain test failed' }
+    Show-TestLines ($out -join "`n")
+
+    Write-Host '=== ext_native D11 multi-pack sequential chain (CoreCLR bridge) ==='
+    $env:OREO_EXT_TEST_CHAIN_MANIFEST = $chainManifest
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::multi_pack_sequential_chain_coreclr_bridge 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_CHAIN_MANIFEST -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native D11 CoreCLR bridge multi-pack chain test failed' }
+    Show-TestLines ($out -join "`n")
+
     Write-Host '=== ext_native type-binding auto-attach test ==='
     $env:OREO_EXT_TEST_TYPE_BINDING = $scriptsPack
     $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::type_binding_auto_attach_by_type_name 2>&1
@@ -192,5 +215,5 @@ try {
     exit 0
 } finally {
     Pop-Location
-    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY -ErrorAction SilentlyContinue
+    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY, Env:OREO_EXT_TEST_CHAIN_NATIVE, Env:OREO_EXT_TEST_CHAIN_MANIFEST -ErrorAction SilentlyContinue
 }

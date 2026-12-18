@@ -75,6 +75,14 @@ public struct TechnoReceiveDamageResult
     private uint _padding;
 }
 
+/// <summary>
+/// Managed view of Hook 16. D11 sequential chain: when an earlier pack already
+/// handled this Hook, <see cref="Damage"/> and <see cref="Handled"/> start at
+/// that accumulated result; otherwise they start at the incoming payload
+/// damage with <see cref="Handled"/> false. Modify them and set
+/// <see cref="Handled"/> to continue the chain; leave them unchanged to
+/// preserve an earlier handled result.
+/// </summary>
 public struct TechnoReceiveDamageCall
 {
     public ulong Subject;
@@ -105,6 +113,12 @@ public struct TakeDamageResult
     private uint _padding;
 }
 
+/// <summary>
+/// Managed view of Hook 17. D11 sequential chain: starts from the accumulated
+/// result (Damage, Handled=true) when an earlier pack handled the Hook, else
+/// from the incoming payload damage with Handled=false. Modify and set Handled
+/// to continue; leaving the call unchanged preserves the earlier result.
+/// </summary>
 public struct TakeDamageCall
 {
     public ulong Subject;
@@ -234,6 +248,14 @@ public struct ProjectileFrameResult
     private uint _padding;
 }
 
+/// <summary>
+/// Managed view of Hook 22 whole-structure proposal. D11 sequential chain:
+/// when an earlier pack handled the Hook, every field (flags, velocities,
+/// positions, data0/data1) is seeded from that accumulated proposal and
+/// Handled is true; otherwise it starts zeroed and unhandled. Modify or
+/// replace fields on this baseline; a non-handling pack preserves the prior
+/// proposal.
+/// </summary>
 public struct ProjectileFrameCall
 {
     public ulong Subject;
@@ -279,6 +301,15 @@ public unsafe struct LaunchResult
     private uint _padding;
 }
 
+/// <summary>
+/// Managed view of Hook 23 whole-structure proposal. D11 sequential chain:
+/// when an earlier pack handled the Hook, Kind/PointCount/Speed/Param0/Param1
+/// and all 48 Points coordinates are seeded from that accumulated proposal and
+/// Handled is true; otherwise it starts zeroed and unhandled. Keep
+/// <see cref="Points"/> null to leave the accumulated points unchanged, or
+/// assign an array to replace a prefix of up to 48 coordinates. A non-handling
+/// pack preserves the prior proposal.
+/// </summary>
 public struct LaunchCall
 {
     public ulong Subject;
@@ -378,6 +409,13 @@ public struct OreoRuntimeDescriptor
     public ulong Capabilities;
 }
 
+/// <summary>
+/// One Hook dispatch passed to <c>oreo_ext_dispatch</c>. D11: runtimes receive
+/// the same call and the same <see cref="Result"/> buffer in load order.
+/// Notification Hooks call every bound pack in order and queue 1C deferred
+/// writes into one FIFO frame; decision/result Hooks (16, 17, 22, 23) chain
+/// the accumulated result across packs (see the managed call structs).
+/// </summary>
 [StructLayout(LayoutKind.Sequential)]
 public unsafe struct OreoHookCall
 {
