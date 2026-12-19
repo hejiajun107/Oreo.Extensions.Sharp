@@ -55,6 +55,7 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
    Round 46 的强类型门面改动尚缺同等级独立 QA 报告（现有 QA Round45 针对 Round44/45），建议下一轮让只读 QA 专门审 `TypedApi.cs`/`typed_csharp_facade_roundtrip` 与 1C receipt/异常边界。
 
 10. **随机数 API 仍是占位实现，不能支持脚本随机行为（新增评审项）。**
+    > **状态更新（Round 47）：** 已按 Option A 落地：Host `ScenarioSeed` + `OreoRandom`（SplitMix64，域/句柄分离，`[SaveField]` 持久化），旧 `context.Random` 标 Obsolete；此项核对已解决（保留测试/禁用 API 要求）。
     - `Oreo/src/sim/ext_native.rs` 的 `host_random` 当前返回 `lo + (frame % (hi-lo+1))`：同一帧、同一范围内多次调用得到同一个值；不推进随机状态、不读取游戏 RNG、无种子、无存档/哈希状态。名为 `random` 但**不是实际随机流**。
     - 引擎已有三条 `SimRng`：`scenario_rng`（权威场景流，进入存档与 state hash，并有 slot-turn 子流语义）、`main_rng`（进程全局，不在存档/多人校验）、`mapgen_rng`（地图生成/桥修复）。脚本确定性随机应使用场景权威种子或独立扩展流，不能使用 `main_rng` 或未持久化的 .NET `System.Random`。
     - 仅暴露一个 seed 不能保证“和游戏同一份随机数”：游戏当前结果由 `scenario_rng` 的状态/游标决定，不只是 seed；即使同 seed，不同算法、不同调用次数/顺序、不同条件分支仍会 desync。
@@ -63,6 +64,7 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
     - 无论选哪条，必须补：跨客户端/跨 NativeAOT-CoreCLR 同序列测试、save/load/回放后 RNG 状态一致测试、禁止 API/分析器（禁 `System.Random`、DateTime、Guid、`string.GetHashCode`、字典顺序）；当前 `host_random` 需被替换或标记弃用，不能保留为“看似可用”的随机 API。
 
 11. **脚本绑定层次与 DP 模型不一致（新增评审项，需纠正方向）。**
+    > **状态更新（Round 47/49）：** 已改为规则 INI `Scripts=` 目录 + `[OreoScript]` 无反射注册表 + Techno/Anim/Bullet/SuperWeapon 自动宿主（`AutoScriptHost.cs`、规则 `type_scripts`/`TypeScripts`、Pack.Round47/ScriptsCategories），`[OreoTypeBinding]` 退为 Hook 过滤；此项方向已纠正，以下保留为设计记录。
     - DP/Dionysus 的 canonical 入口是**类型 INI 的 `Scripts=` 列表**：`CommonTypeExtension.LoadFromINI` 用 `reader.Read(section, "Scripts", ref _scripts)` 读取类型段的脚本列表；`CommonInstanceExtension.OnAwake` 再 `CreateScriptable(Type.Scripts)`，对每个对象按列表创建多个脚本组件。因此 DP 中：一个类型可配置多个脚本；同一脚本类可复用于多个类型；分配关系是规则数据，不是 C# 源文件里的硬编码类型名；另有全局脚本。
     - 当前 Oreo 方案把 `[OreoTypeBinding(..., "GRIZ")]` 绑在全局扩展组件上，由引擎按类型名哈希过滤 Hook；`ScriptManager.BindType("GRIZ", factory)` 也仍是组件代码里的静态注册。`ScriptManager` 技术上能添加多个工厂，但配置方式仍是代码编译期，不是 DP 的 INI `Scripts=`；一个类型挂多个脚本、脚本复用、改规则不重编 C# 都没有真正实现。
     - **结论：`[OreoTypeBinding]`/类型哈希只能作为低层“全局组件按类型过滤 Hook”的优化，不应成为细粒度对象脚本的作者模型。** 对象脚本层应回到 DP 的 `Scripts=`：
@@ -81,6 +83,29 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 4. **文档收敛**：一轮一份当前摘要；`DEVIATIONS.md` 历史移归档，顶部只留本轮状态；基准在代码路径（typed/1C/script）变化后需要时再刷新，但继续强调微基准边界。
 5. **平台/CI**：D10 仍只 Windows x64（DEFERRED）；CI 未启用，若有发布计划再单独决策，不阻塞当前原型。
 
+## 4.1 Round 47–50 后的追加评审项（2026-12-19 晚）
+
+### 12. 强类型门面已存在，但 raw ABI / packed 常量仍泄漏到公共 SDK 与样例（不健康，未完成收口）
+
+- `TypedApi.cs` 已提供 `Techno`/`House`/`MapCell`/`ObjectType` 等强类型属性/动词，Round 48 typed-action matrix 已覆盖；**不是“强类型封装没做”**。
+- 但：
+  - `ExtensionContext` 仍公开 `TryGetProperty/TrySetProperty/TryAction/TryModify`（仅 `[EditorBrowsable(Never)]`，不是编译期隔离），约 157 处调用分布在 23 个文件；
+  - 约 53 处 packed 十六进制常量分布在 20 个文件（包括 `ChainAlpha/Beta/Gamma`、`ActionProbeDemo`、`ScriptsDemo`、`DamageDemo`、`CoreClrHost` 探针；`TypedApi.cs` 内是 internal `PackedReference`，属正确封装）；
+  - 典型 `TargetCell = 0x0002_0000_0007_0007L` 是 kind=2（Cell）+ X=7 + Y=7 的 ABI 位布局，出现在业务样例里会教坏用户；`MapCell.At(7,7)` 才是公开写法。
+- 需要收口：把 raw Host API/ABI structs 移入独立 `Raw` 层或改为 internal + `InternalsVisibleTo`（生成/探针测试），公共 `ExtensionContext` 只保留强类型门面（或 raw 方法至少 `[Obsolete]` 且不出现在普通模板/示例）；全部业务样例迁移到 `MapCell`/`House`/`ObjectType`/typed verbs；raw ABI 测试集中到 `extensions/tests` 或 `samples/raw-abi`，不再公开暴露 packed layout。
+- 这项是 API 封装卫生问题，不是强类型方向问题。
+
+### 13. Rust↔C# 类型/ABI 映射仍是手工维护，缺少自动生成与上游同步检查
+
+- 当前事实：`specs/api/oreo-ext-api-v0.json` 手工维护，`extensions/src/Oreo.Extensions.Sdk/Abi.cs` 的枚举/常量/`[StructLayout]`/payload/result/Host API 函数指针手工维护；仓库中没有任何脚本/生成器从 Rust ABI 或 schema JSON 生成 `Abi.cs`（`OreoExtensionGenerator` 只生成组件 dispatch/exports/状态序列化）。因此“API schema 是唯一事实来源”尚未在构建链上落实，新增/修改 Hook/Action 时需多处同步，存在漂移风险。
+- 建议把 raw ABI 改为**单一事实来源 + 自动生成**：
+  1. 以 Rust `#[repr(C)]` ABI 定义/schema 为源，或共享 schema JSON（类似官方 wasm-sdk 的 `tools/abi.json`）为源；选一种，不再双向手写；
+  2. `xtask`/生成工具输出 `Abi.g.cs`（struct/字段/offset/大小、hook/property/action ID、枚举、Host API 函数指针、payload/result 视图、基础 dispatch 骨架），同时生成 Rust layout/size/append-only 断言；
+  3. CI 重新生成并 `git diff --exit-code`；ABI minor/append-only、旧 ID 不复用、payload/result 长度校验自动检查；
+  4. 与官方 `YuriPlanet/wasm-sdk` 的 `abi.json`/`vera.cs` 风格对齐，便于上游变化时先导入再追加 native 专属项；但 native Hook/call-site 语义仍映射到本 fork。
+- 不能完全自动生成的部分：强类型语义 API（`Teleport(MapCell)`、`CreateObject(MapCell,ObjectType,House)`、`Modify` 的 packed 参数/校验、句柄/所有权约束）、`[OreoScript]` 目录与 `Scripts=` 规则解析、引擎 Hook 调用点/时序、存档语义和测试；这些需要手写或 schema 注解 + reviewer。
+- 上游 Oreo 变化时：raw ABI 表/结构体/字段映射可自动重生成并靠编译+layout测试发现破坏；Rust 内部实现/调用点/时序变化不能自动映射，仍需人工迁移并在 `hook-callsite-mapping.md` 与测试中确认。当前没有任何自动生成/同步步骤的验证，建议列为 M1.5 工具债。
+
 ## 5. 结论
 
 **本轮可评为“有实质进展的可行性原型迭代”：D20 1C、D11 链式、typed C# 门面、D8 Launch 扩展、Loader 稳健性、UI Phase A 都已落地并通过合成真实帧/探针测试；核心缺口仍是扩展层从未在真实 Oreo 构建中加载，以及 D19 源码资产阻塞。**
@@ -88,3 +113,5 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 短期最该做的是补强 typed facade 的测试/QA、冻结 UI 协议扩面、整理文档；真正提速与下一阶段验收的关键路径是拿到可加载扩展的 Oreo 构建/完整上游源码资产，而不是继续堆更多合成测试。
 
 另需在下一轮把**确定性随机 API**列为设计缺口：当前 `host_random` 只是帧取模占位，脚本随机不能靠它或裸 seed/`System.Random` 保证同步；应先决定“场景种子 + SDK 独立确定性 PRNG（每组件/实例持久化状态）”还是“共享推进原生 scenario_rng”，并补跨后端/存档/回放测试。
+
+> 2026-12-19 晚更新：Round 47–50 已落地随机 Option A、`Scripts=` 目录/自动宿主、typed-action matrix 与真实零售数据 headless E2E；第 10/11 项状态见各自更新行。剩余 API 卫生/ABI 生成项见 §4.1（12/13）。

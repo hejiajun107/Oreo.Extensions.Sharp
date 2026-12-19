@@ -37,14 +37,14 @@ if ($Build -or -not (Test-Path -LiteralPath $exe)) {
 }
 if (-not (Test-Path -LiteralPath $exe)) { throw "ext-e2e binary missing: $exe" }
 
-function Invoke-ExtE2e([string]$Name, [string]$ExtensionEnv, [string]$ExtensionPath, [string]$LogName) {
+function Invoke-ExtE2e([string]$Name, [string]$ExtensionEnv, [string]$ExtensionPath, [string]$LogName, [string[]]$ExtraArgs = @()) {
     $keys = @('OREO_NATIVE_EXTENSIONS', 'OREO_NATIVE_EXTENSIONS_MANIFEST')
     $previous = @{}
     foreach ($key in $keys) { $previous[$key] = [Environment]::GetEnvironmentVariable($key, 'Process') }
     try {
         foreach ($key in $keys) { [Environment]::SetEnvironmentVariable($key, $null, 'Process') }
         if ($ExtensionEnv -ne '') { [Environment]::SetEnvironmentVariable($ExtensionEnv, $ExtensionPath, 'Process') }
-        $lines = & $exe --ra2-dir $RetailDir --map $Map --ticks $Ticks 2>&1 | ForEach-Object { "$_" }
+        $lines = & $exe --ra2-dir $RetailDir --map $Map --ticks $Ticks @ExtraArgs 2>&1 | ForEach-Object { "$_" }
         $code = $LASTEXITCODE
         $lines | Set-Content -Path (Join-Path $outDir $LogName) -Encoding UTF8
         if ($code -ne 0) { $lines | Out-Host; throw "ext-e2e $Name failed with exit $code" }
@@ -92,4 +92,46 @@ if ($coreclrNeutral -ne $expectedNeutral) { throw "E2EProbe CoreCLR Neutral delt
 
 Write-Host ("e2e-headless: PASS map={0} ticks={1} entities={2} baseline_hash={3} native_hash={4} coreclr_hash={5} ext_state_len={6} ext_state_fnv={7}" -f $Map, $Ticks, $native.entities, $baseline.final_hash, $native.final_hash, $coreclr.final_hash, $native.ext_state_len, $native.ext_state_fnv)
 Write-Host ("e2e-headless: credits baseline={0} native={1} coreclr={2}" -f ($baseline.house_credit_deltas | ConvertTo-Json -Compress), ($native.house_credit_deltas | ConvertTo-Json -Compress), ($coreclr.house_credit_deltas | ConvertTo-Json -Compress))
+
+# Round 51: real-data auto-host Anim Scripts= via a temporary mod overlay.
+# Extract retail rulesmd/artmd, append `Scripts=Alpha,Beta` to every ART
+# section (real animations live in artmd.ini), leave rulesmd unmodified so the
+# Round47 component has no Techno Scripts= to mount; Player credits then come
+# only from the generated auto-host mounting Alpha/Beta on real animations.
+$animMod = Join-Path $outDir 'mod-anim'
+if (Test-Path -LiteralPath $animMod) { Remove-Item -LiteralPath $animMod -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $animMod | Out-Null
+$extractOut = & $exe --ra2-dir $RetailDir --extract-inis $animMod 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { $extractOut | Out-Host; throw 'ext-e2e --extract-inis failed' }
+$artPath = Join-Path $animMod 'artmd.ini'
+$artLines = Get-Content -LiteralPath $artPath
+$patchedArt = New-Object System.Collections.Generic.List[string]
+$patchedSections = 0
+foreach ($line in $artLines) {
+    $patchedArt.Add($line)
+    if ($line -match '^\s*\[[^\]]+\]\s*$') {
+        $patchedArt.Add('Scripts=Alpha,Beta')
+        $patchedSections += 1
+    }
+}
+[System.IO.File]::WriteAllLines($artPath, $patchedArt)
+if ($patchedSections -lt 100) { throw "unexpectedly few ART sections patched: $patchedSections" }
+$round47Native = Join-Path $root 'extensions\samples\Pack.Round47\bin\Release\net10.0\win-x64\publish\OreoPack.Round47.dll'
+$round47Manifest = Join-Path $root 'extensions\samples\manifest.coreclr.round47.json'
+foreach ($required in @($round47Native, $round47Manifest)) {
+    if (-not (Test-Path -LiteralPath $required)) { throw "missing Round47 artifact: $required (run build-and-test.ps1 first)" }
+}
+$modArgs = @('--mod-dir', $animMod)
+$animNative = Invoke-ExtE2e 'anim-native' 'OREO_NATIVE_EXTENSIONS' $round47Native 'nativeaot-anim-autohost.txt' $modArgs
+$animCoreclr = Invoke-ExtE2e 'anim-coreclr' 'OREO_NATIVE_EXTENSIONS_MANIFEST' $round47Manifest 'coreclr-anim-autohost.txt' $modArgs
+$animPlayerNative = [int64]$animNative.house_credit_deltas.Player
+$animPlayerCoreclr = [int64]$animCoreclr.house_credit_deltas.Player
+if ($animPlayerNative -le 0) { throw "real-data auto-host Anim scripts did not run: Player delta=$animPlayerNative" }
+if ($animPlayerNative -ne $animPlayerCoreclr) { throw "Anim auto-host Player delta differs by backend: $animPlayerNative vs $animPlayerCoreclr" }
+if ($animNative.final_hash -ne $animCoreclr.final_hash) { throw "Anim auto-host final_hash differs: $($animNative.final_hash) vs $($animCoreclr.final_hash)" }
+if ($animNative.ext_state_len -ne $animCoreclr.ext_state_len -or $animNative.ext_state_fnv -ne $animCoreclr.ext_state_fnv) { throw 'Anim auto-host extension state differs by backend' }
+if ($animNative.final_hash -eq $native.final_hash) { throw 'Anim auto-host overlay did not change the real-data state hash versus unpatched retail' }
+$animNeutral = [int64]$animNative.house_credit_deltas.Neutral
+if ($animNeutral -le 0) { throw "Round47 RNG probe did not keep paying Neutral in the Anim overlay run: $animNeutral" }
+Write-Host ("e2e-headless: ANIM AUTO-HOST PASS patched_art_sections={0} player_delta={1} neutral_delta={2} anim_hash={3} anim_ext_state_len={4} anim_ext_state_fnv={5}" -f $patchedSections, $animPlayerNative, $animNeutral, $animNative.final_hash, $animNative.ext_state_len, $animNative.ext_state_fnv)
 Write-Host '=== HEADLESS REAL-DATA E2E PASSED ==='
