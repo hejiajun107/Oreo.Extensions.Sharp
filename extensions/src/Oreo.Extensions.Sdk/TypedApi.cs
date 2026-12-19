@@ -429,6 +429,13 @@ public readonly struct Techno : IEquatable<Techno>
             throw new InvalidOperationException($"Techno.Modify({stat}, {op}) was rejected by the host.");
     }
 
+    /// <summary>
+    /// Round 55: returns (creating on first access) the automatically owned
+    /// <c>[OreoObjectExtension(Owner = ObjectCategory.Techno)]</c> instance for
+    /// this Techno. Equivalent to <c>ctx.Ext&lt;T&gt;(Subject)</c>.
+    /// </summary>
+    public T Ext<T>() where T : OreoObjectExtension => Context.Ext<T>(Subject);
+
     public bool Equals(Techno other) => ReferenceEquals(_context, other._context) && Subject == other.Subject;
     public override bool Equals(object? obj) => obj is Techno other && Equals(other);
     public override int GetHashCode() => HashCode.Combine(_context, Subject);

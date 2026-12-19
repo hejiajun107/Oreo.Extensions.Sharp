@@ -53,7 +53,7 @@ foreach ($action in $apiSchema.actions) {
         throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in generated Raw/Abi.g.cs"
     }
 }
-foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe') {
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt') {
     $proj = Join-Path $root "extensions\samples\$p"
     Push-Location $proj
     dotnet publish -c Release -r win-x64 --nologo
@@ -243,6 +243,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ChainB build failed' }
 $packCoreClrRound47Proj = Join-Path $root 'extensions\samples\Pack.CoreClr.Round47\Pack.CoreClr.Round47.csproj'
 dotnet build $packCoreClrRound47Proj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Round47 build failed' }
+$packCoreClrObjectExtProj = Join-Path $root 'extensions\samples\Pack.CoreClr.ObjectExt\Pack.CoreClr.ObjectExt.csproj'
+dotnet build $packCoreClrObjectExtProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ObjectExt build failed' }
 $packCoreClrE2EProbeProj = Join-Path $root 'extensions\samples\Pack.CoreClr.E2EProbe\Pack.CoreClr.E2EProbe.csproj'
 dotnet build $packCoreClrE2EProbeProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.E2EProbe build failed' }

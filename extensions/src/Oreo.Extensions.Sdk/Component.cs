@@ -88,9 +88,22 @@ public sealed unsafe partial class ExtensionContext
     }
 
     public ExtensionContext(OreoHostApi* host)
+        : this(host, null)
+    {
+    }
+
+    /// <summary>
+    /// Round 55: generated pack runtime passes its per-pack object-extension
+    /// host here so <see cref="Ext{T}(ulong)"/> resolves to this pack's stores.
+    /// </summary>
+    public ExtensionContext(OreoHostApi* host, OreoObjectPackHost? objectHost)
     {
         _host = host;
+        ObjectHost = objectHost;
     }
+
+    /// <summary>Per-pack automatic object extension stores; null when this context has none.</summary>
+    public OreoObjectPackHost? ObjectHost { get; }
 
     public long Frame
     {

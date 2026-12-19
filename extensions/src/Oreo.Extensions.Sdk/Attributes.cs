@@ -95,3 +95,42 @@ public sealed class OreoScriptAttribute : Attribute
         Name = name;
     }
 }
+
+/// <summary>
+/// Round 55: which engine object family an <see cref="OreoObjectExtensionAttribute"/>
+/// belongs to. Every live object of that category automatically owns one
+/// instance of the extension, keyed by its stable handle.
+/// </summary>
+public enum ObjectCategory : uint
+{
+    Techno = 0,
+    Anim = 1,
+    Bullet = 2,
+}
+
+/// <summary>
+/// Round 55: marks a partial class as an Ares/Phobos TechnoExt-style
+/// per-object extension. The source generator supplies the base class
+/// (<see cref="OreoObjectExtension"/>), the <c>[SaveField]</c> state
+/// serialization and the automatic global relay; no [OreoExtension] component,
+/// driver or INI <c>Scripts=</c> entry is required.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class OreoObjectExtensionAttribute : Attribute
+{
+    /// <summary>Object family this extension attaches to. Defaults to Techno.</summary>
+    public ObjectCategory Owner { get; set; } = ObjectCategory.Techno;
+
+    /// <summary>Stable extension id used as the state trailer type key. Defaults to the full type name.</summary>
+    public string Id { get; set; } = "";
+
+    public string Version { get; set; } = "1.0.0";
+    public int Schema { get; set; } = 1;
+
+    /// <summary>
+    /// When true, a detected Techno type conversion replaces the instance with a
+    /// freshly initialized one before <c>OnConvert</c> runs (all fields reset,
+    /// not only <c>[SaveField]</c> values). Default false: state is preserved.
+    /// </summary>
+    public bool ResetOnConvert { get; set; }
+}

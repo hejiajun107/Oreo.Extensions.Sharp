@@ -9,7 +9,7 @@ using Microsoft.CodeAnalysis.Text;
 namespace Oreo.Extensions.Generators;
 
 [Generator]
-public sealed class OreoExtensionGenerator : IIncrementalGenerator
+public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
 {
     private static readonly uint[] TypeFilteredHooks = { 6, 7, 8, 9, 10, 11 };
 
@@ -63,6 +63,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         var scriptBase = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoScript");
         var baseSym = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoExtensionBase");
         var ifaceSym = compilation.GetTypeByMetadataName("Oreo.Extensions.IOreoExtensionComponent");
+        var objectExtAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoObjectExtensionAttribute");
+        var objectExtBase = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoObjectExtension");
         if (extensionAttr == null || saveAttr == null || baseSym == null || ifaceSym == null)
             return;
 
@@ -76,6 +78,14 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         accessor.AppendLine("using System.IO;");
         foreach (var type in sourceComponents)
             EmitAccessor(accessor, type, extensionAttr, saveAttr, bindingAttr, typeBindingAttr, globalAttr, context);
+
+        if (objectExtAttr != null && objectExtBase != null)
+        {
+            var sourceObjectExtensions = new List<INamedTypeSymbol>();
+            CollectObjectExtensions(compilation.Assembly.GlobalNamespace, objectExtAttr, sourceObjectExtensions);
+            foreach (var type in sourceObjectExtensions)
+                EmitObjectExtensionAccessor(accessor, type, objectExtAttr, saveAttr, objectExtBase, context);
+        }
 
         if (accessor.Length > 0)
             context.AddSource("OreoExtensions.Accessors.g.cs", SourceText.From(accessor.ToString(), Encoding.UTF8));
@@ -157,7 +167,10 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
             }
             allScripts.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
         }
-        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind, allScripts);
+        var allObjectExtensions = new List<ObjectExtensionSpec>();
+        if (objectExtAttr != null && objectExtBase != null)
+            allObjectExtensions = CollectObjectExtensionSpecs(assemblies, objectExtAttr, objectExtBase, saveAttr, compilation, context);
+        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind, allScripts, allObjectExtensions);
         context.AddSource("OreoExtensions.Runtime.g.cs", SourceText.From(runtimeCode.ToString(), Encoding.UTF8));
     }
 
@@ -492,8 +505,12 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
     private static void EmitRuntime(StringBuilder sb, List<INamedTypeSymbol> components,
         INamedTypeSymbol extensionAttr, INamedTypeSymbol? bindingAttr, INamedTypeSymbol? typeBindingAttr,
         INamedTypeSymbol? globalAttr, string assemblyName, string backendKind,
-        List<(string Name, string Type)> scripts)
+        List<(string Name, string Type)> scripts, List<ObjectExtensionSpec> objectExtensions)
     {
+        var hasObjectExtensions = objectExtensions.Count > 0;
+        var hasTechnoExtensions = objectExtensions.Any(extension => extension.Category == ObjectCategoryValue.Techno);
+        var hasAnimExtensions = objectExtensions.Any(extension => extension.Category == ObjectCategoryValue.Anim);
+        var hasBulletExtensions = objectExtensions.Any(extension => extension.Category == ObjectCategoryValue.Bullet);
         var ids = new List<string>();
         var versions = new List<string>();
         var schemas = new List<int>();
@@ -560,6 +577,43 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
                 }
             }
         }
+        // Round 55: automatic [OreoObjectExtension] relay. The pack runtime
+        // itself becomes a global subscriber for every hook its extension
+        // categories need; no author component or INI Scripts= entry is
+        // involved. Techno/Anim/Bullet update hooks still pass through the
+        // runtime-level accepts_subject gate, so they are declared accept-all
+        // for the categories that own at least one extension.
+        if (hasObjectExtensions)
+        {
+            hookMask |= 1UL << 1; // FrameEnd safety sweep / existence cleanup
+            if (hasTechnoExtensions)
+            {
+                foreach (var hook in new uint[] { 4, 5, 6, 7, 14, 15 })
+                {
+                    hookMask |= 1UL << (int)hook;
+                    if (hook == 6 || hook == 7)
+                        hookAcceptsAll.Add(hook);
+                }
+            }
+            if (hasAnimExtensions)
+            {
+                foreach (var hook in new uint[] { 5, 8, 9 })
+                {
+                    hookMask |= 1UL << (int)hook;
+                    if (hook == 8 || hook == 9)
+                        hookAcceptsAll.Add(hook);
+                }
+            }
+            if (hasBulletExtensions)
+            {
+                foreach (var hook in new uint[] { 5, 10, 11, 19 })
+                {
+                    hookMask |= 1UL << (int)hook;
+                    if (hook == 10 || hook == 11)
+                        hookAcceptsAll.Add(hook);
+                }
+            }
+        }
         foreach (var type in components)
         {
             var scope = ParseScope(type, bindingAttr, typeBindingAttr, globalAttr);
@@ -603,6 +657,11 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("        private static readonly IOreoExtensionComponent[] _noComponents = Array.Empty<IOreoExtensionComponent>();");
         if (autoHost)
             sb.AppendLine("        private static ExtensionContext? _autoCtx;");
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("        private static OreoObjectPackHost? _objectHost;");
+            sb.AppendLine("        private static ExtensionContext? _objectCtx;");
+        }
         sb.AppendLine("        private static IntPtr _descriptor;");
         sb.AppendLine("        private static readonly string[] _ids = new string[] { " + string.Join(", ", ids.Select(i => "\"" + Escape(i) + "\"")) + " };");
         sb.AppendLine("        private static readonly string[] _versions = new string[] { " + string.Join(", ", versions.Select(v => "\"" + Escape(v) + "\"")) + " };");
@@ -694,8 +753,28 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            try");
         sb.AppendLine("            {");
         sb.AppendLine("                _host = host;");
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("                if (_objectHost == null)");
+            sb.AppendLine("                {");
+            sb.AppendLine("                    _objectHost = new OreoObjectPackHost();");
+            foreach (var extension in objectExtensions)
+            {
+                var category = extension.Category switch
+                {
+                    ObjectCategoryValue.Anim => "ObjectCategory.Anim",
+                    ObjectCategoryValue.Bullet => "ObjectCategory.Bullet",
+                    _ => "ObjectCategory.Techno",
+                };
+                sb.AppendLine("                    _objectHost.Register<" + extension.FullType + ">(" + category
+                    + ", \"" + Escape(extension.TypeId) + "\", \"" + Escape(extension.Version) + "\", "
+                    + extension.Schema + ", " + (extension.ResetOnConvert ? "true" : "false") + ");");
+            }
+            sb.AppendLine("                }");
+            sb.AppendLine("                _objectCtx = new ExtensionContext(host, _objectHost);");
+        }
         if (autoHost)
-            sb.AppendLine("                _autoCtx = new ExtensionContext(host);");
+            sb.AppendLine("                _autoCtx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
         foreach (var (name, typeName) in scripts)
         {
             sb.AppendLine("                global::Oreo.Extensions.OreoScriptRegistry.Register(\"" + Escape(name) + "\", static () => new " + typeName + "());");
@@ -705,7 +784,7 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                if (_components == null)");
         sb.AppendLine("                {");
         sb.AppendLine("                    _components = new IOreoExtensionComponent[] { " + string.Join(", ", types.Select(t => "new " + t + "()")) + " };");
-        sb.AppendLine("                    var ctx = new ExtensionContext(host);");
+        sb.AppendLine("                    var ctx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
         sb.AppendLine("                    foreach (var c in _components)");
         sb.AppendLine("                    {");
         sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnRegister(ctx);");
@@ -728,6 +807,11 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnDestroy();");
         sb.AppendLine("                }");
         sb.AppendLine("                _components = null;");
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("                if (_objectHost != null) { _objectHost.Clear(); _objectHost = null; }");
+            sb.AppendLine("                _objectCtx = null;");
+        }
         sb.AppendLine("                _host = null;");
         sb.AppendLine("                return 0;");
         sb.AppendLine("            }");
@@ -751,6 +835,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnFrame(frame);");
         if (autoHost)
             sb.AppendLine("                        global::Oreo.Extensions.OreoAutoScriptHost.OnFrameEnd(_autoCtx!);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.OnFrameEnd(_objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    case OreoAbi.HookScenarioStart:");
@@ -765,6 +851,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        var p = *(SubjectHookPayload*)call->Payload;");
         sb.AppendLine("                        var managed = new TechnoUpdateCall { Subject = p.Subject };");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTechnoUpdate(ref managed);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.OnTechnoUpdate(p.Subject, _objectCtx!.Frame, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    case OreoAbi.HookTechnoLateUpdate:");
@@ -773,6 +861,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        var p = *(SubjectHookPayload*)call->Payload;");
         sb.AppendLine("                        var managed = new TechnoLateUpdateCall { Subject = p.Subject };");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTechnoLateUpdate(ref managed);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.OnTechnoLateUpdate(p.Subject, _objectCtx!.Frame, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         foreach (var hook in new[]
@@ -794,6 +884,17 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
                 var autoEntry = hook.Item2.StartsWith("Anim", StringComparison.Ordinal) ? "OnAnimUpdate" : "OnBulletUpdate";
                 var lateFlag = hook.Item2.Contains("Late", StringComparison.Ordinal) ? "true" : "false";
                 sb.AppendLine("                        global::Oreo.Extensions.OreoAutoScriptHost." + autoEntry + "(p.Subject, call->Reserved0, _autoCtx!, " + lateFlag + ");");
+            }
+            if (hasObjectExtensions)
+            {
+                var objectEntry = hook.Item1 switch
+                {
+                    "HookAnimUpdate" => "OnAnimUpdate",
+                    "HookAnimLateUpdate" => "OnAnimLateUpdate",
+                    "HookBulletUpdate" => "OnBulletUpdate",
+                    _ => "OnBulletLateUpdate",
+                };
+                sb.AppendLine("                        _objectHost!." + objectEntry + "(p.Subject, _objectCtx!.Frame, _objectCtx!);");
             }
             sb.AppendLine("                        return 0;");
             sb.AppendLine("                    }");
@@ -828,6 +929,11 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("                        var p = *(SubjectHookPayload*)call->Payload;");
             sb.AppendLine("                        var managed = new " + hook.Item2 + " { Subject = p.Subject };");
             sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b." + hook.Item3 + "(ref managed);");
+            if (hasObjectExtensions)
+            {
+                var objectEntry = hook.Item1 == "HookTechnoPut" ? "OnTechnoPut" : "OnTechnoRemove";
+                sb.AppendLine("                        _objectHost!." + objectEntry + "(p.Subject, _objectCtx!);");
+            }
             sb.AppendLine("                        return 0;");
             sb.AppendLine("                    }");
         }
@@ -928,6 +1034,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        var p = *(ObjectCreatedPayload*)call->Payload;");
         sb.AppendLine("                        var managed = new ObjectCreatedCall { Subject = p.Subject, Category = p.Category, Owner = p.Owner };");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnObjectCreated(ref managed);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.OnTechnoCreated(p.Subject, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    case OreoAbi.HookObjectDestroyed:");
@@ -936,6 +1044,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        var p = *(ObjectDestroyedPayload*)call->Payload;");
         sb.AppendLine("                        var managed = new ObjectDestroyedCall { Subject = p.Subject };");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnObjectDestroyed(ref managed);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.OnObjectDestroyed(p.Subject, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    case OreoAbi.HookBulletDetonate:");
@@ -944,6 +1054,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        var p = *(BulletDetonatePayload*)call->Payload;");
         sb.AppendLine("                        var managed = new BulletDetonateCall { Subject = p.Subject, Cell = p.Cell, Warhead = p.Warhead };");
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnBulletDetonate(ref managed);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.OnBulletDetonate(p.Subject, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    case OreoAbi.HookLogicUpdate:");
@@ -1075,6 +1187,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                    }");
         if (autoHost)
             sb.AppendLine("                    global::Oreo.Extensions.OreoAutoScriptHost.WriteState(w);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                    _objectHost!.WriteState(w);");
         sb.AppendLine("                }");
         sb.AppendLine("                var data = ms.ToArray();");
         sb.AppendLine("                if (writer->MaxSize != 0 && (nuint)data.Length > writer->MaxSize) return (int)OreoStatus.Limit;");
@@ -1129,6 +1243,18 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("                    global::Oreo.Extensions.OreoAutoScriptHost.ReadState(r);");
             sb.AppendLine("                else");
             sb.AppendLine("                    global::Oreo.Extensions.OreoAutoScriptHost.ResetState();");
+        }
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("                if (ms.Position < ms.Length)");
+            sb.AppendLine("                {");
+            sb.AppendLine("                    try { _objectHost!.ReadState(r); }");
+            sb.AppendLine("                    catch (InvalidDataException) { return (int)OreoStatus.VersionMismatch; }");
+            sb.AppendLine("                }");
+            sb.AppendLine("                else");
+            sb.AppendLine("                {");
+            sb.AppendLine("                    _objectHost!.Clear();");
+            sb.AppendLine("                }");
         }
         sb.AppendLine("                if (ms.Position != ms.Length) return (int)OreoStatus.InvalidArgument;");
         sb.AppendLine("                return 0;");
