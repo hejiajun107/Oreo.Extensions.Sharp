@@ -1,8 +1,9 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19，Round 46）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19；Round 46 基线与 Round 51 更新）
 
-> 依据当前工作区与最新产物审阅；未自行重跑测试。
-> 最新全量：**6504 passed / 11 known baseline failed / 605 ignored = 7120 total**（`artifacts/engine-full-test.log`）；`Round 46` 构建/探针日志为 `artifacts/round46-build-and-test.log`。
-> 当前没有运行的构建/测试进程；`I:\vera`（main，`cacd001`）与 `I:\vera\Oreo`（feature-charptext，`8191e51`）工作树均 clean。
+> **当前有效状态（Round 51，优先阅读；以下 Round 46 正文保留为历史）：**
+> 最新全量测试 **6508 passed / 11 WAIVED known baseline failed / 605 ignored = 7124 total**（`artifacts/engine-full-test.log`；11 个失败为 D4 用户明确 WAIVED，不是绿色套件、也不允许新增）。已落地 Round 47 RNG Option A、Round 48 typed-action matrix、Round 49–51 DP `Scripts=`（Techno/Anim/Bullet/SuperWeapon + 自动宿主 + 真实 retail rules/ART 覆盖）、Round 50/51 真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR hash/state/credits 一致）。
+> **剩余最大验证缺口修正为：** GUI/GPU 客户端与扩展加载版 `Oreo.exe` 未验证；Round 50/51 已经证明扩展层能在真实零售数据 + 真实 core + headless harness 中加载/派发/存档哈希（不再是“从未在真实 core 加载”）。D19 完整 client 源资产仍阻塞 GUI/client 构建与 D1 Phase B/D6 app E2E。
+> 第 10（随机）、11（DP Scripts=）、“typed facade 未测试”等旧项已有后续更新；当前新增工具债见 §4.1（12/13/14），其中 **12/13/14 是当前 API/ABI 侧优先收口项**。
 
 ## 1. 总体判断
 
@@ -25,16 +26,16 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 
 ## 3. 仍存在的关键风险 / 缺口
 
-1. **最大验证缺口：扩展层没有在真实 Oreo 可执行文件中加载过。**
-   - D3 FULL-Win64 的证据证明的是 stock 引擎；stock `Oreo.exe` 不含我们的 native extension loader。
-   - D6、D1 Phase B、真实存档恢复、真实对局扩展 E2E 都依赖一个 extension-enabled Oreo 构建；当前受 D19 源资产缺失阻塞。
-   - 因此现有“真实帧”测试都是 Rust 合成场景/探针，不是实际玩家环境；对外表述必须持续区分。
+1. **最大验证缺口：GUI/client 扩展 E2E 仍未验证（Round 50/51 已补真实零售数据 headless core E2E）。**
+   - Round 50/51 的 `ext-e2e` 已在 Full-Win64 `Game\Data` + `2peaks.map` + 真实 core 模拟中验证 NativeAOT/CoreCLR loader、Hook、1C、state hash、Anim `Scripts=` 自动宿主、credits/state bytes 一致；这比合成 arena 更进一步。
+   - 但 stock `Game/Oreo.exe` 不含我们的扩展 loader；真正带 UI/GPU/输入/音频的 extension-enabled 客户端仍未验证（D1 Phase B、D6 app 启动/错误回退、真实 GUI 存读档），仍受 D19 完整 client 源资产阻塞。
+   - 因此对外表述要区分“真实零售数据 headless core E2E”和“真实玩家 GUI 客户端 E2E”，不能把前者写成后者。
 
 2. **D19 是硬环境阻塞，不是继续投入 agent 能解决的工程问题。**  
    48 条 missing-asset 是 client 编译期输入（i18n/字体/特效/shader 等），Full-Win64 只有运行时结果；用户已选择等上游。Hook 2/3 `ScenarioStart/End` 仍缺 schema/callsite；client build 不通前无法验证。继续花 agent 搜索公开上游资产收益极低。
 
-3. **强类型门面的测试覆盖仍偏“冒烟”。**  
-   `TypedApiProbeComponent` 实测验证了 Health/Owner/Mission/Rank/Ammo/Credits/Heal/Modify/AddMoney/CreateObject/Remove 及延迟写后下一回调读回；但 typed 的 `Damage`、`Kill`、`FireWeapon`、`ConvertTo`、`PlayAnimation`、`AttachAnimation`、`LaunchSuperWeapon`、`Teleport` 最终落点、`AllowType`、`Damage` 等仍未由 typed 路径专项断言。原始 Action 探针覆盖不能完全替代门面参数打包/校验测试；建议补一个 typed-action matrix。
+3. **强类型门面的测试覆盖（Round 46 时为冒烟，Round 48 已补 typed-action matrix）。**  
+   Round 48 `TypedMatrixDemo`/`typed_action_matrix` 已对 Damage/Heal/Kill/Remove/FireWeapon/ConvertTo/Teleport 延迟落点/Attach+PlayAnim/LaunchSW/Detonate/Variables/CreateObject 等做后置断言；剩余 typed/raw 边界仍需 QA（见 §4.1 及 QA 报告）。
 
 4. **UI Phase A 的 116 个自检证明的是“自有协议自洽”，不是 Phase B 兼容。**  
    VUI1 协议/参考实现是对 Oreo UI 语义的模拟；尚未对真实 `Gui`/`UiTree`/`HudPaint`/输入路由验证。按现有决定应冻结继续扩面，等 extension-enabled Oreo 可用后直接做 Phase B 对照；否则存在协议返工风险。
@@ -106,12 +107,22 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 - 不能完全自动生成的部分：强类型语义 API（`Teleport(MapCell)`、`CreateObject(MapCell,ObjectType,House)`、`Modify` 的 packed 参数/校验、句柄/所有权约束）、`[OreoScript]` 目录与 `Scripts=` 规则解析、引擎 Hook 调用点/时序、存档语义和测试；这些需要手写或 schema 注解 + reviewer。
 - 上游 Oreo 变化时：raw ABI 表/结构体/字段映射可自动重生成并靠编译+layout测试发现破坏；Rust 内部实现/调用点/时序变化不能自动映射，仍需人工迁移并在 `hook-callsite-mapping.md` 与测试中确认。当前没有任何自动生成/同步步骤的验证，建议列为 M1.5 工具债。
 
+### 14. 用户决定：跨 ABI 的 C# struct 也必须是生成物，不得手写（2026-12-19）
+
+- **约束**：`OreoHostApi`、`OreoRuntimeDescriptor`、`OreoHookCall`、所有 Hook payload/result、Launch/伤害等数据 struct、数字 ID/枚举、位打包 helper、布局断言——凡跨 Rust↔C# 二进制边界的 struct/常量/布局，必须由唯一 schema/IDL 生成，不允许手写第二份 `Abi.cs`。
+- **允许手写的只有语义层**：`OreoScript`/组件业务类、`TypedApi` 的参数校验/业务动词、策略/生命周期/存档迁移、行为测试和设计文档；`TypedApi` 的打包 helper 也建议由生成器产出，业务代码只使用 `MapCell.At`/`House`/`ObjectType` 等语义类型。
+- **验收**：`Abi.g.cs`（生成头/禁止手改）、Rust layout/size/offset 断言、ID 唯一/append-only 检查、CI 重新生成后 `git diff --exit-code`；新 struct/字段若不通过生成器不能合入。手写 packed 引用（如 `0x0002_0000_0007_0007L`）只允许存在于生成/ABI 测试内部，普通 sample/模板禁止。
+- **上游变化策略**：schema/ABI 是我们的稳定扩展契约；上游内部 Rust 重构不得直接改变它。若扩展 ABI 变更，按 minor/append-only 或 major 版本拒绝旧 pack；变更 raw 绑定自动重生成，Engine Hook 调用点/时序仍需人工迁移与测试。
+
 ## 5. 结论
 
-**本轮可评为“有实质进展的可行性原型迭代”：D20 1C、D11 链式、typed C# 门面、D8 Launch 扩展、Loader 稳健性、UI Phase A 都已落地并通过合成真实帧/探针测试；核心缺口仍是扩展层从未在真实 Oreo 构建中加载，以及 D19 源码资产阻塞。**
+**Round 47–51 后状态：方向正确且进展显著，已从合成垂直切片推进到真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR 一致），并完成随机 Option A、DP `Scripts=` 三类脚本自动宿主、强类型门面与 typed-action matrix。**
 
-短期最该做的是补强 typed facade 的测试/QA、冻结 UI 协议扩面、整理文档；真正提速与下一阶段验收的关键路径是拿到可加载扩展的 Oreo 构建/完整上游源码资产，而不是继续堆更多合成测试。
+当前最该收口的代码/工程问题是 **API 与 ABI 卫生**：
 
-另需在下一轮把**确定性随机 API**列为设计缺口：当前 `host_random` 只是帧取模占位，脚本随机不能靠它或裸 seed/`System.Random` 保证同步；应先决定“场景种子 + SDK 独立确定性 PRNG（每组件/实例持久化状态）”还是“共享推进原生 scenario_rng”，并补跨后端/存档/回放测试。
+1. raw `Try*` API、packed 引用常量与 raw struct 不再暴露给普通 mod/样例；强类型门面成为唯一公开入口；
+2. 建立唯一 schema/IDL 并自动生成 Rust/C# 的 ABI struct/常量/布局/payload/result/基础绑定（含生成的 C# struct，不能手写 `Abi.cs`）；CI diff 与 ABI 版本检查；
+3. 继续保留手写语义层（业务动词、脚本/规则/存档/生命周期），但不得让手写副本定义 ABI 布局；
+4. 真实 GUI/client E2E、D1 Phase B、D6 app 启动与 D19 源资产仍受完整客户端环境阻塞；D7/D8/D18 剩余按真实迁移逐项精化；D4 的 11 项是用户 WAIVED，继续记录且不可新增失败。
 
-> 2026-12-19 晚更新：Round 47–50 已落地随机 Option A、`Scripts=` 目录/自动宿主、typed-action matrix 与真实零售数据 headless E2E；第 10/11 项状态见各自更新行。剩余 API 卫生/ABI 生成项见 §4.1（12/13）。
+> 2026-12-19 晚最终更新：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）是当前未完成的工具/封装债。真实零售 headless core E2E 已通过，不代表 GUI 客户端 E2E 已完成。
