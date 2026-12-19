@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "com.example.oreo-samples-e2e-probe",
+  "name": "Oreo C# extension samples (Round 50 real-retail headless E2E probe)",
+  "version": "0.1.0",
+  "components": [
+    { "id": "e2e.realdata.probe", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": {
+    "coreclr": {
+      "kind": "coreclr",
+      "packs": [
+        "Pack.CoreClr.E2EProbe/bin/Release/net10.0/OreoPack.CoreClr.E2EProbe.dll"
+      ],
+      "bridge": "bridge/oreo_coreclr_bridge.dll"
+    }
+  },
+  "trust": "trusted",
+  "permissions": []
+}

@@ -8,7 +8,7 @@
 > 3. 新发现的偏差追加编号并同步到 `NIGHTLY-ACCEPTANCE.md`、`specs/api/README.md`、`specs/hook-callsite-mapping.md` §7、`specs/oreo-csharp-extension-layer.md` §17 中受影响者；
 > 4. 验收结论只引用本表 `OPEN`/`PARTIAL` 条目，避免遗漏。
 
-更新时间：2026-12-19（Round 49：Scripts= 覆盖 Anim/Bullet/SuperWeapon + 自动宿主 + Anim 性能门控）
+更新时间：2026-12-19（Round 50：真实零售数据 headless core E2E 落地；Scripts 三类别/性能门控已推送）
 
 ## 状态图例
 
@@ -86,3 +86,13 @@
   - **独立 QA Round47/48 报告归档**（`docs/acceptance-history/qa-round49-round47-48-2026-12-19.md`，4 Major/8 Minor）：已修 F1/F3 + typed matrix Kill 硬闸门（Health=282/Mission=AreaGuard 失败则主坦克保留使测试失败）；F2（CoreCLR `OreoScriptRegistry` 静态全局跨 pack 同名先到先得，与 NativeAOT per-pack 不同）与 F4（`LastType`/`LastOwner` 不随 ScriptManager 序列化，OnConvert 依赖这些元数据的脚本跨读档不可靠）记录为已知限制；OREO002/003 诊断测试、hash 大小写、异常事务性、ReadState context 省略等未在本次处理。文档 stale 的 Host 80B/Pack.All 37 已更新为 104B / Round49 Pack.All 组 41。
   - **最终验证（Round 49）**：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（0 C# warning/error；bridge 13、ext-native 7 lib+7 bin+6 fixtures、D11/D8、UI 116/0、含 Pack.ScriptsCategories；`artifacts/round49-build-and-test.log`）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`：Pack.All 组 **41 passed**，typed facade、Round47 native/CoreCLR、typed-action matrix、script_categories_auto_host 及原有全部通过；全量 **6508 passed / 11 WAIVED failed / 605 ignored = 7124 total**（`artifacts/round49-test-engine.log`、`artifacts/engine-full-test.log`）；无新增失败。
   - **剩余/下一轮**：D6（可选 runtimeconfig hash、显式 shutdown、状态提示策略）、D8（append-only elapsed_relative/launcher/ref 精度等）、D7（Hook20 head、Hook18 cell target 等）本轮未动；Anim 专用性能基准（0/100/1000×脚本比例）与 gated 实测数字待补；F2/F4 限制、OREO 诊断测试待补；Techno 自动宿主（当前仍组件 routed）、SuperWeapon 每帧更新/移除 hook、依赖排序等后续；真实 extension-enabled Oreo.exe/D19 环境仍阻塞 E2E。
+
+- **Round 50（2026-12-19，真实零售数据 headless core E2E 落地）**：
+  - **用户要求**：研判缺的 48 条 client 资产是否可绕过运行 E2E，并把当前内容提交推送；结论是可以绕过且已实证。
+  - **调研**：缺失文件全部是 root client `vera20k` 的 render（WGSL/PNG）、fonts、updater 等编译期 `include_*`；核心 `vera20k-core` 不含这些 include，能独立构建/测试。`headless_scenario::load`/`load_session` + `SimRuntime::advance_frame_for_tooling` 是既有生产/工具 GPU-free 场景漏斗，打开真实 MIX/rules/ART、加载真实地图并跑真实逻辑帧；loader 位于 core `ext_native.rs`，所以 core headless 二进制天然带 loader。
+  - **新增 `ext-e2e`（`Oreo/src/bin/ext-e2e.rs`，`src/Cargo.toml` 登记）**：参数 `--ra2-dir`（必须是含 `ra2md.mix` 的 Full-Win64 `Game\Data`）、`--map`、`--seed`、`--ticks`；输出 JSON：loaded_runtime/capabilities/binds_*/entities/真实 houses credits 与 deltas/final_hash/ext_state_len/ext_state_fnv/load_ms/tick_ms/tick/binary_frame。构建 `cargo build -p vera20k-core --bin ext-e2e --offline` 约 1 分钟（增量）。
+  - **新增 `e2e-headless.ps1`**：默认 retail `I:\Oreo-CnCNet-V2-Fix2-Full-Win64\Oreo\Game\Data`、`2peaks.map`、20 ticks；跑 baseline / NativeAOT `Pack.E2EProbe.dll` / CoreCLR `manifest.coreclr.e2eprobe.json`（bridge），写 `artifacts/e2e-headless/` 与日志，硬断言 loaded/hash/state/credits 与后端一致；默认打包已加入 `build-and-test.ps1`（Pack.E2EProbe publish + Pack.CoreClr.E2EProbe build）。
+  - **新增 `E2EProbeDemo/RealDataProbeComponent` + `Pack.E2EProbe` + `Pack.CoreClr.E2EProbe` + `manifest.coreclr.e2eprobe.json`**：`OnFrame` 每帧向真实 house index 1（Neutral）queued AddMoney(1)；`OnTechnoUpdate` 首次遇到真实 techno 用 typed Techno 读 Owner/Health/Cell/TypeNameHash 存入 `[SaveField]` 并一次性 queued AddMoney(1000) marker。
+  - **实测（20 ticks，2peaks.map）**：baseline final_hash `6773501a7608993b`，ext_state_len 0，Neutral delta 0；NativeAOT 与 CoreCLR 均 final_hash `e2fd2fc66386926b`，ext_state 117B/FNV `1ac674681091b81f`，Neutral delta **1020 = 20 FrameEnd + 1000 首次 TechnoUpdate**，两后端 hash/state/credits 完全一致；`e2e-headless.ps1` → `HEADLESS REAL-DATA E2E PASSED`。另用 Pack.Round47（全局 RNG）实测两后端均 hash `f6ca533e158f78a3`、state 197B/FNV `cfcd13f09d123abb`、Neutral delta 73，同样一致（`artifacts/e2e-headless-research/`）。真实加载 2 houses、21 live entities、20 real ticks，退出码 0。
+  - **边界**：这是真实零售数据 + 真实 core 模拟 + 真实扩展 loader/pack/hook/typed/1C/state hash 的 headless E2E；**不是 GUI/GPU client E2E**（D1 Phase B、真实窗口/UI/Vulkan/音频、updater 仍受 client 编译期资产阻塞）。本轮未在真实零售规则上注入 `Scripts=`，Round49 auto-host 三类别仍未在真实数据上触发；下一步可在 harness 增加临时规则/ART 覆盖或安全 rules 补丁路径。D6/D8/D7 默认项仍未动；F2/F4 QA 限制未变。
+  - **验证**：`e2e-headless.ps1` PASS（`artifacts/round50-e2e-headless.log`）；`build-and-test.ps1` 加入 E2EProbe 包后运行（`artifacts/round50-build-and-test.log`）；全量测试沿用 Round49 **6508 passed / 11 WAIVED failed / 605 ignored = 7124 total**（本轮仅新增 core bin、probe packs、脚本/文档，未改默认测试逻辑）。报告：`docs/acceptance-history/e2e-headless-round50-2026-12-19.md`。
