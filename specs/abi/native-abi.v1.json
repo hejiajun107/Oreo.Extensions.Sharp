@@ -2772,6 +2772,66 @@
       "Debug",
       "Clone",
       "Copy"
+    ],
+    "public_all_crates": [
+      "ext-native"
     ]
+  },
+  "rust_aliases": {
+    "state_write": {
+      "oreo": "StateWriteFn",
+      "public": "OreoStateWriteFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *const u8, usize) -> i32>"
+    },
+    "frame": {
+      "oreo": "FrameFn",
+      "public": "OreoFrameFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void) -> i32>"
+    },
+    "random": {
+      "oreo": "RandomFn",
+      "public": "OreoRandomFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, i32, i32) -> i32>"
+    },
+    "log": {
+      "oreo": "LogFn",
+      "public": "OreoLogFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, i32, *const u8, u32)>"
+    },
+    "get": {
+      "oreo": "GetFn",
+      "public": "OreoGetFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u64, i32, *mut i64) -> i32>"
+    },
+    "set": {
+      "oreo": "SetFn",
+      "public": "OreoSetFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u64, i32, i64) -> i32>"
+    },
+    "action": {
+      "oreo": "ActionFn",
+      "public": "OreoActionFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, i32, u64, i64, *mut i64) -> i32>"
+    },
+    "modify": {
+      "oreo": "ModifyFn",
+      "public": "OreoModifyFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u64, i32, i32, i64, i32, u64, i32, *mut i64) -> i32>"
+    },
+    "scenario_seed": {
+      "oreo": "ScenarioSeedFn",
+      "public": "OreoScenarioSeedFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut u64) -> i32>"
+    },
+    "type_scripts": {
+      "oreo": "TypeScriptsFn",
+      "public": "OreoTypeScriptsFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, u64, *mut u8, u32) -> i32>"
+    },
+    "subject_exists": {
+      "oreo": "SubjectExistsFn",
+      "public": "OreoSubjectExistsFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, u64) -> i32>"
+    }
   }
 }

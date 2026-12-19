@@ -139,6 +139,7 @@ def emit_rust(schema: dict, crate: str) -> str:
     codegen = schema.get('rust_codegen', {})
     core_structs = set(codegen.get('core_structs', []))
     public_crates = set(codegen.get('public_crates', []))
+    public_all_crates = set(codegen.get('public_all_crates', []))
     derives = codegen.get('derives', {})
     public_derives = codegen.get('public_derives', ['Debug', 'Clone', 'Copy'])
     public = crate in public_crates
@@ -151,13 +152,19 @@ def emit_rust(schema: dict, crate: str) -> str:
         'byte': 'u8', 'sbyte': 'i8', 'bool': 'bool', 'short': 'i16', 'ushort': 'u16',
         'int': 'i32', 'uint': 'u32', 'long': 'i64', 'ulong': 'u64',
     }
-    fn_aliases = {
-        'Frame': 'FrameFn', 'Random': 'RandomFn', 'Log': 'LogFn', 'Get': 'GetFn',
-        'Set': 'SetFn', 'Action': 'ActionFn', 'Modify': 'ModifyFn',
-        'ScenarioSeed': 'ScenarioSeedFn', 'TypeScripts': 'TypeScriptsFn',
-        'SubjectExists': 'SubjectExistsFn',
+    aliases = schema.get('rust_aliases', {})
+    alias_for_host_field = {
+        'Frame': 'frame', 'Random': 'random', 'Log': 'log', 'Get': 'get', 'Set': 'set',
+        'Action': 'action', 'Modify': 'modify', 'ScenarioSeed': 'scenario_seed',
+        'TypeScripts': 'type_scripts', 'SubjectExists': 'subject_exists',
     }
-    public_fn_aliases = {k: f'Oreo{v}' for k, v in fn_aliases.items()}
+    # Generated function-pointer type aliases (single source: schema.rust_aliases).
+    for alias in aliases.values():
+        name = alias.get('public' if public else 'oreo')
+        if name:
+            lines.append(f'{"pub " if public else ""}type {name} = {alias["rust"]};')
+    if aliases:
+        lines.append('')
 
     csharp_fields = {
         sname: {f['name']: f for f in st['fields']}
@@ -181,14 +188,14 @@ def emit_rust(schema: dict, crate: str) -> str:
             if cname == 'Ctx':
                 return '*mut c_void'
             if cname == 'Write':
-                return 'OreoStateWriteFn' if public else 'Option<unsafe extern "C" fn(*mut c_void, *const u8, usize) -> i32>'
+                return aliases['state_write']['public' if public else 'oreo']
             if cname == 'MaxSize':
                 return 'usize'
         if struct == 'OreoHostApi':
             if cname == 'Ctx':
                 return '*mut c_void'
-            if cname in fn_aliases:
-                return (public_fn_aliases if public else fn_aliases)[cname]
+            if cname in alias_for_host_field:
+                return aliases[alias_for_host_field[cname]]['public' if public else 'oreo']
         ftype = cfield['type']
         if cfield.get('fixed') is not None:
             base = ftype.split('[', 1)[0]
@@ -200,13 +207,17 @@ def emit_rust(schema: dict, crate: str) -> str:
     rust_structs = schema.get('rust_layout', {})
     for cname, meta in rust_structs.items():
         crates = meta.get('crates', ['oreo', 'ext-native', 'bridge'])
-        if crate not in crates:
+        if crate not in crates and not (public and crate in public_all_crates):
             continue
-        if public and cname not in core_structs:
+        if public and crate not in public_all_crates and cname not in core_structs:
             continue
         lines.append('#[repr(C)]')
         if public:
-            lines.append(f'#[derive({", ".join(public_derives)})]')
+            merged = list(public_derives)
+            for extra in derives.get(cname, []):
+                if extra not in merged:
+                    merged.append(extra)
+            lines.append(f'#[derive({", ".join(merged)})]')
         elif cname in derives:
             lines.append(f'#[derive({", ".join(derives[cname])})]')
         lines.append(f'{"pub " if public else ""}struct {meta.get("rust_name", cname)} {{')
@@ -220,9 +231,9 @@ def emit_rust(schema: dict, crate: str) -> str:
     count = 0
     for cname, meta in rust_structs.items():
         crates = meta.get('crates', ['oreo', 'ext-native', 'bridge'])
-        if crate not in crates:
+        if crate not in crates and not (public and crate in public_all_crates):
             continue
-        if public and cname not in core_structs:
+        if public and crate not in public_all_crates and cname not in core_structs:
             continue
         rname = meta.get('rust_name', cname)
         size = meta.get('size')

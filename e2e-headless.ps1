@@ -146,4 +146,59 @@ if ($animNative.final_hash -eq $animControl.final_hash) { throw 'Anim auto-host 
 $animNeutral = [int64]$animNative.house_credit_deltas.Neutral
 if ($animNeutral -ne 73) { throw "Round47 RNG probe Neutral delta changed under the Anim overlay: $animNeutral (expected 73)" }
 Write-Host ("e2e-headless: ANIM AUTO-HOST PASS patched_art_sections={0} player_delta={1} neutral_delta={2} anim_hash={3} anim_ext_state_len={4} anim_ext_state_fnv={5}" -f $patchedSections, $animPlayerNative, $animNeutral, $animNative.final_hash, $animNative.ext_state_len, $animNative.ext_state_fnv)
+
+# Round 54: real-data Bullet auto-host in a real combat match (opponents=3,
+# 1500 ticks). Extract retail rulesmd/artmd; append `Scripts=Alpha,Beta` to all
+# 54 canonical weapon-referenced projectile sections (headers may carry a
+# trailing `;` comment); leave artmd unmodified so no Anim scripts attach. The
+# real AI battle fires real projectiles; Round47's auto-host mounts Alpha/Beta
+# on them and pays real Player credits. At tick 1500 no bullet remains active,
+# so the auto-host state trailer is back to header-only 197 bytes while Player
+# credits encode the completed attach/update/remove lifecycles.
+$bulletMod = Join-Path $outDir 'mod-bullet'
+if (Test-Path -LiteralPath $bulletMod) { Remove-Item -LiteralPath $bulletMod -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $bulletMod | Out-Null
+$extractBullet = & $exe --ra2-dir $RetailDir --extract-inis $bulletMod 2>&1 | ForEach-Object { "$_" }
+if ($LASTEXITCODE -ne 0) { $extractBullet | Out-Host; throw 'ext-e2e --extract-inis (bullet) failed' }
+$bulletRulesPath = Join-Path $bulletMod 'rulesmd.ini'
+$bulletLines = Get-Content -LiteralPath $bulletRulesPath
+$projectileRefs = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($line in $bulletLines) {
+    if ($line -match '^\s*Projectile\s*=\s*([^;\r\n]+)') {
+        [void]$projectileRefs.Add($Matches[1].Trim())
+    }
+}
+$bulletSections = New-Object System.Collections.Generic.HashSet[string] ([System.StringComparer]::OrdinalIgnoreCase)
+foreach ($line in $bulletLines) {
+    if ($line -match '^\s*\[([^\]]+)\]\s*(?:;.*)?$') {
+        $sectionName = $Matches[1].Trim()
+        if ($projectileRefs.Contains($sectionName)) { [void]$bulletSections.Add($sectionName) }
+    }
+}
+$patchedBulletRules = New-Object System.Collections.Generic.List[string]
+$patchedProjectiles = 0
+foreach ($line in $bulletLines) {
+    $patchedBulletRules.Add($line)
+    if ($line -match '^\s*\[([^\]]+)\]\s*(?:;.*)?$') {
+        if ($bulletSections.Contains($Matches[1].Trim())) {
+            $patchedBulletRules.Add('Scripts=Alpha,Beta')
+            $patchedProjectiles += 1
+        }
+    }
+}
+[System.IO.File]::WriteAllLines($bulletRulesPath, $patchedBulletRules)
+if ($projectileRefs.Count -ne 54 -or $patchedProjectiles -ne 54) { throw "expected 54 canonical weapon-referenced projectile sections, refs=$($projectileRefs.Count) patched=$patchedProjectiles" }
+$bulletControl = Invoke-ExtE2e 'bullet-control' 'OREO_NATIVE_EXTENSIONS' $round47Native 'nativeaot-bullet-control.txt' @('--opponents', '3', '--ticks', '1500')
+if ([int64]$bulletControl.house_credit_deltas.Player -ne 0) { throw "Bullet control (no overlay) changed Player credits unexpectedly: $($bulletControl.house_credit_deltas.Player)" }
+if ($bulletControl.final_hash -ne '2afb82bfaabb0a04') { throw "Bullet control hash changed: $($bulletControl.final_hash)" }
+$bulletArgs = @('--mod-dir', $bulletMod, '--opponents', '3', '--ticks', '1500')
+$bulletNative = Invoke-ExtE2e 'bullet-native' 'OREO_NATIVE_EXTENSIONS' $round47Native 'nativeaot-bullet-autohost.txt' $bulletArgs
+$bulletCoreclr = Invoke-ExtE2e 'bullet-coreclr' 'OREO_NATIVE_EXTENSIONS_MANIFEST' $round47Manifest 'coreclr-bullet-autohost.txt' $bulletArgs
+$bulletPlayerNative = [int64]$bulletNative.house_credit_deltas.Player
+$bulletPlayerCoreclr = [int64]$bulletCoreclr.house_credit_deltas.Player
+if ($bulletPlayerNative -ne 10752 -or $bulletPlayerCoreclr -ne 10752) { throw "unexpected real-data Bullet auto-host Player delta: native=$bulletPlayerNative coreclr=$bulletPlayerCoreclr (expected 10752)" }
+if ($bulletNative.final_hash -ne $bulletCoreclr.final_hash -or $bulletNative.final_hash -ne '5161249cbe0bd82c') { throw "Bullet auto-host final_hash mismatch: native=$($bulletNative.final_hash) coreclr=$($bulletCoreclr.final_hash)" }
+if ($bulletNative.final_hash -eq $bulletControl.final_hash) { throw 'Bullet overlay did not change the real-combat state hash versus control' }
+if ([int]$bulletNative.ext_state_len -ne 197 -or $bulletNative.ext_state_fnv -ne '88bad5e5f81bada5' -or $bulletCoreclr.ext_state_len -ne [int]$bulletNative.ext_state_len -or $bulletCoreclr.ext_state_fnv -ne $bulletNative.ext_state_fnv) { throw "Bullet auto-host end-state mismatch: native=$($bulletNative.ext_state_len)/$($bulletNative.ext_state_fnv) coreclr=$($bulletCoreclr.ext_state_len)/$($bulletCoreclr.ext_state_fnv)" }
+Write-Host ("e2e-headless: BULLET AUTO-HOST PASS projectile_sections={0} opponents=3 ticks=1500 player_delta={1} hash={2} end_state_len={3} end_state_fnv={4}" -f $patchedProjectiles, $bulletPlayerNative, $bulletNative.final_hash, $bulletNative.ext_state_len, $bulletNative.ext_state_fnv)
 Write-Host '=== HEADLESS REAL-DATA E2E PASSED ==='

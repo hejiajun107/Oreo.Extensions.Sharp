@@ -125,6 +125,77 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 - 因此“真实 GUI/客户端 E2E”在本文的准确含义是：**集成后的游戏本体（含游戏内 UI/GPU/输入/音频）在真实地图上加载该 C# 扩展并跑通**；不是外挂启动器，也不是 Round 50/51 的 headless core E2E。当前 D1 Phase B/D6 真机 E2E 仍受 D19 的 Rust client/表现层源资产缺失阻塞；D19 的 48 条缺失资产属于编译游戏表现层，不是外挂启动器。
 - Round 50/51 headless 真实零售数据 E2E 只证明核心模拟/loader/Hook/脚本/state hash；不能替代游戏内 UI/渲染/输入的 Phase B 验证，也不能把外挂启动器的存在当作客户端扩展集成已完成。
 
+### 16. Ares/Phobos TechnoExt 式对象扩展字段尚未成为 SDK 一等公民（2026-12-20 追加）
+
+- 用户进一步澄清：这里说的“给每个单位加字段”并非 DP `Scripts=` 可选脚本，而是类似 Ares/Phobos `TechnoExt`/`ExtData` 的**每个对象自动拥有扩展数据**：所有单位各有一份 `Counter` 等字段，加字段应主要是一行声明，框架自动管理创建/访问/生命周期/存档。
+- 当前只能是手工过渡方案，不满足该体验：
+  1. 全局 `[OreoExtension]` 组件自己用 `Dictionary<ulong,long>` 按 handle 存字段，还要手写 `OnSaveState/OnLoadState` 排序序列化、清理与访问 AP；
+  2. `OreoScript` 仍是 DP 可选脚本模型，Techno 需组件驱动 `ScriptManager.SyncFromPlan`/`SyncFromRules`，状态还要手写 `WriteState/ReadState`；它不能直接等价 `TechnoExt`。
+- 建议新增 SDK 一等抽象（名字可另定）：`[OreoObjectExtension(Owner = ObjectCategory.Techno)]`，目标写法：
+
+  ```csharp
+  [OreoObjectExtension(Owner = ObjectCategory.Techno)]
+  public sealed partial class UnitCounterExt
+  {
+      [SaveField] public long Counter;
+      public override void OnTechnoUpdate(long frame, ExtensionContext ctx) => Counter++;
+  }
+
+  // 其它组件/脚本访问
+  var ext = ctx.Ext<UnitCounterExt>(call.Subject); // 或 ctx.Techno(subject).Ext<UnitCounterExt>()
+  ext.Counter++;
+  ```
+
+- 生成器/运行时需提供（全部在 C# SDK 与扩展状态层，**不改 Rust 引擎字段/布局**）：
+  1. 每 category 的 per-handle store，按 stable handle 自动拥有/按需创建 `UnitCounterExt` 实例，对象销毁/移除自动清理；
+  2. 将扩展类 Hook 方法接入自动生成的全局 relay（Techno/Anim/Bullet 等已有 Hook 和 handle 足够），mod 作者无需另写驱动组件或给每个类型加 `Scripts=`；
+  3. `[SaveField]` 自动生成扩展数据序列化（包括基础集合类型）、schema 版本/迁移、确定性排序，并进入 OEX1/state hash/GameSnapshot；读档按 handle 恢复，转换时保留/可配置重置；
+  4. 生成器扫描注册表、无运行时反射，NativeAOT/CoreCLR 行为一致；普通 mod 无需接触 `PackedReference`、raw ABI 或手写二进制。
+- 与 `OreoScript` 的关系：`OreoObjectExtension` 对应 Ares/Phobos `TechnoExt` 固定 per-object 数据；`OreoScript` 保留为 DP 可选行为脚本（INI `Scripts=`、多脚本/跨类型复用）。两者共存，各司其职。
+- 验收：新增一个字段只需在扩展类声明一行（加 Hook 行为时再写 override）；不需要手写字典、`WriteState/ReadState`、驱动组件或每类型 INI `Scripts=`；字段经移除、转换、存读档、重放后正确，NativeAOT/CoreCLR 一致；不新增任何引擎侧 mod 专用字段或每字段 ABI 改动。当前 SDK 未实现此抽象，列为下一项 SDK 体验债（优先级与 ABI 生成/Raw 收口同级）。
+
+### 17. 强类型 INI 读取（DP/Ares `TypeExt`/`[INIField]` 体验）纳入评审（2026-12-20 追加）
+
+- 用户要求把**强类型读 INI**也纳入评审和 SDK 规划：mod 作者不应在运行时手写 `GetString`/解析、`TryParse`、字典查表才能读取类型/规则段上的自定义字段。目标体验类似 Ares/Phobos `TechnoTypeExt` 的 `[INIField]`，但实现要在 C# SDK/生成器而不是把字段加进 Rust 引擎类型。
+- 建议的 authoring 形态（名字可再定）：
+
+  ```csharp
+  [OreoTypeExtension(Owner = ObjectCategory.Techno)]
+  public sealed partial class MyTechnoTypeExt
+  {
+      [OreoIni("AuraRange", Default = 5, Min = 0, Max = 100)]
+      public int AuraRange { get; init; }
+
+      [OreoIni("Enabled", Default = true)]
+      public bool Enabled { get; init; }
+  }
+  ```
+
+  脚本/强类型对象直接访问：
+
+  ```csharp
+  var cfg = context.Techno(handle).TypeExt<MyTechnoTypeExt>();
+  if (cfg.Enabled && cfg.AuraRange > 0) { ... }
+  ```
+
+  类型扩展按类型缓存一次（类型引用/类型名哈希），不是每个对象一份；所有脚本/对象共享同一份只读类型配置。需要 per-object 可变状态时仍用 §16 的 `OreoObjectExtension`。
+- 生成器/Reader 需支持：
+  1. 强类型类型：bool/int/uint/long/ulong/float/double/enum/string、定长结构、逗号列表/集合，带默认值、范围/枚举校验、错误信息（section/key/type/实际值）；
+  2. 与 `$Include`/`$Inherits`、rules/art 多层覆盖、mod overlay、地图/模式规则覆盖后的**最终合并值**一致；
+  3. 无反射 AOT 解析（生成解析代码或生成的描述符），NativeAOT/CoreCLR 结果一致；字段名/类型/默认值在编译期检查；
+  4. 类型扩展只依赖规则/配置，不是每对象状态；其值进入规则/包身份与联机校验；不允许运行中在 Hook 里临时读磁盘或与本地文件不一致；
+  5. 错误策略明确（加载失败 / 警告回退默认值 / 拒绝场景）并按 schema 版本管理；未知键/缺失键行为可预测。
+- 数据来源的架构选择（都要求引擎/生成器保持“通用”，不能每个 mod 字段去改 Rust `ObjectType`）：
+  - **推荐（若需要 INI 可编辑 + 地图/模式覆盖）**：在引擎规则加载层增加**一次性通用的 extension metadata 保留/读取通道**：只按 manifest/schema 声明的扩展键（或专用命名空间）保留最终合并后的原始字符串/列表，并将其纳入规则哈希和网络身份；Host API 按 (category,typeHash,key) 返回，C# 生成读取器做强类型解析与缓存。引擎不知道字段语义，也不新增每 mod 字段。
+  - **零引擎改动的过渡方案**：构建时从 mod 自己的 INI/JSON 生成 C# 配置表（或由 SDK 在扩展初始化读取带 manifest hash 的 mod 配置文件）。优点是完全不动引擎；代价是不能自动获得地图/模式规则覆盖，改 INI 需重建 pack/重启且必须保证联机文件一致。
+  - 不建议 C# 在每次 Hook/对象更新时读本地 INI；也不建议为每个自定义键改 Rust `TechnoType`/`RuleSet` 结构体。
+- 与现有/规划分层的关系：
+  - `[OreoTypeExtension]` = Ares/Phobos `TechnoTypeExt` 式**类型级静态配置**，不是每对象字段；
+  - `[OreoObjectExtension]` = 每对象自动扩展数据（§16）；
+  - `[OreoScript]` = DP 风格 INI `Scripts=` 可选行为脚本；
+  - 全局 `[OreoExtension]` 保持全局服务/状态。
+- 验收：新增一个类型扩展字段在 C# 中只需声明字段/属性 + `[OreoIni]`；无需手写 INI 解析、无反射、无每字段引擎改动；同一类型所有对象/脚本读到同一份不可变最终值；类型转换后按新类型的最终配置读取；存读档/重放/联机不同步测试；NativeAOT/CoreCLR 一致；错误键/越界值有确定性报告。列为与 §13/§14/§16 同级的 SDK 工具/体验项。
+
 ## 5. 结论
 
 **Round 47–51 后状态：方向正确且进展显著，已从合成垂直切片推进到真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR 一致），并完成随机 Option A、DP `Scripts=` 三类脚本自动宿主、强类型门面与 typed-action matrix。**
@@ -136,4 +207,4 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 3. 继续保留手写语义层（业务动词、脚本/规则/存档/生命周期），但不得让手写副本定义 ABI 布局；
 4. 集成游戏本体的真实 UI/渲染/输入 E2E（D1 Phase B）、D6 app 启动与 D19 表现层源资产仍受完整环境阻塞；外挂启动器不在范围内。D7/D8/D18 剩余按真实迁移逐项精化；D4 的 11 项是用户 WAIVED，继续记录且不可新增失败。
 
-> 2026-12-19 晚最终更新：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）是当前未完成的工具/封装债。真实零售 headless core E2E 已通过，不代表游戏本体内 UI/渲染/输入的 Phase B E2E 已完成；外挂启动器不属于验证范围。
+> 2026-12-20 追加：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）、第 16 项（Ares/Phobos `TechnoExt` 式对象扩展数据抽象缺失，当前只有手工字典/手动序列化过渡方案）与第 17 项（强类型 INI 读取/类型扩展配置，需要生成器 + 通用 extension metadata 通道）是当前未完成的 SDK 工具/体验债。真实零售 headless core E2E 已通过，不代表游戏本体内 UI/渲染/输入的 Phase B E2E 已完成；外挂启动器不属于验证范围。

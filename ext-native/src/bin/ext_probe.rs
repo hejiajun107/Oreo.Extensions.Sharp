@@ -19,7 +19,13 @@
 //! pack exactly. Omitting `hashes` keeps the prototype's "unverified" behavior
 //! for existing manifests.
 
-use oreo_ext_native::{OreoHostApi, OreoHookCall, LoadedRuntime};
+use oreo_ext_native::{
+    BulletDetonatePayload, LaunchPayload, LaunchResult, LoadedRuntime, LogicFramePayload,
+    ObjectCreatedPayload, OreoHookCall, OreoHostApi, ProjectileFramePayload,
+    ProjectileFrameResult, SubjectHookPayload, SuperWeaponLaunchPayload, TakeDamagePayload,
+    TakeDamageResult, TechnoFireAtPayload, TechnoReceiveDamagePayload,
+    TechnoReceiveDamageResult,
+};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -311,115 +317,7 @@ fn hook(id: u32) -> OreoHookCall {
     }
 }
 
-#[repr(C)]
-struct TechnoReceiveDamagePayload {
-    subject: u64,
-    attacker: u64,
-    warhead: u64,
-    damage: i64,
-    distance: i32,
-    ignore_defenses: u32,
-    prevent_passenger_escape: u32,
-    attacking_house: u64,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct TechnoReceiveDamageResult {
-    damage: i64,
-    handled: u32,
-    padding: u32,
-}
-
-#[repr(C)]
-struct TakeDamagePayload {
-    subject: u64,
-    attacker: u64,
-    warhead: u64,
-    damage: i64,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct TakeDamageResult {
-    damage: i64,
-    handled: u32,
-    padding: u32,
-}
-
-#[repr(C)]
-struct TechnoFireAtPayload {
-    subject: u64,
-    target: u64,
-    weapon_index: i32,
-    padding: i32,
-}
-
-#[repr(C)]
-struct SubjectHookPayload {
-    subject: u64,
-}
-
-#[repr(C)]
-struct LogicFramePayload {
-    frame: i64,
-}
-
-#[repr(C)]
-struct ObjectCreatedPayload {
-    subject: u64,
-    category: u32,
-    padding: u32,
-    owner: u64,
-}
-
-#[repr(C)]
-struct BulletDetonatePayload {
-    subject: u64,
-    cell: u64,
-    warhead: u64,
-}
-
-#[repr(C)]
-struct SuperWeaponLaunchPayload {
-    house: u64,
-    super_type: u64,
-    cell: u64,
-    generation: u64,
-}
-
-#[repr(C)]
-struct ProjectileFramePayload {
-    subject: u64,
-    elapsed: i64,
-    x: i32,
-    y: i32,
-    z: i32,
-    padding: i32,
-}
-
-#[repr(C)]
-#[derive(Default)]
-struct ProjectileFrameResult {
-    flags: i32,
-    reserved: i32,
-    vx: i32,
-    vy: i32,
-    vz: i32,
-    reserved2: i32,
-    px: i32,
-    py: i32,
-    pz: i32,
-    reserved3: i32,
-    data0: u64,
-    data1: u64,
-    handled: u32,
-    padding: u32,
-}
-
-#[repr(C)]
-struct LaunchPayload {
-    // v0 prefix (bytes 0..48).
+fn legacy_launch_payload(
     subject: u64,
     source: u64,
     target: u64,
@@ -427,71 +325,35 @@ struct LaunchPayload {
     weapon_index: i32,
     warhead_index: i32,
     projectile_type_index: i32,
-    padding: i32,
-    // D8 append-only tail (bytes 48..80): wasm ProjectileSpec alignment.
-    data0: u64,
-    data1: u64,
-    flags: i32,
-    origin_x: i32,
-    origin_y: i32,
-    origin_z: i32,
-}
-
-impl LaunchPayload {
-    /// A v0-shaped Launch payload with the D8 tail zeroed (flags 0 = origin
-    /// not claimed absolute, data 0, origin [0, 0, 0]).
-    fn legacy(
-        subject: u64,
-        source: u64,
-        target: u64,
-        cell: u64,
-        weapon_index: i32,
-        warhead_index: i32,
-        projectile_type_index: i32,
-    ) -> Self {
-        Self {
-            subject,
-            source,
-            target,
-            cell,
-            weapon_index,
-            warhead_index,
-            projectile_type_index,
-            padding: 0,
-            data0: 0,
-            data1: 0,
-            flags: 0,
-            origin_x: 0,
-            origin_y: 0,
-            origin_z: 0,
-        }
+) -> LaunchPayload {
+    LaunchPayload {
+        subject,
+        source,
+        target,
+        cell,
+        weapon_index,
+        warhead_index,
+        projectile_type_index,
+        padding: 0,
+        data0: 0,
+        data1: 0,
+        flags: 0,
+        origin_x: 0,
+        origin_y: 0,
+        origin_z: 0,
     }
 }
 
-#[repr(C)]
-struct LaunchResult {
-    kind: i32,
-    point_count: i32,
-    speed: i64,
-    param0: i64,
-    param1: i64,
-    points: [i64; 48],
-    handled: u32,
-    padding: u32,
-}
-
-impl Default for LaunchResult {
-    fn default() -> Self {
-        Self {
-            kind: 0,
-            point_count: 0,
-            speed: 0,
-            param0: 0,
-            param1: 0,
-            points: [0; 48],
-            handled: 0,
-            padding: 0,
-        }
+fn empty_launch_result() -> LaunchResult {
+    LaunchResult {
+        kind: 0,
+        point_count: 0,
+        speed: 0,
+        param0: 0,
+        param1: 0,
+        points: [0; 48],
+        handled: 0,
+        padding: 0,
     }
 }
 
@@ -557,23 +419,23 @@ fn expected_chain_projectile(
     if alpha && expected.handled == 0 {
         if elapsed == 11 {
             expected.flags = 2;
-            expected.vx = 3 << 16;
-            expected.vy = 4 << 16;
-            expected.vz = 5 << 16;
-            expected.px = 111;
-            expected.py = 222;
-            expected.pz = 333;
+            expected.velocity_x = 3 << 16;
+            expected.velocity_y = 4 << 16;
+            expected.velocity_z = 5 << 16;
+            expected.position_x = 111;
+            expected.position_y = 222;
+            expected.position_z = 333;
             expected.data0 = 0x1234;
             expected.data1 = 0;
             expected.handled = 1;
         } else if elapsed == 12 {
             expected.flags = 1;
-            expected.vx = 7 << 16;
-            expected.vy = 8 << 16;
-            expected.vz = 9 << 16;
-            expected.px = 10;
-            expected.py = 20;
-            expected.pz = 30;
+            expected.velocity_x = 7 << 16;
+            expected.velocity_y = 8 << 16;
+            expected.velocity_z = 9 << 16;
+            expected.position_x = 10;
+            expected.position_y = 20;
+            expected.position_z = 30;
             expected.data0 = 0xAA;
             expected.data1 = 0xBB;
             expected.handled = 1;
@@ -581,14 +443,14 @@ fn expected_chain_projectile(
     }
     if beta && expected.handled != 0 && expected.flags == 2 {
         expected.flags |= 4;
-        expected.vy += 1 << 16;
-        expected.px = 444;
+        expected.velocity_y += 1 << 16;
+        expected.position_x = 444;
         expected.data1 = 0xBEEF;
         expected.handled = 1;
     }
     if gamma && expected.handled != 0 && (expected.flags & 4) != 0 {
-        expected.vz += 1 << 16;
-        expected.pz = 555;
+        expected.velocity_z += 1 << 16;
+        expected.position_z = 555;
         expected.data0 = 0x5678;
         expected.handled = 1;
     }
@@ -596,7 +458,7 @@ fn expected_chain_projectile(
 }
 
 fn expected_chain_launch(source: u64, alpha: bool, beta: bool, gamma: bool) -> LaunchResult {
-    let mut expected = LaunchResult::default();
+    let mut expected = empty_launch_result();
     if alpha && expected.handled == 0 {
         if source == 101 {
             expected.kind = 3;
@@ -727,7 +589,7 @@ fn probe_chain_projectile(runtime: &LoadedRuntime, elapsed: i64) -> (ProjectileF
 }
 
 fn probe_launch(runtime: &LoadedRuntime, mut payload: LaunchPayload) -> (LaunchResult, i32) {
-    let mut result = LaunchResult::default();
+    let mut result = empty_launch_result();
     let mut call = OreoHookCall {
         hook_id: 23,
         payload_size: std::mem::size_of::<LaunchPayload>() as u32,
@@ -743,7 +605,7 @@ fn probe_launch(runtime: &LoadedRuntime, mut payload: LaunchPayload) -> (LaunchR
 fn probe_chain_launch(runtime: &LoadedRuntime, source: u64) -> (LaunchResult, i32) {
     probe_launch(
         runtime,
-        LaunchPayload::legacy(7, source, 9, 0, -1, -1, -1),
+        legacy_launch_payload(7, source, 9, 0, -1, -1, -1),
     )
 }
 
@@ -1168,18 +1030,18 @@ fn run_one(
     println!(
         "ProjectileFrame -> status={projectile_status} flags={} v=({},{},{}) handled={}",
         projectile_result.flags,
-        projectile_result.vx,
-        projectile_result.vy,
-        projectile_result.vz,
+        projectile_result.velocity_x,
+        projectile_result.velocity_y,
+        projectile_result.velocity_z,
         projectile_result.handled
     );
     if has_projectile
         && (projectile_status != 0
             || projectile_result.handled != 1
             || projectile_result.flags != 2
-            || projectile_result.vx != 3 << 16
-            || projectile_result.vy != 4 << 16
-            || projectile_result.vz != 5 << 16
+            || projectile_result.velocity_x != 3 << 16
+            || projectile_result.velocity_y != 4 << 16
+            || projectile_result.velocity_z != 5 << 16
             || projectile_result.data0 != 0x1234)
     {
         println!("ProjectileFrame decision: FAIL");
@@ -1190,8 +1052,8 @@ fn run_one(
         return false;
     }
 
-    let mut launch_payload = LaunchPayload::legacy(7, 1, 9, 0, -1, -1, -1);
-    let mut launch_result = LaunchResult { ..Default::default() };
+    let mut launch_payload = legacy_launch_payload(7, 1, 9, 0, -1, -1, -1);
+    let mut launch_result = empty_launch_result();
     let mut launch_call = OreoHookCall {
         hook_id: 23,
         payload_size: std::mem::size_of::<LaunchPayload>() as u32,
@@ -1278,34 +1140,34 @@ fn run_one(
             println!(
                 "chain ProjectileFrame elapsed={elapsed} -> status={status} flags={} v=({},{},{}) p=({},{},{}) data=({:#x},{:#x}) handled={} expected_flags={} expected_v=({},{},{}) expected_p=({},{},{}) expected_data=({:#x},{:#x}) expected_handled={}",
                 actual.flags,
-                actual.vx,
-                actual.vy,
-                actual.vz,
-                actual.px,
-                actual.py,
-                actual.pz,
+                actual.velocity_x,
+                actual.velocity_y,
+                actual.velocity_z,
+                actual.position_x,
+                actual.position_y,
+                actual.position_z,
                 actual.data0,
                 actual.data1,
                 actual.handled,
                 expected.flags,
-                expected.vx,
-                expected.vy,
-                expected.vz,
-                expected.px,
-                expected.py,
-                expected.pz,
+                expected.velocity_x,
+                expected.velocity_y,
+                expected.velocity_z,
+                expected.position_x,
+                expected.position_y,
+                expected.position_z,
                 expected.data0,
                 expected.data1,
                 expected.handled
             );
             if status != 0
                 || actual.flags != expected.flags
-                || actual.vx != expected.vx
-                || actual.vy != expected.vy
-                || actual.vz != expected.vz
-                || actual.px != expected.px
-                || actual.py != expected.py
-                || actual.pz != expected.pz
+                || actual.velocity_x != expected.velocity_x
+                || actual.velocity_y != expected.velocity_y
+                || actual.velocity_z != expected.velocity_z
+                || actual.position_x != expected.position_x
+                || actual.position_y != expected.position_y
+                || actual.position_z != expected.position_z
                 || actual.data0 != expected.data0
                 || actual.data1 != expected.data1
                 || actual.handled != expected.handled
@@ -1392,12 +1254,12 @@ fn run_one(
             println!(
                 "M1 same-pack ProjectileFrame raw elapsed=50 (prior pack handled={has_chain_alpha}) -> status={status} flags={} v=({},{},{}) p=({},{},{}) data=({:#x},{:#x}) handled={} expected_flags=2 v=({},{},{}) p=(7,8,9) data=(0xd22,0xd23) handled=1",
                 actual.flags,
-                actual.vx,
-                actual.vy,
-                actual.vz,
-                actual.px,
-                actual.py,
-                actual.pz,
+                actual.velocity_x,
+                actual.velocity_y,
+                actual.velocity_z,
+                actual.position_x,
+                actual.position_y,
+                actual.position_z,
                 actual.data0,
                 actual.data1,
                 actual.handled,
@@ -1407,29 +1269,29 @@ fn run_one(
             );
             m1_ok &= status == 0
                 && actual.flags == 2
-                && actual.vx == 10 << 16
-                && actual.vy == 11 << 16
-                && actual.vz == 12 << 16
-                && actual.px == 7
-                && actual.py == 8
-                && actual.pz == 9
+                && actual.velocity_x == 10 << 16
+                && actual.velocity_y == 11 << 16
+                && actual.velocity_z == 12 << 16
+                && actual.position_x == 7
+                && actual.position_y == 8
+                && actual.position_z == 9
                 && actual.data0 == 0xD22
                 && actual.data1 == 0xD23
                 && actual.handled == 1;
         }
         // Hook 22 prior-handled: Alpha (flags 2) then Beta chains (flags 6,
-        // vy 5, px 444, data1 0xBEEF); Gamma clears instead of bumping vz/pz/data0.
+        // velocity_y 5, position_x 444, data1 0xBEEF); Gamma clears instead of bumping velocity_z/position_z/data0.
         if has_chain_alpha {
             let (actual, status) = probe_projectile(&runtime, M1_SUBJECT, 11);
             println!(
                 "M1 same-pack ProjectileFrame prior handled elapsed=11 -> status={status} flags={} v=({},{},{}) p=({},{},{}) data=({:#x},{:#x}) handled={} expected_flags=6 v=({},{},{}) p=(444,222,333) data=(0x1234,0xbeef) handled=1",
                 actual.flags,
-                actual.vx,
-                actual.vy,
-                actual.vz,
-                actual.px,
-                actual.py,
-                actual.pz,
+                actual.velocity_x,
+                actual.velocity_y,
+                actual.velocity_z,
+                actual.position_x,
+                actual.position_y,
+                actual.position_z,
                 actual.data0,
                 actual.data1,
                 actual.handled,
@@ -1439,12 +1301,12 @@ fn run_one(
             );
             m1_ok &= status == 0
                 && actual.flags == 6
-                && actual.vx == 3 << 16
-                && actual.vy == 5 << 16
-                && actual.vz == 5 << 16
-                && actual.px == 444
-                && actual.py == 222
-                && actual.pz == 333
+                && actual.velocity_x == 3 << 16
+                && actual.velocity_y == 5 << 16
+                && actual.velocity_z == 5 << 16
+                && actual.position_x == 444
+                && actual.position_y == 222
+                && actual.position_z == 333
                 && actual.data0 == 0x1234
                 && actual.data1 == 0xBEEF
                 && actual.handled == 1;
@@ -1454,7 +1316,7 @@ fn run_one(
         {
             let (actual, status) = probe_launch(
                 &runtime,
-                LaunchPayload::legacy(M1_SUBJECT, 150, 0, 0, -1, -1, -1),
+                legacy_launch_payload(M1_SUBJECT, 150, 0, 0, -1, -1, -1),
             );
             println!(
                 "M1 same-pack Launch raw source=150 (prior pack handled={has_chain_alpha}) -> status={status} kind={} points={} speed={} p0={} p1={} pts0..3={:?} handled={} expected_kind=3 points=1 speed=65536 p0=0 p1=0 pts0..3=[11, 22, 33] handled=1",
@@ -1482,7 +1344,7 @@ fn run_one(
         if has_chain_alpha {
             let (actual, status) = probe_launch(
                 &runtime,
-                LaunchPayload::legacy(M1_SUBJECT, 101, 9, 0, -1, -1, -1),
+                legacy_launch_payload(M1_SUBJECT, 101, 9, 0, -1, -1, -1),
             );
             println!(
                 "M1 same-pack Launch prior handled source=101 -> status={status} kind={} points={} speed={} p0={} p1={} pts0..6={:?} handled={} expected_kind=3 points=2 speed=98304 p0=11 p1=33 pts0..6=[100, 200, 300, 450, 500, 600] handled=1",
@@ -1517,7 +1379,7 @@ fn run_one(
         {
             let (actual, status) = probe_launch(
                 &runtime,
-                LaunchPayload::legacy(M1_SUBJECT, 160, 0, 0, -1, -1, -1),
+                legacy_launch_payload(M1_SUBJECT, 160, 0, 0, -1, -1, -1),
             );
             println!(
                 "M2 same-pack Launch C1 points -> C2 Points=null + Handled=false source=160 -> status={status} kind={} points={} speed={} p0={} p1={} pts0..3={:?} handled={} expected_kind=3 points=1 speed=65536 p0=0 p1=0 pts0..3=[11, 22, 33] handled=1",
@@ -1541,7 +1403,7 @@ fn run_one(
         {
             let (actual, status) = probe_launch(
                 &runtime,
-                LaunchPayload::legacy(M1_SUBJECT, 161, 0, 0, -1, -1, -1),
+                legacy_launch_payload(M1_SUBJECT, 161, 0, 0, -1, -1, -1),
             );
             println!(
                 "M2 same-pack Launch C1 points -> C2 keeps array, changes Speed source=161 -> status={status} kind={} points={} speed={} p0={} p1={} pts0..6={:?} handled={} expected_kind=3 points=2 speed=98304 p0=0 p1=0 pts0..6=[11, 22, 33, 44, 55, 66] handled=1",
@@ -1644,7 +1506,7 @@ fn run_one(
             (0xD8BA_D000_0000_0006, "Parabola with 2 points"),
             (0xD8BA_D000_0000_0007, "negative PointCount -1"),
         ] {
-            let mut payload = LaunchPayload::legacy(7, 103, 9, 0, -1, -1, -1);
+            let mut payload = legacy_launch_payload(7, 103, 9, 0, -1, -1, -1);
             payload.data0 = magic;
             payload.flags = 1;
             let (result, status) = probe_launch(&runtime, payload);
@@ -1667,7 +1529,7 @@ fn run_one(
         // Raw PointCount 17 with 48 coordinates: the managed writeback clamps
         // the count to 16 so the result area stays a consistent 16-point
         // Bezier; Beta/Gamma decline it because Kind != 3.
-        let mut clamp_payload = LaunchPayload::legacy(7, 103, 9, 0, -1, -1, -1);
+        let mut clamp_payload = legacy_launch_payload(7, 103, 9, 0, -1, -1, -1);
         clamp_payload.data0 = 0xD8BA_D000_0000_0008;
         clamp_payload.flags = 1;
         let (clamped, status) = probe_launch(&runtime, clamp_payload);

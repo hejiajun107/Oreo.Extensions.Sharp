@@ -58,46 +58,8 @@ impl Default for OreoHookCall {
     }
 }
 
-pub type OreoStateWriteFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, data: *const u8, len: usize) -> i32>;
 
 
-pub type OreoFrameFn = Option<unsafe extern "C" fn(ctx: *mut c_void) -> i32>;
-pub type OreoRandomFn = Option<unsafe extern "C" fn(ctx: *mut c_void, lo: i32, hi: i32) -> i32>;
-pub type OreoLogFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, level: i32, utf8: *const u8, len: u32)>;
-pub type OreoGetFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, subject: u64, property: i32, out: *mut i64) -> i32>;
-pub type OreoSetFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, subject: u64, property: i32, value: i64) -> i32>;
-pub type OreoActionFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, action: i32, target: u64, value: i64, result: *mut i64) -> i32>;
-pub type OreoModifyFn = Option<
-    unsafe extern "C" fn(
-        ctx: *mut c_void,
-        subject: u64,
-        property: i32,
-        op: i32,
-        value: i64,
-        frames: i32,
-        source: u64,
-        group: i32,
-        result: *mut i64,
-    ) -> i32,
->;
-pub type OreoScenarioSeedFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, out: *mut u64) -> i32>;
-pub type OreoTypeScriptsFn = Option<
-    unsafe extern "C" fn(
-        ctx: *mut c_void,
-        kind: u32,
-        type_name_hash: u64,
-        out: *mut u8,
-        out_cap: u32,
-    ) -> i32,
->;
-pub type OreoSubjectExistsFn =
-    Option<unsafe extern "C" fn(ctx: *mut c_void, kind: u32, subject: u64) -> i32>;
 
 
 impl OreoHostApi {

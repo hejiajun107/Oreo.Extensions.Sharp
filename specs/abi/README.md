@@ -36,11 +36,17 @@ hand-written `extensions/src/Oreo.Extensions.Sdk/Abi.cs` is present.
 | Output | Contents |
 |---|---|
 | `extensions/src/Oreo.Extensions.Sdk.Raw/Raw/Abi.g.cs` | C# Raw assembly: enum, 3 constant classes, 41 structs, `OreoRawEncoding` bit-pack/encode/decode helpers, `OreoRawAbiLayout.Verify()` size/offset self-check |
-| `ext-native/src/abi_layout_generated.rs` | Rust wire definitions for the 5 core ABI structs (public fields in the standalone loader crate) + 46 compile-time size/offset assertions |
+| `ext-native/src/abi_layout_generated.rs` | Rust wire definitions for all 19 Rust-present ABI structs (public fields in the standalone loader crate; reused by `ext_probe` for its 14 payload/result views) + 137 compile-time size/offset assertions |
 | `ext-coreclr-bridge/src/abi_layout_generated.rs` | Same 5 generated Rust wire definitions + assertions for the CoreCLR bridge |
 | `Oreo/src/sim/abi_layout_generated.rs` | All 19 generated Rust wire definitions (engine-side private fields, core derives) + 137 compile-time size/offset assertions |
 
-Total Rust assertions: **229** (29 sizes + 200 field offsets); all are evaluated
+Generated Rust function-pointer aliases (Round 54): 11 public aliases per
+loader/bridge crate (`OreoStateWriteFn`, `OreoFrameFn`, ... from
+`schema.rust_aliases`) and 11 engine-side private aliases (`StateWriteFn`,
+`FrameFn`, ...). No hand-written cross-ABI type aliases remain in the three
+crates.
+
+Total Rust assertions: **320** (43 sizes + 277 field offsets); all are evaluated
 at compile time when each generated file is `include!`d at module scope.
 
 ## Hand-written semantic layer
@@ -53,10 +59,12 @@ Only these stay hand-written:
   `MapCell`, `ObjectType`, ...), which call generated `OreoRawEncoding`;
 - Rust loader/host/bridge logic, Hook call sites/timing and tests.
 
-Rust function-pointer aliases (`FrameFn`/`OreoFrameFn`, ...) and the small
-`impl Default`/`impl OreoHostApi` methods remain hand-written glue; the struct
-layouts that embed them are generated from the schema and guarded by the
-generated assertions.
+Only small `impl Default for OreoHookCall` / `impl OreoHostApi` methods and
+loader/host/bridge/test logic remain hand-written; struct layouts, function
+pointer aliases, constants and `ext_probe`'s payload/result views all come from
+the schema. `ext-native/tests/loader_fixtures.rs` intentionally embeds a tiny
+ABI mirror in an independently compiled cdylib fixture string (test-only,
+self-contained with its own size assertions).
 
 ## Raw isolation (review #12)
 
