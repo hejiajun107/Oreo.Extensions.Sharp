@@ -131,6 +131,7 @@ pub struct OreoHostApi {
     pub modify: OreoModifyFn,
     pub scenario_seed: OreoScenarioSeedFn,
     pub type_scripts: OreoTypeScriptsFn,
+    pub subject_exists: OreoSubjectExistsFn,
 }
 
 pub type OreoScenarioSeedFn =
@@ -138,11 +139,14 @@ pub type OreoScenarioSeedFn =
 pub type OreoTypeScriptsFn = Option<
     unsafe extern "C" fn(
         ctx: *mut c_void,
+        kind: u32,
         type_name_hash: u64,
         out: *mut u8,
         out_cap: u32,
     ) -> i32,
 >;
+pub type OreoSubjectExistsFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, kind: u32, subject: u64) -> i32>;
 
 type DescribeFn = unsafe extern "C" fn() -> *const OreoRuntimeDescriptor;
 type InitializeFn = unsafe extern "C" fn(*mut OreoHostApi, *const u8, usize) -> i32;

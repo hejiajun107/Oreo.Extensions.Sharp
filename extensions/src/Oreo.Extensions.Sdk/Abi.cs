@@ -172,21 +172,27 @@ public struct TechnoLateUpdateCall
 public struct AnimUpdateCall
 {
     public ulong Subject;
+    /// <summary>Round 49: FNV-1a 64-bit hash of the anim type name (hook Reserved0).</summary>
+    public ulong TypeNameHash;
 }
 
 public struct AnimLateUpdateCall
 {
     public ulong Subject;
+    public ulong TypeNameHash;
 }
 
 public struct BulletUpdateCall
 {
     public ulong Subject;
+    /// <summary>Round 49: FNV-1a 64-bit hash of the projectile type name (hook Reserved0).</summary>
+    public ulong TypeNameHash;
 }
 
 public struct BulletLateUpdateCall
 {
     public ulong Subject;
+    public ulong TypeNameHash;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -215,6 +221,8 @@ public struct SuperWeaponLaunchCall
     public ulong SuperType;
     public ulong Cell;
     public ulong Generation;
+    /// <summary>Round 49: FNV-1a 64-bit hash of the superweapon type name (hook Reserved0).</summary>
+    public ulong TypeNameHash;
 }
 
 public struct TechnoPutCall
@@ -542,7 +550,14 @@ public unsafe struct OreoHostApi
     /// callback is refused. If the output buffer is null or too small, nothing
     /// is written and the required length is returned.
     /// </summary>
-    public delegate* unmanaged[Cdecl]<IntPtr, ulong, byte*, uint, int> TypeScripts;
+    public delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, byte*, uint, int> TypeScripts;
+    /// <summary>
+    /// Round 49 additive callback: tests whether a subject handle still exists
+    /// for kind 0=Techno, 1=Anim, 2=Projectile(Bullet); returns 1 alive, 0
+    /// gone, or a negative/refused status (2 no world, 7 over-depth/refused).
+    /// Used by the auto script host's FrameEnd sweep over scripted handles only.
+    /// </summary>
+    public delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, int> SubjectExists;
 }
 
 /// <summary>Property ids shared with the API schema (schema v0).</summary>

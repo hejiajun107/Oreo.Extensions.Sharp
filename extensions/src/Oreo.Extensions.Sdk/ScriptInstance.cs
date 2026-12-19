@@ -159,6 +159,19 @@ public sealed class ScriptManager
         ArgumentNullException.ThrowIfNull(context);
         if (!context.TryGetTypeScripts(typeNameHash, out var names))
             return 0;
+        return SyncFromPlan(handle, names, context);
+    }
+
+    /// <summary>
+    /// Round 49: mounts/reconciles scripts from an already-resolved INI
+    /// Scripts= name list (used by the auto script host's cached per-type
+    /// plans). Same duplicate/unknown/fault and type-mounted reconciliation
+    /// semantics as <see cref="SyncFromRules(ulong, ulong, ExtensionContext)"/>.
+    /// </summary>
+    public int SyncFromPlan(ulong handle, IReadOnlyList<string> names, ExtensionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(names);
         var desired = new List<string>();
         var desiredSet = new HashSet<string>(StringComparer.Ordinal);
         foreach (var raw in names)
@@ -214,6 +227,19 @@ public sealed class ScriptManager
         }
         _typeMounted[handle] = desiredSet;
         return attached;
+    }
+
+    /// <summary>Round 49: handles with at least one currently attached script (for auto-host state restore).</summary>
+    public List<ulong> AttachedHandles()
+    {
+        var handles = new List<ulong>();
+        foreach (var pair in _handles)
+        {
+            if (pair.Value.Attached.Count > 0)
+                handles.Add(pair.Key);
+        }
+        handles.Sort();
+        return handles;
     }
 
     public bool Attach(ulong handle, OreoScript script, ExtensionContext context)
@@ -504,6 +530,7 @@ public sealed class ScriptManager
         Faulted = version >= 2 ? reader.ReadInt32() : 0;
         ClearPending();
         var seenAttached = new HashSet<(ulong Handle, string ScriptId)>();
+        var mountedOnRestore = new HashSet<(ulong Handle, string ScriptId)>();
         var count = reader.ReadInt32();
         if (count < 0)
             throw new InvalidDataException("negative script entry count");
@@ -522,20 +549,28 @@ public sealed class ScriptManager
             {
                 RestoreScriptState(existing, bytes);
                 seenAttached.Add((handle, scriptId));
+                if (_typeMounted.TryGetValue(handle, out var liveMounted) && liveMounted.Contains(scriptId))
+                    mountedOnRestore.Add((handle, scriptId));
             }
             else
             {
                 Func<OreoScript>? factory = null;
+                var viaGeneratedRegistry = false;
                 if (_scriptFactories.TryGetValue(scriptId, out var localFactory))
                     factory = localFactory;
                 else if (OreoScriptRegistry.TryGetFactory(scriptId, out var registeredFactory))
+                {
                     factory = registeredFactory;
+                    viaGeneratedRegistry = true;
+                }
                 if (factory != null)
                 {
                     var restored = CreateRestoredScript(handle, scriptId, factory, bytes, context);
                     entry.Attached[scriptId] = restored;
                     _attachedCount += 1;
                     seenAttached.Add((handle, scriptId));
+                    if (viaGeneratedRegistry)
+                        mountedOnRestore.Add((handle, scriptId));
                 }
                 else
                 {
@@ -546,12 +581,13 @@ public sealed class ScriptManager
             }
         }
         ReconcileStaleAttached(seenAttached);
-        // Round 47: restored attached entries are treated as type-mounted so a
-        // later Scripts= reconciliation (e.g. conversion after load) can detach
-        // scripts that are no longer listed by the new type. Pending entries
-        // are attached later by SyncFromRules and become type-mounted there.
+        // Round 47/49: scripts restored through the generated [OreoScript]
+        // registry (and live entries already known to be type-mounted) remain
+        // type-mounted so Scripts= reconciliation after load can detach them
+        // on conversion. Local manual BindScript/BindType/Attach scripts are
+        // NOT marked type-mounted (QA Round49 F3).
         _typeMounted.Clear();
-        foreach (var (handle, scriptId) in seenAttached)
+        foreach (var (handle, scriptId) in mountedOnRestore)
         {
             if (!_typeMounted.TryGetValue(handle, out var mounted))
             {

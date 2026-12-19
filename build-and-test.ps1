@@ -47,7 +47,7 @@ foreach ($action in $apiSchema.actions) {
         throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in Abi.cs"
     }
 }
-foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix') {
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories') {
     $proj = Join-Path $root "extensions\samples\$p"
     Push-Location $proj
     dotnet publish -c Release -r win-x64 --nologo

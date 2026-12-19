@@ -104,8 +104,12 @@ public partial class TypedMatrixProbeComponent : OreoExtensionBase
 
         if (Stage == 1 && unchecked((ulong)MainSubject) == subject)
         {
-            if (tank.Health == 282 && tank.Mission == MissionType.AreaGuard)
-                Verified = 1;
+            // Gate Kill on the committed typed readbacks: if Health or Mission
+            // is wrong, abort and leave the main tank alive so the Rust test's
+            // removal assertion fails loudly.
+            if (tank.Health != 282 || tank.Mission != MissionType.AreaGuard)
+                return;
+            Verified = 1;
             tank.Kill();
             Stage = 2;
             return;

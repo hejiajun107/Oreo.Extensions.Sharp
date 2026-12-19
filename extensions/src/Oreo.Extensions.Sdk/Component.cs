@@ -123,18 +123,25 @@ public sealed unsafe partial class ExtensionContext
     }
 
     /// <summary>
-    /// Round 47: reads an object type's INI <c>Scripts=</c> list from the
-    /// engine's rules catalog by type-name FNV-1a hash (authored order,
-    /// duplicates preserved). Returns false when the host lacks the
-    /// TypeScripts callback, the rules/type are unavailable, or the call is
-    /// made outside a hook world.
+    /// Round 47/49: reads a type's INI <c>Scripts=</c> list from the engine's
+    /// rules catalog by type-name FNV-1a hash (authored order, duplicates
+    /// preserved). This overload reads the object/Techno catalog (kind 0).
+    /// Returns false when the host lacks the TypeScripts callback, the
+    /// rules/type are unavailable, or the call is outside a hook world.
     /// </summary>
     public bool TryGetTypeScripts(ulong typeNameHash, out string[] scripts)
+        => TryGetTypeScripts((uint)ScriptHostKind.Object, typeNameHash, out scripts);
+
+    /// <summary>Round 49: reads the Scripts= catalog for a subject kind (Object/Anim/Projectile/SuperWeapon).</summary>
+    public bool TryGetTypeScripts(ScriptHostKind kind, ulong typeNameHash, out string[] scripts)
+        => TryGetTypeScripts((uint)kind, typeNameHash, out scripts);
+
+    private bool TryGetTypeScripts(uint kind, ulong typeNameHash, out string[] scripts)
     {
         scripts = Array.Empty<string>();
         if (_host == null || _host->TypeScripts == null)
             return false;
-        var required = _host->TypeScripts(_host->Ctx, typeNameHash, null, 0);
+        var required = _host->TypeScripts(_host->Ctx, kind, typeNameHash, null, 0);
         if (required < 0) return false;
         if (required == 0) return true;
         var buffer = new byte[required];
@@ -142,6 +149,7 @@ public sealed unsafe partial class ExtensionContext
         {
             var written = _host->TypeScripts(
                 _host->Ctx,
+                kind,
                 typeNameHash,
                 outPtr,
                 (uint)buffer.Length);
@@ -151,6 +159,21 @@ public sealed unsafe partial class ExtensionContext
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries);
             return true;
         }
+    }
+
+    /// <summary>
+    /// Round 49: tests whether a subject handle still exists (0=Techno,
+    /// 1=Anim, 2=Projectile/Bullet). Returns false when the host lacks the
+    /// SubjectExists callback or refuses the read.
+    /// </summary>
+    public bool TrySubjectExists(uint kind, ulong subject, out bool exists)
+    {
+        exists = false;
+        if (_host == null || _host->SubjectExists == null) return false;
+        var status = _host->SubjectExists(_host->Ctx, kind, subject);
+        if (status < 0) return false;
+        exists = status != 0;
+        return true;
     }
 
     public void Log(string text)
