@@ -756,8 +756,14 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        }");
         sb.AppendLine("                        // D11 whole-pack handled latch: once any component in this pack handled the Hook, a later");
         sb.AppendLine("                        // component clearing its copy of Handled must not swallow the earlier proposal.");
+        sb.AppendLine("                        // M2 same-pack points: a component setting Points=null means 'keep the accumulated points',");
+        sb.AppendLine("                        // including points supplied by an earlier component of this same pack (native Result->Handled is");
+        sb.AppendLine("                        // still 0 until this pack writes back). Track the latest non-null array and restore it before");
+        sb.AppendLine("                        // validation/writeback so only a proposal with no accumulated points at all is rejected.");
         sb.AppendLine("                        bool handledEver = managed.Handled;");
-        sb.AppendLine("                        foreach (var c in comps) { if (c is OreoExtensionBase b) { b.OnLaunch(ref managed); handledEver |= managed.Handled; } }");
+        sb.AppendLine("                        long[]? accumulatedPoints = managed.Points;");
+        sb.AppendLine("                        foreach (var c in comps) { if (c is OreoExtensionBase b) { b.OnLaunch(ref managed); if (managed.Points != null) accumulatedPoints = managed.Points; handledEver |= managed.Handled; } }");
+        sb.AppendLine("                        if (managed.Points == null && accumulatedPoints != null) managed.Points = accumulatedPoints;");
         sb.AppendLine("                        // A non-handling pack keeps the accumulated baseline untouched; a handling pack writes its proposal.");
         sb.AppendLine("                        if (hasResult && handledEver)");
         sb.AppendLine("                        {");
@@ -774,7 +780,7 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                            }");
         sb.AppendLine("                            else if (((LaunchResult*)call->Result)->Handled == 0)");
         sb.AppendLine("                            {");
-        sb.AppendLine("                                // Points == null keeps an earlier handled pack's accumulated points; a first handler has none to keep.");
+        sb.AppendLine("                                // Points == null keeps accumulated points from an earlier handled pack or an earlier component of this pack; a proposal with no accumulated points has none to keep.");
         sb.AppendLine("                                return (int)OreoStatus.InvalidArgument;");
         sb.AppendLine("                            }");
         sb.AppendLine("                            var result = (LaunchResult*)call->Result;");
@@ -1004,3 +1010,4 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("}");
     }
 }
+

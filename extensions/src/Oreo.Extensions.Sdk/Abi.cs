@@ -548,6 +548,13 @@ public static class OreoProperty
     public const int Ammo = 16;
     public const int Cloaked = 25;
     public const int TypeNameHash = 26;
+    /// <summary>
+    /// Read-only house credit balance (append-only schema id 82; same numeric
+    /// id as wasm-ext's house Money). Subject is a house reference
+    /// (bit 47 + house registration index), not an object handle. Pending
+    /// AddMoney commands are visible only after the safe-point drain.
+    /// </summary>
+    public const int Money = 82;
     public const int ArmorMultiplier = 38;
     public const int FirepowerMultiplier = 39;
     public const int SpeedMultiplier = 40;

@@ -96,6 +96,7 @@ if (-not (Select-String -Path $outChainB -Pattern 'D11 chain probe alpha=False b
 # M1: Beta (C1 of Pack.ChainB) handles raw inputs and Gamma (C2) clears its
 # Handled copy; the pack must still write the decision/proposal back.
 if (-not (Select-String -Path $outChainB -Pattern 'M1 same-pack handled latch \(prior pack handled=False\): PASS' -Quiet)) { throw 'chain pack B probe did not run the M1 same-pack handled latch checks' }
+if (-not (Select-String -Path $outChainB -Pattern 'M2 same-pack Points=null retention: PASS' -Quiet)) { throw 'chain pack B probe did not run the M2 same-pack Launch Points=null retention checks' }
 
 $manifestAll = Join-Path $root 'extensions\samples\manifest.all.json'
 $out3 = Join-Path $artifacts 'probe-manifest-all.txt'
@@ -339,6 +340,7 @@ if (-not (Select-String -Path $outChainBridge -Pattern 'D11 chain probe alpha=Tr
 if (-not (Select-String -Path $outChainBridge -Pattern 'M1 same-pack handled latch \(prior pack handled=True\): PASS' -Quiet)) { throw 'chain bridge did not run the M1 same-pack handled latch checks' }
 if (-not (Select-String -Path $outChainBridge -Pattern 'D8 launch payload: PASS' -Quiet)) { throw 'chain bridge did not run the D8 Launch payload checks' }
 if (-not (Select-String -Path $outChainBridge -Pattern 'D8 launch result validation: PASS' -Quiet)) { throw 'chain bridge did not run the D8 Launch result validation checks' }
+if (-not (Select-String -Path $outChainBridge -Pattern 'M2 same-pack Points=null retention: PASS' -Quiet)) { throw 'chain bridge did not run the M2 same-pack Launch Points=null retention checks' }
 if (-not (Select-String -Path $outChainBridge -Pattern 'save/load determinism: PASS' -Quiet)) { throw 'chain bridge state did not roundtrip' }
 if (Select-String -Path $outChainBridge -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked through chain CoreCLR bridge' }
 

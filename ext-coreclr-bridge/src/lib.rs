@@ -700,7 +700,11 @@ fn load_bridge() -> Result<Bridge, String> {
 ///
 /// `oreo_ext_last_error()` hands out a raw pointer. To keep every pointer it
 /// ever returned valid for the process lifetime, replaced/cleared messages are
-/// moved to `retired` instead of being dropped.
+/// moved to `retired` instead of being dropped. The history is bounded by the
+/// number of *distinct* messages ever observed: repeated failures with the
+/// same message reuse the existing `CString` without allocating or growing
+/// `retired`, and revisiting a retired message swaps its existing allocation
+/// back into `current` (preserving every pointer already handed out).
 struct LastErrorState {
     current: Option<CString>,
     retired: Vec<CString>,
@@ -712,30 +716,59 @@ static LAST_ERROR: Mutex<LastErrorState> = Mutex::new(LastErrorState {
 });
 static LAST_ERROR_POISONED: &[u8] = b"oreo coreclr bridge last_error state is poisoned\0";
 
-fn normalize_error(error: &str) -> CString {
-    // The exported message is a C string; replace any embedded NUL instead of
-    // panicking or truncating unexpectedly.
-    let sanitized = if error.contains('\0') {
-        error.replace('\0', " ")
+/// The exported message is a C string; replace any embedded NUL instead of
+/// panicking or truncating unexpectedly. Borrows unchanged messages so a
+/// repeated failure performs no allocation before the equality checks.
+fn sanitize_error(error: &str) -> std::borrow::Cow<'_, str> {
+    if error.contains('\0') {
+        std::borrow::Cow::Owned(error.replace('\0', " "))
     } else {
-        error.to_string()
-    };
-    CString::new(sanitized)
+        std::borrow::Cow::Borrowed(error)
+    }
+}
+
+fn normalize_error(error: &str) -> CString {
+    CString::new(sanitize_error(error).as_ref())
         .unwrap_or_else(|_| CString::new("oreo coreclr bridge failed to load").unwrap())
 }
 
 fn record_last_error(error: &str) {
-    let message = normalize_error(error);
+    let sanitized = sanitize_error(error);
+    let bytes = sanitized.as_bytes();
     // Recover the data from a poisoned lock: reporting the newest load error
     // must keep working even after an unrelated panic poisoned the mutex.
     let mut state = match LAST_ERROR.lock() {
         Ok(state) => state,
         Err(poisoned) => poisoned.into_inner(),
     };
-    if let Some(previous) = state.current.take() {
+    // Same as the current message: reuse it. Repeated retries of one failure
+    // (the common case) allocate nothing and never touch `retired`.
+    if state
+        .current
+        .as_ref()
+        .is_some_and(|current| current.as_bytes() == bytes)
+    {
+        return;
+    }
+    // A message that was current before (or was replaced/cleared) already has
+    // a stable allocation: move it back instead of creating a duplicate. Any
+    // pointer returned for it keeps pointing at the same live buffer.
+    if let Some(index) = state
+        .retired
+        .iter()
+        .position(|retired| retired.as_bytes() == bytes)
+    {
+        let reused = state.retired.swap_remove(index);
+        if let Some(previous) = state.current.replace(reused) {
+            state.retired.push(previous);
+        }
+        return;
+    }
+    // A genuinely new message: allocate once and retire the previous one.
+    let message = normalize_error(error);
+    if let Some(previous) = state.current.replace(message) {
         state.retired.push(previous);
     }
-    state.current = Some(message);
 }
 
 /// A successful load (or a successful retry) leaves no outstanding error.
@@ -1205,6 +1238,165 @@ mod tests {
             .to_str()
             .expect("bridge last_error must be valid UTF-8")
             .to_owned()
+    }
+
+    /// Reset the process-global error state between lifecycle tests (callers
+    /// hold `ENV_LOCK`, which serializes every test that touches it).
+    fn reset_last_error_state() {
+        let mut state = LAST_ERROR
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.current = None;
+        state.retired.clear();
+    }
+
+    /// `(current message, retired messages)` used to assert storage bounds.
+    fn last_error_state_snapshot() -> (Option<String>, Vec<String>) {
+        let state = LAST_ERROR
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        (
+            state
+                .current
+                .as_ref()
+                .map(|message| message.to_string_lossy().into_owned()),
+            state
+                .retired
+                .iter()
+                .map(|message| message.to_string_lossy().into_owned())
+                .collect(),
+        )
+    }
+
+    /// QA m2: retrying the same failing load 1000 times must reuse the existing
+    /// message allocation and leave `retired` empty. Clearing and observing the
+    /// same failure again reuses that stable allocation too, so every pointer
+    /// previously returned through `oreo_ext_last_error()` remains valid.
+    #[test]
+    fn identical_repeated_failures_reuse_message_without_growing_history() {
+        let _lock = lock_env();
+        reset_last_error_state();
+        let error = "repeated failure: managed pack is still missing";
+
+        assert!(settle_bridge_load(Err(error.to_string())).is_err());
+        let pointer = oreo_ext_last_error();
+        assert_eq!(exported_last_error_string(), error);
+        assert_eq!(
+            last_error_state_snapshot(),
+            (Some(error.to_string()), Vec::new())
+        );
+
+        for attempt in 0..1000 {
+            assert!(
+                settle_bridge_load(Err(error.to_string())).is_err(),
+                "retry {attempt} reports failure"
+            );
+        }
+        assert_eq!(
+            oreo_ext_last_error(),
+            pointer,
+            "identical repeated failures must reuse the same CString allocation"
+        );
+        assert_eq!(exported_last_error_string(), error);
+        assert_eq!(
+            last_error_state_snapshot(),
+            (Some(error.to_string()), Vec::new()),
+            "repeated identical failures must not grow the retired history"
+        );
+
+        // clear -> same failure again moves the one existing allocation back
+        // from retired into current instead of allocating a second copy.
+        clear_last_error();
+        assert_eq!(exported_last_error_string(), "");
+        assert_eq!(
+            last_error_state_snapshot(),
+            (None, vec![error.to_string()])
+        );
+        record_last_error(error);
+        assert_eq!(
+            oreo_ext_last_error(),
+            pointer,
+            "the previously returned pointer is reused, hence still valid"
+        );
+        assert_eq!(exported_last_error_string(), error);
+        assert_eq!(
+            last_error_state_snapshot(),
+            (Some(error.to_string()), Vec::new()),
+            "a single distinct message needs no retired storage once current"
+        );
+    }
+
+    /// QA m2: alternating between two distinct failures allocates each message
+    /// once. Thousands of A/B retries keep `retired.len() == 1` and every
+    /// pointer handed out for A or B stays valid and stable.
+    #[test]
+    fn alternating_failures_are_bounded_and_reuse_stable_pointers() {
+        let _lock = lock_env();
+        reset_last_error_state();
+        let error_a = "failure A: bridge hostfxr missing";
+        let error_b = "failure B: managed pack runtimeconfig missing";
+
+        record_last_error(error_a);
+        let pointer_a = oreo_ext_last_error();
+        assert_eq!(exported_last_error_string(), error_a);
+        record_last_error(error_b);
+        let pointer_b = oreo_ext_last_error();
+        assert_ne!(pointer_a, pointer_b);
+        assert_eq!(exported_last_error_string(), error_b);
+        assert_eq!(
+            last_error_state_snapshot(),
+            (Some(error_b.to_string()), vec![error_a.to_string()])
+        );
+
+        for _ in 0..500 {
+            record_last_error(error_a);
+            assert_eq!(
+                oreo_ext_last_error(),
+                pointer_a,
+                "A reuses the allocation already handed out for A"
+            );
+            assert_eq!(
+                last_error_state_snapshot(),
+                (Some(error_a.to_string()), vec![error_b.to_string()]),
+                "A/B cycling must not grow retired"
+            );
+            record_last_error(error_b);
+            assert_eq!(
+                oreo_ext_last_error(),
+                pointer_b,
+                "B reuses the allocation already handed out for B"
+            );
+            assert_eq!(
+                last_error_state_snapshot(),
+                (Some(error_b.to_string()), vec![error_a.to_string()]),
+                "retired holds exactly the one other distinct message"
+            );
+        }
+        // Both pointers returned before the 1000 alternating retries still
+        // resolve to their original messages.
+        assert_eq!(
+            unsafe { CStr::from_ptr(pointer_a) }.to_str().unwrap(),
+            error_a
+        );
+        assert_eq!(
+            unsafe { CStr::from_ptr(pointer_b) }.to_str().unwrap(),
+            error_b
+        );
+
+        // A successful load clears current while keeping the stable allocations
+        // valid; a later failure still exposes the newest (B) message.
+        clear_last_error();
+        assert_eq!(exported_last_error_string(), "");
+        assert_eq!(
+            unsafe { CStr::from_ptr(pointer_a) }.to_str().unwrap(),
+            error_a
+        );
+        assert_eq!(
+            unsafe { CStr::from_ptr(pointer_b) }.to_str().unwrap(),
+            error_b
+        );
+        record_last_error(error_b);
+        assert_eq!(oreo_ext_last_error(), pointer_b);
     }
 
     /// D6/M2: a failed load followed by a different failure must expose the

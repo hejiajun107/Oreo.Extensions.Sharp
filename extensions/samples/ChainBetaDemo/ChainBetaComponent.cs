@@ -122,6 +122,33 @@ public partial class ChainBetaComponent : OreoExtensionBase
 
     public override void OnLaunch(ref LaunchCall call)
     {
+        // M2 same-pack points retention: under the opaque probe subject Beta
+        // (C1) supplies the points and handles; Gamma (C2) either clears
+        // Handled and sets Points=null (Source 160: the generator must restore
+        // Beta's accumulated array) or keeps the array and only changes Speed
+        // (Source 161). These sources are not handled by Alpha.
+        if (!call.Handled && call.Subject == SamePackClearSubject
+            && (call.Source == 160 || call.Source == 161))
+        {
+            call.Kind = 3; // waypoints
+            call.PointCount = call.Source == 160 ? 1 : 2;
+            call.Speed = 65536;
+            call.Param0 = 0;
+            call.Param1 = 0;
+            var retained = new long[48];
+            retained[0] = 11;
+            retained[1] = 22;
+            retained[2] = 33;
+            if (call.Source == 161)
+            {
+                retained[3] = 44;
+                retained[4] = 55;
+                retained[5] = 66;
+            }
+            call.Points = retained;
+            call.Handled = true;
+            return;
+        }
         if (!call.Handled && call.Subject == SamePackClearSubject && call.Source == 150)
         {
             // Raw launch under the probe subject: one waypoint at (11,22,33)

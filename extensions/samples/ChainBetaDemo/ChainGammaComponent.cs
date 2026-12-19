@@ -107,6 +107,23 @@ public partial class ChainGammaComponent : OreoExtensionBase
     public override void OnLaunch(ref LaunchCall call)
     {
         var points = call.Points;
+        if (call.Handled && call.Subject == ChainBetaComponent.SamePackClearSubject
+            && call.Source == 160)
+        {
+            // M2 C2 drops its managed Points reference and clears Handled.
+            // Beta's accumulated array must survive as the written proposal.
+            call.Points = null;
+            call.Handled = false;
+            return;
+        }
+        if (call.Handled && call.Subject == ChainBetaComponent.SamePackClearSubject
+            && call.Source == 161)
+        {
+            // M2 C2 keeps Beta's array (Points untouched) and only raises Speed.
+            call.Speed = 98304;
+            call.Handled = true;
+            return;
+        }
         if (call.Handled && call.Subject == ChainBetaComponent.SamePackClearSubject)
         {
             // M1 C2 clear: leave Beta's accumulated proposal (raw Source 150,
@@ -119,4 +136,5 @@ public partial class ChainGammaComponent : OreoExtensionBase
         call.Param0 = 12;
         call.Handled = true;
     }
+
 }

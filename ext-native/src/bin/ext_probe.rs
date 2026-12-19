@@ -1506,6 +1506,65 @@ fn run_one(
             return false;
         }
         println!("M1 same-pack handled latch (prior pack handled={has_chain_alpha}): PASS");
+
+        // QA M2: same-pack C1 (Beta) supplies Points; C2 (Gamma) sets
+        // Points=null. Native Result->Handled is still 0 inside this pack, so
+        // the generated dispatch must restore Beta's accumulated array before
+        // validation/writeback instead of rejecting it.
+        let mut m2_ok = true;
+        {
+            let (actual, status) = probe_launch(
+                &runtime,
+                LaunchPayload::legacy(M1_SUBJECT, 160, 0, 0, -1, -1, -1),
+            );
+            println!(
+                "M2 same-pack Launch C1 points -> C2 Points=null + Handled=false source=160 -> status={status} kind={} points={} speed={} p0={} p1={} pts0..3={:?} handled={} expected_kind=3 points=1 speed=65536 p0=0 p1=0 pts0..3=[11, 22, 33] handled=1",
+                actual.kind,
+                actual.point_count,
+                actual.speed,
+                actual.param0,
+                actual.param1,
+                &actual.points[..3],
+                actual.handled
+            );
+            m2_ok &= status == 0
+                && actual.kind == 3
+                && actual.point_count == 1
+                && actual.speed == 65536
+                && actual.param0 == 0
+                && actual.param1 == 0
+                && actual.points[..3] == [11i64, 22, 33][..]
+                && actual.handled == 1;
+        }
+        {
+            let (actual, status) = probe_launch(
+                &runtime,
+                LaunchPayload::legacy(M1_SUBJECT, 161, 0, 0, -1, -1, -1),
+            );
+            println!(
+                "M2 same-pack Launch C1 points -> C2 keeps array, changes Speed source=161 -> status={status} kind={} points={} speed={} p0={} p1={} pts0..6={:?} handled={} expected_kind=3 points=2 speed=98304 p0=0 p1=0 pts0..6=[11, 22, 33, 44, 55, 66] handled=1",
+                actual.kind,
+                actual.point_count,
+                actual.speed,
+                actual.param0,
+                actual.param1,
+                &actual.points[..6],
+                actual.handled
+            );
+            m2_ok &= status == 0
+                && actual.kind == 3
+                && actual.point_count == 2
+                && actual.speed == 98304
+                && actual.param0 == 0
+                && actual.param1 == 0
+                && actual.points[..6] == [11i64, 22, 33, 44, 55, 66][..]
+                && actual.handled == 1;
+        }
+        if !m2_ok {
+            println!("M2 same-pack Points=null retention: FAIL");
+            return false;
+        }
+        println!("M2 same-pack Points=null retention: PASS");
     }
 
     // D8: the appended Launch payload tail (Data0/Data1/Flags/OriginX/Y/Z) is
