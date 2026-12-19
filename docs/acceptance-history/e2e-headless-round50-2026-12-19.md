@@ -48,5 +48,4 @@ e2e-headless: credits baseline={"Player":0,"Neutral":0,"Special":0} native={"Pla
 
 - `e2e-headless.ps1` → **`HEADLESS REAL-DATA E2E PASSED`**（见上）。
 - `build-and-test.ps1`（加入 `Pack.E2EProbe` / `Pack.CoreClr.E2EProbe`）→ `ALL BUILD AND PROBE CHECKS PASSED`（`artifacts/round50-build-and-test.log`；含 14 个 NativeAOT packs、CoreCLR E2EProbe build、bridge 13、ext-native 7+7+6、UI 116/0）。
-- 全量 `test-engine.ps1 -Full`：Round50 未改 core 模拟逻辑与默认测试（只新增 core bin、probe packs、脚本/文档），沿用 Round49 的 **6508 passed / 11 WAIVED failed / 605 ignored = 7124 total**；新增测试未加入默认全量，E2E 为独立脚本。
-
+- 全量 `test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`：**6508 passed / 11 WAIVED failed / 605 ignored = 7124 total**（`artifacts/round50-test-engine.log`）；Pack.All 组 41、typed facade、Round47 native/CoreCLR、typed_action_matrix、script_categories_auto_host 全部通过。E2E 为独立脚本（需要 Full-Win64 retail 数据，不进入默认全量）。
