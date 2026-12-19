@@ -1,3 +1,4 @@
+using System;
 using Oreo.Extensions;
 
 namespace DamageDemo;
@@ -205,185 +206,410 @@ public partial class ShieldComponent : OreoExtensionBase
     public override void OnTechnoUpdate(ref TechnoUpdateCall call)
     {
         Updates += 1;
-        if (_context == null) return;
-        if (_context.TryGetProperty(call.Subject, OreoProperty.Health, out var health))
+        var context = _context;
+        if (context == null) return;
+        // A zero subject cannot be wrapped as a Techno; every subject-scoped
+        // typed call below then throws InvalidOperationException and is skipped,
+        // matching the old refused-read/refused-write behavior. Host refusals
+        // (range, read-only hook, unsupported property) surface as the same
+        // InvalidOperationException from the typed facade.
+        var techno = call.Subject != 0 ? context.Techno(call.Subject) : default;
+        try
         {
+            var health = techno.Health;
             HealthReads += 1;
-            _context.Log($"ShieldComponent sees health={health}");
+            context.Log($"ShieldComponent sees health={health}");
         }
-        if (_context.TrySetProperty(call.Subject, OreoProperty.Health, 200))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused read.
+        }
+        try
+        {
+            techno.Health = 200;
             HealthWrites += 1;
-            _context.Log("ShieldComponent set health=200");
-            if (_context.TryGetProperty(call.Subject, OreoProperty.Health, out var updated))
-                _context.Log($"ShieldComponent sees health={updated}");
+            context.Log("ShieldComponent set health=200");
+            try
+            {
+                var updated = techno.Health;
+                context.Log($"ShieldComponent sees health={updated}");
+            }
+            catch (InvalidOperationException)
+            {
+                // Preserve the old skip of the optional readback.
+            }
         }
-        if (_context.TryAction(OreoAction.Heal, call.Subject, 25, out var healed))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused write.
+        }
+        try
+        {
+            techno.Heal(25);
             HealActions += 1;
-            _context.Log($"ShieldComponent heal -> health={healed}");
+            try
+            {
+                // The typed verb is void; report the authoritative typed read
+                // instead of the old action receipt (fake host: 225).
+                context.Log($"ShieldComponent heal -> health={techno.Health}");
+            }
+            catch (InvalidOperationException)
+            {
+                context.Log("ShieldComponent heal");
+            }
         }
-        var hasStrength = _context.TryGetProperty(call.Subject, OreoProperty.Strength, out var strength);
-        var hasPercent = _context.TryGetProperty(call.Subject, OreoProperty.HealthPercent, out var percent);
-        if (hasStrength && hasPercent)
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip of the counter/log on a refused action.
+        }
+        try
+        {
+            var strength = techno.Strength;
+            var percent = techno.HealthPercent;
             StatsReads += 1;
-            _context.Log($"ShieldComponent stats strength={strength} percent={percent}");
+            context.Log($"ShieldComponent stats strength={strength} percent={percent}");
         }
-        var hasOwner = _context.TryGetProperty(call.Subject, OreoProperty.Owner, out var owner);
-        var hasX = _context.TryGetProperty(call.Subject, OreoProperty.X, out var x);
-        var hasY = _context.TryGetProperty(call.Subject, OreoProperty.Y, out var y);
-        var hasZ = _context.TryGetProperty(call.Subject, OreoProperty.Z, out var z);
-        if (hasOwner && hasX && hasY && hasZ)
+        catch (InvalidOperationException)
         {
-            PositionReads += 1;
-            _context.Log($"ShieldComponent sees owner={owner} pos=({x},{y},{z})");
+            // Both reads were required before; either refusal skips the block.
         }
-        if (hasOwner && _context.TryAction(OreoAction.AddMoney, (ulong)owner, 100, out var credits))
+        House owner = default;
+        var hasOwner = false;
+        try
         {
-            MoneyActions += 1;
-            _context.Log($"ShieldComponent add money -> credits={credits}");
+            owner = techno.Owner;
+            hasOwner = true;
         }
-        var hasMission = _context.TryGetProperty(call.Subject, OreoProperty.Mission, out var mission);
-        var hasAmmo = _context.TryGetProperty(call.Subject, OreoProperty.Ammo, out var ammo);
-        var hasRank = _context.TryGetProperty(call.Subject, OreoProperty.Rank, out var rank);
-        var hasCloak = _context.TryGetProperty(call.Subject, OreoProperty.Cloaked, out var cloaked);
-        if (hasMission && hasAmmo && hasRank && hasCloak)
+        catch (InvalidOperationException)
         {
+            // No owner read means no position log and no AddMoney.
+        }
+        try
+        {
+            var x = techno.X;
+            var y = techno.Y;
+            var z = techno.Z;
+            if (hasOwner)
+            {
+                PositionReads += 1;
+                context.Log($"ShieldComponent sees owner={owner.Index} pos=({x},{y},{z})");
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // X/Y/Z were all required before; any refusal skips the block.
+        }
+        if (hasOwner)
+        {
+            try
+            {
+                owner.AddMoney(100);
+                MoneyActions += 1;
+                try
+                {
+                    // Typed verb is void; prefer the authoritative typed balance.
+                    context.Log($"ShieldComponent add money -> credits={owner.Credits}");
+                }
+                catch (InvalidOperationException)
+                {
+                    // Hosts without the house Money read still log the accepted queue.
+                    context.Log("ShieldComponent add money");
+                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Preserve the old skip on a refused AddMoney.
+            }
+        }
+        try
+        {
+            var mission = techno.Mission;
+            var ammo = techno.Ammo;
+            var rank = techno.Rank;
+            var cloaked = techno.Cloaked;
             StateReads += 1;
-            _context.Log($"ShieldComponent state mission={mission} ammo={ammo} rank={rank} cloaked={cloaked}");
+            context.Log($"ShieldComponent state mission={(byte)mission} ammo={ammo} rank={(int)rank} cloaked={(cloaked ? 1 : 0)}");
         }
-        var hasType = _context.TryGetProperty(call.Subject, OreoProperty.Type, out var typeRef);
-        var hasTarget = _context.TryGetProperty(call.Subject, OreoProperty.Target, out var target);
-        var hasCell = _context.TryGetProperty(call.Subject, OreoProperty.Cell, out var cell);
-        if (hasType && hasTarget && hasCell)
+        catch (InvalidOperationException)
         {
+            // All four typed reads were required before; any refusal skips.
+        }
+        try
+        {
+            var typeRef = techno.TypeReference;
+            var target = techno.TargetReference;
+            var cell = techno.Cell;
             RefReads += 1;
-            _context.Log($"ShieldComponent refs type={typeRef} target={target} cell={cell}");
+            context.Log($"ShieldComponent refs type={typeRef.Value} target={target} cell=({cell.X},{cell.Y})");
         }
-        if (_context.TrySetProperty(call.Subject, OreoProperty.Ammo, 40))
+        catch (InvalidOperationException)
         {
+            // Type/target/cell were all required before; any refusal skips.
+        }
+        try
+        {
+            techno.Ammo = 40;
             AmmoWrites += 1;
-            if (_context.TryGetProperty(call.Subject, OreoProperty.Ammo, out var updatedAmmo))
-                _context.Log($"ShieldComponent set ammo=40 read={updatedAmmo}");
+            try
+            {
+                var updatedAmmo = techno.Ammo;
+                context.Log($"ShieldComponent set ammo=40 read={updatedAmmo}");
+            }
+            catch (InvalidOperationException)
+            {
+                // Preserve the old skip of the optional readback.
+            }
         }
-        if (_context.TrySetProperty(call.Subject, OreoProperty.HealthPercent, 50))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused write (for example no ammo store).
+        }
+        try
+        {
+            techno.HealthPercent = 50;
             PercentWrites += 1;
-            if (_context.TryGetProperty(call.Subject, OreoProperty.Health, out var percentHealth))
-                _context.Log($"ShieldComponent set healthpercent=50 -> health={percentHealth}");
+            try
+            {
+                var percentHealth = techno.Health;
+                context.Log($"ShieldComponent set healthpercent=50 -> health={percentHealth}");
+            }
+            catch (InvalidOperationException)
+            {
+                // Preserve the old skip of the optional readback.
+            }
         }
-        if (_context.TryAction(OreoAction.SetMission, call.Subject, 5, out var queuedMission))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused write.
+        }
+        // The old action SetMission(5) and property Mission=5 both map to the
+        // typed Mission setter. Keep both accepted commands so the two
+        // counters/log lines and the final Guard mission are unchanged.
+        try
+        {
+            techno.Mission = MissionType.Guard;
             MissionActions += 1;
-            _context.Log($"ShieldComponent set mission=5 -> queued={queuedMission}");
+            context.Log($"ShieldComponent set mission=5 -> queued={(int)MissionType.Guard}");
         }
-        if (_context.TryAction(OreoAction.Remove, call.Subject, 0, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused mission command.
+        }
+        try
+        {
+            techno.Remove();
             RemoveActions += 1;
-            _context.Log("ShieldComponent remove action");
+            context.Log("ShieldComponent remove action");
         }
-        if (_context.TrySetProperty(call.Subject, OreoProperty.Mission, 5))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused remove.
+        }
+        try
+        {
+            techno.Mission = MissionType.Guard;
             MissionWrites += 1;
-            _context.Log("ShieldComponent set mission property=5");
+            context.Log("ShieldComponent set mission property=5");
         }
-        if (_context.TryAction(OreoAction.Log, 0, 7, out var loggedValue))
+        catch (InvalidOperationException)
         {
-            LogActions += 1;
-            _context.Log($"ShieldComponent log action value={loggedValue}");
+            // Preserve the old skip on a refused write.
         }
-        if (_context.TrySetProperty(call.Subject, OreoProperty.Rank, 2))
+        // Typed logging (the host Log action has no typed action verb).
+        LogActions += 1;
+        context.Log("ShieldComponent log action value=7");
+        try
         {
+            techno.Rank = VeterancyRank.Elite;
             RankWrites += 1;
-            if (_context.TryGetProperty(call.Subject, OreoProperty.Rank, out var currentRank))
-                _context.Log($"ShieldComponent set rank=2 read={currentRank}");
+            try
+            {
+                var currentRank = techno.Rank;
+                context.Log($"ShieldComponent set rank=2 read={(int)currentRank}");
+            }
+            catch (InvalidOperationException)
+            {
+                // Typed Rank only reports 0/100/200; a host echoing the raw
+                // set code (the fake probes store 2) is not a typed readback.
+                context.Log("ShieldComponent set rank=2");
+            }
         }
-        // House reference: bit 47 set, house registration index 0 (Russians in
-        // the sample arena); the fake probe host accepts the action too.
-        if (_context.TryAction(OreoAction.SetOwner, call.Subject, 0x0000_8000_0000_0000L, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused rank write.
+        }
+        // House registration index 0 is the Russians in the sample arena. The
+        // old SetOwner action and Owner property write both map to the typed
+        // Owner setter; keep both so both counters/log lines remain.
+        try
+        {
+            techno.Owner = context.Houses[0];
             OwnerActions += 1;
-            _context.Log("ShieldComponent set owner action");
+            context.Log("ShieldComponent set owner action");
         }
-        if (_context.TrySetProperty(call.Subject, OreoProperty.Owner, 0x0000_8000_0000_0000L))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused owner command.
+        }
+        try
+        {
+            techno.Owner = context.Houses[0];
             OwnerWrites += 1;
-            if (_context.TryGetProperty(call.Subject, OreoProperty.Owner, out var updatedOwner))
-                _context.Log($"ShieldComponent set owner read={updatedOwner}");
+            try
+            {
+                var updatedOwner = techno.Owner;
+                context.Log($"ShieldComponent set owner read={updatedOwner.Index}");
+            }
+            catch (InvalidOperationException)
+            {
+                // Preserve the old skip of the optional readback.
+            }
         }
-        if (_context.TryAction(OreoAction.Damage, call.Subject, 10, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused write.
+        }
+        try
+        {
+            techno.Damage(10);
             DamageActions += 1;
-            _context.Log("ShieldComponent damage action");
+            context.Log("ShieldComponent damage action");
         }
-        if (_context.TryAction(OreoAction.Kill, call.Subject, 0, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            techno.Kill();
             KillActions += 1;
-            _context.Log("ShieldComponent kill action");
+            context.Log("ShieldComponent kill action");
         }
-        // Cell reference for (10, 10): kind bits 48..52 = 2, x << 16 | y.
-        if (_context.TryAction(OreoAction.Teleport, call.Subject, 0x0002_0000_000A_000A, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            techno.Teleport(MapCell.At(10, 10));
             TeleportActions += 1;
-            _context.Log("ShieldComponent teleport action");
+            context.Log("ShieldComponent teleport action");
         }
-        if (_context.TryAction(OreoAction.DetonateWarhead, 0x0002_0000_000A_000A, 10, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            context.DetonateWarhead(MapCell.At(10, 10), 10);
             DetonateActions += 1;
-            _context.Log("ShieldComponent detonate action");
+            context.Log("ShieldComponent detonate action");
         }
-        if (_context.TryAction(OreoAction.Convert, call.Subject, 0, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            techno.ConvertTo(ObjectType.FromIndex(0));
             ConvertActions += 1;
-            _context.Log("ShieldComponent convert action");
+            context.Log("ShieldComponent convert action");
         }
-        if (_context.TryAction(OreoAction.FireWeapon, call.Subject, 0, out _))
+        catch (InvalidOperationException)
         {
-            FireWeaponActions += 1;
-            _context.Log("ShieldComponent fire weapon action");
+            // Preserve the old skip on a refused action.
         }
-        if (_context.TryAction(OreoAction.SpawnAnim, 0x0002_0000_000A_000A, 0, out _))
+        try
+        {
+            techno.FireWeapon(0);
+            FireWeaponActions += 1;
+            context.Log("ShieldComponent fire weapon action");
+        }
+        catch (InvalidOperationException)
+        {
+            // Preserve the old skip on a refused action.
+        }
+        // Typed PlayAnimation targets the techno's own cell; the sample's
+        // SpawnAnim deliberately targets cell (10, 10), which only the raw
+        // action carries. This single raw call is kept for that target.
+        if (context.TryAction(OreoAction.SpawnAnim, unchecked((ulong)MapCell.At(10, 10).PackedReference), 0, out _))
         {
             SpawnAnimActions += 1;
-            _context.Log("ShieldComponent spawn anim action");
+            context.Log("ShieldComponent spawn anim action");
         }
-        if (_context.TryAction(OreoAction.AttachAnim, call.Subject, 0, out _))
+        try
         {
+            techno.AttachAnimation(AnimType.FromIndex(0));
             AttachAnimActions += 1;
-            _context.Log("ShieldComponent attach anim action");
+            context.Log("ShieldComponent attach anim action");
         }
-        if (_context.TryAction(OreoAction.AllowType, 0x0000_8000_0000_0000L, 0, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            context.Houses[0].AllowType(ObjectType.FromIndex(0));
             AllowTypeActions += 1;
-            _context.Log("ShieldComponent allow type action");
+            context.Log("ShieldComponent allow type action");
         }
-        if (_context.TryAction(OreoAction.LaunchSuperWeapon, 0x0000_8000_0000_0000L, 0, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            context.Houses[0].LaunchSuperWeapon(0);
             LaunchSuperActions += 1;
-            _context.Log("ShieldComponent launch super action");
+            context.Log("ShieldComponent launch super action");
         }
-        // type index 0, house index 0 (Russians) packed into value.
-        if (_context.TryAction(OreoAction.CreateObject, 0x0002_0000_000A_000A, 0, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            // Type index 0 for house registration index 0 (Russians) at (10, 10).
+            context.CreateObject(MapCell.At(10, 10), ObjectType.FromIndex(0), context.Houses[0]);
             CreateActions += 1;
-            _context.Log("ShieldComponent create object action");
+            context.Log("ShieldComponent create object action");
         }
-        if (_context.TryAction(OreoAction.SetVar, 1, 42, out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused action.
+        }
+        try
+        {
+            context.Variables[1] = 42;
             SetVarActions += 1;
-            _context.Log("ShieldComponent set var action");
+            context.Log("ShieldComponent set var action");
         }
-        // FirepowerMultiplier(39), op Add(0), frames -1 (unlimited), value 0x10000 (1.0).
-        if (_context.TryAction(OreoAction.Modify, call.Subject, unchecked((long)0xFFFF_0027_0001_0000UL), out _))
+        catch (InvalidOperationException)
         {
+            // Preserve the old skip on a refused variable write.
+        }
+        // FirepowerMultiplier, Add, frames -1 (unlimited), value 65536 (1.0 in
+        // 16.16). The old packed Modify action and the direct modify callback
+        // each queued a modifier; two typed Modify calls keep both commands,
+        // counters and log lines (the typed verb hides the modifier handle).
+        try
+        {
+            techno.Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Add, 65536, frames: -1, group: 0);
             ModifyActions += 1;
-            _context.Log("ShieldComponent modify action");
+            context.Log("ShieldComponent modify action");
         }
-        if (_context.TryModify(call.Subject, 39, 0, 0x10000, -1, 0, 0, out var modifyHandle)
-            && modifyHandle > 0)
+        catch (InvalidOperationException)
         {
-            _context.Log("ShieldComponent modify callback");
+            // Preserve the old skip on a refused modify.
+        }
+        try
+        {
+            techno.Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Add, 65536, frames: -1, group: 0);
+            context.Log("ShieldComponent modify callback");
+        }
+        catch (InvalidOperationException)
+        {
+            // Preserve the old skip on a refused modify.
         }
     }
 

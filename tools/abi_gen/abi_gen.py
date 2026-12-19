@@ -135,15 +135,94 @@ def rust_type_name(name: str) -> str:
 
 
 def emit_rust(schema: dict, crate: str) -> str:
-    """Emit compile-time size/offset assertions for wire structs in a crate."""
-    lines = [HEADER, '// Included from the crate root (ext_native / lib.rs); references the crate\'s Rust ABI structs.', '#![allow(dead_code, unused_imports)]' if False else '// ---- Round 52 generated Rust ABI layout assertions ----']
+    """Emit Rust wire struct definitions + compile-time size/offset assertions."""
+    codegen = schema.get('rust_codegen', {})
+    core_structs = set(codegen.get('core_structs', []))
+    public_crates = set(codegen.get('public_crates', []))
+    derives = codegen.get('derives', {})
+    public_derives = codegen.get('public_derives', ['Debug', 'Clone', 'Copy'])
+    public = crate in public_crates
+    lines = [
+        HEADER,
+        '// Round 52/53 generated Rust ABI wire definitions + layout assertions.',
+        '// Included at module scope in ext_native.rs / ext-native lib.rs / ext-coreclr-bridge lib.rs.',
+    ]
+    primitives = {
+        'byte': 'u8', 'sbyte': 'i8', 'bool': 'bool', 'short': 'i16', 'ushort': 'u16',
+        'int': 'i32', 'uint': 'u32', 'long': 'i64', 'ulong': 'u64',
+    }
+    fn_aliases = {
+        'Frame': 'FrameFn', 'Random': 'RandomFn', 'Log': 'LogFn', 'Get': 'GetFn',
+        'Set': 'SetFn', 'Action': 'ActionFn', 'Modify': 'ModifyFn',
+        'ScenarioSeed': 'ScenarioSeedFn', 'TypeScripts': 'TypeScriptsFn',
+        'SubjectExists': 'SubjectExistsFn',
+    }
+    public_fn_aliases = {k: f'Oreo{v}' for k, v in fn_aliases.items()}
+
+    csharp_fields = {
+        sname: {f['name']: f for f in st['fields']}
+        for sname, st in schema['structs'].items()
+    }
+
+    def field_type(struct: str, field: dict) -> str:
+        cname = field['name']
+        cfield = csharp_fields[struct][cname]
+        if struct == 'OreoComponentInfo':
+            if cname in ('Id', 'Version'):
+                return '*const c_char'
+        if struct == 'OreoRuntimeDescriptor':
+            if cname in ('RuntimeId', 'RuntimeVersion'):
+                return '*const c_char'
+            if cname == 'Components':
+                return '*const OreoComponentInfo'
+        if struct == 'OreoHookCall' and cname in ('Payload', 'Result'):
+            return '*mut c_void'
+        if struct == 'OreoStateWriter':
+            if cname == 'Ctx':
+                return '*mut c_void'
+            if cname == 'Write':
+                return 'OreoStateWriteFn' if public else 'Option<unsafe extern "C" fn(*mut c_void, *const u8, usize) -> i32>'
+            if cname == 'MaxSize':
+                return 'usize'
+        if struct == 'OreoHostApi':
+            if cname == 'Ctx':
+                return '*mut c_void'
+            if cname in fn_aliases:
+                return (public_fn_aliases if public else fn_aliases)[cname]
+        ftype = cfield['type']
+        if cfield.get('fixed') is not None:
+            base = ftype.split('[', 1)[0]
+            return f'[{primitives[base]}; {cfield["fixed"]}]'
+        if ftype in primitives:
+            return primitives[ftype]
+        raise SystemExit(f'unmapped Rust field type {struct}.{cname}: {ftype}')
+
+    rust_structs = schema.get('rust_layout', {})
+    for cname, meta in rust_structs.items():
+        crates = meta.get('crates', ['oreo', 'ext-native', 'bridge'])
+        if crate not in crates:
+            continue
+        if public and cname not in core_structs:
+            continue
+        lines.append('#[repr(C)]')
+        if public:
+            lines.append(f'#[derive({", ".join(public_derives)})]')
+        elif cname in derives:
+            lines.append(f'#[derive({", ".join(derives[cname])})]')
+        lines.append(f'{"pub " if public else ""}struct {meta.get("rust_name", cname)} {{')
+        for field in meta.get('fields', []):
+            lines.append(f'    {"pub " if public else ""}{field["rust"]}: {field_type(cname, field)},')
+        lines.append('}')
+        lines.append('')
+    lines.append('// ---- Generated compile-time ABI layout assertions ----')
     lines.append('#[allow(dead_code)]')
     lines.append('const _: () = {')
-    rust_structs = schema.get('rust_layout', {})
     count = 0
     for cname, meta in rust_structs.items():
         crates = meta.get('crates', ['oreo', 'ext-native', 'bridge'])
         if crate not in crates:
+            continue
+        if public and cname not in core_structs:
             continue
         rname = meta.get('rust_name', cname)
         size = meta.get('size')

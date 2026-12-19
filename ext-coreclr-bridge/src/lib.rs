@@ -41,55 +41,12 @@ use std::path::{Path, PathBuf};
 use std::cell::Cell;
 use std::sync::{Mutex, OnceLock};
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct OreoComponentInfo {
-    pub id: *const c_char,
-    pub version: *const c_char,
-    pub flags: u64,
-    pub schema: u32,
-    pub _padding: u32,
-}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct OreoRuntimeDescriptor {
-    pub abi_major: u32,
-    pub abi_minor: u32,
-    pub backend_kind: u32,
-    pub component_count: u32,
-    pub runtime_id: *const c_char,
-    pub runtime_version: *const c_char,
-    pub components: *const OreoComponentInfo,
-    pub capabilities: u64,
-}
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct OreoHookCall {
-    pub hook_id: u32,
-    pub flags: u32,
-    pub payload_size: u32,
-    pub result_cap: u32,
-    pub payload: *mut c_void,
-    pub result: *mut c_void,
-    pub result_len: u32,
-    pub _padding: u32,
-    pub reserved0: u64,
-    pub reserved1: u64,
-    pub reserved2: u64,
-}
 
 pub type OreoStateWriteFn =
     Option<unsafe extern "C" fn(ctx: *mut c_void, data: *const u8, len: usize) -> i32>;
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct OreoStateWriter {
-    pub ctx: *mut c_void,
-    pub write: OreoStateWriteFn,
-    pub max_size: usize,
-}
 
 pub type OreoFrameFn = Option<unsafe extern "C" fn(ctx: *mut c_void) -> i32>;
 pub type OreoRandomFn = Option<unsafe extern "C" fn(ctx: *mut c_void, lo: i32, hi: i32) -> i32>;
@@ -115,24 +72,6 @@ pub type OreoModifyFn = Option<
     ) -> i32,
 >;
 
-#[repr(C)]
-#[derive(Clone, Copy)]
-pub struct OreoHostApi {
-    pub abi_version: u32,
-    pub struct_size: u32,
-    pub capabilities: u64,
-    pub ctx: *mut c_void,
-    pub frame: OreoFrameFn,
-    pub random: OreoRandomFn,
-    pub log: OreoLogFn,
-    pub get: OreoGetFn,
-    pub set: OreoSetFn,
-    pub action: OreoActionFn,
-    pub modify: OreoModifyFn,
-    pub scenario_seed: OreoScenarioSeedFn,
-    pub type_scripts: OreoTypeScriptsFn,
-    pub subject_exists: OreoSubjectExistsFn,
-}
 
 pub type OreoScenarioSeedFn =
     Option<unsafe extern "C" fn(ctx: *mut c_void, out: *mut u64) -> i32>;

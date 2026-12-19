@@ -24,7 +24,9 @@ internal static unsafe class Program
     private static long _fakeHealth = 123;
     private static long _fakeAmmo = 30;
     private static long _fakeMission = 2;
-    private static long _fakeRank = 3;
+    // Stored rank code (0/1/2); host_get exposes the engine's raw 0/100/200
+    // form, matching the real host contract used by TypedApi.Techno.Rank.
+    private static long _fakeRank = 0;
     private static long _fakeOwner = 140737488355329L;
     private static IntPtr _stateBuffer;
     private static int _stateLength;
@@ -61,7 +63,7 @@ internal static unsafe class Program
             9 => 3,
             12 => _fakeMission,
             13 => 42,
-            14 => _fakeRank,
+            14 => _fakeRank * 100,
             16 => _fakeAmmo,
             25 => 1,
             _ => 0,

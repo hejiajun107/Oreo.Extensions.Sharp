@@ -2728,5 +2728,50 @@
       "returns": "int",
       "expr": "(int)(reference & 0xFFFF)"
     }
-  ]
+  ],
+  "rust_codegen": {
+    "core_structs": [
+      "OreoComponentInfo",
+      "OreoRuntimeDescriptor",
+      "OreoHookCall",
+      "OreoStateWriter",
+      "OreoHostApi"
+    ],
+    "public_crates": [
+      "ext-native",
+      "bridge"
+    ],
+    "derives": {
+      "OreoComponentInfo": [
+        "Clone",
+        "Copy"
+      ],
+      "OreoRuntimeDescriptor": [
+        "Clone",
+        "Copy"
+      ],
+      "OreoHookCall": [
+        "Clone",
+        "Copy"
+      ],
+      "OreoHostApi": [
+        "Clone",
+        "Copy"
+      ],
+      "TechnoReceiveDamageResult": [
+        "Default"
+      ],
+      "TakeDamageResult": [
+        "Default"
+      ],
+      "ProjectileFrameResult": [
+        "Default"
+      ]
+    },
+    "public_derives": [
+      "Debug",
+      "Clone",
+      "Copy"
+    ]
+  }
 }

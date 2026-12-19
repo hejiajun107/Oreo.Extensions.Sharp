@@ -31,7 +31,9 @@ static FRAME: AtomicI32 = AtomicI32::new(0);
 static FAKE_HEALTH: AtomicI64 = AtomicI64::new(123);
 static FAKE_AMMO: AtomicI64 = AtomicI64::new(30);
 static FAKE_MISSION: AtomicI64 = AtomicI64::new(2);
-static FAKE_RANK: AtomicI64 = AtomicI64::new(3);
+// Stored rank code (0/1/2); host_get exposes the engine's raw 0/100/200 form,
+// matching the real host contract used by TypedApi.Techno.Rank.
+static FAKE_RANK: AtomicI64 = AtomicI64::new(0);
 static FAKE_OWNER: AtomicI64 = AtomicI64::new(140737488355329);
 
 unsafe extern "C" fn host_frame(_ctx: *mut std::ffi::c_void) -> i32 {
@@ -77,7 +79,7 @@ unsafe extern "C" fn host_get(
             9 => 3,
             12 => FAKE_MISSION.load(Ordering::Relaxed),
             13 => 42,
-            14 => FAKE_RANK.load(Ordering::Relaxed),
+            14 => FAKE_RANK.load(Ordering::Relaxed) * 100,
             16 => FAKE_AMMO.load(Ordering::Relaxed),
             25 => 1,
             _ => return 1,

@@ -2,7 +2,9 @@
 
 > **当前有效状态（Round 51，优先阅读；以下 Round 46 正文保留为历史）：**
 > 最新全量测试 **6508 passed / 11 WAIVED known baseline failed / 605 ignored = 7124 total**（`artifacts/engine-full-test.log`；11 个失败为 D4 用户明确 WAIVED，不是绿色套件、也不允许新增）。已落地 Round 47 RNG Option A、Round 48 typed-action matrix、Round 49–51 DP `Scripts=`（Techno/Anim/Bullet/SuperWeapon + 自动宿主 + 真实 retail rules/ART 覆盖）、Round 50/51 真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR hash/state/credits 一致）。
-> **剩余最大验证缺口修正为：** GUI/GPU 客户端与扩展加载版 `Oreo.exe` 未验证；Round 50/51 已经证明扩展层能在真实零售数据 + 真实 core + headless harness 中加载/派发/存档哈希（不再是“从未在真实 core 加载”）。D19 完整 client 源资产仍阻塞 GUI/client 构建与 D1 Phase B/D6 app E2E。
+> **剩余最大验证缺口修正为：** **游戏本体（Game/Oreo.exe 的 UI/渲染/输入表现层）**集成后的实机 E2E 未验证；Round 50/51 已经证明扩展层能在真实零售数据 + 真实 core + headless harness 中加载/派发/存档哈希（不再是“从未在真实 core 加载”）。D19 完整源码资产仍阻塞游戏表现层（Rust client）编译与 D1 Phase B/D6 app E2E。**注意：外挂启动器 ClientApp/CnCNet 客户端是分离程序，不在本缺口范围内。**
+>
+> **范围口径（2026-12-19 对齐）：** 扩展层面向 mod 作者，发布形态为集成的游戏本体（引擎 fork + C# 扩展）；外挂启动器只是独立启动器，不要求扩展层接入或改它。C# 扩展**必须能接入游戏本体已有 UI**（布局/节点/状态模板/渲染/输入），D1/D12 仍是必需能力，不是可选废弃项；但不需要另起 GUI/SharpDX/WinForms 自绘。本文所谓“真实 GUI/E2E”只指**集成后的游戏本体含游戏内 UI/渲染/输入的真实运行验证**，不是外部启动器，也不是独立 C# 应用窗口。
 > 第 10（随机）、11（DP Scripts=）、“typed facade 未测试”等旧项已有后续更新；当前新增工具债见 §4.1（12/13/14），其中 **12/13/14 是当前 API/ABI 侧优先收口项**。
 
 ## 1. 总体判断
@@ -26,10 +28,10 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 
 ## 3. 仍存在的关键风险 / 缺口
 
-1. **最大验证缺口：GUI/client 扩展 E2E 仍未验证（Round 50/51 已补真实零售数据 headless core E2E）。**
+1. **最大验证缺口：游戏本体内 UI/渲染/输入 + C# 扩展的真实运行 E2E 仍未验证（Round 50/51 已补真实零售数据 headless core E2E）。**
    - Round 50/51 的 `ext-e2e` 已在 Full-Win64 `Game\Data` + `2peaks.map` + 真实 core 模拟中验证 NativeAOT/CoreCLR loader、Hook、1C、state hash、Anim `Scripts=` 自动宿主、credits/state bytes 一致；这比合成 arena 更进一步。
-   - 但 stock `Game/Oreo.exe` 不含我们的扩展 loader；真正带 UI/GPU/输入/音频的 extension-enabled 客户端仍未验证（D1 Phase B、D6 app 启动/错误回退、真实 GUI 存读档），仍受 D19 完整 client 源资产阻塞。
-   - 因此对外表述要区分“真实零售数据 headless core E2E”和“真实玩家 GUI 客户端 E2E”，不能把前者写成后者。
+   - 但 stock `Game/Oreo.exe` 不含我们的扩展 loader；真正带游戏内 UI/GPU/输入/音频的集成游戏本体仍未验证（D1 Phase B、D6 app 启动/错误回退、真实 GUI 存读档），仍受 D19 完整 Rust client/表现层源资产阻塞。
+   - 因此对外表述要区分“真实零售数据 headless core E2E”和“集成游戏本体的游戏内 UI/输入 E2E”，不能把前者写成后者。**外挂启动器 ClientApp/BlazorCncnetClient 与游戏本体分离，不属于这里的验证对象；不需要改启动器或让扩展层接入它。**
 
 2. **D19 是硬环境阻塞，不是继续投入 agent 能解决的工程问题。**  
    48 条 missing-asset 是 client 编译期输入（i18n/字体/特效/shader 等），Full-Win64 只有运行时结果；用户已选择等上游。Hook 2/3 `ScenarioStart/End` 仍缺 schema/callsite；client build 不通前无法验证。继续花 agent 搜索公开上游资产收益极低。
@@ -38,7 +40,7 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
    Round 48 `TypedMatrixDemo`/`typed_action_matrix` 已对 Damage/Heal/Kill/Remove/FireWeapon/ConvertTo/Teleport 延迟落点/Attach+PlayAnim/LaunchSW/Detonate/Variables/CreateObject 等做后置断言；剩余 typed/raw 边界仍需 QA（见 §4.1 及 QA 报告）。
 
 4. **UI Phase A 的 116 个自检证明的是“自有协议自洽”，不是 Phase B 兼容。**  
-   VUI1 协议/参考实现是对 Oreo UI 语义的模拟；尚未对真实 `Gui`/`UiTree`/`HudPaint`/输入路由验证。按现有决定应冻结继续扩面，等 extension-enabled Oreo 可用后直接做 Phase B 对照；否则存在协议返工风险。
+   VUI1 协议/参考实现是对 Oreo 游戏内 UI 语义的模拟；尚未对真实游戏本体 `Gui`/`UiTree`/`HudPaint`/输入路由验证。D1/D12 是**mod 接入游戏内 UI 的必需能力**（不是删掉/永不做）；应冻结 Phase A 协议扩面，等 extension-enabled 游戏本体可用后直接做 Phase B 对照，否则存在协议返工风险。
 
 5. **D7/D8 仍为 PARTIAL，剩余点在文档中已明确但都带真实语义风险。**  
    D8：elapsed 为绝对帧而非相对发射、subject/cell 引用与 u16 截断、per-type 过滤、仅非 Inviso 飞行 bullet 触发、旧 pack 兼容；D7：Hook20 非 DP Triggers head、Hook18 cell target/发射准入后的后置闸门、Hook5 清理后时序。需要按实际迁移脚本需求逐个精化，不能仅靠文档标注当完成。
@@ -114,6 +116,15 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 - **验收**：`Abi.g.cs`（生成头/禁止手改）、Rust layout/size/offset 断言、ID 唯一/append-only 检查、CI 重新生成后 `git diff --exit-code`；新 struct/字段若不通过生成器不能合入。手写 packed 引用（如 `0x0002_0000_0007_0007L`）只允许存在于生成/ABI 测试内部，普通 sample/模板禁止。
 - **上游变化策略**：schema/ABI 是我们的稳定扩展契约；上游内部 Rust 重构不得直接改变它。若扩展 ABI 变更，按 minor/append-only 或 major 版本拒绝旧 pack；变更 raw 绑定自动重生成，Engine Hook 调用点/时序仍需人工迁移与测试。
 
+### 15. 范围对齐：游戏本体 UI 扩展 vs 外挂启动器（2026-12-19）
+
+- 扩展层是给 **mod 作者**用的；不是让玩家单独安装一个 C# SDK/GUI 应用。发布形态是**集成的游戏本体（Oreo fork + C# 扩展）**；外部 CnCNet `ClientApp/BlazorCncnetClient.exe` 只是独立的外挂启动器，和游戏本体分离，**不要求扩展层接入它、也不为它做扩展 E2E**。
+- **C# 扩展必须能接入游戏本体已有 UI/表现层**：UI 布局/节点树/状态模板/渲染管线/输入路由仍然是 D1/D12 的目标，不能因“不需要单独 GUI”而移出范围；设计仍是复用 Oreo 已有 UI，以 batch draw command 为主、`ObjectRender` 可选，不复制 DP SharpDX/WinForms 自绘。
+- **“通过 C# 在游戏内绘制 UI”的准确含义**：C# 扩展可以在运行时主动向游戏内 UI/表现层提交并更新界面元素和绘制内容——例如面板、HUD/战术覆盖层、自定义控件、文本、图片、矩形/线条/图标、进度条、状态条、批量 draw command；同时接收输入事件/命中测试/焦点。最终由 **Oreo 游戏本体的 UI 布局/渲染管线/GPU 后端**绘制进游戏窗口，输入事件再由引擎路由回 C# 组件。不是 C# 自己开窗口、建 GPU context、用 SharpDX/WinForms 自绘，也不是外挂启动器的大厅 UI。
+- 当前实现状态：Round 43–52 的 `UiFramework`/`UiBridge`/VUI1 是 headless 自检与协议预览（116 项通过），**尚未接入游戏本体真实 `[VeraUI]`/节点/`HudPaint`/GPU/输入**；D1/D12 仍 OPEN/PARTIAL，必须先有可编译扩展的游戏本体（D19 完整表现层源资产）才能完成 Phase B。
+- 因此“真实 GUI/客户端 E2E”在本文的准确含义是：**集成后的游戏本体（含游戏内 UI/GPU/输入/音频）在真实地图上加载该 C# 扩展并跑通**；不是外挂启动器，也不是 Round 50/51 的 headless core E2E。当前 D1 Phase B/D6 真机 E2E 仍受 D19 的 Rust client/表现层源资产缺失阻塞；D19 的 48 条缺失资产属于编译游戏表现层，不是外挂启动器。
+- Round 50/51 headless 真实零售数据 E2E 只证明核心模拟/loader/Hook/脚本/state hash；不能替代游戏内 UI/渲染/输入的 Phase B 验证，也不能把外挂启动器的存在当作客户端扩展集成已完成。
+
 ## 5. 结论
 
 **Round 47–51 后状态：方向正确且进展显著，已从合成垂直切片推进到真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR 一致），并完成随机 Option A、DP `Scripts=` 三类脚本自动宿主、强类型门面与 typed-action matrix。**
@@ -123,6 +134,6 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 1. raw `Try*` API、packed 引用常量与 raw struct 不再暴露给普通 mod/样例；强类型门面成为唯一公开入口；
 2. 建立唯一 schema/IDL 并自动生成 Rust/C# 的 ABI struct/常量/布局/payload/result/基础绑定（含生成的 C# struct，不能手写 `Abi.cs`）；CI diff 与 ABI 版本检查；
 3. 继续保留手写语义层（业务动词、脚本/规则/存档/生命周期），但不得让手写副本定义 ABI 布局；
-4. 真实 GUI/client E2E、D1 Phase B、D6 app 启动与 D19 源资产仍受完整客户端环境阻塞；D7/D8/D18 剩余按真实迁移逐项精化；D4 的 11 项是用户 WAIVED，继续记录且不可新增失败。
+4. 集成游戏本体的真实 UI/渲染/输入 E2E（D1 Phase B）、D6 app 启动与 D19 表现层源资产仍受完整环境阻塞；外挂启动器不在范围内。D7/D8/D18 剩余按真实迁移逐项精化；D4 的 11 项是用户 WAIVED，继续记录且不可新增失败。
 
-> 2026-12-19 晚最终更新：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）是当前未完成的工具/封装债。真实零售 headless core E2E 已通过，不代表 GUI 客户端 E2E 已完成。
+> 2026-12-19 晚最终更新：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）是当前未完成的工具/封装债。真实零售 headless core E2E 已通过，不代表游戏本体内 UI/渲染/输入的 Phase B E2E 已完成；外挂启动器不属于验证范围。
