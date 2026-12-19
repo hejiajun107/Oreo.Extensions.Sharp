@@ -21,25 +21,26 @@ public sealed class CounterScript : OreoScript
     {
         Updates += 1;
         if (Updates == 3)
-            context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0000L, 10, out _);
+            context.Houses[0].AddMoney(10);
     }
 
     public override void OnRemove(ExtensionContext context)
     {
         // Remove lifecycle probe: detaching a destroyed object's script pays 5.
-        context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0000L, 5, out _);
+        context.Houses[0].AddMoney(5);
     }
 
     public override void OnConvert(ulong oldType, ulong newType, ExtensionContext context)
     {
         // Convert lifecycle probe: a converted object's instance pays 4.
-        context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0000L, 4, out _);
+        context.Houses[0].AddMoney(4);
     }
 
     public override void OnOwnerChanged(ulong oldOwner, ulong newOwner, ExtensionContext context)
     {
-        // Owner-change lifecycle probe: pay 6 to the new owner.
-        context.TryAction(OreoAction.AddMoney, newOwner, 6, out _);
+        // Owner-change lifecycle probe: pay 6 to the new owner. ScriptDemoComponent
+        // reports owners as House registration indices from the typed facade.
+        context.Houses[(int)newOwner].AddMoney(6);
     }
 
     public override void WriteState(BinaryWriter writer) => writer.Write(Updates);
@@ -93,7 +94,7 @@ public sealed class SuperWeaponScript : OreoScript
     public override void OnLaunch(ulong house, ulong superType, ulong cell, ExtensionContext context)
     {
         Launches += 1;
-        context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0001L, 7 * Launches, out _);
+        context.Houses[1].AddMoney((int)(7 * Launches));
     }
 
     public override void WriteState(BinaryWriter writer) => writer.Write(Launches);
@@ -161,10 +162,9 @@ public partial class ScriptDemoComponent : OreoExtensionBase
             FaultyAttached = 1;
         }
         _scripts.Update(call.Subject, context.Frame, context);
-        if (context.TryGetProperty(call.Subject, OreoProperty.Type, out var type))
-            _scripts.ObserveType(call.Subject, (ulong)type, context);
-        if (context.TryGetProperty(call.Subject, OreoProperty.Owner, out var owner))
-            _scripts.ObserveOwner(call.Subject, (ulong)owner, context);
+        var tank = context.Techno(call.Subject);
+        _scripts.ObserveType(call.Subject, unchecked((ulong)tank.TypeReference.Value), context);
+        _scripts.ObserveOwner(call.Subject, (ulong)tank.Owner.Index, context);
         ScriptFaults = _scripts.Faulted;
     }
 

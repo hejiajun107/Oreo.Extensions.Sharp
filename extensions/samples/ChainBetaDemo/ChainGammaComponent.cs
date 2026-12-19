@@ -29,8 +29,8 @@ namespace ChainBetaDemo;
 [OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class ChainGammaComponent : OreoExtensionBase
 {
-    private const long TargetCell = 0x0002_0000_0007_0007L;
-    private const long TargetHealth = 250;
+    private static readonly MapCell TargetCell = MapCell.At(7, 7);
+    private const int TargetHealth = 250;
 
     private ExtensionContext? _context;
 
@@ -43,16 +43,13 @@ public partial class ChainGammaComponent : OreoExtensionBase
     {
         var context = _context;
         if (context == null) return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Health, out var health)
-            || health != TargetHealth)
-            return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Cell, out var cell)
-            || cell != TargetCell)
-            return;
+        var tank = context.Techno(call.Subject);
+        if (tank.Health != TargetHealth) return;
+        if (tank.Cell != TargetCell) return;
         // 1C: neither Alpha's Set(150) nor Beta's Set(180) is visible yet;
         // the authoritative read is still 250. The Heal(+5) is queued after
         // both sets and drains last (250 -> 150 -> 180 -> 185).
-        context.TryAction(OreoAction.Heal, call.Subject, 5, out _);
+        tank.Heal(5);
     }
 
     public override void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call)

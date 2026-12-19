@@ -103,35 +103,47 @@ if (Test-Path -LiteralPath $animMod) { Remove-Item -LiteralPath $animMod -Recurs
 New-Item -ItemType Directory -Force -Path $animMod | Out-Null
 $extractOut = & $exe --ra2-dir $RetailDir --extract-inis $animMod 2>&1 | ForEach-Object { "$_" }
 if ($LASTEXITCODE -ne 0) { $extractOut | Out-Host; throw 'ext-e2e --extract-inis failed' }
+$round47Native = Join-Path $root 'extensions\samples\Pack.Round47\bin\Release\net10.0\win-x64\publish\OreoPack.Round47.dll'
+$round47Manifest = Join-Path $root 'extensions\samples\manifest.coreclr.round47.json'
+foreach ($required in @($round47Native, $round47Manifest)) {
+    if (-not (Test-Path -LiteralPath $required)) { throw "missing Round47 artifact: $required (run build-and-test.ps1 first)" }
+}
+# Control: same mod-folder load path with unmodified retail rules/art. It must
+# reproduce the no-mod Round47 result exactly (Player 0, Neutral 73, f6ca...).
+$animControl = Invoke-ExtE2e 'anim-control' 'OREO_NATIVE_EXTENSIONS' $round47Native 'nativeaot-anim-control.txt' @('--mod-dir', $animMod)
+if ([int64]$animControl.house_credit_deltas.Player -ne 0 -or [int64]$animControl.house_credit_deltas.Neutral -ne 73) { throw "unmodified retail mod control moved credits unexpectedly: $($animControl.house_credit_deltas | ConvertTo-Json -Compress)" }
+if ($animControl.final_hash -ne 'f6ca533e158f78a3' -or [int]$animControl.ext_state_len -ne 197 -or $animControl.ext_state_fnv -ne 'cfcd13f09d123abb') { throw "unmodified retail mod control differs from expected Round47 baseline: hash=$($animControl.final_hash) state=$($animControl.ext_state_len)/$($animControl.ext_state_fnv)" }
 $artPath = Join-Path $animMod 'artmd.ini'
 $artLines = Get-Content -LiteralPath $artPath
 $patchedArt = New-Object System.Collections.Generic.List[string]
 $patchedSections = 0
 foreach ($line in $artLines) {
     $patchedArt.Add($line)
-    if ($line -match '^\s*\[[^\]]+\]\s*$') {
+    # Accept headers with trailing `;` comments (retail artmd has 154 such
+    # headers, including 45 registered AnimTypes). Ignoring them was QA M2.
+    if ($line -match '^\s*\[[^\]]+\]\s*(;.*)?$') {
         $patchedArt.Add('Scripts=Alpha,Beta')
         $patchedSections += 1
     }
 }
 [System.IO.File]::WriteAllLines($artPath, $patchedArt)
-if ($patchedSections -lt 100) { throw "unexpectedly few ART sections patched: $patchedSections" }
-$round47Native = Join-Path $root 'extensions\samples\Pack.Round47\bin\Release\net10.0\win-x64\publish\OreoPack.Round47.dll'
-$round47Manifest = Join-Path $root 'extensions\samples\manifest.coreclr.round47.json'
-foreach ($required in @($round47Native, $round47Manifest)) {
-    if (-not (Test-Path -LiteralPath $required)) { throw "missing Round47 artifact: $required (run build-and-test.ps1 first)" }
-}
+if ($patchedSections -ne 1582) { throw "expected all 1582 retail ART section headers (including trailing-comment headers) to be patched, got $patchedSections" }
 $modArgs = @('--mod-dir', $animMod)
 $animNative = Invoke-ExtE2e 'anim-native' 'OREO_NATIVE_EXTENSIONS' $round47Native 'nativeaot-anim-autohost.txt' $modArgs
 $animCoreclr = Invoke-ExtE2e 'anim-coreclr' 'OREO_NATIVE_EXTENSIONS_MANIFEST' $round47Manifest 'coreclr-anim-autohost.txt' $modArgs
 $animPlayerNative = [int64]$animNative.house_credit_deltas.Player
 $animPlayerCoreclr = [int64]$animCoreclr.house_credit_deltas.Player
-if ($animPlayerNative -le 0) { throw "real-data auto-host Anim scripts did not run: Player delta=$animPlayerNative" }
+# Exact expected lifecycle for this fixed retail 2peaks.map 20-tick run:
+# +10854 Player credits (QA Round51 verified this equals 18 attached scripts
+# and no double counting). Assert exact values so a partial/doubled hook
+# execution cannot pass as "PASS".
+if ($animPlayerNative -ne 10854) { throw "unexpected real-data Anim auto-host Player delta: $animPlayerNative (expected 10854)" }
 if ($animPlayerNative -ne $animPlayerCoreclr) { throw "Anim auto-host Player delta differs by backend: $animPlayerNative vs $animPlayerCoreclr" }
 if ($animNative.final_hash -ne $animCoreclr.final_hash) { throw "Anim auto-host final_hash differs: $($animNative.final_hash) vs $($animCoreclr.final_hash)" }
 if ($animNative.ext_state_len -ne $animCoreclr.ext_state_len -or $animNative.ext_state_fnv -ne $animCoreclr.ext_state_fnv) { throw 'Anim auto-host extension state differs by backend' }
-if ($animNative.final_hash -eq $native.final_hash) { throw 'Anim auto-host overlay did not change the real-data state hash versus unpatched retail' }
+if ($animNative.final_hash -ne '06979cd2b477ec0a' -or [int]$animNative.ext_state_len -ne 971 -or $animNative.ext_state_fnv -ne '6d20ad6c08b635b8') { throw "unexpected Anim auto-host state: hash=$($animNative.final_hash) state=$($animNative.ext_state_len)/$($animNative.ext_state_fnv)" }
+if ($animNative.final_hash -eq $animControl.final_hash) { throw 'Anim auto-host overlay did not change the real-data state hash versus unmodified-retail control' }
 $animNeutral = [int64]$animNative.house_credit_deltas.Neutral
-if ($animNeutral -le 0) { throw "Round47 RNG probe did not keep paying Neutral in the Anim overlay run: $animNeutral" }
+if ($animNeutral -ne 73) { throw "Round47 RNG probe Neutral delta changed under the Anim overlay: $animNeutral (expected 73)" }
 Write-Host ("e2e-headless: ANIM AUTO-HOST PASS patched_art_sections={0} player_delta={1} neutral_delta={2} anim_hash={3} anim_ext_state_len={4} anim_ext_state_fnv={5}" -f $patchedSections, $animPlayerNative, $animNeutral, $animNative.final_hash, $animNative.ext_state_len, $animNative.ext_state_fnv)
 Write-Host '=== HEADLESS REAL-DATA E2E PASSED ==='

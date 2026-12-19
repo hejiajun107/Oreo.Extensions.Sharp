@@ -36,8 +36,8 @@ namespace ChainBetaDemo;
 [OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class ChainBetaComponent : OreoExtensionBase
 {
-    private const long TargetCell = 0x0002_0000_0007_0007L;
-    private const long TargetHealth = 250;
+    private static readonly MapCell TargetCell = MapCell.At(7, 7);
+    private const int TargetHealth = 250;
     /// <summary>Opaque subject used by the M1 same-pack handled-latch probe.</summary>
     internal const ulong SamePackClearSubject = 0xBAD0_0000_0000_0001UL;
 
@@ -52,15 +52,12 @@ public partial class ChainBetaComponent : OreoExtensionBase
     {
         var context = _context;
         if (context == null) return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Health, out var health)
-            || health != TargetHealth)
-            return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Cell, out var cell)
-            || cell != TargetCell)
-            return;
+        var tank = context.Techno(call.Subject);
+        if (tank.Health != TargetHealth) return;
+        if (tank.Cell != TargetCell) return;
         // 1C: Alpha's queued Set(150) is not visible here; the authoritative
         // read is still 250. Only that observation queues the later write.
-        context.TrySetProperty(call.Subject, OreoProperty.Health, 180);
+        tank.Health = 180;
     }
 
     public override void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call)

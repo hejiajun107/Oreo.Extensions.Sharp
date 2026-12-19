@@ -31,7 +31,7 @@ e2e-headless: credits baseline={"Player":0,"Neutral":0,"Special":0} native={"Pla
 === HEADLESS REAL-DATA E2E PASSED ===
 ```
 
-- 真实零售场景：2 houses（Player/Neutral/Special 等真实 house 表），4 spawned，21 live entities，20 real frames；`tick=20`、`binary_frame=20`。
+- 真实零售场景：3 个注册 houses（Player/Neutral/Special），4 spawned，21 live entities，20 real frames；`tick=20`、`binary_frame=20`。
 - baseline `final_hash=6773501a7608993b`；加载扩展后 NativeAOT/CoreCLR 均为 `e2fd2fc66386926b`。
 - 扩展状态 117 bytes，FNV `1ac674681091b81f`，两后端完全一致；Neutral credits delta `1020 = 20 FrameEnd + 1000 first-TechnoUpdate marker`，baseline Neutral 0。
 - 另用既有 `Pack.Round47`（全局 RNG）：baseline `final_hash=6773501a7608993b`；NativeAOT/CoreCLR 均 `f6ca533e158f78a3`，ext_state 197 bytes / FNV `cfcd13f09d123abb`，Neutral delta 73（RNG 抽数付费）；同样两后端完全一致。证据在 `artifacts/e2e-headless-research/`、`artifacts/e2e-headless/` 与 `artifacts/round50-e2e-headless.log`（ignored）。

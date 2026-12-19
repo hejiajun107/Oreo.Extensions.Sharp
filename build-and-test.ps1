@@ -9,11 +9,17 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $artifacts = Join-Path $root 'artifacts'
 New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
 
+Write-Host '=== ABI single-source generation / append-only check (Round 52) ==='
+python (Join-Path $root 'tools\abi_gen\abi_gen.py') --check
+if ($LASTEXITCODE -ne 0) { throw 'ABI generated files are out of date; run python tools/abi_gen/abi_gen.py' }
+if (Test-Path -LiteralPath (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk\Abi.cs')) { throw 'hand-written Abi.cs must not exist; raw ABI lives in generated Oreo.Extensions.Sdk.Raw/Raw/Abi.g.cs' }
+
 Write-Host '=== Build / publish C# extension packs (NativeAOT) ==='
 $apiSchemaPath = Join-Path $root 'specs\api\oreo-ext-api-v0.json'
 try { $apiSchema = Get-Content -Path $apiSchemaPath -Raw | ConvertFrom-Json } catch { throw "API schema JSON invalid: $($_.Exception.Message)" }
-if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 80) { throw 'API schema host_api host_struct_size must be 80' }
-$abiText = Get-Content -Path (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk\Abi.cs') -Raw
+if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 104) { throw 'API schema host_api host_struct_size must be 104' }
+$abiText = Get-Content -Path (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk.Raw\Raw\Abi.g.cs') -Raw
+if ($abiText -notmatch 'DO NOT EDIT') { throw 'generated Raw/Abi.g.cs is missing its generated header' }
 $hookConstants = @{}
 foreach ($m in [regex]::Matches($abiText, 'public const uint Hook(?<name>\w+) = (?<id>\d+);')) {
     $hookConstants[[int]$m.Groups['id'].Value] = $m.Groups['name'].Value
@@ -21,12 +27,12 @@ foreach ($m in [regex]::Matches($abiText, 'public const uint Hook(?<name>\w+) = 
 foreach ($hook in $apiSchema.hooks) {
     $id = [int]$hook.id
     if (-not $hookConstants.ContainsKey($id) -or $hookConstants[$id] -ne $hook.name) {
-        throw "API schema hook $id ($($hook.name)) is not mirrored by OreoAbi constant in Abi.cs"
+        throw "API schema hook $id ($($hook.name)) is not mirrored by OreoAbi constant in generated Raw/Abi.g.cs"
     }
 }
 function Get-ConstConstants([string]$className) {
     $match = [regex]::Match($abiText, "class $className\s*\{(?s:(?<body>.*?))\n\s*\}")
-    if (-not $match.Success) { throw "SDK class $className not found in Abi.cs" }
+    if (-not $match.Success) { throw "SDK class $className not found in generated Raw/Abi.g.cs" }
     $map = @{}
     foreach ($m in [regex]::Matches($match.Groups['body'].Value, 'public const int (?<name>\w+) = (?<id>\d+);')) {
         $map[[int]$m.Groups['id'].Value] = $m.Groups['name'].Value
@@ -37,14 +43,14 @@ $propertyConstants = Get-ConstConstants 'OreoProperty'
 foreach ($property in $apiSchema.properties) {
     $id = [int]$property.id
     if (-not $propertyConstants.ContainsKey($id) -or $propertyConstants[$id] -ne $property.name) {
-        throw "API schema property $id ($($property.name)) is not mirrored by OreoProperty in Abi.cs"
+        throw "API schema property $id ($($property.name)) is not mirrored by OreoProperty in generated Raw/Abi.g.cs"
     }
 }
 $actionConstants = Get-ConstConstants 'OreoAction'
 foreach ($action in $apiSchema.actions) {
     $id = [int]$action.id
     if (-not $actionConstants.ContainsKey($id) -or $actionConstants[$id] -ne $action.name) {
-        throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in Abi.cs"
+        throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in generated Raw/Abi.g.cs"
     }
 }
 foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe') {

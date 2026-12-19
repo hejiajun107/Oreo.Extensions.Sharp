@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Oreo.Extensions.Sdk.Raw</AssemblyName>
+    <RootNamespace>Oreo.Extensions</RootNamespace>
+    <!-- Round 52: raw cross-language ABI layer. Raw/Abi.g.cs is generated from
+         specs/abi/native-abi.v1.json by tools/abi_gen/abi_gen.py; DO NOT add
+         hand-written ABI structs/constants here. -->
+  </PropertyGroup>
+</Project>

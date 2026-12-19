@@ -1,0 +1,2732 @@
+{
+  "schema": "oreo-native-abi/1",
+  "version": {
+    "major": 1,
+    "minor": 0
+  },
+  "namespace": {
+    "csharp": "Oreo.Extensions",
+    "rust_placeholder": "Oreo.Extensions.Raw"
+  },
+  "enums": {
+    "OreoStatus": {
+      "backing": "int",
+      "values": [
+        {
+          "name": "Ok",
+          "value": 0
+        },
+        {
+          "name": "InvalidArgument",
+          "value": 1
+        },
+        {
+          "name": "NotFound",
+          "value": 2
+        },
+        {
+          "name": "Gone",
+          "value": 3
+        },
+        {
+          "name": "Refused",
+          "value": 4
+        },
+        {
+          "name": "Unsupported",
+          "value": 5
+        },
+        {
+          "name": "Limit",
+          "value": 6
+        },
+        {
+          "name": "VersionMismatch",
+          "value": 7
+        },
+        {
+          "name": "Internal",
+          "value": 8
+        },
+        {
+          "name": "Disabled",
+          "value": 9
+        }
+      ]
+    }
+  },
+  "constants": {
+    "OreoAbi": {
+      "consts": [
+        {
+          "name": "AbiMajor",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "AbiMinor",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "BackendNativeAotPack",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "BackendNativeAotComponent",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "BackendCoreClr",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "HookFrameEnd",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "HookScenarioStart",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "HookScenarioEnd",
+          "type": "uint",
+          "expr": "3"
+        },
+        {
+          "name": "HookObjectCreated",
+          "type": "uint",
+          "expr": "4"
+        },
+        {
+          "name": "HookObjectDestroyed",
+          "type": "uint",
+          "expr": "5"
+        },
+        {
+          "name": "HookTechnoUpdate",
+          "type": "uint",
+          "expr": "6"
+        },
+        {
+          "name": "HookTechnoLateUpdate",
+          "type": "uint",
+          "expr": "7"
+        },
+        {
+          "name": "HookAnimUpdate",
+          "type": "uint",
+          "expr": "8"
+        },
+        {
+          "name": "HookAnimLateUpdate",
+          "type": "uint",
+          "expr": "9"
+        },
+        {
+          "name": "HookBulletUpdate",
+          "type": "uint",
+          "expr": "10"
+        },
+        {
+          "name": "HookBulletLateUpdate",
+          "type": "uint",
+          "expr": "11"
+        },
+        {
+          "name": "HookHouseUpdate",
+          "type": "uint",
+          "expr": "12"
+        },
+        {
+          "name": "HookSuperWeaponLaunch",
+          "type": "uint",
+          "expr": "13"
+        },
+        {
+          "name": "HookTechnoPut",
+          "type": "uint",
+          "expr": "14"
+        },
+        {
+          "name": "HookTechnoRemove",
+          "type": "uint",
+          "expr": "15"
+        },
+        {
+          "name": "HookProjectileFrame",
+          "type": "uint",
+          "expr": "22"
+        },
+        {
+          "name": "HookLaunch",
+          "type": "uint",
+          "expr": "23"
+        },
+        {
+          "name": "HookTechnoReceiveDamage",
+          "type": "uint",
+          "expr": "16"
+        },
+        {
+          "name": "HookTakeDamage",
+          "type": "uint",
+          "expr": "17"
+        },
+        {
+          "name": "HookTechnoFireAt",
+          "type": "uint",
+          "expr": "18"
+        },
+        {
+          "name": "HookBulletDetonate",
+          "type": "uint",
+          "expr": "19"
+        },
+        {
+          "name": "HookLogicUpdate",
+          "type": "uint",
+          "expr": "20"
+        },
+        {
+          "name": "HookLogicLateUpdate",
+          "type": "uint",
+          "expr": "21"
+        },
+        {
+          "name": "HookCallHasResult",
+          "type": "uint",
+          "expr": "1u << 0"
+        },
+        {
+          "name": "HookCallDecision",
+          "type": "uint",
+          "expr": "1u << 1"
+        },
+        {
+          "name": "LaunchFlagAbsoluteOrigin",
+          "type": "int",
+          "expr": "1"
+        }
+      ]
+    },
+    "OreoProperty": {
+      "consts": [
+        {
+          "name": "Type",
+          "type": "int",
+          "expr": "0"
+        },
+        {
+          "name": "Owner",
+          "type": "int",
+          "expr": "1"
+        },
+        {
+          "name": "Category",
+          "type": "int",
+          "expr": "2"
+        },
+        {
+          "name": "Health",
+          "type": "int",
+          "expr": "3"
+        },
+        {
+          "name": "Strength",
+          "type": "int",
+          "expr": "4"
+        },
+        {
+          "name": "HealthPercent",
+          "type": "int",
+          "expr": "5"
+        },
+        {
+          "name": "X",
+          "type": "int",
+          "expr": "6"
+        },
+        {
+          "name": "Y",
+          "type": "int",
+          "expr": "7"
+        },
+        {
+          "name": "Z",
+          "type": "int",
+          "expr": "8"
+        },
+        {
+          "name": "Cell",
+          "type": "int",
+          "expr": "9"
+        },
+        {
+          "name": "Mission",
+          "type": "int",
+          "expr": "12"
+        },
+        {
+          "name": "Target",
+          "type": "int",
+          "expr": "13"
+        },
+        {
+          "name": "Rank",
+          "type": "int",
+          "expr": "14"
+        },
+        {
+          "name": "Ammo",
+          "type": "int",
+          "expr": "16"
+        },
+        {
+          "name": "Cloaked",
+          "type": "int",
+          "expr": "25"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "int",
+          "expr": "26"
+        },
+        {
+          "name": "Money",
+          "type": "int",
+          "expr": "82"
+        },
+        {
+          "name": "ArmorMultiplier",
+          "type": "int",
+          "expr": "38"
+        },
+        {
+          "name": "FirepowerMultiplier",
+          "type": "int",
+          "expr": "39"
+        },
+        {
+          "name": "SpeedMultiplier",
+          "type": "int",
+          "expr": "40"
+        },
+        {
+          "name": "ROFMultiplier",
+          "type": "int",
+          "expr": "41"
+        },
+        {
+          "name": "WeaponRangeMultiplier",
+          "type": "int",
+          "expr": "42"
+        },
+        {
+          "name": "WeaponRangeExtra",
+          "type": "int",
+          "expr": "43"
+        }
+      ]
+    },
+    "OreoAction": {
+      "consts": [
+        {
+          "name": "FireWeapon",
+          "type": "int",
+          "expr": "1000"
+        },
+        {
+          "name": "LaunchSuperWeapon",
+          "type": "int",
+          "expr": "1001"
+        },
+        {
+          "name": "SpawnAnim",
+          "type": "int",
+          "expr": "1002"
+        },
+        {
+          "name": "AttachAnim",
+          "type": "int",
+          "expr": "1003"
+        },
+        {
+          "name": "Remove",
+          "type": "int",
+          "expr": "1004"
+        },
+        {
+          "name": "Kill",
+          "type": "int",
+          "expr": "1005"
+        },
+        {
+          "name": "Damage",
+          "type": "int",
+          "expr": "1006"
+        },
+        {
+          "name": "Heal",
+          "type": "int",
+          "expr": "1007"
+        },
+        {
+          "name": "CreateObject",
+          "type": "int",
+          "expr": "1008"
+        },
+        {
+          "name": "SetMission",
+          "type": "int",
+          "expr": "1009"
+        },
+        {
+          "name": "Teleport",
+          "type": "int",
+          "expr": "1010"
+        },
+        {
+          "name": "AddMoney",
+          "type": "int",
+          "expr": "1015"
+        },
+        {
+          "name": "AllowType",
+          "type": "int",
+          "expr": "1016"
+        },
+        {
+          "name": "SetOwner",
+          "type": "int",
+          "expr": "1017"
+        },
+        {
+          "name": "Modify",
+          "type": "int",
+          "expr": "1022"
+        },
+        {
+          "name": "SetVar",
+          "type": "int",
+          "expr": "1024"
+        },
+        {
+          "name": "DetonateWarhead",
+          "type": "int",
+          "expr": "1026"
+        },
+        {
+          "name": "Log",
+          "type": "int",
+          "expr": "1034"
+        },
+        {
+          "name": "Convert",
+          "type": "int",
+          "expr": "1035"
+        }
+      ]
+    }
+  },
+  "structs": {
+    "TechnoReceiveDamagePayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Attacker",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Warhead",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Damage",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Distance",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "IgnoreDefenses",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "PreventPassengerEscape",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "AttackingHouse",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "TechnoReceiveDamageResult": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Damage",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "uint",
+          "access": "private"
+        }
+      ]
+    },
+    "TechnoReceiveDamageCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Attacker",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Warhead",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Damage",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Distance",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "IgnoreDefenses",
+          "type": "bool",
+          "access": "public"
+        },
+        {
+          "name": "PreventPassengerEscape",
+          "type": "bool",
+          "access": "public"
+        },
+        {
+          "name": "AttackingHouse",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "bool",
+          "access": "public"
+        }
+      ]
+    },
+    "TakeDamagePayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Attacker",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Warhead",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Damage",
+          "type": "long",
+          "access": "public"
+        }
+      ]
+    },
+    "TakeDamageResult": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Damage",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "uint",
+          "access": "private"
+        }
+      ]
+    },
+    "TakeDamageCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Attacker",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Warhead",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Damage",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "bool",
+          "access": "public"
+        }
+      ]
+    },
+    "TechnoFireAtPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Target",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "WeaponIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "int",
+          "access": "private"
+        }
+      ]
+    },
+    "TechnoFireAtCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Target",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "WeaponIndex",
+          "type": "int",
+          "access": "public"
+        }
+      ]
+    },
+    "SubjectHookPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "TechnoUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "TechnoLateUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "AnimUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "AnimLateUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "BulletUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "BulletLateUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "HouseHookPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "House",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "HouseUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "House",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "SuperWeaponLaunchPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "House",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "SuperType",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Cell",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Generation",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "SuperWeaponLaunchCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "House",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "SuperType",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Cell",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Generation",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "TechnoPutCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "TechnoRemoveCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "ProjectileFramePayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Elapsed",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "X",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Y",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Z",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "int",
+          "access": "private"
+        }
+      ]
+    },
+    "ProjectileFrameResult": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Flags",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Reserved",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "VelocityX",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "VelocityY",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "VelocityZ",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Reserved2",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PositionX",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PositionY",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PositionZ",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Reserved3",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Data0",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Data1",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "uint",
+          "access": "private"
+        }
+      ]
+    },
+    "ProjectileFrameCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Elapsed",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "X",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Y",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Z",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "VelocityX",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "VelocityY",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "VelocityZ",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PositionX",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PositionY",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PositionZ",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Data0",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Data1",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "bool",
+          "access": "public"
+        }
+      ]
+    },
+    "LaunchPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Source",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Target",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Cell",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "WeaponIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "WarheadIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "ProjectileTypeIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "int",
+          "access": "private"
+        },
+        {
+          "name": "Data0",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Data1",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "OriginX",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "OriginY",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "OriginZ",
+          "type": "int",
+          "access": "public"
+        }
+      ]
+    },
+    "LaunchResult": {
+      "layout": "wire",
+      "unsafe": true,
+      "fields": [
+        {
+          "name": "Kind",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PointCount",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Speed",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Param0",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Param1",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Points",
+          "type": "long[48]",
+          "access": "public",
+          "fixed": 48
+        },
+        {
+          "name": "Handled",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "uint",
+          "access": "private"
+        }
+      ]
+    },
+    "LaunchCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Source",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Target",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Cell",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "WeaponIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "WarheadIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "ProjectileTypeIndex",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Data0",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Data1",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "OriginX",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "OriginY",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "OriginZ",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Kind",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "PointCount",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Speed",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Param0",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Param1",
+          "type": "long",
+          "access": "public"
+        },
+        {
+          "name": "Points",
+          "type": "long[]?",
+          "access": "public"
+        },
+        {
+          "name": "Handled",
+          "type": "bool",
+          "access": "public"
+        }
+      ]
+    },
+    "LogicFramePayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Frame",
+          "type": "long",
+          "access": "public"
+        }
+      ]
+    },
+    "LogicUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Frame",
+          "type": "long",
+          "access": "public"
+        }
+      ]
+    },
+    "LogicLateUpdateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Frame",
+          "type": "long",
+          "access": "public"
+        }
+      ]
+    },
+    "ObjectCreatedPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Category",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "uint",
+          "access": "private"
+        },
+        {
+          "name": "Owner",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "ObjectCreatedCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Category",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Owner",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "ObjectDestroyedPayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "ObjectDestroyedCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "BulletDetonatePayload": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Cell",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Warhead",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "BulletDetonateCall": {
+      "layout": "managed",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Cell",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Warhead",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoComponentInfo": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "Id",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "Version",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Schema",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Reserved",
+          "type": "uint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoRuntimeDescriptor": {
+      "layout": "wire",
+      "unsafe": false,
+      "fields": [
+        {
+          "name": "AbiMajor",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "AbiMinor",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "BackendKind",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "ComponentCount",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "RuntimeId",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "RuntimeVersion",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "Components",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "Capabilities",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoHookCall": {
+      "layout": "wire",
+      "unsafe": true,
+      "fields": [
+        {
+          "name": "HookId",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "PayloadSize",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "ResultCap",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Payload",
+          "type": "void*",
+          "access": "public"
+        },
+        {
+          "name": "Result",
+          "type": "void*",
+          "access": "public"
+        },
+        {
+          "name": "ResultLen",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "_padding",
+          "type": "uint",
+          "access": "private"
+        },
+        {
+          "name": "Reserved0",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Reserved1",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Reserved2",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoStateWriter": {
+      "layout": "wire",
+      "unsafe": true,
+      "fields": [
+        {
+          "name": "Ctx",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "Write",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, byte*, nuint, int>",
+          "access": "public"
+        },
+        {
+          "name": "MaxSize",
+          "type": "nuint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoHostApi": {
+      "layout": "wire",
+      "unsafe": true,
+      "fields": [
+        {
+          "name": "AbiVersion",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "StructSize",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Capabilities",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Ctx",
+          "type": "IntPtr",
+          "access": "public"
+        },
+        {
+          "name": "Frame",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, int>",
+          "access": "public"
+        },
+        {
+          "name": "Random",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, int, int, int>",
+          "access": "public"
+        },
+        {
+          "name": "Log",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, int, byte*, uint, void>",
+          "access": "public"
+        },
+        {
+          "name": "Get",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong, int, long*, int>",
+          "access": "public"
+        },
+        {
+          "name": "Set",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong, int, long, int>",
+          "access": "public"
+        },
+        {
+          "name": "Action",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, int, ulong, long, long*, int>",
+          "access": "public"
+        },
+        {
+          "name": "Modify",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong, int, int, long, int, ulong, int, long*, int>",
+          "access": "public"
+        },
+        {
+          "name": "ScenarioSeed",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong*, int>",
+          "access": "public"
+        },
+        {
+          "name": "TypeScripts",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, byte*, uint, int>",
+          "access": "public"
+        },
+        {
+          "name": "SubjectExists",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, int>",
+          "access": "public"
+        }
+      ]
+    }
+  },
+  "rust_layout": {
+    "TechnoReceiveDamagePayload": {
+      "rust_name": "TechnoReceiveDamagePayload",
+      "size": 56,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Attacker",
+          "rust": "attacker",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Warhead",
+          "rust": "warhead",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Damage",
+          "rust": "damage",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "Distance",
+          "rust": "distance",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "IgnoreDefenses",
+          "rust": "ignore_defenses",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "PreventPassengerEscape",
+          "rust": "prevent_passenger_escape",
+          "offset": 40,
+          "size": 4
+        },
+        {
+          "name": "AttackingHouse",
+          "rust": "attacking_house",
+          "offset": 48,
+          "size": 8
+        }
+      ]
+    },
+    "TechnoReceiveDamageResult": {
+      "rust_name": "TechnoReceiveDamageResult",
+      "size": 16,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Damage",
+          "rust": "damage",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Handled",
+          "rust": "handled",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 12,
+          "size": 4
+        }
+      ]
+    },
+    "TakeDamagePayload": {
+      "rust_name": "TakeDamagePayload",
+      "size": 32,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Attacker",
+          "rust": "attacker",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Warhead",
+          "rust": "warhead",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Damage",
+          "rust": "damage",
+          "offset": 24,
+          "size": 8
+        }
+      ]
+    },
+    "TakeDamageResult": {
+      "rust_name": "TakeDamageResult",
+      "size": 16,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Damage",
+          "rust": "damage",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Handled",
+          "rust": "handled",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 12,
+          "size": 4
+        }
+      ]
+    },
+    "TechnoFireAtPayload": {
+      "rust_name": "TechnoFireAtPayload",
+      "size": 24,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Target",
+          "rust": "target",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "WeaponIndex",
+          "rust": "weapon_index",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 20,
+          "size": 4
+        }
+      ]
+    },
+    "SubjectHookPayload": {
+      "rust_name": "SubjectHookPayload",
+      "size": 8,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        }
+      ]
+    },
+    "SuperWeaponLaunchPayload": {
+      "rust_name": "SuperWeaponLaunchPayload",
+      "size": 32,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "House",
+          "rust": "house",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "SuperType",
+          "rust": "super_type",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Cell",
+          "rust": "cell",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Generation",
+          "rust": "generation",
+          "offset": 24,
+          "size": 8
+        }
+      ]
+    },
+    "ProjectileFramePayload": {
+      "rust_name": "ProjectileFramePayload",
+      "size": 32,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Elapsed",
+          "rust": "elapsed",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "X",
+          "rust": "x",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "Y",
+          "rust": "y",
+          "offset": 20,
+          "size": 4
+        },
+        {
+          "name": "Z",
+          "rust": "z",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 28,
+          "size": 4
+        }
+      ]
+    },
+    "ProjectileFrameResult": {
+      "rust_name": "ProjectileFrameResult",
+      "size": 64,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Reserved",
+          "rust": "reserved",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "VelocityX",
+          "rust": "velocity_x",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "VelocityY",
+          "rust": "velocity_y",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "VelocityZ",
+          "rust": "velocity_z",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "Reserved2",
+          "rust": "reserved2",
+          "offset": 20,
+          "size": 4
+        },
+        {
+          "name": "PositionX",
+          "rust": "position_x",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "PositionY",
+          "rust": "position_y",
+          "offset": 28,
+          "size": 4
+        },
+        {
+          "name": "PositionZ",
+          "rust": "position_z",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "Reserved3",
+          "rust": "reserved3",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "Data0",
+          "rust": "data0",
+          "offset": 40,
+          "size": 8
+        },
+        {
+          "name": "Data1",
+          "rust": "data1",
+          "offset": 48,
+          "size": 8
+        },
+        {
+          "name": "Handled",
+          "rust": "handled",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 60,
+          "size": 4
+        }
+      ]
+    },
+    "LaunchPayload": {
+      "rust_name": "LaunchPayload",
+      "size": 80,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Source",
+          "rust": "source",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Target",
+          "rust": "target",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Cell",
+          "rust": "cell",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "WeaponIndex",
+          "rust": "weapon_index",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "WarheadIndex",
+          "rust": "warhead_index",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "ProjectileTypeIndex",
+          "rust": "projectile_type_index",
+          "offset": 40,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 44,
+          "size": 4
+        },
+        {
+          "name": "Data0",
+          "rust": "data0",
+          "offset": 48,
+          "size": 8
+        },
+        {
+          "name": "Data1",
+          "rust": "data1",
+          "offset": 56,
+          "size": 8
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 64,
+          "size": 4
+        },
+        {
+          "name": "OriginX",
+          "rust": "origin_x",
+          "offset": 68,
+          "size": 4
+        },
+        {
+          "name": "OriginY",
+          "rust": "origin_y",
+          "offset": 72,
+          "size": 4
+        },
+        {
+          "name": "OriginZ",
+          "rust": "origin_z",
+          "offset": 76,
+          "size": 4
+        }
+      ]
+    },
+    "LaunchResult": {
+      "rust_name": "LaunchResult",
+      "size": 424,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Kind",
+          "rust": "kind",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "PointCount",
+          "rust": "point_count",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Speed",
+          "rust": "speed",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Param0",
+          "rust": "param0",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Param1",
+          "rust": "param1",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "Points",
+          "rust": "points",
+          "offset": 32,
+          "size": 384
+        },
+        {
+          "name": "Handled",
+          "rust": "handled",
+          "offset": 416,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 420,
+          "size": 4
+        }
+      ]
+    },
+    "LogicFramePayload": {
+      "rust_name": "LogicFramePayload",
+      "size": 8,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Frame",
+          "rust": "frame",
+          "offset": 0,
+          "size": 8
+        }
+      ]
+    },
+    "ObjectCreatedPayload": {
+      "rust_name": "ObjectCreatedPayload",
+      "size": 24,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Category",
+          "rust": "category",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "padding",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "Owner",
+          "rust": "owner",
+          "offset": 16,
+          "size": 8
+        }
+      ]
+    },
+    "BulletDetonatePayload": {
+      "rust_name": "BulletDetonatePayload",
+      "size": 24,
+      "crates": [
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Cell",
+          "rust": "cell",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Warhead",
+          "rust": "warhead",
+          "offset": 16,
+          "size": 8
+        }
+      ]
+    },
+    "OreoComponentInfo": {
+      "rust_name": "OreoComponentInfo",
+      "size": 32,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Id",
+          "rust": "id",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Version",
+          "rust": "version",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Schema",
+          "rust": "schema",
+          "offset": 24,
+          "size": 4
+        },
+        {
+          "name": "Reserved",
+          "rust": "_padding",
+          "offset": 28,
+          "size": 4
+        }
+      ]
+    },
+    "OreoRuntimeDescriptor": {
+      "rust_name": "OreoRuntimeDescriptor",
+      "size": 48,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "AbiMajor",
+          "rust": "abi_major",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "AbiMinor",
+          "rust": "abi_minor",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "BackendKind",
+          "rust": "backend_kind",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "ComponentCount",
+          "rust": "component_count",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "RuntimeId",
+          "rust": "runtime_id",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "RuntimeVersion",
+          "rust": "runtime_version",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "Components",
+          "rust": "components",
+          "offset": 32,
+          "size": 8
+        },
+        {
+          "name": "Capabilities",
+          "rust": "capabilities",
+          "offset": 40,
+          "size": 8
+        }
+      ]
+    },
+    "OreoHookCall": {
+      "rust_name": "OreoHookCall",
+      "size": 64,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "HookId",
+          "rust": "hook_id",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "PayloadSize",
+          "rust": "payload_size",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "ResultCap",
+          "rust": "result_cap",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "Payload",
+          "rust": "payload",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Result",
+          "rust": "result",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "ResultLen",
+          "rust": "result_len",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "_padding",
+          "rust": "_padding",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "Reserved0",
+          "rust": "reserved0",
+          "offset": 40,
+          "size": 8
+        },
+        {
+          "name": "Reserved1",
+          "rust": "reserved1",
+          "offset": 48,
+          "size": 8
+        },
+        {
+          "name": "Reserved2",
+          "rust": "reserved2",
+          "offset": 56,
+          "size": 8
+        }
+      ]
+    },
+    "OreoStateWriter": {
+      "rust_name": "OreoStateWriter",
+      "size": 24,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Ctx",
+          "rust": "ctx",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Write",
+          "rust": "write",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "MaxSize",
+          "rust": "max_size",
+          "offset": 16,
+          "size": 8
+        }
+      ]
+    },
+    "OreoHostApi": {
+      "rust_name": "OreoHostApi",
+      "size": 104,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "AbiVersion",
+          "rust": "abi_version",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "StructSize",
+          "rust": "struct_size",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Capabilities",
+          "rust": "capabilities",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Ctx",
+          "rust": "ctx",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Frame",
+          "rust": "frame",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "Random",
+          "rust": "random",
+          "offset": 32,
+          "size": 8
+        },
+        {
+          "name": "Log",
+          "rust": "log",
+          "offset": 40,
+          "size": 8
+        },
+        {
+          "name": "Get",
+          "rust": "get",
+          "offset": 48,
+          "size": 8
+        },
+        {
+          "name": "Set",
+          "rust": "set",
+          "offset": 56,
+          "size": 8
+        },
+        {
+          "name": "Action",
+          "rust": "action",
+          "offset": 64,
+          "size": 8
+        },
+        {
+          "name": "Modify",
+          "rust": "modify",
+          "offset": 72,
+          "size": 8
+        },
+        {
+          "name": "ScenarioSeed",
+          "rust": "scenario_seed",
+          "offset": 80,
+          "size": 8
+        },
+        {
+          "name": "TypeScripts",
+          "rust": "type_scripts",
+          "offset": 88,
+          "size": 8
+        },
+        {
+          "name": "SubjectExists",
+          "rust": "subject_exists",
+          "offset": 96,
+          "size": 8
+        }
+      ]
+    }
+  },
+  "bit_encoding": {
+    "references": {
+      "kind_bits": 3,
+      "kind_shift": 48,
+      "limit_shift": 53,
+      "kinds": {
+        "type": 0,
+        "object": 1,
+        "cell": 2,
+        "waypoint": 3,
+        "global": 4
+      },
+      "house_ref_bit": 47,
+      "type_ref_kind_shift": 32
+    },
+    "modify_argument": {
+      "property_shift": 32,
+      "property_mask": "0xFF",
+      "op_shift": 40,
+      "op_mask": "0xFF",
+      "frames_shift": 48,
+      "frames_bits": 16
+    },
+    "create_object_argument": {
+      "house_shift": 32,
+      "house_mask": "0xFFFF_FFFF",
+      "type_mask": "0xFFFF_FFFF"
+    },
+    "launch_result": {
+      "max_points": 16,
+      "points_stride": 3,
+      "points_capacity": 48
+    },
+    "create_object_payload": {
+      "template_id_offset": 0,
+      "type_index_offset": 4,
+      "house_index_offset": 8,
+      "x_offset_offset": 12,
+      "y_offset_offset": 16
+    }
+  },
+  "rust_helpers": {
+    "cell_ref": {
+      "kind": "cell"
+    }
+  },
+  "assembly": {
+    "csharp": "Oreo.Extensions.Sdk.Raw",
+    "rust": "crates inline generated assertions"
+  },
+  "bitpack_helpers": [
+    {
+      "name": "CellReference",
+      "params": [
+        [
+          "x",
+          "uint"
+        ],
+        [
+          "y",
+          "uint"
+        ]
+      ],
+      "returns": "long",
+      "expr": "((long)(2u) << 48) | ((long)(x & 0xFFFFu) << 16) | (long)(y & 0xFFFFu)"
+    },
+    {
+      "name": "HouseReference",
+      "params": [
+        [
+          "index",
+          "uint"
+        ]
+      ],
+      "returns": "long",
+      "expr": "(1L << 47) | (long)(index & 0xFFFFu)"
+    },
+    {
+      "name": "TypeReference",
+      "params": [
+        [
+          "kind",
+          "int"
+        ],
+        [
+          "id",
+          "uint"
+        ]
+      ],
+      "returns": "long",
+      "expr": "((long)kind << 32) | (long)id"
+    },
+    {
+      "name": "ModifyArgument",
+      "params": [
+        [
+          "property",
+          "int"
+        ],
+        [
+          "op",
+          "int"
+        ],
+        [
+          "frames",
+          "int"
+        ]
+      ],
+      "returns": "long",
+      "expr": "((long)(property & 0xFF) << 32) | ((long)(op & 0xFF) << 40) | ((long)(ushort)frames << 48)"
+    },
+    {
+      "name": "CreateObjectArgument",
+      "params": [
+        [
+          "houseIndex",
+          "int"
+        ],
+        [
+          "typeIndex",
+          "int"
+        ]
+      ],
+      "returns": "long",
+      "expr": "((long)(uint)houseIndex << 32) | (uint)typeIndex"
+    },
+    {
+      "name": "DecodeCellX",
+      "params": [
+        [
+          "reference",
+          "long"
+        ]
+      ],
+      "returns": "int",
+      "expr": "(int)((reference >> 16) & 0xFFFF)"
+    },
+    {
+      "name": "DecodeCellY",
+      "params": [
+        [
+          "reference",
+          "long"
+        ]
+      ],
+      "returns": "int",
+      "expr": "(int)(reference & 0xFFFF)"
+    },
+    {
+      "name": "DecodeHouseIndex",
+      "params": [
+        [
+          "reference",
+          "long"
+        ]
+      ],
+      "returns": "int",
+      "expr": "(int)(reference & 0xFFFF)"
+    }
+  ]
+}

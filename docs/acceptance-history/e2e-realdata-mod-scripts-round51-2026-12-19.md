@@ -15,14 +15,14 @@
 - `ext-e2e` 新增：
   - `--extract-inis <dir>`：通过 `AssetManager::new(retail_dir, STOCK_DIGITAL)` 的 `get_with_source` 从真实 MIX 提取 `rulesmd.ini`（742,958 bytes from ra2md.mix -> localmd.mix）与 `artmd.ini`（336,535 bytes）到目录；
   - `--mod-dir <dir>`：经 `load_with_mod_folder_for_tooling` 加载真实地图 + 覆盖后的 rules/art。
-- `e2e-headless.ps1` 增加真实数据 Anim auto-host 场景：提取真实 rules/art 到 `artifacts/e2e-headless/mod-anim`，在 `artmd.ini` 每个 section 后追加 `Scripts=Alpha,Beta`（1,428 个 ART section；**不修改 rulesmd.ini**），然后运行 Round47 pack 的 NativeAOT 与 CoreCLR 两次。
+- `e2e-headless.ps1` 增加真实数据 Anim auto-host 场景：提取真实 rules/art 到 `artifacts/e2e-headless/mod-anim`，在 `artmd.ini` 每个 section 后追加 `Scripts=Alpha,Beta`（1,582 个 ART section；**不修改 rulesmd.ini**），然后运行 Round47 pack 的 NativeAOT 与 CoreCLR 两次。
 
 ## 3. 实测：真实数据 Anim 自动宿主
 
 命令：`e2e-headless.ps1`（内部 `ext-e2e --ra2-dir ...\Game\Data --map 2peaks.map --ticks 20 --mod-dir ...\mod-anim`，`OREO_NATIVE_EXTENSIONS=Pack.Round47.dll` 或 `OREO_NATIVE_EXTENSIONS_MANIFEST=manifest.coreclr.round47.json`）。
 
 ```
-e2e-headless: ANIM AUTO-HOST PASS patched_art_sections=1428 player_delta=10854 neutral_delta=73 anim_hash=06979cd2b477ec0a anim_ext_state_len=971 anim_ext_state_fnv=6d20ad6c08b635b8
+e2e-headless: ANIM AUTO-HOST PASS patched_art_sections=1582 player_delta=10854 neutral_delta=73 anim_hash=06979cd2b477ec0a anim_ext_state_len=971 anim_ext_state_fnv=6d20ad6c08b635b8
 === HEADLESS REAL-DATA E2E PASSED ===
 ```
 
@@ -45,3 +45,9 @@ e2e-headless: ANIM AUTO-HOST PASS patched_art_sections=1428 player_delta=10854 n
 
 - `e2e-headless.ps1` → **`HEADLESS REAL-DATA E2E PASSED`**（默认 E2EProbe baseline/NativeAOT/CoreCLR + Anim auto-host 真实数据 overlay；`artifacts/round51-e2e-headless.log`）。
 - `test-engine.ps1 -Full` 在 Round51 最终代码（含 `loading.rs` 真实 Projectile 目录修复与 `headless_scenario.rs` 工具函数）上重跑 → `ENGINE REGRESSION CHECKS PASSED`：**6508 passed / 11 WAIVED failed / 605 ignored = 7124 total**（`artifacts/round51-test-engine.log`）；Pack.All 组 41、typed facade、Round47 native/CoreCLR、typed_action_matrix、script_categories_auto_host 全部通过。\n- `build-and-test.ps1`：Round50 已在同一批 root SDK/packs 上 `ALL BUILD AND PROBE CHECKS PASSED`；Round51 未改 root SDK/packs/bridge，只改 Oreo core 的 loading/headless_scenario、ext-e2e、E2E 脚本与文档。\n- 评审文件 `specs/oreo-csharp-stage-review-2026-12-19.md` 被外部评审补充了 §4.1 两项新工具债：**#12 raw ABI/packed 常量仍泄漏到公共 SDK 与业务样例**（建议 Raw 层/internal+InternalsVisibleTo，公共 `ExtensionContext` 只保留强类型门面，样例迁移 `MapCell`/`House`/typed verbs）与 **#13 Rust↔C# ABI 仍手工双维护**（建议 schema/Rust 单一源自动生成 `Abi.g.cs` + layout/append-only 检查 + CI diff）。本轮保留并提交该评审更新，未在 Round51 处理；建议纳入 Round52。
+
+> **Round 52 QA 更正（2026-12-19）**：独立 QA 发现并修复了本文的几处早期不准确：
+> - `e2e-headless.ps1` 原 section 正则漏掉带尾部 `;` 注释的 header，实际只 patch 1,428/1,582 个 ART section（漏掉的 154 个中含 45 个已注册 AnimTypes）；修复后覆盖全部 **1,582** 个 ART section，实测 Player +10854 / Neutral +73 / hash `06979cd2b477ec0a` / ext_state 971B `6d20ad6c08b635b8` 保持不变，并加入 unmodified-retail control 与精确断言。本文 1,582 数字为修复后的覆盖数。
+> - 真实 projectile section 共 **54** 个（不是 50 个“存在”）；ad-hoc Bullet-only 脚本旧正则漏了 4 个带注释 header，修复后 54/54 全打，仍 Player delta 0（该 20-tick march 场景没有真实子弹）。
+> - 引擎进一步修复（QA M1/M4）：kind2 目录按 canonical `section.name` 的 FNV key，而非武器引用拼写；并 union `[Projectiles]` registry-only 类型；见 `docs/acceptance-history/abi-codegen-raw-round52-2026-12-19.md`。
+

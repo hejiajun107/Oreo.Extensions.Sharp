@@ -144,10 +144,10 @@ public readonly struct MapCell : IEquatable<MapCell>
         return new MapCell(x, y);
     }
 
-    internal long PackedReference => (2L << 48) | ((long)(uint)X << 16) | (uint)Y;
+    internal long PackedReference => OreoRawEncoding.CellReference((uint)X, (uint)Y);
 
     internal static MapCell FromReference(long reference) =>
-        new MapCell((int)((reference >> 16) & 0xFFFF), (int)(reference & 0xFFFF));
+        new MapCell(OreoRawEncoding.DecodeCellX(reference), OreoRawEncoding.DecodeCellY(reference));
 
     public bool Equals(MapCell other) => X == other.X && Y == other.Y;
     public override bool Equals(object? obj) => obj is MapCell other && Equals(other);
@@ -182,10 +182,10 @@ public readonly struct House : IEquatable<House>
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This House value is not bound to an ExtensionContext.");
     internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
-    internal long PackedReference => (1L << 47) | (uint)Index;
+    internal long PackedReference => OreoRawEncoding.HouseReference((uint)Index);
 
     internal static House FromPackedReference(ExtensionContext context, long reference) =>
-        new House(context, (int)(reference & 0xFFFF));
+        new House(context, OreoRawEncoding.DecodeHouseIndex(reference));
 
     /// <summary>
     /// Read-only house credits (property 82). Returns the authoritative current
@@ -475,7 +475,7 @@ public sealed unsafe partial class ExtensionContext
     {
         if (!house.IsBoundTo(this))
             throw new ArgumentException("House belongs to a different ExtensionContext.", nameof(house));
-        long packed = ((long)house.Index << 32) | (uint)type.Index;
+        long packed = OreoRawEncoding.CreateObjectArgument(house.Index, type.Index);
         QueueAction(OreoAction.CreateObject, cell.PackedReference, packed, "ExtensionContext.CreateObject");
     }
 

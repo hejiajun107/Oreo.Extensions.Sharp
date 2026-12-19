@@ -80,6 +80,13 @@ public sealed unsafe partial class ExtensionContext
 {
     private readonly OreoHostApi* _host;
 
+    static ExtensionContext()
+    {
+        // Round 52: generated C# layout verification against the single-source
+        // ABI schema; runs once per loaded SDK/runtime, before any hook.
+        OreoRawAbiLayout.Verify();
+    }
+
     public ExtensionContext(OreoHostApi* host)
     {
         _host = host;
@@ -101,7 +108,7 @@ public sealed unsafe partial class ExtensionContext
     /// <see cref="CreateRandom(string, ulong)"/> and <see cref="OreoRandom"/>.
     /// </summary>
     [Obsolete("ExtensionContext.Random is a frame-derived placeholder. Use CreateRandom(streamId, stableHandle) and OreoRandom for deterministic script randomness.")]
-    public int Random(int lo, int hi)
+    internal int Random(int lo, int hi)
     {
         if (_host == null || _host->Random == null) return lo;
         return _host->Random(_host->Ctx, lo, hi);
@@ -112,7 +119,7 @@ public sealed unsafe partial class ExtensionContext
     /// host. Returns false outside a hook world or when an older host does not
     /// provide the additive ScenarioSeed callback.
     /// </summary>
-    public bool TryGetScenarioSeed(out ulong seed)
+    internal bool TryGetScenarioSeed(out ulong seed)
     {
         seed = 0;
         if (_host == null || _host->ScenarioSeed == null) return false;
@@ -129,11 +136,11 @@ public sealed unsafe partial class ExtensionContext
     /// Returns false when the host lacks the TypeScripts callback, the
     /// rules/type are unavailable, or the call is outside a hook world.
     /// </summary>
-    public bool TryGetTypeScripts(ulong typeNameHash, out string[] scripts)
+    internal bool TryGetTypeScripts(ulong typeNameHash, out string[] scripts)
         => TryGetTypeScripts((uint)ScriptHostKind.Object, typeNameHash, out scripts);
 
     /// <summary>Round 49: reads the Scripts= catalog for a subject kind (Object/Anim/Projectile/SuperWeapon).</summary>
-    public bool TryGetTypeScripts(ScriptHostKind kind, ulong typeNameHash, out string[] scripts)
+    internal bool TryGetTypeScripts(ScriptHostKind kind, ulong typeNameHash, out string[] scripts)
         => TryGetTypeScripts((uint)kind, typeNameHash, out scripts);
 
     private bool TryGetTypeScripts(uint kind, ulong typeNameHash, out string[] scripts)
@@ -166,7 +173,7 @@ public sealed unsafe partial class ExtensionContext
     /// 1=Anim, 2=Projectile/Bullet). Returns false when the host lacks the
     /// SubjectExists callback or refuses the read.
     /// </summary>
-    public bool TrySubjectExists(uint kind, ulong subject, out bool exists)
+    internal bool TrySubjectExists(uint kind, ulong subject, out bool exists)
     {
         exists = false;
         if (_host == null || _host->SubjectExists == null) return false;
@@ -195,7 +202,7 @@ public sealed unsafe partial class ExtensionContext
     /// unavailable, or the property is unsupported.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public bool TryGetProperty(ulong subject, int property, out long value)
+    internal bool TryGetProperty(ulong subject, int property, out long value)
     {
         value = 0;
         if (_host == null || _host->Get == null) return false;
@@ -222,7 +229,7 @@ public sealed unsafe partial class ExtensionContext
     /// instead. Log and Get remain available there.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public bool TrySetProperty(ulong subject, int property, long value)
+    internal bool TrySetProperty(ulong subject, int property, long value)
     {
         if (_host == null || _host->Set == null) return false;
         return _host->Set(_host->Ctx, subject, property, value) == 0;
@@ -255,7 +262,7 @@ public sealed unsafe partial class ExtensionContext
     /// (immediate value result), Get and call.Damage/Handled edits still work.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public bool TryAction(int action, ulong target, long value, out long result)
+    internal bool TryAction(int action, ulong target, long value, out long result)
     {
         result = 0;
         if (_host == null || _host->Action == null) return false;
@@ -281,7 +288,7 @@ public sealed unsafe partial class ExtensionContext
     /// handle untouched at 0 and queues nothing.
     /// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public bool TryModify(ulong subject, int property, int op, long value, int frames,
+    internal bool TryModify(ulong subject, int property, int op, long value, int frames,
         ulong source, int group, out long handle)
     {
         handle = 0;

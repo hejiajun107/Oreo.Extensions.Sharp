@@ -1617,3 +1617,6 @@ mod tests {
         assert!(cell.lock().map(|guard| guard.is_none()).unwrap_or(false));
     }
 }
+
+// Round 52: generated ABI size/offset assertions (source specs/abi/native-abi.v1.json).
+include!("abi_layout_generated.rs");

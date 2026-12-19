@@ -44,8 +44,8 @@ namespace ChainAlphaDemo;
 [OreoGlobal(OreoAbi.HookTechnoUpdate)]
 public partial class ChainAlphaComponent : OreoExtensionBase
 {
-    private const long TargetCell = 0x0002_0000_0007_0007L;
-    private const long TargetHealth = 250;
+    private static readonly MapCell TargetCell = MapCell.At(7, 7);
+    private const int TargetHealth = 250;
     // D8 invalid-proposal probe selector: high bits never occur in real
     // module data (a native real bullet reports Data0 == 0) or in the legacy
     // probes (data zero).
@@ -62,18 +62,14 @@ public partial class ChainAlphaComponent : OreoExtensionBase
     {
         var context = _context;
         if (context == null) return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Health, out var health)
-            || health != TargetHealth)
-            return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Cell, out var cell)
-            || cell != TargetCell)
-            return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Owner, out var owner))
-            return;
+        var tank = context.Techno(call.Subject);
+        if (tank.Health != TargetHealth) return;
+        if (tank.Cell != TargetCell) return;
+        var owner = tank.Owner;
         // 1C: both writes are queued for the safe-point drain; the same
         // callback (and the next pack) still reads the authoritative 250.
-        if (context.TrySetProperty(call.Subject, OreoProperty.Health, 150))
-            context.TryAction(OreoAction.AddMoney, (ulong)owner, 11, out _);
+        tank.Health = 150;
+        owner.AddMoney(11);
     }
 
     public override void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call)

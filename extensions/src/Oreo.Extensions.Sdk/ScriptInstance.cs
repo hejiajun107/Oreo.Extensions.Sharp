@@ -15,6 +15,9 @@ public abstract class OreoScript
     public ulong Handle { get; internal set; }
     public ulong LastType { get; internal set; }
     public ulong LastOwner { get; internal set; }
+    // Round 52: owner registration index 0 is a valid owner, so LastOwner==0
+    // cannot double as the "not observed yet" sentinel after typed migration.
+    internal bool OwnerSeen { get; set; }
     public abstract string ScriptId { get; }
 
     public virtual void OnAttach(ExtensionContext context) { }
@@ -435,8 +438,9 @@ public sealed class ScriptManager
             try
             {
                 var script = pair.Value;
-                if (script.LastOwner == 0)
+                if (!script.OwnerSeen)
                 {
+                    script.OwnerSeen = true;
                     script.LastOwner = currentOwner;
                 }
                 else if (script.LastOwner != currentOwner)

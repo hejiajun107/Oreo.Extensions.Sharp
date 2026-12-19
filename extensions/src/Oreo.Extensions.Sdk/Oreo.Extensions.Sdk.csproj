@@ -8,4 +8,7 @@
     <AssemblyName>Oreo.Extensions.Sdk</AssemblyName>
     <RootNamespace>Oreo.Extensions</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Oreo.Extensions.Sdk.Raw\Oreo.Extensions.Sdk.Raw.csproj" />
+  </ItemGroup>
 </Project>
