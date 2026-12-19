@@ -1,0 +1,249 @@
+# 偏差登记册 — Round 12–42 历史维护记录（归档）
+
+> 从 `DEVIATIONS.md` 归档的历史轮次日志；当前权威偏差表与 Round 47/48 记录见 [DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)。
+
+> 详细历史（D1–D25、Follow-up Round 1–24、P1 Round 1–9、P4 Round 8–10、Round 11 等）已归档至 `docs/acceptance-history/DEVIATIONS-history-round11.md`，以下为 Round 12 起历史维护记录（staged/旧计数/旧状态仅作历史）；当前状态以本文顶部状态表与 Round 43/44 记录为准。
+
+- **Round 12（2026-12-17，阶段评审整改：脚本 P0 / D20 契约 / 文档纠偏）**：
+  - **P0 脚本路径性能结构（D18）**：`ScriptManager` 改为按 handle 分桶（`Dictionary<ulong, HandleEntry>`；桶内 `Attached`/`Pending` 按 `ScriptId` 序数排序），`Find<T>`/`Update`/`ObserveType`/`ObserveOwner`/`Launch`/`Convert`/`RemoveAll` 只访问目标 handle 桶，不再扫描整表或拼接字符串前缀；`OreoExtensionBase` 新增 `OnSaveState`/`OnLoadState`，生成器在 `[SaveField]` 读写之后调用；`ScriptDemoComponent`/`ProjectileScriptDemoComponent` 移除每个对象 Update 中的 `SaveState()` 比较/回写与 Base64 `ScriptState` 字段，改由真实保存/加载边界序列化；`ScriptManager` 二进制状态 v3 同时保存 attached 与 pending 条目并保持 v1/v2 可读；新增 `bench-scripts.ps1`（ScriptsDemo，release，16→48 MTNK：tick 52.7→149.9 µs/tick、state_bytes 1043→2323B、保存边界单次 22.7→26.9 µs，近线性）。
+  - **D20 契约**：实现侧暂按 v0 staged write semantics 落地并文档化（`specs/api/README.md` 新增契约表；`specs/reentrancy-safety-rfc.md` 记录；**产品确认待定**）；新增 `staged_readback_contract_v0` 锁定回调内只读世界/staged 投影/Damage 算术近似/SetMission raw id/provisional token 与 drain 应用；D20 由 `OPEN` 调整为 `PARTIAL`（残余精确化按需）。
+  - **D19 纠偏**：Round 9 的“延后关闭”不计完成；Hook 2/3 仍缺 schema/callsite，客户端构建受缺 `src/i18n/vera20k.en.ini` 阻塞；状态由 `CLOSED` 改为 `PARTIAL`，后续动作写为完整环境接回。
+  - **验收文档**：`NIGHTLY-ACCEPTANCE.md` 改为当前状态摘要（旧 Round 41 表格/陈旧数字移入历史归档 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.pre-round12.md`）；`specs/api/README.md`、`specs/script-instance-model.md`、`specs/reentrancy-safety-rfc.md` 同步；基准范围说明补充 `bench-backends`/`bench-gating`/`bench-scripts` 的适用边界。
+  - **验证**：`build-and-test.ps1` 全绿（7 个 NativeAOT 包、CoreCLR/bridge/多 pack 探针）；`test-engine.ps1 -Full` 全绿（Pack.All 21 passed；全量 **6477 passed / 11 known baseline failed / 605 ignored**，`artifacts/engine-full-test.log` 已更新）；`bench-scripts.ps1` 通过；`bench-backends` 长跑数据见 `artifacts/bench-backends.txt`/`bench-scripts.txt`。
+- **剩余（见上表）**：D18 fresh runtime 脚本工厂/实例注册表、引擎级过滤/`[OreoTypeBinding]`/SuperWeapon generation；D19 完整环境 Hook 2/3；D20 按需精确化；D1/UI、D3/D4（真实零售与 11 基线）、D16 等原登记项不变（D17 已于 2026-12-18 CLOSED：项目名 Oreo）。
+
+- **Round 13（2026-12-17 晚，追加评审整改：D18 恢复闭环 + D20 待确认 + 数据纠偏）**：
+  - **ReadState reconcile**：`ScriptManager.ReadState` 先清 pending，再按读入状态更新同 key 活实例/恢复缺失 attached，最后静默移除不在读入状态内的 stale Attached（不调用 `OnRemove`/无副作用）；旧状态回滚/热加载不再残留新 attach 的脚本实例。
+  - **fresh-runtime 恢复**：新增 `ScriptManager.BindScript(string, Func<OreoScript>)`/泛型重载；`ScriptsDemo` 注册 Counter/Faulty/SuperWeapon 工厂，`ProjectileScriptDemoComponent` 注册 Projectile 工厂；`ReadState(reader, context)` 用工厂立即实例化 attached 脚本并调用 `OnAttach`，缺工厂才退回 pending；SuperWeapon/Projectile 等不再依赖下一次 Hook 重挂。直接校验 `artifacts/script-state-check`：`PASS factory/pending/reconcile roundtrip bytes=68`。
+  - **回归测试**：新增 `script_state_load_reconciles_stale_attached`（旧态→额外 tank 新 attach→加载旧态字节相等→重放一 tick 与原始后续状态字节一致；`test-engine.ps1` 增加步骤）；脚本实际测试覆盖增至 7 个专项 + type-binding 1；全量 **6478 passed / 11 known baseline failed / 605 ignored**（Pack.All 22）。
+  - **文档/数据纠偏**：D15 行改为当前 `bench-gating` 36.20/39.41/79.44ms 并注明 Round 7 旧值仅历史；D20 行与 API/RFC 改为“实现侧契约、待产品确认”；D18 更新 Round 13 进展；`bench-scripts.ps1` 复测更新：16→48 MTNK tick 59.5→156.6 µs/tick、state 1043→2323B、保存 15.2→26.0 µs。
+  - **未做/下一项**：引擎级按类型过滤/订阅表、`[OreoTypeBinding]`、SuperWeapon generation（D18）；真实场景脚本垂直切片与 D3/D4 完整环境回归；等待 D20 产品确认。
+
+- **Round 14（2026-12-17 晚，脚本垂直切片：TypeBinding 持久化 + GameSnapshot 校验加载/重放）**：
+  - **TypeBinding 实例持久化**：`TypeBindingProbeComponent` 版本 1.1.0，`OnRegister` 注册 `TypeBoundScript` 工厂；`OnSaveState`/`OnLoadState` 持久化其 `ScriptManager`；`TypeBoundScript` 增加 `WriteState/ReadState` 持久化 `_updates`；`type_binding_auto_attach_by_type_name` 保持通过，状态快照覆盖类型绑定实例。
+  - **GameSnapshot 垂直切片**：新增 `script_snapshot_replay_with_type_binding`（`test-engine.ps1` 增加步骤）：Spawns Russian MTNK + GRIZ；CounterScript 第 3 次更新各 +10、TypeBoundScript 首帧 +11、FaultyScript 隔离；2 tick 后 `GameSnapshot::save`，再推进 1 tick 得 `state3`；用 `GameSnapshot::load_validated` 恢复（经 `deserialize_admitted` 实际调用 `load_state_bytes`），断言扩展状态字节==`state2`、credits 恢复；重放一 tick 后扩展状态字节==`state3`、credits 与 `state2`+原后续一致；合成 arena 需测试侧重同步 logic membership，且全量 state hash 不复现（非扩展 turn-stream/cache，D3/D4）。
+  - **发现并修正既有假阳性**：`runs_real_frames_with_native_hooks_and_state_hash` 原使用 `GameSnapshot::load`（`load_unchecked`，不恢复 native 扩展状态），断言因原 sim 未变化而空过；改为 `GameSnapshot::load_validated` + 实际 map_name，恢复扩展状态断言真正生效（Pack.All 下通过）。
+  - **验证**：`build-and-test.ps1` 全绿；`test-engine.ps1 -Full` 全绿（Pack.All 23、Scripts 专项 8 含 snapshot、type-binding 1；全量 **6479 passed / 11 known baseline failed / 605 ignored**，`artifacts/engine-full-test.log` 已更新）；`bench-scripts.ps1` 重测：16→48 MTNK tick 52.3→144.8 µs/tick、state 1059→2339B、保存 12.5→27.1 µs；D20 仍为“实现侧契约、待产品确认”。
+
+- **Round 15（2026-12-17 晚，垂直切片扩展 SuperWeapon 实例）**：
+  - `script_snapshot_replay_with_type_binding` 增加 `[SuperWeaponTypes] 0=TestSW`、American base_center=(20,20) 与 ready `SuperWeaponInstance`；`SuperWeaponProbeComponent` 首帧 LaunchSuperWeapon → Hook 13 → `SuperWeaponScript.OnLaunch` 向 American +7；断言 American 总增量 11+7=18；2 tick snapshot → tick3（Russian counters +20）→ `load_validated` 恢复（扩展状态=state2、credits 恢复含 +18）→ 重放一 tick（扩展状态=state3、credits Russian+20/American+18）。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 23、Scripts 专项 8、type-binding 1；全量 **6479 passed / 11 baseline failed / 605 ignored**；`artifacts/engine-full-test.log` 已更新）；无新增测试条目；`bench-scripts` 数据沿用 Round 14 重测。
+
+
+
+
+
+- **Round 16（2026-12-18，Projectile 实例纳入 GameSnapshot 垂直切片）**：
+  - 新增 `script_snapshot_projectile_replay`（`test-engine.ps1` 步骤）：Gun/Speed=1/Inviso=no，American MTNK(8,16) 对 Russian target(12,16)；tick1 FireProbe 开火、弹体在飞、ProjectileScript 首帧 +3；保存 state1+snapshot；原始 tick2 得 state2（state1!=state2，不重复支付）；`load_validated` 恢复 state1/credits 3；重同步 logic membership 后重放一帧得 state2、credits 仍 3；state_hash 稳定；全量 state_hash 不复现属 D3/D4。
+  - 诊断时误改既有 `projectile_script_instance_frame` 规则已还原，原测试仍通过。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 24、Scripts 专项 9、type-binding 1；全量 **6480 passed / 11 baseline failed / 605 ignored**，`artifacts/engine-full-test.log` 已更新）；`build-and-test.ps1` 本轮未改 C#/ABI，沿用 Round 15 全绿。
+  - 下一步：引擎级类型绑定/订阅评估与实现；D20 仍待产品确认；D19 ENV 未变。
+
+
+
+
+- **Round 17（2026-12-18，最小引擎辅助类型过滤）**：
+  - `OreoTypeBindingAttribute(uint hookId, string typeName)`（及 string 单参默认 Hook 6）；`OreoExtensionBase.AcceptsSubjectType(uint, ulong)`；生成器依据属性计算 FNV-1a 64-bit 类型名哈希并生成 `AcceptsSubjectType` override；`FilterComponents(hookId, subjectTypeHash, comps)` 与 dispatch 传入 `call->Reserved0`。
+  - engine `ext_native`：抽取 `type_name_hash`；`host_get TypeNameHash(26)` 复用；`dispatch_subject_hook` 对 Hook 6/7 计算 subject 的 interned 类型名哈希并写入 `OreoHookCall.Reserved0`（其他 Hook 0）；不改变 `OreoHookCall` 64B/ABI 尺寸，CoreCLR bridge 原样转发指针因此兼容。
+  - `TypeBindingProbeComponent` 使用 `[OreoTypeBinding(OreoAbi.HookTechnoUpdate, "GRIZ")]`；移除 `TypeNameHash` 属性读取与 `SyncTypeBindings`/`BindType` 扫描，仅保留 owner 检查后直接 Find/Attach/Update；`ScriptManager.BindType/SyncTypeBindings` 仍作为 SDK API 保留（未删除），但该 MVP 不再热路径使用。
+  - 验证：`build-and-test.ps1` 全绿（生成器/所有包重建；`TypeBindingProbe` 编译与 probe）；`test-engine.ps1 -Full` 全绿（Pack.All 24；Scripts 专项 9；type-binding 1；type_binding_auto_attach_by_type_name 2 GRIZ+1 MTNK 仍 +22 证明 MTNK 被过滤、GRIZ 被放行；snapshot 两切片仍通过；全量 **6480 passed / 11 baseline failed / 605 ignored**，`artifacts/engine-full-test.log` 更新）；`bench-scripts.ps1` 重测：16→48 MTNK tick 51.7→141.4 µs/tick、state 1059→2339B、保存边界 12.6→25.45 µs（单机波动）。
+  - 评估结论：先用 `Reserved0` + 生成过滤获得“引擎提供类型、组件无需扫描/Get TypeNameHash”的最小闭环；descriptor/运行时级跳过（混合 pack 仍进入 runtime 再按组件过滤）和 Bullet/Anim 扩展留待后续；SuperWeapon generation 仍未实施；D20 待产品确认。
+
+
+
+
+- **Round 18（2026-12-18，SuperWeapon generation 评估 + D19 i18n 资产恢复）**：
+  - **SuperWeapon generation 试验/回退**：曾实现 `SuperWeaponInstance.generation`（grant 递增）、Hook 13 payload/C# `SuperWeaponLaunchCall.Generation` 与 SDK handle `(generation<<48)|...`；全量回归新失败（6479 passed / 13 failed vs baseline 11）：`snapshot::migration::tests::the_current_writer_layout_is_the_audited_migration_target`（layout 0x990D_9F3C→2691740127）与 `previous_factory_completion_bytes_migrate_without_a_factory_error`（`UnsupportedTarget(2691740127)`）；原因是新增序列化字段改变 snapshot layout 且旧快照迁移链未覆盖。已全部回退（core superweapon/fire/ext_native payload/Abi.cs/generator/ScriptDemo handle/临时测试）；全量恢复 **6480 passed / 11 failed / 605 ignored**（7096 total）。结论：generation 必须先完成 D9 的 snapshot layout 迁移（新 layout 常量 + 旧快照 missing-field 迁移），不能直接加字段；本轮不保留该实现。
+  - **D19 环境**：从上游 GitHub `YuriPlanet/vera20k/src/i18n` 下载 19 个缺失非 rs 资产到 `Oreo/src/i18n`（现 21 文件/3.22MB，含 en/zh-CN/其他语言 ini、vi.letters、subtitles/cameos）；`cargo check -p vera20k --lib` 先越过 i18n 检查、失败于缺 `src/render/fonts`；补入 `Unifont-CJK-15.bin`（152KB，其余字体大文件过慢未全量下载，16MB CJK 中止并清理半成品）后，失败点转为缺失 `src/render/*.wgsl`/`smaa` 等渲染资源（batch/zdepth/zsprite/sprite_voxel/surface_strokes/chrono_screen/fxaa/smaa 等）；D19 仍 `PARTIAL`/ENV 阻塞，下一步补齐完整渲染/字体资产后重试 client build，再恢复 Hook 2/3 schema/callsite。
+  - 其他：Round 17 的 `[OreoTypeBinding]`/`Reserved0` 类型过滤实现保持不变；`build-and-test.ps1` 未因回退/资产变更重跑（C#/ABI 与 Round 17 一致）；`test-engine.ps1 -Full` 全绿（6480/11/605）；`artifacts/engine-full-test.log` 已更新。
+
+
+
+
+
+- **Round 19（2026-12-18，D19 渲染 shader 资产继续恢复）**：
+  - 从上游 `src/render` 补齐 36 个 `*.wgsl`（batch/zdepth/zsprite/sprite_voxel/surface_strokes/chrono_screen/voxel_gpu 等）到 `Oreo/src/render/`；加上 Round 18 的 `src/i18n` 19 个资产与 `Unifont-CJK-15.bin`。
+  - 重试 `cargo check -p vera20k --lib --offline`：仍有 54 条 missing-asset 错误，集中 `fxaa.wgsl`、`smaa/{blend,edges,weights}.wgsl`+`area.png`/`search.png`、`model_resolve.wgsl`、`radar/compose.wgsl`、`live-buildings.png`、`reshade*.wgsl`、`animation_spill.wgsl` 等；完整清单保存到 `docs/acceptance-history/d19-client-missing-assets.txt`。部分 smaa/reshade 文件不在上游 `main` 树（API tree 无 smaa 目录），需要其他分支/二进制资产来源，故 D19 仍 `PARTIAL`/ENV，未实现 Hook 2/3。
+  - 本轮未改动 core/C#/ABI；上一轮 `test-engine.ps1 -Full` 基线保持 **6480 passed / 11 failed / 605 ignored**（7096 total）；Round 17 `[OreoTypeBinding]`/Reserved0 过滤保持不变。
+
+
+
+- **Round 20（2026-12-18，D19 跨分支资产搜索与清单更新）**：
+  - 通过 GitHub API 检查上游 19 个分支的 tree，针对 client missing-asset 清单匹配可用文件；从 `feature/parallel-object-pass` 补齐 `src/render/radar/compose.wgsl`（已在 main）、`src/render/surface_line_cubic_table.bin`、`src/app/vera_icon.png`、`src/ui/shell/shell_layout.ini`、`src/ui/veraui_default.ini`、`src/app/diagnostics/tactical_capture/contract.v2.json`。
+  - 重跑 `cargo check -p vera20k --lib --offline`：missing-asset 错误从 54 条降到 48 条；剩余 `fxaa.wgsl`、`smaa/*`、`model_resolve.wgsl`、`live-buildings.png`、`reshade*.wgsl`、`animation_spill.wgsl` 等不存在于上游 main 或 19 个分支，属当前快照/fork 缺失资产；清单更新于 `docs/acceptance-history/d19-client-missing-assets.txt`（搜索脚本 `docs/acceptance-history/search-d19-branches.ps1`）。D19 仍 `PARTIAL`/ENV，且本轮确认仅靠上游公开分支无法补齐 client 构建；Hook 2/3 仍未接入。
+  - 未改动 core/C#/ABI；上一轮 `test-engine.ps1 -Full` 基线保持 **6480 passed / 11 failed / 605 ignored**（7096 total）。
+
+
+
+- **Round 21（2026-12-18，类型过滤类型哈希扩展到 Bullet Hooks 10/11）**：
+  - `ext_native::subject_type_name_hash` 从仅 Hook 6/7 扩展到 Hook 10/11：`sim.projectiles.get(subject).payload().projectile_type()` 解析 projectile type InternedId 后计算与 `host_get TypeNameHash`/`ScriptManager.HashTypeName` 相同的 FNV-1a 64-bit；`dispatch_subject_hook` 对 10/11 将哈希写入 `OreoHookCall.Reserved0`，生成 `FilterComponents`/`AcceptsSubjectType` 可直接按 Bullet 类型过滤（无需 SDK Get/扫描）。
+  - `script_snapshot_projectile_replay` 增加断言：tick1 飞行中 bullet 的 `subject_type_name_hash(&sim, 10, bullet) == type_name_hash("Shell")`；该测试同时覆盖 ProjectileScript snapshot 恢复/重放，继续通过。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 24、脚本专项 9、type-binding 1；全量 **6480 passed / 11 baseline failed / 605 ignored**，`artifacts/engine-full-test.log` 更新）；无新增测试条目（扩展既有断言）；未改 C#/ABI。
+  - 剩余：descriptor/运行时级跳过（混合 pack 仍进入 runtime 后按组件过滤）、Anim 8/9 类型哈希、SuperWeapon generation（需 D9 迁移）、D19 ENV、D20 产品确认。
+
+
+
+
+- **Round 22（2026-12-18，类型过滤类型哈希扩展到 Anim Hooks 8/9）**：
+  - `ext_native::subject_type_name_hash` 增加 Hook 8/9：`sim.substrate.anims.get(subject).map(|anim| type_name_hash(interner.resolve(anim.type_id())))`；`dispatch_subject_hook` 对 Anim 8/9 写入 `OreoHookCall.Reserved0`，生成 `[OreoTypeBinding]` 过滤可用于 Anim Hook。至此类型哈希覆盖 Techno 6/7、Anim 8/9、Bullet 10/11。
+  - 新增常驻测试 `sim::ext_native::tests::subject_type_hash_covers_anim_hooks`：加载 `[Animations] 0=FIRE` + `[FIRE] End=20` 固定 art，`spawn_anim_object` 创建 FIRE Anim，断言 Hook 8/9 的 `subject_type_name_hash` == `type_name_hash("FIRE")`。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 25、脚本专项 9、type-binding 1；全量 **6481 passed / 11 known baseline failed / 605 ignored**，7097 total；`artifacts/engine-full-test.log` 已更新）；未改 C#/ABI；`build-and-test.ps1` 沿用 Round 17 通过状态。
+  - 剩余：descriptor/运行时级跳过（混合 pack 仍进入 runtime 后按组件过滤）、SuperWeapon generation（需 D9 迁移）、真实零售对局、D19 ENV、D20 产品确认。
+
+
+
+
+- **Round 23（2026-12-18，runtime 级类型跳过 `oreo_ext_accepts_subject`）**：
+  - 生成器新增可选导出 `oreo_ext_accepts_subject(uint hookId, ulong typeNameHash) -> int`（仅当存在显式 hook 绑定的组件；若任一组件未绑定 hook 或无类型绑定则返回接受全部）；无 ABI 结构/尺寸变化，不新增 SDK 扫描表，也不改 `OreoRuntimeDescriptor`。`LoadedRuntime` 以可选符号加载，旧生成器与 CoreCLR bridge 缺导出时保持 `None` 回退逐组件过滤。
+  - `dispatch_subject_hook` 对 Hook 6..=11 在进入 runtime 前调用 `accepts_subject`，返回 0 则跳过 runtime dispatch；`OreoHookCall.Reserved0` 类型哈希路径不变。新增 `#cfg(test)` `SUBJECT_RUNTIME_DISPATCHES` 计数器（仅 Hook 6）用于验证真正未进入 runtime。
+  - 新增最小 `TypeOnlyDemo`（`TypeOnlyProbeComponent`，Hook 6 + `[OreoTypeBinding(HookTechnoUpdate,"GRIZ")]`，每次更新对 American +1 credit）与 `Pack.TypeBindingOnly`（唯一组件）。`build-and-test.ps1` 发布列表扩展为 8 个 NativeAOT pack；`test-engine.ps1` 新增 type-only pack 专项步骤。
+  - 新测试 `runtime_skip_type_bound_pack` 通过：MTNK 单 tick → Hook 6 runtime dispatch count **0**、credits **+0**；GRIZ 单 tick → dispatch count **1**、credits **+1**。
+  - 验证：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（含新 pack 与 CoreCLR 回归）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`（Pack.All 26、Scripts 9、type-binding 1、runtime-skip 1；全量 **6482 passed / 11 known baseline failed / 605 ignored**，7098 total；`artifacts/engine-full-test.log` 更新）。
+  - 剩余：混合 pack 含未绑定组件时语义必须接受全部（不能 runtime 跳过）；CoreCLR bridge 尚未转发可选导出；SuperWeapon generation 仍需 D9 迁移；D19 ENV、D20 产品确认。
+
+
+
+
+
+- **Round 24（2026-12-18，SuperWeapon generation + D9 snapshot layout 迁移）**：
+  - **D9 迁移**：`snapshot/migration.rs` 将当前 audited layout 更新为新 digest `EXT_NATIVE_STATE = 0xA070_B1DF`（新增 `SuperWeaponInstance.generation`），把旧当前布局记为 `PRE_SUPERWEAPON_GENERATION = 0x990D_9F3C`；`GENERATION_FIELD = ("SuperWeaponInstance", &["generation"])` 加入 `absent_superweapon_strikes!`/显式 absent arms，旧布局 `PRE_SUPERWEAPON_GENERATION => &[GENERATION_FIELD]` 且不删除 manager stores/不缺席 variants；迁移测试期望列表补 generation 字段与 owner。定向 `sim::snapshot::migration::tests`：11 passed / 3 baseline `.sav` 失败（均 `invalid value: integer 4915200...`，属 D4 已知夹具基线）。
+  - **SuperWeapon generation**：`SuperWeaponInstance` 增加 `#[serde(default)] generation: u32`；`apply_grant_state` 在 inactive→active 时 `wrapping_add(1)`（重复 grant no-op、deactivate 保留，re-grant 为新 generation）；`generation()` accessor。`fire.rs` 将当前 generation 传入 `super_weapon_launch`；Hook 13 `SuperWeaponLaunchPayload` 增 `generation: u64`（24→32B），C# SDK `SuperWeaponLaunchPayload`/`SuperWeaponLaunchCall` 增 `Generation`，generator 转发，`ScriptDemoComponent` 句柄改为 `(generation << 48) | ((house & 0xFFFF) << 32) | (superType & 0xFFFFFFFF)`；`ext_probe.rs` payload 同步。新增 `grant_generation_increments_only_when_regranted`（首次 grant=1、重复 grant 保持 1、revoke 后 re-grant=2）。
+  - **验证**：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（8 NativeAOT packs、CoreCLR、probes 全部更新重建通过）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`（Pack.All 26、Scripts 9、type-binding 1、runtime-skip 1；全量 **6483 passed / 11 known baseline failed / 605 ignored**，7099 total；`artifacts/engine-full-test.log` 更新）；专项 `script_snapshot_replay_with_type_binding`/`script_snapshot_projectile_replay`/`superweapon_script_instance_launch` 通过。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局恢复验证；D19 ENV；D20 产品确认。
+
+
+
+- **Round 25（2026-12-18，SuperWeapon generation 的 previous-layout 迁移测试）**：
+  - 新增 `sim::snapshot::migration::tests::superweapon_generation_previous_layout_omits_field`：在真实 `Simulation` 中插入 `SuperWeaponInstance` 并 `set_generation_for_test(2)`，`GameSnapshot::save` → 当前布局解码仍为 2；置 `snapshot.layout = PRE_SUPERWEAPON_GENERATION` 后用 `serialize_previous`/`deserialize_previous` 往返，断言 `missing` 非空且前布局解码的 generation 为 0（`#[serde(default)]`）；`SuperWeaponInstance::set_generation_for_test` 为 `cfg(test/test-support)` helper。不改变 baseline 断言。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 26、Scripts 9、type-binding 1、runtime-skip 1；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）；未改 C#/ABI，沿用 Round 24 `build-and-test.ps1` 通过状态。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、generation>0 时 ScriptManager 句柄分离无独立单测、真实零售对局；D19 ENV、D20 产品确认。
+
+
+
+- **Round 26（2026-12-18，generation>0 SuperWeaponScript 句柄分离测试）**：
+  - `ScriptsDemo.SuperWeaponScript.OnLaunch` 改为每次 `Launches += 1` 后支付 `7 * Launches`；首 launch 仍 +7，复用同实例第二次 +14，新 generation 实例首 launch 再 +7，使句柄是否纳入 generation 可通过 credits 观察。
+  - 扩展 `superweapon_script_instance_launch`：真实 `LaunchSuperWeapon` 首 launch（gen0）+7；随后直接 `super_weapon_launch(..., generation=0)` 断言总 +21（同 handle 复用同一 `SuperWeaponScript`，Launches=2）；再 `generation=1` 断言总 +28（`(1<<48)` 新 handle 新实例，Launches=1）；若旧 handle 忽略 generation 会得到 +42，测试可区分。测试继续验证 `state_bytes` 非空。
+  - 验证：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（8 NativeAOT packs、CoreCLR、probes）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`（Pack.All 26、Scripts 9；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV、D20 产品确认。
+
+
+
+- **Round 27（2026-12-18，Convert/Owner 纳入 GameSnapshot 重放切片）**：
+  - 扩展 `script_snapshot_replay_with_type_binding`：新增 Russian MTNK 于 (5,5)（ZConvertProbe → GRIZ，CounterScript.OnConvert +4 Russian）与 (6,6)（ZOwnerProbe → American，CounterScript.OnOwnerChanged +6 American）；转换后的 GRIZ 在下一 tick 被 TypeBindingProbe 接收（TypeBoundScript +11 American）；四辆 Counter（原 (8,16)/(10,16) + 转换/转移两辆）第 3 次 update 共 +40 Russian。
+  - 断言：快照前（2 tick）Russian **+4** / American **+35**（原 18 + owner 6 + converted GRIZ 11）；原始 tick3 后 Russian **+44** / American **+35**；`GameSnapshot::load_validated` 恢复的扩展状态字节等于 state2，credits 恢复 +4/+35；重同步 logic membership 后重放 tick3 得 state3 相等、credits +44/+35；`restored.state_hash()` 稳定。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 26、Scripts 9；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）；本扩展未改 C#/ABI，沿用 Round 26 `build-and-test.ps1` 通过状态。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV、D20 产品确认。
+
+
+
+- **Round 28（2026-12-18，Remove 生命周期纳入 GameSnapshot 重放切片）**：
+  - 扩展 `script_snapshot_replay_with_type_binding`：新增 (4,4) Russian MTNK，tick1 由 `ZRemoveProbe` 执行 Action::Remove；其 CounterScript 通过 `OnRemove` 支付 +5 Russian 并随实体移除；移除后剩余 4 辆 Counter 仍按第 3 次 update 支付 +40。
+  - 断言更新：快照前（2 tick）Russian **+9**（convert 4 + remove 5）/ American **+35**；原始 tick3 后 Russian **+49** / American **+35**；`load_validated` 恢复 state2 与 +9/+35（移除坦克不在恢复世界、ScriptManager 无 stale 条目）；重放 tick3 后 state 与原始 state3 相等且 +49/+35，`state_hash` 稳定。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 26、Scripts 9；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）；未改 C#/ABI，沿用 Round 26 `build-and-test.ps1` 通过状态。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV、D20 产品确认。
+
+
+- **Round 29（2026-12-18，bench-scripts 基准刷新）**：
+  - 重建 `artifacts/bench-runner` release（`CARGO_TARGET_DIR=I:\vera\Oreo\target cargo build --release --offline`，6m14s，含当前 runtime skip / generation / D9 迁移源码），重跑 `bench-scripts.ps1`（30 tick，warmup 5，rounds 3，release）。
+  - 最新 `artifacts/bench-scripts.txt`：16 units `min_ms=1.84 us_per_tick=61.2 state_bytes=1059 state_save_us=14.33`；48 units `min_ms=4.09 us_per_tick=136.5 state_bytes=2339 state_save_us=33.29`。此前 Round 17 记录为 51.7→141.4 µs/tick、state 1059→2339、save 12.60→25.45 µs；本次 16-unit 略高、48-unit 略低，处于共享环境微基准波动范围（NIGHTLY 已注明共享 Windows 环境噪声），未见结构性回退。
+  - 本轮未改 core/C#/ABI/测试；上一轮 `test-engine.ps1 -Full` 保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）；`artifacts/engine-full-test.log` 保持最新。
+
+
+
+- **Round 30（2026-12-18，SuperWeapon generation 纳入 GameSnapshot 恢复断言）**：
+  - 在 `script_snapshot_replay_with_type_binding` 中把超级武器实例 `generation` 设为 1（`set_generation_for_test(1)`），因此 SuperWeaponScript 句柄包含 `1 << 48`；快照前 credits 仍为 American +35 / Russian +9（含 Convert 4 + Remove 5），tick3 为 +35/+49。
+  - `GameSnapshot::load_validated` 恢复后新增断言 `restored.super_weapons...generation() == 1`，验证 generation 字段与脚本句柄随真实快照恢复；恢复 state2、重放 tick3 得 state3 的既有断言全部通过。
+  - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 26、Scripts 9；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）；未改 C#/ABI/测试计数。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV、D20 产品确认。
+
+
+- **Round 31（2026-12-18，API schema 元数据同步）**：
+  - 更新 `specs/api/oreo-ext-api-v0.json`：Hook 13 `SuperWeaponLaunch` payload 追加 `{ "name": "generation", "type": "u64" }`（与 32B payload / SDK `Generation` 一致）；`notes` 补充 optional runtime export `oreo_ext_accepts_subject(uint hookId, ulong typeNameHash) -> int`（旧生成器/CoreCLR bridge 缺省回退逐组件过滤）与 Hook 13 generation 语义。
+  - 验证：`build-and-test.ps1` schema 校验通过并全绿（`ALL BUILD AND PROBE CHECKS PASSED`，8 NativeAOT packs + CoreCLR + probes）；本轮无 core/C#/测试变更，上一轮 `test-engine.ps1 -Full` 基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
+  - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV、D20 产品确认。
+
+
+- **Round 32（2026-12-18，self-contained CoreCLR 打包复验 + D19 发布资产检查）**：
+  - 重跑 `package-selfcontained.ps1`：`=== SELF-CONTAINED CORECLR LAYOUT PASSED ===`，bundle `runtime 10.0.16` 到 `artifacts/dist/OreoSampleCoreClrSelfContained`，bridge CoreCLR probes 全通过（`SuperWeaponLaunch -> status=0`、`save_state -> 552 bytes`、`save/load determinism: PASS`、`ALL PROBES PASSED`），当前 8-pack/generator/bridge 组合的 self-contained 布局无回退。
+  - 检查上游 GitHub Releases（v0.5.0 / v0.5.0-20261213 / v0.4.9 / v0.4.9-20261211 / v0.4.8）：仅有 Windows/macOS/Linux 安装包与 launcher，未提供含缺失 `fxaa.wgsl`/`smaa/*`/`reshade*.wgsl` 的源码或资产归档；D19 仍为 ENV/专有资产阻塞，需当前 fork/完整构建环境。
+  - 本轮未改 core/C#/ABI/测试；上一轮 `test-engine.ps1 -Full` 基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
+
+
+- **Round 33（2026-12-18，CoreCLR 托管 facade 暴露 `AcceptsSubject`）**：
+  - 生成器 `OreoManagedEntry` 新增 `public static int AcceptsSubject(uint hookId, ulong typeNameHash)`，直接转发生成的 `OreoRuntimeExports.OreoExtAcceptsSubject`；CoreCLR 托管宿主无需原生 bridge 导出即可查询 runtime 级类型接受结果。
+  - `CoreClrHost/Program.cs` 反射加载 `AcceptsSubject`，在组件校验后调用 `CallInt(acceptsSubject, 1u, 0UL)` 断言 `accepts_subject(FrameEnd,0) -> 1`（当前两 pack：Shield 无 hook binding = 全接受；Projectile 显式绑 FrameEnd 且无类型绑定 = 接受全部类型）。
+  - 验证：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（CoreCLR 托管宿主/多 pack/self-contained 探针全通过；`CORECLR PROBES PASSED`）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`（全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）。无 ABI 结构/尺寸变化；原生 bridge 仍不导出可选符号（`LoadedRuntime` 回退逐组件过滤）。
+  - 剩余：混合 pack 未绑定组件语义、原生 CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV、D20 产品确认。
+
+
+
+- **Round 34（2026-12-18，原生 CoreCLR bridge 转发 optional `oreo_ext_accepts_subject`）**：
+  - 修改 `ext-coreclr-bridge/src/lib.rs`：`ManagedPack` 增加可选 `accepts_subject: Option<unsafe extern "C" fn(u32,u64)->i32>`；加载循环通过 `load_assembly_and_get_function_pointer` 可选解析 `OreoExtAcceptsSubject`（新生成器产出；缺失时 `None` 保持旧逐组件过滤回退）；`Bridge::accepts_subject` 聚合多 pack：任一 pack 无 optional（旧 pack）或返回 1 → 返回 1；全部返回 0 → 返回 0；新增导出 `oreo_ext_accepts_subject(hook_id, type_name_hash)`，无 bridge fallback 1。
+  - 验证：`build-and-test.ps1` 重编译 bridge 并全绿（`ALL BUILD AND PROBE CHECKS PASSED`；bridge 载入 `OreoPack.CoreClr` / `OreoPack.CoreClr.Damage+Projectile` 均 `ALL PROBES PASSED`）；`test-engine.ps1 -Full` 全绿（Pack.All 26、Scripts 9；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）。`OreoHookCall`/descriptor 尺寸未变；CoreCLR 托管 facade `OreoManagedEntry.AcceptsSubject` 保持可用。
+  - 剩余：混合 pack 未绑定组件语义、真实零售对局；D19 ENV、D20 产品确认。
+
+
+- **Round 35（2026-12-18，新 bridge 的 self-contained 布局复验）**：
+  - 在 Round 34 更新 `ext-coreclr-bridge` 后重跑 `package-selfcontained.ps1`：`=== SELF-CONTAINED CORECLR LAYOUT PASSED ===`；bundle `runtime 10.0.16` 至 `artifacts/dist/OreoSampleCoreClrSelfContained`，CoreCLR 多 pack 探针通过（`runtime=oreo.coreclr.bridge version=multi-pack`、`SuperWeaponLaunch -> status=0`、`ALL PROBES PASSED`）。
+  - 校验 `extensions/samples/bridge/oreo_coreclr_bridge.dll`、`ext-coreclr-bridge/target/debug/oreo_coreclr_bridge.dll` 与 self-contained bundle 中 bridge 的 SHA-256 均为 `B74BBFD7...D27F1302E`（307200 bytes，时间 2026-12-18 01:52:11），确认自包含包携带含 `oreo_ext_accepts_subject` 转发的新 bridge，未混入旧二进制。
+  - 本轮未改 core/C#/ABI/测试；上一轮 `test-engine.ps1 -Full` 基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
+
+
+- **Round 36（2026-12-18，bench-gating 门控基准刷新）**：
+  - 重跑 `bench-gating.ps1`（debug test profile，48 MTNK × 12 tick，2 轮取 min，仅 D15 门控验证）：`none 32.39ms` / `frame-only 31.96ms` / `techno-update 63.98ms`；`binds_techno_update` 仅 techno-update 为 true，frame-only 保持并行路径。此前 Round 12/17 记录为 36.20/39.41/79.44ms；本次同属共享环境 debug 单次测量波动（见 `artifacts/bench-gating.txt`），仍只用于门控验证，不与 release 基准混比。
+  - 文档清理：`NIGHTLY-ACCEPTANCE.md` D18 当前摘要中移除已完成项“CoreCLR bridge 可选导出转发”（已由 Round 34/35 完成并验证），保留“混合 pack 未绑定组件语义、真实场景垂直切片”等真实剩余；同步 `bench-gating` 当前值到 §2/§3。
+  - 本轮未改 core/C#/ABI/测试；上一轮 `test-engine.ps1 -Full` 基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
+
+
+- **Round 37（2026-12-18，CoreCLR bridge `accepts_subject` 单元测试）**：
+  - `ext-coreclr-bridge/src/lib.rs` 新增 `#[cfg(test)] mod tests`，用假 `ManagedPack` 函数指针覆盖 `Bridge::accepts_subject` 聚合逻辑（无需 hostfxr）：
+    1. `old_pack_without_optional_accepts_all_as_fallback`：旧 pack `None` → 任意 Hook/hash 返回 1；
+    2. `typed_pack_forwards_hook_and_type_hash`：`Some(accept_hook6_hash42)` 正确转发 `(hook, hash)`；全拒绝 0 / 全接受 1；
+    3. `multi_pack_acceptance_is_a_union_and_old_pack_accepts_all`：多 pack 任一接受为 1；全部拒绝为 0；含旧 pack 时全接受。
+  - `build-and-test.ps1` 的 Native CoreCLR bridge 步骤加入 `cargo test --offline`；实测 3 passed / 0 failed（`test result: ok. 3 passed`），随后 bridge/probe 全通过（`ALL BUILD AND PROBE CHECKS PASSED`，`accepts_subject(FrameEnd,0) -> 1`、`CORECLR PROBES PASSED`、多 pack `ALL PROBES PASSED`）。
+  - 本轮未改 core/C#/ABI；`test-engine.ps1 -Full` 基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total；bridge 3 个 Rust 单测为独立 crate，不计入核心 7100）。
+
+
+- **Round 38（2026-12-18，交付前跨文档/产物一致性审计）**：
+  - 核对当前计数：`artifacts/engine-full-test.log` = **6484 passed / 11 failed / 605 ignored**（7100 total）；`NIGHTLY-ACCEPTANCE.md`、`DEVIATIONS.md` D4/D18/D19/D20、`PROGRESS.md`、`specs/api/README.md`、`specs/oreo-csharp-extension-layer.md`、`specs/hook-callsite-mapping.md` 当前摘要一致；历史 Round 日志保留旧计数并明确为历史记录。
+  - 核对当前交付范围：Projectile snapshot 切片（Round 16）+ Convert/Owner/Remove/generation=1 snapshot 覆盖（Round 27/28/30）；`[OreoTypeBinding]` 生成声明 + Techno/Anim/Bullet 6/7/8/9/10/11 引擎类型哈希 + runtime 级 `oreo_ext_accepts_subject` 跳过（NativeAOT 与 CoreCLR bridge，含多 pack 聚合与 old-pack fallback，Round 17/21/22/23/34/37）；SuperWeapon generation + D9 layout 迁移（0x990D_9F3C→0xA070_B1DF，Round 24/25/26）；API schema 同步（Round 31）；基准（Round 29/36）；self-contained 打包（Round 32/35）；D19 资产搜索与 ENV 记录（Round 18–20、Round 33 发布资产检查）。
+  - 最终复跑：`build-and-test.ps1` 全绿（8 NativeAOT packs + CoreCLR bridge + 3 bridge unit tests + probes）；`test-engine.ps1 -Full` 全绿（Pack.All 26、Scripts 9、type-binding 1、runtime-skip 1；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）。
+  - 仍阻塞/未改项（记录在案）：D3/D4 真实零售/11 基线 ENV；D19 client 专有资产 ENV（上游公开分支/Releases 已穷尽）；D20 产品确认（保持实现侧契约、待确认）；D18 混合 pack 未类型绑定组件按语义全接受（设计如此，不是待修 bug）。
+
+
+
+
+
+
+- **Round 39（2026-12-18，基准统一为 release + README 基准说明）**：
+  - 确认此前只有 `bench-gating.ps1` 使用 `cargo test` 默认 debug test profile（`bench-backends`、`bench-scripts` 均为 release）；将 `bench-gating.ps1` 改为 `cargo test --release -p vera20k-core --lib -- ... gating_perf_probe`，并注释/输出标明 release test profile（仅 D15 门控语义验证）。
+  - release 复测（48 MTNK × 12 tick，2 轮取 min）：`none 2.28ms` / `frame-only 1.24ms` / `techno-update 1.47ms`；门控布尔值仍为 `binds_techno_update` 仅 techno-update true、frame-only `serial_hooks=false`。单轮仅约 1–2ms，不作性能排序；历史 debug 数据仅作历史。
+  - README 新增「基准结果与范围说明」：`bench-backends` 采用 2026-12-17 长跑记录（NativeAOT 17.85ms 那次），`bench-scripts`/`bench-gating` 为 2026-12-18 刷新值；保留环境/小样本/不可跨 workload 比较/不可外推游戏性能/无统计显著性等范围限制；移除“先叠甲”口语化措辞。
+  - 同步 `NIGHTLY-ACCEPTANCE.md`、`PROGRESS.md`、`specs/oreo-csharp-extension-layer.md`、`specs/hook-callsite-mapping.md` 当前 gating 数字与说明；本轮未改 core/C#/ABI/测试，核心测试基线保持 **6484 passed / 11 known baseline failed / 605 ignored**（7100 total）。
+
+- **Round 40（2026-12-18，`bench-backends` 构建口径核查与 release bridge 修正）**：
+  - 核查发现 `bench-backends.ps1` 的 bench-runner、NativeAOT/Rust-native pack、CoreCLR pack、Rust wasm 均为 release，但 **CoreCLR bridge 之前由 `cargo build --offline` 以 debug 构建**（`build-and-test.ps1` 同样复制 debug bridge），导致此前 CoreCLR 行混入 debug bridge 开销；Lua/TypeScript wasm 模块为本地预构建产物，脚本不重建，编译参数未记录。
+  - 将 `build-and-test.ps1` 与 `bench-backends.ps1` 的 bridge 构建统一改为 `cargo build --release --offline`，使用 `target\release\oreo_coreclr_bridge.dll`；`build-and-test.ps1` 重跑全绿（`ALL BUILD AND PROBE CHECKS PASSED`，bridge 3 单测 passed，CoreCLR/多 pack 探针通过）。
+  - 以 release bridge 重跑 `bench-backends.ps1 -Ticks 300 -Warmup 20 -Rounds 5`（2026-12-18 长跑，NativeAOT 17.47ms 那次）：NativeAOT **17.47ms/58.2µs**、Rust-native **18.15ms/60.5µs**、CoreCLR **19.83ms/66.1µs**、TS wasm 38.80ms/129.3µs、Rust wasm 40.56ms/135.2µs、Lua 80.63ms/268.8µs。CoreCLR 从 debug-bridge 的 21.49/22.79ms 降到约 19.8ms（仍比 NativeAOT 慢约 13–15%）；Rust-native/NativeAOT 多次复跑约 1ms 级波动/顺序互换（另一次为 17.65/17.22ms），不据此宣称稳定排序。
+  - README「基准结果与范围说明」与 NIGHTLY §3.1 更新为本次 release 长跑表，并明确：runner/packs/Rust 模块与 CoreCLR bridge 为 release；Lua/TS wasm 为预构建、脚本不重建；旧 debug bridge 数据不再作为当前数据。
+
+- **2026-12-18 用户决策（D17 CLOSED）**：
+  - 用户确认项目名即 **Oreo**。`OreoExtension`、`OreoTypeBinding`、`OreoScript`、`ScriptManager`、`OreoExtAcceptsSubject` 等现有 `Oreo*` 命名作为正式公共 API/生成标识保留，不启动整体改名或迁移；此前“公共名称不要叫 OreoExtension、另取项目名”的方向撤销。D17 状态改为 `CLOSED`，不再冻结 Oreo 前缀公共 API。
+
+
+
+- **Round 41（2026-12-18，显式 `[OreoGlobal]` 类型范围契约）**：
+  - 用户确认采用显式 `global` 语义（`[OreoGlobal(OreoAbi.HookTechnoUpdate)]`）。新增 SDK `OreoGlobalAttribute(params uint[] hooks)`：带 Hook 参数=显式处理该 Hook 的全部 subject 类型，无参=所有 Hook/全部类型。
+  - 生成器重构 `ComponentScope` 解析（HookBinding ∪ Global ∪ TypeBinding）：`IsHookBound`/capability mask 来自显式声明；生成 `AcceptsSubjectType` 对 `OreoGlobal` Hook 返回 true、对 `OreoTypeBinding` 返回哈希匹配；对 subject hooks 6..=11 已绑定但既无 Global 也无 TypeBinding 的组件报 **OREO001** 错误（不再隐式全接受）。无声明组件会因全 Hook 订阅在 6..=11 触发 OREO001（样例均已显式迁移）。
+  - `OreoExtAcceptsSubject` 仅按显式声明生成：6..=11 上任何显式 Global → 1；否则按显式类型哈希并集匹配；无显式接受 → 0；其余 Hook 返回 1（引擎不查询）。`OreoGlobal` 无参时 runtime 对所有 subject Hook 接受全部。ABI/descriptor 尺寸未变。
+  - 样例迁移：`ScriptDemoComponent`、`FireProbeComponent`、`SuperWeaponProbeComponent`、`ZConvert/ZOwner/ZRemoveProbe`、`SafeDispatchProbe`、`TechnoOnlyComponent`、`ProjectileComponent`（Bullet 10/11）、`ShieldComponent` 与 ActionProbe 四个无绑定组件补齐 `OreoGlobal`；`TypeBindingProbeComponent`/`TypeOnlyProbeComponent` 保持 GRIZ 类型绑定。
+  - 验证：临时加入无 scope 组件构建 `TypeOnlyDemo` 得到 `error OREO001: Component 'BadScopeComponent' binds subject hook 6 without [OreoGlobal] or [OreoTypeBinding]...`，已删除临时文件并恢复构建；`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（8 NativeAOT packs、CoreCLR host/bridge、3 bridge 单测、probes 全通过）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`（Pack.All 26、Scripts 9、type-binding 1、runtime-skip 1；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）。
+
+
+
+- **Round 42（2026-12-18，D20 1C deferred-command 真值读取契约）**：
+  - 用户确认 D20 采用 1C：**读永远读权威真值 + 写全部延迟提交 + 无 overlay + 固定安全点**；1A（staged 算术近似）和 1B（同回调精确读回）均否决。连续写→读→再写按明确阶段拆分；第一版默认下一 Hook/下一 tick，不新增同步 post-commit Hook/ABI。
+  - `Oreo/src/sim/ext_native.rs`：`SafeFrame` 只保留 FIFO `queue`；移除 `staged_props`、`staged_credits`、`SAFE_PROTO_TOKEN`、`safe_next_token`、`safe_staged_prop`、`safe_stage_prop`、`safe_staged_credits`、`safe_stage_credits`；`host_get` 始终读只读世界真值。`safe_handle_action`/`safe_enqueue_heal` 的写 Action 返回 accepted receipt `1`（`Log` 仍立即返回 value）；`CreateObject`/`Modify` 仅返回 accepted receipt `1`，不再返回 provisional token；`safe_handle_set`/`safe_enqueue_modify` 不再写 staged overlay；`drain_safe_commands` 仍用引擎真实规则 FIFO 应用，嵌套 Hook 独立 SafeFrame。
+  - 测试/样例迁移：`staged_readback_contract_v0` → `deferred_commit_contract_v0`（同回调读旧真值、写回执=1、drain 后生效）；`safe_dispatch_phase1_heal_and_staged_health` → `safe_dispatch_nested_deferred_commit`（外层 Heal 250→257 后 Remove 触发嵌套 ObjectDestroyed，嵌套读真值 257、同回调仍 257、回执通过后支付 7；`test-engine.ps1` 已同步）；`SafeDispatchProbeComponent`、`ActionProbeDemo` 四个 probe（`ZActionProbe` 同回调 Health 不变、`ConvertProbe` 下一 tick 验证、`UtilityProbe`/`ReentrancyProbe` 回执语义）已迁移；ActionProbe 测试跑 3 tick（tick1 批量入队/drain，tick2 排队 Convert，tick3 验证）。
+  - 文档/SDK：`specs/api/README.md` D20 改为 1C；`specs/api/oreo-ext-api-v0.json` notes 增加 1C；`Oreo.Extensions.Sdk.Component.cs` XML 注释同步（Get 权威、TryAction/TrySetProperty/TryModify 仅 accepted receipt）。
+  - 验证：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（8 NativeAOT packs、Rust ABI/loader、CoreCLR host、release bridge 3 单测、probes 全通过）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`（Pack.All 26、Scripts 9、ActionProbe、safe-dispatch nested 1C、type-binding、runtime-skip 等全通过；全量 **6484 passed / 11 known baseline failed / 605 ignored**，7100 total；`artifacts/engine-full-test.log` 更新）。

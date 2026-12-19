@@ -1,6 +1,6 @@
 # Oreo C# 扩展层 — 进度总览
 
-更新时间：2026-12-19（Round 47）
+更新时间：2026-12-19（Round 48）
 状态：可行性原型（可验收），继续收敛中
 偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)
 验收摘要：[NIGHTLY-ACCEPTANCE.md](<I:/vera/NIGHTLY-ACCEPTANCE.md>)
@@ -45,13 +45,14 @@
 | Round 45 | Action 入队前只读校验前移；Money(82) house-reference Get；M3 gate 不误伤 SetVar；D11 M2 同包 Launch Points=null 保留；bridge last_error retired 有界去重（13 tests）；D7 文案/缩进清理；`build-and-test` 与 `test-engine -Full` 全绿（6503/11/605，7119 total） | `Oreo/src/sim/ext_native.rs`、`ext_modules.rs`；generator/Abi；ChainBeta/Gamma、ext_probe、`ext-coreclr-bridge/src/lib.rs`；`build-and-test.ps1`、`specs/api/*`、`DEVIATIONS.md` Round45 |
 | Round 46 | 强类型 C# SDK 门面 TypedApi.cs（Techno 属性/动词、House、MapCell/ObjectType/AnimType/MissionType/VeterancyRank/Modifier；setter 抛 Argument/InvalidOperation；raw API EditorBrowsable Never）；SafeDispatch/Reentrancy 迁移 + TypedApiProbeComponent + typed_csharp_facade_roundtrip；Pack.All single-thread 稳定性；`build-and-test` 全过、全量 6504/11/605 = 7120 total | `extensions/src/Oreo.Extensions.Sdk/TypedApi.cs`、`Component.cs`、`SafeDispatchProbeComponent.cs`、`ReentrancyProbeComponent.cs`、`TypedApiProbeComponent.cs`；`Oreo/src/sim/ext_native.rs`；`test-engine.ps1`；`specs/api/README.md`；`DEVIATIONS.md` Round46 |
 | Round 47 | 确定性随机 Option A（Host ScenarioSeed + SDK OreoRandom SplitMix64/域分离/[SaveField] 持久化/旧 Random Obsolete）；DP Scripts= Techno MVP（RuleSet 目录 + Host TypeScripts + [OreoScript] 无反射注册表/OREO002/003 + SyncFromRules/转换重算/移除/快照恢复）；Round47Demo+Pack.Round47/Pack.CoreClr.Round47+manifest，NativeAOT/CoreCLR 双后端 credits/state bytes 全一致；独立 QA Round46 修复 Owner/default House/Mission.None/HealthPercent/Ammo/断言/文档；全量 6506/11/605 = 7122 total | `Oreo/src/rules/ruleset.rs`、`ruleset/loading.rs`、`ruleset/lookup.rs`、`src/sim/ext_native.rs`；SDK `OreoRandom.cs`、`DeterministicRandomApi.cs`、`ScriptRegistry.cs`、`ScriptInstance.cs`、`TypedApi.cs`；generator；`Round47Demo/*`、`Pack.Round47`、`Pack.CoreClr.Round47`、manifest；`ext-native/src/lib.rs`、`ext-coreclr-bridge/src/lib.rs`；`build-and-test.ps1`、`test-engine.ps1`；docs |
+| Round 48 | typed-action matrix（TypedMatrixDemo/Pack.TypedMatrix + typed_action_matrix 真实帧；Damage/Heal/Kill/Remove/FireWeapon/ConvertTo/Teleport 延迟落点/Attach+PlayAnim/LaunchSW/Detonate/Variables/CreateObject 后置断言；Modify/AllowType queued-only）；文档归档收敛（NIGHTLY Round43–46 旧块、DEVIATIONS Round12–42/43–46 日志归档）；build-and-test 全过、全量 6507/11/605 = 7123 total | `extensions/samples/TypedMatrixDemo/*`、`Pack.TypedMatrix`；`Oreo/src/sim/ext_native.rs`；`build-and-test.ps1`、`test-engine.ps1`；`specs/api/README.md`、`DEVIATIONS.md`、`NIGHTLY-ACCEPTANCE.md`、`PROGRESS.md`、`README.md`；docs/acceptance-history 归档 |
 
-## 当前验证证据（Round 47）
+## 当前验证证据（Round 48）
 
-- `build-and-test.ps1`（Windows PowerShell 5.1，release；`artifacts/round47-build-and-test.log`，2026-12-19 13:50 左右）→ `ALL BUILD AND PROBE CHECKS PASSED`：10 个 NativeAOT packs、D11 chain CoreCLR packs、CoreCLR host/bridge/多 pack，ext-native **7 lib+7 bin+6 loader fixtures** tests，bridge **13 tests**，D11 M1/M2 same-pack latch/points 保留 + D8 Launch payload/result 校验，**UI Phase A 116 passed / 0 failed**；新增 TypedApi facade 测试；ABI 80、schema 21 Hook + deferred 2/3 检查通过。
-- `test-engine.ps1 -Full`（`artifacts/round47-test-engine.log` / `artifacts/engine-full-test.log`，2026-12-19 13:55 左右）→ `ENGINE REGRESSION CHECKS PASSED`：
-  - Pack.All **37 passed**；ActionProbe、FrameOnly、Scripts 9、safe-dispatch nested 1C（typed facade 迁移）、decision hooks、D11 native/CoreCLR chain、D8/D7、Mods、type-binding、runtime-skip、pending-delete、Round45 prevalidation/Money/SetVar-overlap、typed_csharp_facade_roundtrip、Round47 RNG+Scripts native/CoreCLR 等全部通过。
-  - 全量 **6506 passed / 11 WAIVED known baseline failed / 605 ignored = 7122 total**；11 个失败均为用户搁置的上游已知基线，无扩展层/新增失败。
+- `build-and-test.ps1`（Windows PowerShell 5.1，release；`artifacts/round48-build-and-test.log`，2026-12-19 15:05 左右）→ `ALL BUILD AND PROBE CHECKS PASSED`：10 个 NativeAOT packs、D11 chain CoreCLR packs、CoreCLR host/bridge/多 pack，ext-native **7 lib+7 bin+6 loader fixtures** tests，bridge **13 tests**，D11 M1/M2 same-pack latch/points 保留 + D8 Launch payload/result 校验，**UI Phase A 116 passed / 0 failed**；新增 TypedApi facade 测试；ABI 80、schema 21 Hook + deferred 2/3 检查通过。
+- `test-engine.ps1 -Full`（`artifacts/round48-test-engine.log` / `artifacts/engine-full-test.log`，2026-12-19 15:08 左右）→ `ENGINE REGRESSION CHECKS PASSED`：
+  - Pack.All **37 passed**；ActionProbe、FrameOnly、Scripts 9、safe-dispatch nested 1C、decision hooks、D11 native/CoreCLR chain、D8/D7、Mods、type-binding、runtime-skip、pending-delete、Round45 prevalidation/Money/SetVar-overlap、typed_csharp_facade_roundtrip、Round47 RNG+Scripts native/CoreCLR、**typed_action_matrix** 等全部通过。
+  - 全量 **6507 passed / 11 WAIVED known baseline failed / 605 ignored = 7123 total**；11 个失败均为用户搁置的上游已知基线，无扩展层/新增失败。
 - 归档证据：`docs/acceptance-history/full-win64-runtime-validation-2026-12-18.md`（环境校验/历史实跑；本轮未重启 GUI）、`audit-1c-2026-12-18.md`、`qa-round44-2026-12-18.md`（0 Critical/3 Major/6 Minor/3 Nit）、`qa-round44-fixes-2026-12-18.md`、`d6-hardening-2026-12-18.md`、`core-fix-1c-2026-12-18.md`。
 - 基准沿用 Round 39/40 release 口径（本轮未重跑）：`bench-backends` NativeAOT 17.47ms / Rust-native 18.15 / CoreCLR 19.83 / TS wasm 38.80 / Rust wasm 40.56 / Lua 80.63；`bench-scripts` 61.2→136.5 µs/tick；`bench-gating` none 2.28ms / frame-only 1.24ms / techno-update 1.47ms。Lua/TS wasm 为官方预构建外部模块（仓库外 `artifacts/bench-modules/`）。
 

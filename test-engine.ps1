@@ -33,7 +33,8 @@ try {
 $chainManifest = Join-Path $root 'extensions\samples\manifest.coreclr.chain.json'
 $round47Native = Join-Path $root 'extensions\samples\Pack.Round47\bin\Release\net10.0\win-x64\publish\OreoPack.Round47.dll'
 $round47Manifest = Join-Path $root 'extensions\samples\manifest.coreclr.round47.json'
-foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly, $chainA, $chainB, $chainManifest, $round47Native, $round47Manifest)) {
+$typedMatrix = Join-Path $root 'extensions\samples\Pack.TypedMatrix\bin\Release\net10.0\win-x64\publish\OreoPack.TypedMatrix.dll'
+foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly, $chainA, $chainB, $chainManifest, $round47Native, $round47Manifest, $typedMatrix)) {
         if (-not (Test-Path $required)) { throw "missing build artifact $required; run build-and-test.ps1 first" }
     }
 
@@ -182,6 +183,14 @@ Remove-Item Env:OREO_EXT_TEST_ROUND47_CORECLR -ErrorAction SilentlyContinue
 if ($code -ne 0) { $out | Out-Host; throw 'ext_native Round47 CoreCLR RNG/Scripts test failed' }
 Show-TestLines ($out -join "`n")
 
+Write-Host '=== ext_native typed-action matrix ==='
+$env:OREO_EXT_TEST_TYPED_MATRIX = $typedMatrix
+$out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::typed_action_matrix 2>&1
+$code = $LASTEXITCODE
+Remove-Item Env:OREO_EXT_TEST_TYPED_MATRIX -ErrorAction SilentlyContinue
+if ($code -ne 0) { $out | Out-Host; throw 'ext_native typed-action matrix test failed' }
+Show-TestLines ($out -join "`n")
+
     Write-Host '=== ext_native decision hooks world-context test ==='
     $env:OREO_EXT_TEST_DECISION_HOOKS = $technoOnly
     $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::decision_hooks_have_world_context 2>&1
@@ -242,5 +251,5 @@ Show-TestLines ($out -join "`n")
     exit 0
 } finally {
     Pop-Location
-    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_TYPED_API, Env:OREO_EXT_TEST_ROUND47_NATIVE, Env:OREO_EXT_TEST_ROUND47_CORECLR, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY, Env:OREO_EXT_TEST_CHAIN_NATIVE, Env:OREO_EXT_TEST_CHAIN_MANIFEST -ErrorAction SilentlyContinue
+    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_TYPED_API, Env:OREO_EXT_TEST_ROUND47_NATIVE, Env:OREO_EXT_TEST_ROUND47_CORECLR, Env:OREO_EXT_TEST_TYPED_MATRIX, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY, Env:OREO_EXT_TEST_CHAIN_NATIVE, Env:OREO_EXT_TEST_CHAIN_MANIFEST -ErrorAction SilentlyContinue
 }
