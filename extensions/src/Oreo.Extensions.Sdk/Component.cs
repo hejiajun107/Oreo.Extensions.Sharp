@@ -94,10 +94,63 @@ public sealed unsafe partial class ExtensionContext
         }
     }
 
+    /// <summary>
+    /// Deprecated low-level placeholder: the native Random callback is derived
+    /// from the current frame number, not a stateful RNG stream. It is kept
+    /// only for ABI compatibility; new code must use
+    /// <see cref="CreateRandom(string, ulong)"/> and <see cref="OreoRandom"/>.
+    /// </summary>
+    [Obsolete("ExtensionContext.Random is a frame-derived placeholder. Use CreateRandom(streamId, stableHandle) and OreoRandom for deterministic script randomness.")]
     public int Random(int lo, int hi)
     {
         if (_host == null || _host->Random == null) return lo;
         return _host->Random(_host->Ctx, lo, hi);
+    }
+
+    /// <summary>
+    /// Round 47: reads the authoritative scenario construction seed from the
+    /// host. Returns false outside a hook world or when an older host does not
+    /// provide the additive ScenarioSeed callback.
+    /// </summary>
+    public bool TryGetScenarioSeed(out ulong seed)
+    {
+        seed = 0;
+        if (_host == null || _host->ScenarioSeed == null) return false;
+        ulong value = 0;
+        var status = _host->ScenarioSeed(_host->Ctx, &value);
+        seed = value;
+        return status == 0;
+    }
+
+    /// <summary>
+    /// Round 47: reads an object type's INI <c>Scripts=</c> list from the
+    /// engine's rules catalog by type-name FNV-1a hash (authored order,
+    /// duplicates preserved). Returns false when the host lacks the
+    /// TypeScripts callback, the rules/type are unavailable, or the call is
+    /// made outside a hook world.
+    /// </summary>
+    public bool TryGetTypeScripts(ulong typeNameHash, out string[] scripts)
+    {
+        scripts = Array.Empty<string>();
+        if (_host == null || _host->TypeScripts == null)
+            return false;
+        var required = _host->TypeScripts(_host->Ctx, typeNameHash, null, 0);
+        if (required < 0) return false;
+        if (required == 0) return true;
+        var buffer = new byte[required];
+        fixed (byte* outPtr = buffer)
+        {
+            var written = _host->TypeScripts(
+                _host->Ctx,
+                typeNameHash,
+                outPtr,
+                (uint)buffer.Length);
+            if (written < 0 || written > buffer.Length) return false;
+            if (written == 0) return true;
+            scripts = Encoding.UTF8.GetString(buffer, 0, written)
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            return true;
+        }
     }
 
     public void Log(string text)
@@ -160,14 +213,15 @@ public sealed unsafe partial class ExtensionContext
     /// provisional token or a real created-object/modifier handle. Returns
     /// false when the host lacks the callback or validation fails.
     /// Receipt 1 / true only means validated-and-queued at the enqueue gate,
-    /// not that the drain will apply it: enqueue validation is shallow for
-    /// many actions (Damage sign/warhead/alive state, FireWeapon slot,
-    /// AttachAnim/SpawnAnim index, DetonateWarhead value/cell/warhead,
-    /// LaunchSuperWeapon readiness, CreateObject placement/terrain, Convert
-    /// support, Teleport destination, Modify property/store capacity, SetVar
-    /// scope are checked at drain); drain failures are logged and not applied.
-    /// Observe actual results through later authoritative Get/state, not the
-    /// receipt (AddMoney credits have no Host Get property yet).
+    /// not that the drain will apply it. Round 45 moved read-only checks for
+    /// Damage/Kill/FireWeapon/AttachAnim/SpawnAnim/DetonateWarhead/
+    /// LaunchSuperWeapon/SetVar/Convert before the receipt; remaining
+    /// settlement or deep checks (ROF/ammo/range, placement/terrain, Modify
+    /// property/store capacity, Teleport destination/chrono warp, etc.) run at
+    /// drain; drain failures are logged and not applied. Observe actual results
+    /// through later authoritative Get/state, not the receipt (AddMoney
+    /// credits are readable through house-reference Get Money(82) in a later
+    /// callback, never as a same-callback overlay).
     /// Remove safety: Remove on a target already inside UnInit (for example
     /// from its own OnObjectDestroyed/OnTechnoRemove) or pending deletion
     /// returns false with host status 9 and queues nothing; removing a

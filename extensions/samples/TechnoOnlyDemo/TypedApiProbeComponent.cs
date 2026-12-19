@@ -6,9 +6,12 @@ namespace TechnoOnlyDemo;
 /// <summary>
 /// Round 46 probe for the idiomatic C# SDK facade: properties for state and
 /// verb methods for actions. It runs on the American tank at cell (11,11):
-/// Phase 0 queues state writes and actions; Phase 1 verifies the committed
-/// values through typed getters (health/owner/mission/rank/ammo/credits), then
-/// queues typed Remove. The Rust test proves the phases succeeded by asserting
+/// Phase 0 first checks that invalid typed assignments are rejected (unbound
+/// House -> ArgumentException, MissionType.None -> ArgumentOutOfRangeException),
+/// then queues state writes and actions; Phase 1 verifies the committed values
+/// through typed getters (health/owner/mission/rank/ammo/credits) plus the
+/// same-callback authoritative reads, then queues typed Remove. The Rust test
+/// proves the phases succeeded by asserting
 /// the original tank is removed, typed CreateObject produced one Russian tank,
 /// credits increased by 77, and stock variable 1 was set. Teleport is queued
 /// through the typed MapCell API in Phase 0 (this minimal arena fixture has no
@@ -67,6 +70,26 @@ public partial class TypedApiProbeComponent : OreoExtensionBase
                 return;
             if (tank.Health != MarkerHealth)
                 return;
+            bool invalidOwnerRejected = false;
+            try
+            {
+                tank.Owner = default;
+            }
+            catch (ArgumentException)
+            {
+                invalidOwnerRejected = true;
+            }
+            bool invalidMissionRejected = false;
+            try
+            {
+                tank.Mission = MissionType.None;
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                invalidMissionRejected = true;
+            }
+            if (!invalidOwnerRejected || !invalidMissionRejected)
+                return;
             TrackedSubject = unchecked((long)call.Subject);
             BeforeHealth = tank.Health;
             BeforeCredits = context.Houses[1].Credits;
@@ -78,7 +101,9 @@ public partial class TypedApiProbeComponent : OreoExtensionBase
             tank.Mission = MissionType.AreaGuard;
             tank.Teleport(MapCell.At(10, 10));
             tank.Rank = VeterancyRank.Veteran;
-            tank.Ammo = 20;
+            // Initial max is 20; the queued clamp to 5 is visible next tick
+            // (the idle unit may reload a round before the probe reads it).
+            tank.Ammo = 5;
             tank.Heal(10);
             SameCallbackHealth = tank.Health;
             tank.Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Add, 0x10000, frames: -1);
@@ -101,8 +126,10 @@ public partial class TypedApiProbeComponent : OreoExtensionBase
             if (tracked.Owner != context.Houses[0]
                 || tracked.Mission != MissionType.AreaGuard
                 || tracked.Rank != VeterancyRank.Veteran
-                || tracked.Ammo != 20
+                || tracked.Ammo >= 20
                 || tracked.Health != 210
+                || SameCallbackHealth != BeforeHealth
+                || SameCallbackCredits != BeforeCredits
                 || context.Houses[1].Credits != BeforeCredits + 77)
                 return;
             Verified = 1;
@@ -110,4 +137,5 @@ public partial class TypedApiProbeComponent : OreoExtensionBase
             Phase = 2;
         }
     }
+
 }

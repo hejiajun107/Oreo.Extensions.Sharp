@@ -77,3 +77,21 @@ public sealed class OreoTypeBindingAttribute : Attribute
     {
     }
 }
+
+/// <summary>
+/// Round 47: marks a concrete <see cref="OreoScript"/> class as an
+/// INI-referenceable object script. The source generator registers
+/// <paramref name="name"/> -> factory (no runtime reflection) so a type's INI
+/// <c>Scripts=Name</c> list can mount it. Names are ordinal and should be
+/// stable; duplicates or missing attributes are analyzer errors.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class OreoScriptAttribute : Attribute
+{
+    public string Name { get; }
+
+    public OreoScriptAttribute(string name)
+    {
+        Name = name;
+    }
+}

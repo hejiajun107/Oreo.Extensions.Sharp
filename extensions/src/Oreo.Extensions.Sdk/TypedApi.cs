@@ -181,6 +181,7 @@ public readonly struct House : IEquatable<House>
     }
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This House value is not bound to an ExtensionContext.");
+    internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
     internal long PackedReference => (1L << 47) | (uint)Index;
 
     internal static House FromPackedReference(ExtensionContext context, long reference) =>
@@ -255,6 +256,7 @@ public readonly struct Techno : IEquatable<Techno>
     }
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This Techno value is not bound to an ExtensionContext.");
+    internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
 
     private long Get(int property, string operation) => Context.GetRaw((long)Subject, property, operation);
 
@@ -271,9 +273,14 @@ public readonly struct Techno : IEquatable<Techno>
         }
     }
 
-    public int HealthPercent
+    /// <summary>
+    /// Health as a percentage of Strength. Returned as Int64 because a legal
+    /// extreme Health value can exceed Int32 when Strength is small. Assigning
+    /// a negative value throws ArgumentOutOfRangeException.
+    /// </summary>
+    public long HealthPercent
     {
-        get => checked((int)Get(OreoProperty.HealthPercent, "Techno.HealthPercent"));
+        get => Get(OreoProperty.HealthPercent, "Techno.HealthPercent");
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
@@ -289,13 +296,20 @@ public readonly struct Techno : IEquatable<Techno>
     public bool Cloaked => Get(OreoProperty.Cloaked, "Techno.Cloaked") != 0;
     public long TargetReference => Get(OreoProperty.Target, "Techno.TargetReference");
     public TypeReference TypeReference => new TypeReference(Get(OreoProperty.Type, "Techno.TypeReference"));
+    /// <summary>FNV-1a 64-bit hash of the interned type name (property 26).</summary>
+    public ulong TypeNameHash => unchecked((ulong)Get(OreoProperty.TypeNameHash, "Techno.TypeNameHash"));
 
     public MapCell Cell => MapCell.FromReference(Get(OreoProperty.Cell, "Techno.Cell"));
 
     public House Owner
     {
         get => House.FromPackedReference(Context, Get(OreoProperty.Owner, "Techno.Owner"));
-        set => Set(OreoProperty.Owner, value.PackedReference, "Techno.Owner");
+        set
+        {
+            if (!value.IsBoundTo(Context))
+                throw new ArgumentException("House must be bound to the same ExtensionContext (default/foreign House is rejected).", nameof(value));
+            Set(OreoProperty.Owner, value.PackedReference, "Techno.Owner");
+        }
     }
 
     public MissionType Mission
@@ -309,8 +323,8 @@ public readonly struct Techno : IEquatable<Techno>
         }
         set
         {
-            if (!Enum.IsDefined(typeof(MissionType), value))
-                throw new ArgumentOutOfRangeException(nameof(value), $"Unknown mission {value}.");
+            if (value == MissionType.None || !Enum.IsDefined(typeof(MissionType), value))
+                throw new ArgumentOutOfRangeException(nameof(value), $"Mission {value} cannot be assigned.");
             Set(OreoProperty.Mission, (byte)value, "Techno.Mission");
         }
     }
@@ -337,6 +351,13 @@ public readonly struct Techno : IEquatable<Techno>
         }
     }
 
+    /// <summary>
+    /// Current ammo. Reading returns 0 for an object without an ammo store.
+    /// Assignment requires an object with an ammo store and is clamped by the
+    /// host to the current maximum at drain (assigning 999 with max 20 stores
+    /// 20); a host refusal (for example a no-ammo object) throws
+    /// InvalidOperationException even when assigning 0.
+    /// </summary>
     public int Ammo
     {
         get => checked((int)Get(OreoProperty.Ammo, "Techno.Ammo"));
@@ -402,6 +423,8 @@ public readonly struct Techno : IEquatable<Techno>
     {
         if (!Enum.IsDefined(stat)) throw new ArgumentOutOfRangeException(nameof(stat), $"Unknown modifier stat {stat}.");
         if (!Enum.IsDefined(op)) throw new ArgumentOutOfRangeException(nameof(op), $"Unknown modifier operation {op}.");
+        if (source is { } src && !src.IsBoundTo(Context))
+            throw new ArgumentException("Modifier source Techno must be bound to the same ExtensionContext.", nameof(source));
         if (!Context.TryModify(Subject, (int)stat, (int)op, value, frames, source?.Subject ?? 0, group, out _))
             throw new InvalidOperationException($"Techno.Modify({stat}, {op}) was rejected by the host.");
     }
@@ -440,7 +463,7 @@ public sealed unsafe partial class ExtensionContext
     /// <summary>Set-only variable writes: <c>context.Variables[1] = 42</c>.</summary>
     public VariablesFacade Variables => new VariablesFacade(this);
 
-    /// <summary>Queues SetVar for a stock 0..150 or declared global variable id.</summary>
+    /// <summary>Queues SetVar for a valid stock variable id or declared global variable id.</summary>
     public void SetVariable(int variableId, long value)
     {
         if (variableId < 0) throw new ArgumentOutOfRangeException(nameof(variableId), "Variable id cannot be negative.");
@@ -450,7 +473,7 @@ public sealed unsafe partial class ExtensionContext
     /// <summary>Queues CreateObject at a map cell for a house and object type index.</summary>
     public void CreateObject(MapCell cell, ObjectType type, House house)
     {
-        if (!ReferenceEquals(house.Context, this))
+        if (!house.IsBoundTo(this))
             throw new ArgumentException("House belongs to a different ExtensionContext.", nameof(house));
         long packed = ((long)house.Index << 32) | (uint)type.Index;
         QueueAction(OreoAction.CreateObject, cell.PackedReference, packed, "ExtensionContext.CreateObject");

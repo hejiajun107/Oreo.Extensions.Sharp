@@ -64,6 +64,7 @@ public partial class TypeBindingProbeComponent : OreoExtensionBase
 }
 
 /// <summary>Type-bound instance script: pays 11 once on first update.</summary>
+[OreoScript("type-bound.griz")]
 public sealed class TypeBoundScript : OreoScript
 {
     public const string Id = "type-bound.griz";

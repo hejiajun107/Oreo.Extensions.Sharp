@@ -8,6 +8,7 @@ namespace ScriptsDemo;
 /// Vertical-slice counter script: on its 3rd update it adds 10 credits to
 /// house 0. Both the update count and the script state survive save/load.
 /// </summary>
+[OreoScript("demo.script.counter")]
 public sealed class CounterScript : OreoScript
 {
     public const string Id = "demo.script.counter";
@@ -50,6 +51,7 @@ public sealed class CounterScript : OreoScript
 /// Fault-isolation probe: throws once on update. ScriptManager must catch it,
 /// disable only this instance and keep CounterScript (and the process) running.
 /// </summary>
+[OreoScript("demo.script.faulty")]
 public sealed class FaultyScript : OreoScript
 {
     public const string Id = "demo.script.faulty";
@@ -79,6 +81,7 @@ public sealed class FaultyScript : OreoScript
 /// launch pays 14, so a fresh generation keyed to its own instance is
 /// observable as another first launch (7) instead of a second launch (14).
 /// </summary>
+[OreoScript("demo.script.superweapon")]
 public sealed class SuperWeaponScript : OreoScript
 {
     public const string Id = "demo.script.superweapon";

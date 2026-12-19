@@ -527,6 +527,22 @@ public unsafe struct OreoHostApi
     public delegate* unmanaged[Cdecl]<IntPtr, ulong, int, long, int> Set;
     public delegate* unmanaged[Cdecl]<IntPtr, int, ulong, long, long*, int> Action;
     public delegate* unmanaged[Cdecl]<IntPtr, ulong, int, int, long, int, ulong, int, long*, int> Modify;
+    /// <summary>
+    /// Round 47 additive callback: writes the authoritative scenario
+    /// construction seed (u64) to the out pointer; returns 0 on success,
+    /// 2 without a world/hook context, 7 over the re-entrancy depth limit.
+    /// </summary>
+    public delegate* unmanaged[Cdecl]<IntPtr, ulong*, int> ScenarioSeed;
+    /// <summary>
+    /// Round 47 additive callback: reads an object type's INI <c>Scripts=</c>
+    /// list. Input is the type-name FNV-1a 64-bit hash (property 26 / hook
+    /// Reserved0); output is a UTF-8 newline-separated script-id list
+    /// preserving INI order (empty list -> 0). Returns the required byte
+    /// length, or a negative value when the rules/type are unavailable or the
+    /// callback is refused. If the output buffer is null or too small, nothing
+    /// is written and the required length is returned.
+    /// </summary>
+    public delegate* unmanaged[Cdecl]<IntPtr, ulong, byte*, uint, int> TypeScripts;
 }
 
 /// <summary>Property ids shared with the API schema (schema v0).</summary>

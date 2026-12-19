@@ -128,6 +128,16 @@ pub type OreoModifyFn = Option<
         result: *mut i64,
     ) -> i32,
 >;
+pub type OreoScenarioSeedFn =
+    Option<unsafe extern "C" fn(ctx: *mut c_void, out: *mut u64) -> i32>;
+pub type OreoTypeScriptsFn = Option<
+    unsafe extern "C" fn(
+        ctx: *mut c_void,
+        type_name_hash: u64,
+        out: *mut u8,
+        out_cap: u32,
+    ) -> i32,
+>;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -143,6 +153,10 @@ pub struct OreoHostApi {
     pub set: OreoSetFn,
     pub action: OreoActionFn,
     pub modify: OreoModifyFn,
+    /// Round 47 additive callbacks (after `modify`; older hosts may pass a
+    /// shorter struct, so readers must use `struct_size` before accessing).
+    pub scenario_seed: OreoScenarioSeedFn,
+    pub type_scripts: OreoTypeScriptsFn,
 }
 
 impl OreoHostApi {
@@ -159,6 +173,8 @@ impl OreoHostApi {
             set: None,
             action: None,
             modify: None,
+            scenario_seed: None,
+            type_scripts: None,
         }
     }
 }
@@ -503,7 +519,8 @@ mod tests {
         assert_eq!(std::mem::size_of::<OreoComponentInfo>(), 32);
         assert_eq!(std::mem::size_of::<OreoHookCall>(), 64);
         assert_eq!(std::mem::size_of::<OreoStateWriter>(), 24);
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 80);
+        // Round 47 appended scenario_seed + type_scripts callbacks: 80 -> 96.
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 96);
     }
 
     struct DescriptorFixture {

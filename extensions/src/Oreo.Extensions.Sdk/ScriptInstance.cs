@@ -49,6 +49,7 @@ public sealed class ScriptManager
     private readonly Dictionary<ulong, HandleEntry> _handles = new();
     private readonly List<(long TypeHash, Func<OreoScript> Factory)> _typeBindings = new();
     private readonly Dictionary<string, Func<OreoScript>> _scriptFactories = new(StringComparer.Ordinal);
+    private readonly Dictionary<ulong, HashSet<string>> _typeMounted = new();
     private int _attachedCount;
     private int _pendingCount;
 
@@ -130,6 +131,91 @@ public sealed class ScriptManager
         return attached;
     }
 
+    /// <summary>
+    /// Round 47 DP-style mounting: reads the object type's INI <c>Scripts=</c>
+    /// list through the host's read-only TypeScripts catalog and attaches one
+    /// script instance per listed name (multiple scripts per object, the same
+    /// script reusable across types). Names are resolved from local
+    /// <see cref="BindScript"/> registrations first, then the generated
+    /// <see cref="OreoScriptRegistry"/>; no reflection. The INI list controls
+    /// membership: scripts previously mounted by this method for the handle
+    /// that are no longer listed are detached (OnRemove) so a type conversion
+    /// can reconcile the new type's list. Unknown names and duplicate names in
+    /// one list increment <see cref="Faulted"/> and are skipped without
+    /// affecting valid entries. Returns the number of newly attached scripts;
+    /// returns 0 when the host has no catalog (older host) or the type is
+    /// unknown. Execution order remains the manager's deterministic ordinal
+    /// script-id order.
+    /// </summary>
+    public int SyncFromRules(ulong handle, string typeName, ExtensionContext context)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(typeName);
+        return SyncFromRules(handle, (ulong)HashTypeName(typeName), context);
+    }
+
+    /// <summary>Round 47 overload using the engine type-name FNV-1a hash (property 26 / hook Reserved0).</summary>
+    public int SyncFromRules(ulong handle, ulong typeNameHash, ExtensionContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (!context.TryGetTypeScripts(typeNameHash, out var names))
+            return 0;
+        var desired = new List<string>();
+        var desiredSet = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in names)
+        {
+            var id = raw.Trim();
+            if (id.Length == 0)
+                continue;
+            if (!desiredSet.Add(id))
+            {
+                Faulted += 1;
+                continue;
+            }
+            desired.Add(id);
+        }
+        if (_typeMounted.TryGetValue(handle, out var previous))
+        {
+            foreach (var oldId in previous)
+            {
+                if (desiredSet.Contains(oldId))
+                    continue;
+                Detach(handle, oldId, context);
+            }
+        }
+        var attached = 0;
+        foreach (var id in desired)
+        {
+            if (Find(handle, id) != null)
+                continue;
+            Func<OreoScript> factory;
+            if (_scriptFactories.TryGetValue(id, out var local))
+            {
+                factory = local;
+            }
+            else if (!OreoScriptRegistry.TryGetFactory(id, out var registered) || registered == null)
+            {
+                Faulted += 1;
+                continue;
+            }
+            else
+            {
+                factory = registered;
+            }
+            try
+            {
+                var script = factory();
+                if (Attach(handle, script, context))
+                    attached += 1;
+            }
+            catch (Exception)
+            {
+                Faulted += 1;
+            }
+        }
+        _typeMounted[handle] = desiredSet;
+        return attached;
+    }
+
     public bool Attach(ulong handle, OreoScript script, ExtensionContext context)
     {
         ArgumentNullException.ThrowIfNull(script);
@@ -183,6 +269,7 @@ public sealed class ScriptManager
 
     public int RemoveAll(ulong handle, ExtensionContext context)
     {
+        _typeMounted.Remove(handle);
         if (!_handles.TryGetValue(handle, out var entry))
             return 0;
         var keys = new List<string>(entry.Attached.Keys);
@@ -436,21 +523,43 @@ public sealed class ScriptManager
                 RestoreScriptState(existing, bytes);
                 seenAttached.Add((handle, scriptId));
             }
-            else if (_scriptFactories.TryGetValue(scriptId, out var factory))
-            {
-                var restored = CreateRestoredScript(handle, scriptId, factory, bytes, context);
-                entry.Attached[scriptId] = restored;
-                _attachedCount += 1;
-                seenAttached.Add((handle, scriptId));
-            }
             else
             {
-                if (!entry.Pending.ContainsKey(scriptId))
-                    _pendingCount += 1;
-                entry.Pending[scriptId] = bytes;
+                Func<OreoScript>? factory = null;
+                if (_scriptFactories.TryGetValue(scriptId, out var localFactory))
+                    factory = localFactory;
+                else if (OreoScriptRegistry.TryGetFactory(scriptId, out var registeredFactory))
+                    factory = registeredFactory;
+                if (factory != null)
+                {
+                    var restored = CreateRestoredScript(handle, scriptId, factory, bytes, context);
+                    entry.Attached[scriptId] = restored;
+                    _attachedCount += 1;
+                    seenAttached.Add((handle, scriptId));
+                }
+                else
+                {
+                    if (!entry.Pending.ContainsKey(scriptId))
+                        _pendingCount += 1;
+                    entry.Pending[scriptId] = bytes;
+                }
             }
         }
         ReconcileStaleAttached(seenAttached);
+        // Round 47: restored attached entries are treated as type-mounted so a
+        // later Scripts= reconciliation (e.g. conversion after load) can detach
+        // scripts that are no longer listed by the new type. Pending entries
+        // are attached later by SyncFromRules and become type-mounted there.
+        _typeMounted.Clear();
+        foreach (var (handle, scriptId) in seenAttached)
+        {
+            if (!_typeMounted.TryGetValue(handle, out var mounted))
+            {
+                mounted = new HashSet<string>(StringComparer.Ordinal);
+                _typeMounted[handle] = mounted;
+            }
+            mounted.Add(scriptId);
+        }
         if (version >= 3)
         {
             var pendingCount = reader.ReadInt32();

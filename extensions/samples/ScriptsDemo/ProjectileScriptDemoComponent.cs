@@ -8,6 +8,7 @@ namespace ScriptsDemo;
 /// Projectile/Bullet instance script: counts ProjectileFrame visits and pays
 /// 3 credits to house 1 on its first frame.
 /// </summary>
+[OreoScript("demo.script.projectile")]
 public sealed class ProjectileScript : OreoScript
 {
     public const string Id = "demo.script.projectile";

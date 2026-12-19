@@ -1,6 +1,6 @@
 # Oreo C# 扩展层 — 当前验收状态
 
-更新时间：2026-12-19（Round 46：强类型 C# SDK 门面、SafeDispatch/Reentrancy 迁移、typed real-frame test；Round 45 校准保留）
+更新时间：2026-12-19（Round 47：确定性随机 Option A、DP Scripts= Techno MVP、独立 QA Round46 修复；历史正文保留）
 工作区：`I:\vera`
 结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
 历史归档：Round 15 及以前版本移至 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.round15.md` / `.round13.md` / `.round12.md`（更早：`.pre-round12.md`）；详细偏差维护日志移至 `docs/acceptance-history/DEVIATIONS-history-round11.md`（Round 12–16 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
@@ -8,6 +8,15 @@
 
 
 
+
+## Round 47 当前状态（优先阅读；Round 46 及更早正文保留为历史）
+
+- **确定性随机（Option A，推荐并已落地）**：Host API 追加只读 `ScenarioSeed(ctx, out u64)`（返回权威 `ScenarioSession::seed()`；Host 结构 80→96B，Oreo/ext-native/bridge/Abi.cs 同步）；SDK 新增 `OreoRandom`（SplitMix64：`NextUInt64`/`NextUInt32`/`NextInt`/`NextBool`/`NextDouble`，`DeriveSeed(scenarioSeed, streamId, stableHandle)` 域/句柄分离）、`context.ScenarioSeed`/`CreateRandom(streamId, handle)`；`[SaveField] OreoRandom` 由生成器写/读 `.State`，OEX1 状态/哈希/快照/回放自动持久化；旧 `context.Random` `[Obsolete]` 帧取模占位，raw `host_random` 仅兼容；不触碰原生 `scenario_rng`。
+- **DP `Scripts=` 对象脚本（Techno MVP）**：引擎 `RuleSet` 按对象类型保存 INI `Scripts=`（独立于 AI `[ScriptTypes]`）；Host API 追加 `TypeScripts(ctx, typeNameHash, outBuf, outCap)`；SDK `Techno.TypeNameHash`/`TryGetTypeScripts`；`[OreoScript("Name")]` + 生成器无反射 `OreoScriptRegistry`（OREO002 缺属性/OREO003 重名错误）；`ScriptManager.SyncFromRules` 多脚本/跨类型复用/转换重算/移除/读取；`ReadState` 用生成注册表恢复 attached 并保留 type-mounted 归属；`BindType`/`BindScript`/`[OreoTypeBinding]` 降为兼容/低层 Hook 过滤。已知边界：Techno 等对象类型；Anim/Bullet 目录、全自动常驻脚本宿主、依赖排序后续；句柄内仍按 script-id ordinal 顺序。
+- **Round47Demo/Pack**：`Round47Demo`（`DeterministicRandomProbeComponent` + `ScriptBindingProbeComponent`/Alpha/Beta/Gamma）→ NativeAOT `Pack.Round47` 与 CoreCLR `Pack.CoreClr.Round47` + `manifest.coreclr.round47.json`；tests `round47_rng_and_scripts_native`/`_coreclr`：Rust 独立 SplitMix64 镜像、域/句柄分离、多脚本/fault/转换/移除、snapshot save/load/replay credits+state bytes 全一致；两后端通过。
+- **独立 QA Round46 修复**：报告归档 `docs/acceptance-history/qa-round47-typed-facade-2026-12-19.md`；修复 `Techno.Owner` 接受 default/foreign House（现 ArgumentException）、`Modify` source provenance、`CreateObject` default House 异常类型、`MissionType.None` 拒绝、`HealthPercent` 改 long 防溢出、`Ammo` 非对称/clamp 文档、typed probe 同回调/真实 Ammo clamp/invalid 校验/created tank owner+type+cell 断言、raw TryAction 旧文档同步。
+- **最终验证（Round 47）**：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（0 C# warning/error；bridge 13、ext-native 7 lib+7 bin+6 fixtures、D11/D8、UI 116/0；`artifacts/round47-build-and-test.log`）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`：Pack.All 37 passed，typed facade ok，Round47 native/CoreCLR ok，其余全部通过；全量 **6506 passed / 11 WAIVED known baseline failed / 605 ignored = 7122 total**（`artifacts/round47-test-engine.log`、`artifacts/engine-full-test.log`）；无新增失败。
+- **仍待后续**：typed-action matrix 全量专项断言（Damage/Kill/FireWeapon/ConvertTo/Anim/LaunchSW/Teleport landing/AllowType effect）；文档大归档（DEVIATIONS/NIGHTLY 多轮块收敛）；真实 extension-enabled Oreo.exe / D19 上游资产仍阻塞 D1 Phase B、D6 E2E、D3 扩展层真实对局；D8/D7 余项按真实迁移精化；CI 未启/D10 Windows only/D19 等上游不变。
 ## Round 46 当前状态（优先阅读；Round 45 及更早正文保留为历史）
 
 - **强类型 C# SDK 门面（TypedApi.cs）**：`context.Techno(subject)` 返回 `Techno`；状态用属性（`Health`/`HealthPercent`/`Owner`/`Mission`/`Rank`/`Ammo`/`Cell`/`Strength`/`X/Y/Z`/`Cloaked`/`TargetReference`/`TypeReference`），动作用动词（`Heal`/`Damage`/`Kill`/`Remove`/`Teleport(MapCell)`/`FireWeapon`/`ConvertTo(ObjectType)`/`PlayAnimation`/`AttachAnimation`/`Modify(ModifierStat,ModifierOp,...)`）；`House` 提供 `Index`/`Credits`（Money 82 只读）/`AddMoney`/`LaunchSuperWeapon`/`AllowType`；`MapCell.At(x,y)`、`ObjectType.FromIndex`、`AnimType.FromIndex`、`MissionType`、`VeterancyRank`（读 0/100/200，写映射 0/1/2）、`ModifierStat`/`ModifierOp`；`context.Houses[n]`、`context.Variables[id]=value`、`context.CreateObject`、`context.DetonateWarhead`。属性 getter 始终读权威真值，setter/动词只入队（1C）；非法参数抛 `ArgumentOutOfRangeException`/`ArgumentException`，host 拒绝抛 `InvalidOperationException`（含嵌套 Remove status 9）。原始 `TryGetProperty/TrySetProperty/TryAction/TryModify` 保留并 `[EditorBrowsable(Never)]`。

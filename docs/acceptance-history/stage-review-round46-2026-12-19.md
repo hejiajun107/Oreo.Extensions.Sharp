@@ -1,0 +1,90 @@
+# Oreo C# 扩展层 — 阶段评审（2026-12-19，Round 46）
+
+> 依据当前工作区与最新产物审阅；未自行重跑测试。
+> 最新全量：**6504 passed / 11 known baseline failed / 605 ignored = 7120 total**（`artifacts/engine-full-test.log`）；`Round 46` 构建/探针日志为 `artifacts/round46-build-and-test.log`。
+> 当前没有运行的构建/测试进程；`I:\vera`（main，`cacd001`）与 `I:\vera\Oreo`（feature-charptext，`8191e51`）工作树均 clean。
+
+## 1. 总体判断
+
+**方向持续正确，原型在“接口可用性、语义收口、加载器稳健性”上又前进了一步；当前最核心的瓶颈已经不是代码功能，而是“扩展层从未在真实 Oreo 可执行文件里跑过”和“缺少可编译 client 的完整源资产”。**
+
+Round 42–46 把此前的关键语义争议和易用性问题实际落地了，而且独立 QA 找到了多处真实缺陷并修复，属于有效迭代；但仍应保持“可行性原型（可验收、带明确偏差）”的定位，不能把合成真实帧测试或 stock Oreo 的历史实跑当作扩展层 E2E 已验证。
+
+## 2. 本轮实质进展
+
+- **D20 / 写语义（CLOSED，用户确认 1C）**：改为权威真值读取、写操作只入队并返回 accepted receipt、固定安全点 FIFO drain；移除了 staged overlay/provisional token。补充 Remove 递归/重复防护、决策 Hook 16/17 只读、pending-delete 实体写闸门、drain 中失效实体跳过、SetVar 变量 id 不被实体闸门误伤，以及 10 类 Action 的入队前只读校验。Money 只读属性（82）支持回调内读取权威 house 余额。
+- **强类型 C# SDK 门面（`TypedApi.cs`）**：提供 `Techno`、`House`、`MapCell`、`MissionType`、`VeterancyRank`、`ModifierStat` 等属性/动词式 API；原始 `TryGetProperty/TrySetProperty/TryAction/TryModify` 仍保留但 `EditorBrowsable(Never)`。新增 `TypedApiProbeComponent` 与 `typed_csharp_facade_roundtrip` 真实多 tick 测试，样例迁移到强类型 API。
+- **D11 / 多 pack 链式语义（CLOSED，用户确认）**：写/通知类 Hook 顺序调用、1C FIFO；决策/结果 Hook 16/17/22/23 链式，后 pack 基于累计结果继续修改；同包 `handledEver` latch、Launch 累计点保留（Points=null 时）均修复并有 native/CoreCLR/ext_probe 测试。旧预编译 pack 需重编（已文档化）。
+- **D8 / Launch payload（PARTIAL）**：Hook 23 payload 从 48B append-only 扩到 80B，加入 `data0/data1`、`flags`、`origin_x/y/z`；生成器 + Rust 双层校验并补真实 FireWeapon bullet 3 帧飞行测试。剩余 elapsed 绝对帧、subject 仍为 bullet 而非 launcher、引用/cell u16 精度、无 per-hook/per-type 过滤等已明确登记。
+- **D7 / 时序（PARTIAL）**：ObjectCreated 只在 Put/drain 后仍存活且非 pending-delete 时触发；Hook 20/21 改为 1-based pending tick；FrameEnd 派发集中处理 resume 漏发；Hook18 notice 测试补强。剩余 Hook20 非 DP Triggers head、Hook18 cell target、Hook5 清理后时序等已明确登记。
+- **D6 / Loader 与 CoreCLR bridge 稳健性（PARTIAL）**：坏 descriptor/NULL describe fail-open、bridge sentinel + `last_error` 生命周期、多 pack 全量 hash 覆盖、hash 路径 Windows 别名、loader fixtures 清理、bridge `retired` 错误去重等修复；ext-native 7 lib + 7 bin + 6 fixtures tests、bridge 13 tests。
+- **UI Phase A headless**：VUI1 帧协议、`UiBridge` 增量 diff/事件分发、参考 host/软件 PPM；自检 **116 passed / 0 failed**。D1 仍 OPEN：它是对齐 Oreo `client_node_*`/`ClientEventRecord`/`Gui`/`HudPaint` 语义的预览协议，不是实际 Oreo UI 接入。
+- **Full-Win64 / D3 证据**：1469 个哈希中 1467 一致（2 个为前次运行回写的可写配置）；安装内历史日志证明 stock Oreo.exe 在 2026-12-14 成功运行并完成 2 人联机（4480 frames/89.779s/Vulkan/RTX 2060）。**这是 stock 运行环境证据，不是扩展层 E2E**；现成 stock `Oreo.exe` 无扩展加载器。
+- **D19**：按用户决定保持 ENV/挂起；不逆向提取 Full-Win64 内嵌资产作为正式来源；client 仍缺 48 条编译期专有源资产，Hook 2/3 仍无 schema/callsite。嵌入来源已由 `specs/d19-embedded-assets-investigation.md` 查明（`include_str!/include_bytes!` 编译期进入 `.rdata`，非 .NET 程序集资源）。
+- **D17**：项目名正式为 Oreo，公共 `Oreo*` 命名保留；D10 Windows x64 only（DEFERRED）；D4 11 个已知上游基线用户 WAIVED（仍记录、不允许新增失败）。
+
+## 3. 仍存在的关键风险 / 缺口
+
+1. **最大验证缺口：扩展层没有在真实 Oreo 可执行文件中加载过。**
+   - D3 FULL-Win64 的证据证明的是 stock 引擎；stock `Oreo.exe` 不含我们的 native extension loader。
+   - D6、D1 Phase B、真实存档恢复、真实对局扩展 E2E 都依赖一个 extension-enabled Oreo 构建；当前受 D19 源资产缺失阻塞。
+   - 因此现有“真实帧”测试都是 Rust 合成场景/探针，不是实际玩家环境；对外表述必须持续区分。
+
+2. **D19 是硬环境阻塞，不是继续投入 agent 能解决的工程问题。**  
+   48 条 missing-asset 是 client 编译期输入（i18n/字体/特效/shader 等），Full-Win64 只有运行时结果；用户已选择等上游。Hook 2/3 `ScenarioStart/End` 仍缺 schema/callsite；client build 不通前无法验证。继续花 agent 搜索公开上游资产收益极低。
+
+3. **强类型门面的测试覆盖仍偏“冒烟”。**  
+   `TypedApiProbeComponent` 实测验证了 Health/Owner/Mission/Rank/Ammo/Credits/Heal/Modify/AddMoney/CreateObject/Remove 及延迟写后下一回调读回；但 typed 的 `Damage`、`Kill`、`FireWeapon`、`ConvertTo`、`PlayAnimation`、`AttachAnimation`、`LaunchSuperWeapon`、`Teleport` 最终落点、`AllowType`、`Damage` 等仍未由 typed 路径专项断言。原始 Action 探针覆盖不能完全替代门面参数打包/校验测试；建议补一个 typed-action matrix。
+
+4. **UI Phase A 的 116 个自检证明的是“自有协议自洽”，不是 Phase B 兼容。**  
+   VUI1 协议/参考实现是对 Oreo UI 语义的模拟；尚未对真实 `Gui`/`UiTree`/`HudPaint`/输入路由验证。按现有决定应冻结继续扩面，等 extension-enabled Oreo 可用后直接做 Phase B 对照；否则存在协议返工风险。
+
+5. **D7/D8 仍为 PARTIAL，剩余点在文档中已明确但都带真实语义风险。**  
+   D8：elapsed 为绝对帧而非相对发射、subject/cell 引用与 u16 截断、per-type 过滤、仅非 Inviso 飞行 bullet 触发、旧 pack 兼容；D7：Hook20 非 DP Triggers head、Hook18 cell target/发射准入后的后置闸门、Hook5 清理后时序。需要按实际迁移脚本需求逐个精化，不能仅靠文档标注当完成。
+
+6. **D9/D18 剩余项主要是环境与兼容边界。**  
+   D9 旧 `.sav` 夹具/迁移仍依赖上游同步；D18 的引擎类型过滤、SuperWeapon generation、projectile/snapshot 垂直切片已在合成场景验证，真实零售场景恢复仍归 D3/D4。混合 pack 未类型绑定组件“接受全部类型”是设计约定，不是 bug，应保持文档醒目。
+
+7. **“全量测试通过”仍需带 WAIVED 前缀。**  
+   6504 passed / 11 failed / 605 ignored 是当前状态；11 个失败为用户明确搁置的上游基线（D4 WAIVED），不是绿色套件，也不是扩展层失败。最终交付/CI/回归说明必须同时写这两个事实。
+
+8. **文档体量与重复“当前状态”章节增加维护风险。**  
+   `DEVIATIONS.md` 约 90 KB、`NIGHTLY-ACCEPTANCE.md` 约 30 KB，并保留 Round43/44/45/46 多个“当前状态”块和历史轮次；顶部表是当前权威但读者容易误读旧节。建议后续归档每个旧轮次，仅保留一份当前摘要 + 偏差表，避免验收口径再次漂移。
+
+9. **独立 QA 仍有效：Round 44/45 抓到 Major 缺陷（SetVar 闸门、同包 Points=null、stale last_error、pending-delete 写）并已修复，说明 QA/复核角色有真实价值。**  
+   Round 46 的强类型门面改动尚缺同等级独立 QA 报告（现有 QA Round45 针对 Round44/45），建议下一轮让只读 QA 专门审 `TypedApi.cs`/`typed_csharp_facade_roundtrip` 与 1C receipt/异常边界。
+
+10. **随机数 API 仍是占位实现，不能支持脚本随机行为（新增评审项）。**
+    - `Oreo/src/sim/ext_native.rs` 的 `host_random` 当前返回 `lo + (frame % (hi-lo+1))`：同一帧、同一范围内多次调用得到同一个值；不推进随机状态、不读取游戏 RNG、无种子、无存档/哈希状态。名为 `random` 但**不是实际随机流**。
+    - 引擎已有三条 `SimRng`：`scenario_rng`（权威场景流，进入存档与 state hash，并有 slot-turn 子流语义）、`main_rng`（进程全局，不在存档/多人校验）、`mapgen_rng`（地图生成/桥修复）。脚本确定性随机应使用场景权威种子或独立扩展流，不能使用 `main_rng` 或未持久化的 .NET `System.Random`。
+    - 仅暴露一个 seed 不能保证“和游戏同一份随机数”：游戏当前结果由 `scenario_rng` 的状态/游标决定，不只是 seed；即使同 seed，不同算法、不同调用次数/顺序、不同条件分支仍会 desync。
+    - 推荐 v1（自有 mod）：Host API 提供只读的场景 seed/派生 seed，SDK 提供确定性整数 PRNG（SplitMix64/xoshiro 或与引擎同算法）；每个组件/实例/脚本用域分离种子（scenarioSeed + componentId + scriptId + stableHandle）拥有独立状态，状态通过 `[SaveField]`/`OreoScript` 进入存档和哈希。可避免扩展 draw 干扰原生 `scenario_rng` 序列，也避免实例间调用顺序耦合。
+    - 若产品要求脚本与原生逻辑消费**完全同一条**流，则必须另外设计同步推进 `scenario_rng` 的 Host API，处理 D14 回调只读/队列模型与 slot-turn 分叉，并接受脚本 draw 会改变原生后续随机结果；这是更大的 ABI/快照/确定性改动，应作为单独设计决策。
+    - 无论选哪条，必须补：跨客户端/跨 NativeAOT-CoreCLR 同序列测试、save/load/回放后 RNG 状态一致测试、禁止 API/分析器（禁 `System.Random`、DateTime、Guid、`string.GetHashCode`、字典顺序）；当前 `host_random` 需被替换或标记弃用，不能保留为“看似可用”的随机 API。
+
+11. **脚本绑定层次与 DP 模型不一致（新增评审项，需纠正方向）。**
+    - DP/Dionysus 的 canonical 入口是**类型 INI 的 `Scripts=` 列表**：`CommonTypeExtension.LoadFromINI` 用 `reader.Read(section, "Scripts", ref _scripts)` 读取类型段的脚本列表；`CommonInstanceExtension.OnAwake` 再 `CreateScriptable(Type.Scripts)`，对每个对象按列表创建多个脚本组件。因此 DP 中：一个类型可配置多个脚本；同一脚本类可复用于多个类型；分配关系是规则数据，不是 C# 源文件里的硬编码类型名；另有全局脚本。
+    - 当前 Oreo 方案把 `[OreoTypeBinding(..., "GRIZ")]` 绑在全局扩展组件上，由引擎按类型名哈希过滤 Hook；`ScriptManager.BindType("GRIZ", factory)` 也仍是组件代码里的静态注册。`ScriptManager` 技术上能添加多个工厂，但配置方式仍是代码编译期，不是 DP 的 INI `Scripts=`；一个类型挂多个脚本、脚本复用、改规则不重编 C# 都没有真正实现。
+    - **结论：`[OreoTypeBinding]`/类型哈希只能作为低层“全局组件按类型过滤 Hook”的优化，不应成为细粒度对象脚本的作者模型。** 对象脚本层应回到 DP 的 `Scripts=`：
+      1. SDK 源生成器从 `[OreoScript("稳定脚本名")]` 类生成脚本名→工厂的注册表（无运行时反射；脚本名可在 manifest/规则中引用；重名/缺失由 analyzer 报错）；
+      2. 引擎规则层保留并哈希每个类型段的 `Scripts=` 脚本名列表（Techno/Anim/Bullet 等适用类别；与 stock 的 AI `ScriptTypes` 明确区分）；通过只读 Host API 暴露给 SDK/加载器，或由引擎在对象 Birth/Put/类型转换时发出脚本挂载目录；
+      3. SDK 在对象创建/首次 Put 时按类型列表创建多个 `OreoScript` 实例（同一对象可多个脚本、同一脚本可跨类型），按 INI 顺序或依赖排序确定顺序；移除/转换/所有者变化/存档恢复沿用现有 per-handle 实例表与工厂恢复；
+      4. 现有 `ScriptManager.BindType`/`SyncTypeBindings` 降为兼容/备用 API；`[OreoTypeBinding]` 继续只服务全局组件的 Hook 过滤；当前 `TypeBindingProbeComponent` 的 demo 应改成 INI `Scripts=` 驱动，以验证真实 DP 迁移；
+      5. 补测试：一个类型 `Scripts=A,B`、两个类型共享 A、未知/重复脚本名、空列表、转换/移除、GameSnapshot 存读档/重放、NativeAOT/CoreCLR 结果一致、不得在 AOT 用反射扫描。
+    - 这一步不影响已经完成的脚本实例状态/恢复/快照、类型哈希低层过滤、强类型 API；它纠正的是“谁决定对象挂哪些脚本”这一层。若继续以硬编码 `[OreoTypeBinding]` 作为主要写法，DP 迁移和 mod 的组件化会受限，属于方向性错误。
+
+## 4. 建议下一步（按优先级）
+
+1. **不要再增加 Hook/Action/UI 协议面**（除真实迁移必须的）；把 Round 46 typed facade 的剩余动词测试补齐，并做一次只读 QA。
+2. **真实环境解锁**：等待/取得完整上游源码和资产，生成 extension-enabled Oreo.exe；在此之前 D1 Phase B/D6 E2E/D3 扩展层真实对局只能保持明确阻塞。若只做 stock 运行验证，不能替代扩展层 E2E。
+3. **D8/D7 剩余项按具体脚本迁移逐一精化**：优先 elapsed/引用编码、Hook20 head/FrameEnd、Hook18 目标/闸门语义；每个改动保持默认单测 + 真实帧测试。
+4. **文档收敛**：一轮一份当前摘要；`DEVIATIONS.md` 历史移归档，顶部只留本轮状态；基准在代码路径（typed/1C/script）变化后需要时再刷新，但继续强调微基准边界。
+5. **平台/CI**：D10 仍只 Windows x64（DEFERRED）；CI 未启用，若有发布计划再单独决策，不阻塞当前原型。
+
+## 5. 结论
+
+**本轮可评为“有实质进展的可行性原型迭代”：D20 1C、D11 链式、typed C# 门面、D8 Launch 扩展、Loader 稳健性、UI Phase A 都已落地并通过合成真实帧/探针测试；核心缺口仍是扩展层从未在真实 Oreo 构建中加载，以及 D19 源码资产阻塞。**
+
+短期最该做的是补强 typed facade 的测试/QA、冻结 UI 协议扩面、整理文档；真正提速与下一阶段验收的关键路径是拿到可加载扩展的 Oreo 构建/完整上游源码资产，而不是继续堆更多合成测试。
+
+另需在下一轮把**确定性随机 API**列为设计缺口：当前 `host_random` 只是帧取模占位，脚本随机不能靠它或裸 seed/`System.Random` 保证同步；应先决定“场景种子 + SDK 独立确定性 PRNG（每组件/实例持久化状态）”还是“共享推进原生 scenario_rng”，并补跨后端/存档/回放测试。

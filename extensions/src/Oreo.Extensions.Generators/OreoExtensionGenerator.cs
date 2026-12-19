@@ -21,6 +21,22 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor ScriptMissingAttribute = new(
+        "OREO002",
+        "Script class requires [OreoScript]",
+        "Script class '{0}' derives from OreoScript but has no [OreoScript(\"stable-name\")] attribute; INI Scripts= cannot reference it",
+        "Oreo.Extensions",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor ScriptDuplicateName = new(
+        "OREO003",
+        "Duplicate [OreoScript] name",
+        "Script name '{0}' is registered by both '{1}' and '{2}'; script names must be unique within a pack",
+        "Oreo.Extensions",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     private sealed class ComponentScope
     {
         public HashSet<uint> Hooks { get; } = new();
@@ -43,6 +59,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         var bindingAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoHookBindingAttribute");
         var typeBindingAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoTypeBindingAttribute");
         var globalAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoGlobalAttribute");
+        var scriptAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoScriptAttribute");
+        var scriptBase = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoScript");
         var baseSym = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoExtensionBase");
         var ifaceSym = compilation.GetTypeByMetadataName("Oreo.Extensions.IOreoExtensionComponent");
         if (extensionAttr == null || saveAttr == null || baseSym == null || ifaceSym == null)
@@ -106,7 +124,40 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
             right.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)));
 
         var runtimeCode = new StringBuilder();
-        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind);
+        var allScripts = new List<(string Name, string Type)>();
+        if (scriptAttr != null && scriptBase != null)
+        {
+            var seenScriptNames = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var asm in assemblies)
+            {
+                var list = new List<INamedTypeSymbol>();
+                CollectScripts(asm.GlobalNamespace, scriptBase, scriptAttr, list);
+                foreach (var script in list)
+                {
+                    var attr = GetAttribute(script, scriptAttr);
+                    var name = attr?.ConstructorArguments.Length > 0
+                        ? attr.ConstructorArguments[0].Value as string
+                        : null;
+                    var display = script.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                    if (string.IsNullOrWhiteSpace(name))
+                    {
+                        context.ReportDiagnostic(Diagnostic.Create(ScriptMissingAttribute, script.Locations.FirstOrDefault(), script.Name));
+                        continue;
+                    }
+                    name = name!.Trim();
+                    if (seenScriptNames.TryGetValue(name, out var prior))
+                    {
+                        if (prior != display)
+                            context.ReportDiagnostic(Diagnostic.Create(ScriptDuplicateName, script.Locations.FirstOrDefault(), name, prior, display));
+                        continue;
+                    }
+                    seenScriptNames[name] = display;
+                    allScripts.Add((name, display));
+                }
+            }
+            allScripts.Sort((left, right) => string.CompareOrdinal(left.Name, right.Name));
+        }
+        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind, allScripts);
         context.AddSource("OreoExtensions.Runtime.g.cs", SourceText.From(runtimeCode.ToString(), Encoding.UTF8));
     }
 
@@ -121,6 +172,19 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         }
         foreach (var nested in ns.GetNamespaceMembers())
             CollectComponents(nested, extensionAttr, baseSym, result);
+    }
+
+    private static void CollectScripts(INamespaceSymbol ns, INamedTypeSymbol scriptBase, INamedTypeSymbol scriptAttr,
+        List<INamedTypeSymbol> result)
+    {
+        foreach (var type in ns.GetTypeMembers())
+        {
+            if (type.TypeKind == TypeKind.Class && !type.IsAbstract && type.TypeParameters.Length == 0
+                && DerivesFrom(type, scriptBase))
+                result.Add(type);
+        }
+        foreach (var nested in ns.GetNamespaceMembers())
+            CollectScripts(nested, scriptBase, scriptAttr, result);
     }
 
     private static bool HasAttribute(INamedTypeSymbol type, INamedTypeSymbol attr)
@@ -377,6 +441,11 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
 
     private static bool TryWriteType(ITypeSymbol type, string writer, string expr, out string line)
     {
+        if (type.ToDisplayString() == "Oreo.Extensions.OreoRandom")
+        {
+            line = writer + ".Write(" + expr + ".State);";
+            return true;
+        }
         switch (type.SpecialType)
         {
             case SpecialType.System_Boolean: line = writer + ".Write(" + expr + ");"; return true;
@@ -397,6 +466,11 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
 
     private static bool TryReadType(ITypeSymbol type, string reader, out string expr)
     {
+        if (type.ToDisplayString() == "Oreo.Extensions.OreoRandom")
+        {
+            expr = "new global::Oreo.Extensions.OreoRandom(" + reader + ".ReadUInt64())";
+            return true;
+        }
         switch (type.SpecialType)
         {
             case SpecialType.System_Boolean: expr = reader + ".ReadBoolean()"; return true;
@@ -417,7 +491,8 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
 
     private static void EmitRuntime(StringBuilder sb, List<INamedTypeSymbol> components,
         INamedTypeSymbol extensionAttr, INamedTypeSymbol? bindingAttr, INamedTypeSymbol? typeBindingAttr,
-        INamedTypeSymbol? globalAttr, string assemblyName, string backendKind)
+        INamedTypeSymbol? globalAttr, string assemblyName, string backendKind,
+        List<(string Name, string Type)> scripts)
     {
         var ids = new List<string>();
         var versions = new List<string>();
@@ -580,6 +655,10 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            try");
         sb.AppendLine("            {");
         sb.AppendLine("                _host = host;");
+        foreach (var (name, typeName) in scripts)
+        {
+            sb.AppendLine("                global::Oreo.Extensions.OreoScriptRegistry.Register(\"" + Escape(name) + "\", static () => new " + typeName + "());");
+        }
         sb.AppendLine("                if (_components == null)");
         sb.AppendLine("                {");
         sb.AppendLine("                    _components = new IOreoExtensionComponent[] { " + string.Join(", ", types.Select(t => "new " + t + "()")) + " };");
@@ -1010,4 +1089,3 @@ public sealed class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("}");
     }
 }
-
