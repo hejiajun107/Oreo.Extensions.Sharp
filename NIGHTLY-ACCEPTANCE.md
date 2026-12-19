@@ -1,12 +1,19 @@
 # Oreo C# 扩展层 — 当前验收状态
 
-更新时间：2026-12-19（Round 45：Action 入队前校验、Money(82) 只读余额、M1/M2/M3 边界修复、bridge last_error 有界化）
+更新时间：2026-12-19（Round 46：强类型 C# SDK 门面、SafeDispatch/Reentrancy 迁移、typed real-frame test；Round 45 校准保留）
 工作区：`I:\vera`
 结构化偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（验收结论只引用其中 `OPEN` / `PARTIAL` / `ENV` 条目）
 历史归档：Round 15 及以前版本移至 `docs/acceptance-history/NIGHTLY-ACCEPTANCE.round15.md` / `.round13.md` / `.round12.md`（更早：`.pre-round12.md`）；详细偏差维护日志移至 `docs/acceptance-history/DEVIATIONS-history-round11.md`（Round 12–16 摘要保留在 `DEVIATIONS.md` 末尾）。本文件只描述**当前状态**，避免旧轮次数字误导。
 
 
 
+
+## Round 46 当前状态（优先阅读；Round 45 及更早正文保留为历史）
+
+- **强类型 C# SDK 门面（TypedApi.cs）**：`context.Techno(subject)` 返回 `Techno`；状态用属性（`Health`/`HealthPercent`/`Owner`/`Mission`/`Rank`/`Ammo`/`Cell`/`Strength`/`X/Y/Z`/`Cloaked`/`TargetReference`/`TypeReference`），动作用动词（`Heal`/`Damage`/`Kill`/`Remove`/`Teleport(MapCell)`/`FireWeapon`/`ConvertTo(ObjectType)`/`PlayAnimation`/`AttachAnimation`/`Modify(ModifierStat,ModifierOp,...)`）；`House` 提供 `Index`/`Credits`（Money 82 只读）/`AddMoney`/`LaunchSuperWeapon`/`AllowType`；`MapCell.At(x,y)`、`ObjectType.FromIndex`、`AnimType.FromIndex`、`MissionType`、`VeterancyRank`（读 0/100/200，写映射 0/1/2）、`ModifierStat`/`ModifierOp`；`context.Houses[n]`、`context.Variables[id]=value`、`context.CreateObject`、`context.DetonateWarhead`。属性 getter 始终读权威真值，setter/动词只入队（1C）；非法参数抛 `ArgumentOutOfRangeException`/`ArgumentException`，host 拒绝抛 `InvalidOperationException`（含嵌套 Remove status 9）。原始 `TryGetProperty/TrySetProperty/TryAction/TryModify` 保留并 `[EditorBrowsable(Never)]`。
+- **迁移/测试**：`SafeDispatchProbeComponent`、`ReentrancyProbeComponent` 已迁移到强类型 API；新增 `TypedApiProbeComponent` + `typed_csharp_facade_roundtrip` 真实多 tick 测试（属性写入/延迟读、Credits+77、Variables、CreateObject、typed Remove；Pack.All 组 single-thread 稳定化）。原始 ABI/探针未删除。
+- **最终验证（Round 46）**：`build-and-test.ps1` → `ALL BUILD AND PROBE CHECKS PASSED`（0 C# warning/error；bridge 13、ext-native 7+7+6、D11/D8、UI 116/0；`artifacts/round46-build-and-test.log`）；`test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`：Pack.All **37 passed**，typed test ok，ActionProbe/Scripts 9/D11 chain/D7/D8/Mods/type-binding/runtime-skip 全部通过；全量 **6504 passed / 11 failed / 605 ignored = 7120 total**（`artifacts/round46-test-engine.log`、`artifacts/engine-full-test.log`）；11 失败仍为已知上游基线、无新增。
+- **剩余**：19 Action 后置状态断言仅部分；Modify handle 不可查；部分 drain 深度校验；D8 elapsed/引用/per-type/旧 pack；D7 更深 native 时序；D6 完整 app E2E/shutdown；D19 等上游；D3/D4 环境/基线搁置；CI 暂不启。
 ## Round 45 当前状态（优先阅读；Round 44 及更早正文保留为历史）
 
 - **Action 校验前移**：`safe_handle_action` 对 Damage/Kill/FireWeapon/AttachAnim/SpawnAnim/DetonateWarhead/LaunchSuperWeapon/SetVar/Convert 做只读入队前检查（具体条件见 `specs/api/README.md`）；非法调用在 receipt 1 之前返回非 0、不入队；其余结算/深度校验仍在 drain 并记录日志。

@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 
@@ -75,7 +76,7 @@ public abstract class OreoExtensionBase
     public virtual void OnLoadState(BinaryReader reader) { }
 }
 
-public sealed unsafe class ExtensionContext
+public sealed unsafe partial class ExtensionContext
 {
     private readonly OreoHostApi* _host;
 
@@ -117,6 +118,7 @@ public sealed unsafe class ExtensionContext
     /// Returns false when no host callback is installed, the object is
     /// unavailable, or the property is unsupported.
     /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public bool TryGetProperty(ulong subject, int property, out long value)
     {
         value = 0;
@@ -143,6 +145,7 @@ public sealed unsafe class ExtensionContext
     /// status 8) and queues nothing; decide through call.Damage/call.Handled
     /// instead. Log and Get remain available there.
     /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public bool TrySetProperty(ulong subject, int property, long value)
     {
         if (_host == null || _host->Set == null) return false;
@@ -174,6 +177,7 @@ public sealed unsafe class ExtensionContext
     /// except Log returns false (host status 8) and queues nothing, while Log
     /// (immediate value result), Get and call.Damage/Handled edits still work.
     /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public bool TryAction(int action, ulong target, long value, out long result)
     {
         result = 0;
@@ -199,6 +203,7 @@ public sealed unsafe class ExtensionContext
     /// read-only decision Hooks 16/17 returns false (host status 8) with
     /// handle untouched at 0 and queues nothing.
     /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public bool TryModify(ulong subject, int property, int op, long value, int frames,
         ulong source, int group, out long handle)
     {

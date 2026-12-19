@@ -1,3 +1,4 @@
+using System;
 using Oreo.Extensions;
 
 namespace ActionProbeDemo;
@@ -31,19 +32,17 @@ public partial class ReentrancyProbeComponent : OreoExtensionBase
     {
         var context = _context;
         if (context == null) return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Owner, out var owner)
-            || owner != 140737488355328L)
+        var tank = context.Techno(call.Subject);
+        if (tank.Owner != context.Houses[0] || tank.Cell != MapCell.At(4, 4))
             return;
-        if (!context.TryGetProperty(call.Subject, OreoProperty.Cell, out var cell)
-            || cell != 0x0002_0000_0004_0004L)
-            return;
-        if (context.TryAction(OreoAction.AddMoney, 0x0000_8000_0000_0001L, 777, out var credits))
+        try
         {
+            context.Houses[1].AddMoney(777);
             NestedActions += 1;
-            NestedCredits = credits;
-            context.Log($"ReentrancyProbe nested AddMoney receipt={credits}");
+            NestedCredits = 1;
+            context.Log("ReentrancyProbe nested AddMoney queued via typed House facade");
         }
-        else
+        catch (InvalidOperationException)
         {
             context.Log("ReentrancyProbe nested AddMoney failed");
         }
