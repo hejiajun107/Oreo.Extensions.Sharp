@@ -1674,6 +1674,11 @@
           "name": "SubjectExists",
           "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, int>",
           "access": "public"
+        },
+        {
+          "name": "IniValue",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, byte*, uint, byte*, uint, int>",
+          "access": "public"
         }
       ]
     }
@@ -2475,7 +2480,7 @@
     },
     "OreoHostApi": {
       "rust_name": "OreoHostApi",
-      "size": 104,
+      "size": 112,
       "crates": [
         "ext-native",
         "oreo",
@@ -2564,6 +2569,12 @@
           "name": "SubjectExists",
           "rust": "subject_exists",
           "offset": 96,
+          "size": 8
+        },
+        {
+          "name": "IniValue",
+          "rust": "ini_value",
+          "offset": 104,
           "size": 8
         }
       ]
@@ -2832,6 +2843,11 @@
       "oreo": "SubjectExistsFn",
       "public": "OreoSubjectExistsFn",
       "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, u64) -> i32>"
+    },
+    "ini_value": {
+      "oreo": "IniValueFn",
+      "public": "OreoIniValueFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, u64, *const u8, u32, *mut u8, u32) -> i32>"
     }
   }
 }

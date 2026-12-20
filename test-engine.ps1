@@ -37,7 +37,9 @@ $typedMatrix = Join-Path $root 'extensions\samples\Pack.TypedMatrix\bin\Release\
 $scriptCategories = Join-Path $root 'extensions\samples\Pack.ScriptsCategories\bin\Release\net10.0\win-x64\publish\OreoPack.ScriptsCategories.dll'
 $objectExtNative = Join-Path $root 'extensions\samples\Pack.ObjectExt\bin\Release\net10.0\win-x64\publish\OreoPack.ObjectExt.dll'
 $objectExtManifest = Join-Path $root 'extensions\samples\manifest.coreclr.objectext.json'
-foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly, $chainA, $chainB, $chainManifest, $round47Native, $round47Manifest, $typedMatrix, $scriptCategories, $objectExtNative, $objectExtManifest)) {
+$typedIniNative = Join-Path $root 'extensions\samples\Pack.TypedIni\bin\Release\net10.0\win-x64\publish\OreoPack.TypedIni.dll'
+$typedIniManifest = Join-Path $root 'extensions\samples\manifest.coreclr.typedini.json'
+foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsPack, $technoOnly, $typeBindingOnly, $chainA, $chainB, $chainManifest, $round47Native, $round47Manifest, $typedMatrix, $scriptCategories, $objectExtNative, $objectExtManifest, $typedIniNative, $typedIniManifest)) {
         if (-not (Test-Path $required)) { throw "missing build artifact $required; run build-and-test.ps1 first" }
     }
 
@@ -225,6 +227,29 @@ Show-TestLines ($out -join "`n")
     Show-TestLines ($out -join "`n")
     if (-not (Test-Path $objectExtStateFile)) { throw 'object extension NativeAOT state baseline was not written' }
 
+    Write-Host '=== ext_native [OreoTypeExtension]/[OreoIni] strongly typed INI (NativeAOT, writes credits/hash/state baseline) ==='
+    $typedIniDir = Join-Path $artifacts 'typed-ini-r57'
+    New-Item -ItemType Directory -Force -Path $typedIniDir | Out-Null
+    $typedIniBaselineFile = Join-Path $typedIniDir 'baseline-native.txt'
+    if (Test-Path $typedIniBaselineFile) { Remove-Item -Force $typedIniBaselineFile }
+    $env:OREO_EXT_TEST_TYPED_INI = $typedIniNative
+    $env:OREO_EXT_TEST_TYPED_INI_BASELINE_OUT = $typedIniBaselineFile
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::typed_ini_type_extensions_roundtrip 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_TYPED_INI, Env:OREO_EXT_TEST_TYPED_INI_BASELINE_OUT -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native typed INI NativeAOT test failed' }
+    Show-TestLines ($out -join "`n")
+    if (-not (Test-Path $typedIniBaselineFile)) { throw 'typed INI NativeAOT credits/hash/state baseline was not written' }
+
+    Write-Host '=== ext_native [OreoTypeExtension]/[OreoIni] strongly typed INI (CoreCLR bridge, credits/hash/bytes == NativeAOT) ==='
+    $env:OREO_EXT_TEST_TYPED_INI_CORECLR = $typedIniManifest
+    $env:OREO_EXT_TEST_TYPED_INI_NATIVE_BASELINE = $typedIniBaselineFile
+    $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::typed_ini_type_extensions_roundtrip_coreclr 2>&1
+    $code = $LASTEXITCODE
+    Remove-Item Env:OREO_EXT_TEST_TYPED_INI_CORECLR, Env:OREO_EXT_TEST_TYPED_INI_NATIVE_BASELINE -ErrorAction SilentlyContinue
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native typed INI CoreCLR test failed' }
+    Show-TestLines ($out -join "`n")
+
     Write-Host '=== ext_native decision hooks world-context test ==='
     $env:OREO_EXT_TEST_DECISION_HOOKS = $technoOnly
     $out = cargo test -p vera20k-core --lib -- --exact sim::ext_native::tests::decision_hooks_have_world_context 2>&1
@@ -285,5 +310,5 @@ Show-TestLines ($out -join "`n")
     exit 0
 } finally {
     Pop-Location
-    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_TYPED_API, Env:OREO_EXT_TEST_ROUND47_NATIVE, Env:OREO_EXT_TEST_ROUND47_CORECLR, Env:OREO_EXT_TEST_TYPED_MATRIX, Env:OREO_EXT_TEST_SCRIPT_CATEGORIES, Env:OREO_EXT_TEST_OBJECT_EXT, Env:OREO_EXT_TEST_OBJECT_EXT_CORECLR, Env:OREO_EXT_TEST_OBJECT_EXT_STATE_OUT, Env:OREO_EXT_TEST_OBJECT_EXT_NATIVE_STATE, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY, Env:OREO_EXT_TEST_CHAIN_NATIVE, Env:OREO_EXT_TEST_CHAIN_MANIFEST -ErrorAction SilentlyContinue
+    Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_EXT_TEST_MANIFEST, Env:OREO_EXT_TEST_ACTION_PROBE, Env:OREO_EXT_TEST_FRAME_ONLY, Env:OREO_EXT_TEST_SCRIPTS, Env:OREO_EXT_TEST_MODS_PACK, Env:OREO_EXT_TEST_SAFE_DISPATCH, Env:OREO_EXT_TEST_TYPED_API, Env:OREO_EXT_TEST_ROUND47_NATIVE, Env:OREO_EXT_TEST_ROUND47_CORECLR, Env:OREO_EXT_TEST_TYPED_MATRIX, Env:OREO_EXT_TEST_SCRIPT_CATEGORIES, Env:OREO_EXT_TEST_OBJECT_EXT, Env:OREO_EXT_TEST_OBJECT_EXT_CORECLR, Env:OREO_EXT_TEST_OBJECT_EXT_STATE_OUT, Env:OREO_EXT_TEST_OBJECT_EXT_NATIVE_STATE, Env:OREO_EXT_TEST_TYPED_INI, Env:OREO_EXT_TEST_TYPED_INI_CORECLR, Env:OREO_EXT_TEST_TYPED_INI_BASELINE_OUT, Env:OREO_EXT_TEST_TYPED_INI_NATIVE_BASELINE, Env:OREO_EXT_TEST_DECISION_HOOKS, Env:OREO_EXT_TEST_TYPE_BINDING, Env:OREO_EXT_TEST_TYPE_ONLY, Env:OREO_EXT_TEST_CHAIN_NATIVE, Env:OREO_EXT_TEST_CHAIN_MANIFEST -ErrorAction SilentlyContinue
 }

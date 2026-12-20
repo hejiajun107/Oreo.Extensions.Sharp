@@ -196,6 +196,71 @@ public sealed unsafe partial class ExtensionContext
         return true;
     }
 
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>
+    /// Round 57: reads one final merged raw extension INI value for
+    /// <paramref name="category"/>/<paramref name="typeNameHash"/> through the
+    /// Host <c>IniValue</c> callback. This is the only managed caller; the
+    /// generated <c>[OreoTypeExtension]</c> reader parses and caches the value.
+    /// The key is sent as UTF-8 and matched ASCII case-insensitively by the
+    /// engine. A found value is returned verbatim (non-empty UTF-8); a missing
+    /// key or empty value answers <see cref="OreoIniReadStatus.Missing"/>, and
+    /// host refusals/unavailability are reported as distinct statuses instead
+    /// of silently falling back to defaults.
+    /// </summary>
+    internal OreoIniReadStatus TryReadIniValue(uint category, ulong typeNameHash, string key, out string value)
+    {
+        value = "";
+        if (_host == null || _host->IniValue == null)
+            return OreoIniReadStatus.HostUnavailable;
+        var keyBytes = Encoding.UTF8.GetBytes(key);
+        if (keyBytes.Length == 0)
+            return OreoIniReadStatus.InvalidArgument;
+        fixed (byte* keyPtr = keyBytes)
+        {
+            var required = _host->IniValue(_host->Ctx, category, typeNameHash, keyPtr, (uint)keyBytes.Length, null, 0);
+            if (required == 0) return OreoIniReadStatus.Missing;
+            if (required < 0) return MapIniStatus(required);
+            var buffer = new byte[required];
+            fixed (byte* outPtr = buffer)
+            {
+                var written = _host->IniValue(
+                    _host->Ctx,
+                    category,
+                    typeNameHash,
+                    keyPtr,
+                    (uint)keyBytes.Length,
+                    outPtr,
+                    (uint)buffer.Length);
+                if (written == 0) return OreoIniReadStatus.Missing;
+                if (written < 0) return MapIniStatus(written);
+                if (written != required) return OreoIniReadStatus.HostError;
+                try
+                {
+                    value = StrictUtf8.GetString(buffer, 0, written);
+                }
+                catch (DecoderFallbackException)
+                {
+                    return OreoIniReadStatus.HostError;
+                }
+                if (value.Length == 0) return OreoIniReadStatus.Missing;
+                return OreoIniReadStatus.Found;
+            }
+        }
+    }
+
+    private static OreoIniReadStatus MapIniStatus(int status)
+    {
+        return status switch
+        {
+            -1 => OreoIniReadStatus.InvalidArgument,
+            -2 => OreoIniReadStatus.RulesUnavailable,
+            -7 => OreoIniReadStatus.AccessRefused,
+            _ => OreoIniReadStatus.HostError,
+        };
+    }
+
     public void Log(string text)
     {
         if (_host == null || _host->Log == null) return;

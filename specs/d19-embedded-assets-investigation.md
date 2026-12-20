@@ -1,5 +1,7 @@
 # D19 / Full-Win64：Oreo.exe 中缺失资产的来源调查
 
+> **2026-12-20 Round 57 重要更正**：本文“源码缺资产/等上游”的前提在本机 checkout 上不成立。后续独立 QA 发现这些文件全部是 **git tracked、在 `HEAD` 中有真实 blob，只是被 sparse-checkout/skip-worktree 从工作树隐藏**（56 条编译期路径 `git ls-files -v` 为 `S`）。已从 HEAD 全部恢复真实内容，见 [asset-materialization.md](asset-materialization.md)。本文保留为历史调查（含当时基于缺失工作树的判断）；Round 56 的占位 overlay 已撤回。不得用逆向提取替代仓库中已有的真实资产。
+
 日期：2026-12-18  
 调查对象：`I:\Oreo-CnCNet-V2-Fix2-Full-Win64\Oreo\Game\Oreo.exe`  
 SHA-256：`0c412d1539cbc5b64759eab24c0f7c7f826dfb7cc892bc79fcc307b2214bd151`（105,671,168 bytes）

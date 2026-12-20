@@ -436,6 +436,19 @@ public readonly struct Techno : IEquatable<Techno>
     /// </summary>
     public T Ext<T>() where T : OreoObjectExtension => Context.Ext<T>(Subject);
 
+    /// <summary>
+    /// Round 57: returns the cached, immutable <c>[OreoTypeExtension]</c>
+    /// type configuration for this Techno's current type. The type name hash is
+    /// resolved from the host (<see cref="TypeNameHash"/>, property 26); the
+    /// first access for a type reads and validates its declared INI keys once
+    /// and every object/script of the same type shares that instance. After a
+    /// type conversion the new type's configuration is returned. Invalid
+    /// authored values or an unavailable host callback throw
+    /// <see cref="OreoTypeExtensionException"/> (never a silent default).
+    /// </summary>
+    public T TypeExt<T>() where T : class, IOreoTypeExtension<T> =>
+        Context.TypeExt<T>(ObjectCategory.Techno, TypeNameHash);
+
     public bool Equals(Techno other) => ReferenceEquals(_context, other._context) && Subject == other.Subject;
     public override bool Equals(object? obj) => obj is Techno other && Equals(other);
     public override int GetHashCode() => HashCode.Combine(_context, Subject);
@@ -492,6 +505,25 @@ public sealed unsafe partial class ExtensionContext
         ArgumentOutOfRangeException.ThrowIfNegative(damage);
         QueueAction(OreoAction.DetonateWarhead, cell.PackedReference, damage, "ExtensionContext.DetonateWarhead");
     }
+
+    /// <summary>
+    /// Round 57: returns the cached, immutable <c>[OreoTypeExtension]</c>
+    /// configuration for <paramref name="category"/> and the FNV-1a type-name
+    /// hash <paramref name="typeNameHash"/>. The cache lives in the loaded
+    /// runtime and is keyed by (category, type hash): the first access for a
+    /// type reads and validates its declared keys once through the host
+    /// <c>IniValue</c> callback; every later access returns the same instance.
+    /// Two different type hashes always map to distinct instances. Throws
+    /// <see cref="InvalidOperationException"/> when the type extension was not
+    /// registered by the pack runtime, <see cref="ArgumentException"/> when
+    /// <paramref name="category"/> differs from the class's declared
+    /// <see cref="OreoTypeExtensionAttribute.Owner"/>, and
+    /// <see cref="OreoTypeExtensionException"/> for invalid authored values or
+    /// host read failures. Use <see cref="Techno.TypeExt{T}"/> for a live
+    /// object's own type.
+    /// </summary>
+    public T TypeExt<T>(ObjectCategory category, ulong typeNameHash) where T : class, IOreoTypeExtension<T> =>
+        OreoTypeExtensionRegistry.Get<T>(this, category, typeNameHash);
 
     internal long GetRaw(long subject, int property, string operation)
     {

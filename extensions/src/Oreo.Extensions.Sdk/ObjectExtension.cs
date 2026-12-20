@@ -127,7 +127,9 @@ public sealed class OreoObjectPackHost
         void OnDestroyed(ulong handle, ExtensionContext context);
         void Sweep(ExtensionContext context);
         void WriteState(BinaryWriter writer);
-        void ReadState(BinaryReader reader);
+        object ParseState(BinaryReader reader);
+        void CommitState(object parsed);
+        bool HasVanishedObservedSubject(ExtensionContext context);
         void Clear();
     }
 
@@ -136,6 +138,45 @@ public sealed class OreoObjectPackHost
     private readonly Dictionary<Type, IStore> _storesByClrType = new();
     private readonly Dictionary<Type, Func<ulong, OreoObjectExtension>> _accessors = new();
     private readonly List<IStore>[] _byCategory = { new(), new(), new() };
+
+    // Round 57 (QA M2): epoch/timeline tracking. One host instance lives for
+    // the lifetime of the pack runtime (static per pack), while the engine
+    // creates independent simulations in the same process with fresh stable
+    // handle cursors (1, 2, ...). Without tracking, entries from the previous
+    // match are handed to new objects that reuse the same numeric handles.
+    // Three independent signals re-baseline the stores:
+    //  * the scenario construction seed changes (a different match);
+    //  * a previously observed-live subject has vanished from the world when
+    //    a Put arrives (the new world cannot contain the old match's objects);
+    //  * the frame timeline moves backwards at a hook or at FrameEnd.
+    // A snapshot restore (successful ReadState) legitimately rewinds the frame
+    // timeline, so its next observations are adopted without discarding the
+    // restored state until the restored simulation commits its first frame.
+    private long _timelineFrame;
+    private bool _hasTimelineFrame;
+    private long _committedFrame;
+    private bool _hasCommittedFrame;
+    private bool _awaitingRestoredTimeline;
+    private ulong _epochSeed;
+    private bool _hasEpochSeed;
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    // Raw engine reference shapes accepted in serialized LastType/LastOwner.
+    // Techno type references are (REF_TYPE=1 << 48) | (kind << 32) | handle;
+    // for a Techno extension the kind bits are NAME_TECHNO_TYPE (0). House
+    // references are (1 << 47) | index with a 16-bit house index (the same
+    // layout OreoRawEncoding.HouseReference writes).
+    private const ulong TypeRefTag = 1UL << 48;
+    private const ulong TypeRefHandleMask = 0xFFFF_FFFFUL;
+    private const ulong HouseRefTag = 1UL << 47;
+    private const ulong HouseRefIndexMask = 0xFFFFUL;
+
+    private static bool IsValidTypeReference(ulong value) =>
+        (value & ~(TypeRefTag | TypeRefHandleMask)) == 0 && (value & TypeRefTag) != 0;
+
+    private static bool IsValidHouseReference(ulong value) =>
+        (value & ~(HouseRefTag | HouseRefIndexMask)) == 0 && (value & HouseRefTag) != 0;
 
     /// <summary>Registers one extension type. Called only from generated pack runtime code.</summary>
     public void Register<T>(ObjectCategory category, string typeId, string version, int schema, bool resetOnConvert)
@@ -191,6 +232,7 @@ public sealed class OreoObjectPackHost
 
     public void OnTechnoCreated(ulong handle, ExtensionContext context)
     {
+        PrepareSubjectHook(context);
         var stores = _byCategory[(int)ObjectCategory.Techno];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnCreated(handle, context);
@@ -198,6 +240,7 @@ public sealed class OreoObjectPackHost
 
     public void OnTechnoPut(ulong handle, ExtensionContext context)
     {
+        PrepareSubjectHook(context);
         var stores = _byCategory[(int)ObjectCategory.Techno];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnPut(handle, context);
@@ -205,6 +248,7 @@ public sealed class OreoObjectPackHost
 
     public void OnTechnoUpdate(ulong handle, long frame, ExtensionContext context)
     {
+        PrepareUpdateHook(context, frame);
         var stores = _byCategory[(int)ObjectCategory.Techno];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnUpdate(handle, frame, context);
@@ -212,6 +256,7 @@ public sealed class OreoObjectPackHost
 
     public void OnTechnoLateUpdate(ulong handle, long frame, ExtensionContext context)
     {
+        PrepareUpdateHook(context, frame);
         var stores = _byCategory[(int)ObjectCategory.Techno];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnLateUpdate(handle, frame, context);
@@ -219,6 +264,7 @@ public sealed class OreoObjectPackHost
 
     public void OnTechnoRemove(ulong handle, ExtensionContext context)
     {
+        PrepareLifecycleHook(context);
         var stores = _byCategory[(int)ObjectCategory.Techno];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnRemove(handle, context);
@@ -226,6 +272,7 @@ public sealed class OreoObjectPackHost
 
     public void OnAnimUpdate(ulong handle, long frame, ExtensionContext context)
     {
+        PrepareUpdateHook(context, frame);
         var stores = _byCategory[(int)ObjectCategory.Anim];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnUpdate(handle, frame, context);
@@ -233,6 +280,7 @@ public sealed class OreoObjectPackHost
 
     public void OnAnimLateUpdate(ulong handle, long frame, ExtensionContext context)
     {
+        PrepareUpdateHook(context, frame);
         var stores = _byCategory[(int)ObjectCategory.Anim];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnLateUpdate(handle, frame, context);
@@ -240,6 +288,7 @@ public sealed class OreoObjectPackHost
 
     public void OnBulletUpdate(ulong handle, long frame, ExtensionContext context)
     {
+        PrepareUpdateHook(context, frame);
         var stores = _byCategory[(int)ObjectCategory.Bullet];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnUpdate(handle, frame, context);
@@ -247,6 +296,7 @@ public sealed class OreoObjectPackHost
 
     public void OnBulletLateUpdate(ulong handle, long frame, ExtensionContext context)
     {
+        PrepareUpdateHook(context, frame);
         var stores = _byCategory[(int)ObjectCategory.Bullet];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnLateUpdate(handle, frame, context);
@@ -254,6 +304,7 @@ public sealed class OreoObjectPackHost
 
     public void OnBulletDetonate(ulong handle, ExtensionContext context)
     {
+        PrepareLifecycleHook(context);
         var stores = _byCategory[(int)ObjectCategory.Bullet];
         for (var i = 0; i < stores.Count; i++)
             stores[i].OnDetonate(handle, context);
@@ -267,6 +318,7 @@ public sealed class OreoObjectPackHost
     /// </summary>
     public void OnObjectDestroyed(ulong handle, ExtensionContext context)
     {
+        PrepareLifecycleHook(context);
         for (var i = 0; i < _stores.Count; i++)
             _stores[i].OnDestroyed(handle, context);
     }
@@ -274,6 +326,37 @@ public sealed class OreoObjectPackHost
     /// <summary>FrameEnd safety sweep: only live handles for existing objects remain in the stores.</summary>
     public void OnFrameEnd(ExtensionContext context)
     {
+        SyncEpochSeed(context);
+        var frame = context.Frame;
+        if (_awaitingRestoredTimeline)
+        {
+            // First committed frame after a successful ReadState: the restored
+            // simulation's timeline is authoritative from here on, even though
+            // it may be older than the frame the process last committed.
+            _awaitingRestoredTimeline = false;
+            _committedFrame = frame;
+            _hasCommittedFrame = true;
+            _timelineFrame = frame;
+            _hasTimelineFrame = true;
+        }
+        else if (_hasCommittedFrame && frame <= _committedFrame)
+        {
+            // FrameEnd reports the 1-based committed tick. It is strictly
+            // increasing inside one simulation, so a repeat/rewind means a new
+            // simulation started in this process: drop every stale entry first.
+            ResetForNewEpoch();
+            _committedFrame = frame;
+            _hasCommittedFrame = true;
+            _timelineFrame = frame;
+            _hasTimelineFrame = true;
+        }
+        else
+        {
+            _committedFrame = frame;
+            _hasCommittedFrame = true;
+            _timelineFrame = frame;
+            _hasTimelineFrame = true;
+        }
         for (var i = 0; i < _stores.Count; i++)
             _stores[i].Sweep(context);
     }
@@ -281,8 +364,124 @@ public sealed class OreoObjectPackHost
     /// <summary>Clears every store and instance (pack shutdown / scenario reset).</summary>
     public void Clear()
     {
+        ResetForNewEpoch();
+        _hasEpochSeed = false;
+        _epochSeed = 0;
+    }
+
+    private void ClearStores()
+    {
         for (var i = 0; i < _stores.Count; i++)
             _stores[i].Clear();
+    }
+
+    /// <summary>
+    /// Drops all per-object state and forgets the current timeline so the next
+    /// hook starts a fresh epoch. The observed scenario seed is retained.
+    /// </summary>
+    private void ResetForNewEpoch()
+    {
+        ClearStores();
+        _timelineFrame = 0;
+        _hasTimelineFrame = false;
+        _committedFrame = 0;
+        _hasCommittedFrame = false;
+        _awaitingRestoredTimeline = false;
+    }
+
+    /// <summary>
+    /// Compares the host's per-match scenario construction seed with the seed
+    /// this host last observed. A different seed is a different match, so all
+    /// entries from the previous match are discarded before the hook proceeds.
+    /// After a successful ReadState the seed is adopted without clearing: a
+    /// native player load may legitimately reseed the restored session after
+    /// the OEXT section was restored.
+    /// </summary>
+    private bool SyncEpochSeed(ExtensionContext context)
+    {
+        if (!context.TryGetScenarioSeed(out var seed))
+            return false;
+        if (!_hasEpochSeed)
+        {
+            _epochSeed = seed;
+            _hasEpochSeed = true;
+            return false;
+        }
+        if (seed == _epochSeed)
+            return false;
+        if (_awaitingRestoredTimeline)
+        {
+            _epochSeed = seed;
+            return false;
+        }
+        _epochSeed = seed;
+        ResetForNewEpoch();
+        return true;
+    }
+
+    /// <summary>
+    /// Observes a frame reported by a subject/update hook. Inside one
+    /// simulation the host-visible frame is monotonically non-decreasing (it
+    /// lags the committed tick by one during a tick and jumps at FrameEnd); a
+    /// smaller value is a rolled-back timeline, i.e. a new simulation.
+    /// </summary>
+    private void ObserveHookFrame(ExtensionContext context, long frame)
+    {
+        if (_awaitingRestoredTimeline)
+        {
+            // The first hooks of a restored simulation may still report the
+            // previous timeline's last frame until the restored tick commits.
+            // Adopt it provisionally; FrameEnd re-baselines authoritatively.
+            _timelineFrame = frame;
+            _hasTimelineFrame = true;
+            return;
+        }
+        if (_hasTimelineFrame && frame < _timelineFrame)
+        {
+            ResetForNewEpoch();
+            _timelineFrame = frame;
+            _hasTimelineFrame = true;
+            return;
+        }
+        if (!_hasTimelineFrame || frame > _timelineFrame)
+        {
+            _timelineFrame = frame;
+            _hasTimelineFrame = true;
+        }
+    }
+
+    private void PrepareUpdateHook(ExtensionContext context, long frame)
+    {
+        SyncEpochSeed(context);
+        ObserveHookFrame(context, frame);
+    }
+
+    private void PrepareLifecycleHook(ExtensionContext context)
+    {
+        SyncEpochSeed(context);
+        ObserveHookFrame(context, context.Frame);
+    }
+
+    /// <summary>
+    /// Put/Created entry check. In addition to seed/frame evidence, a new
+    /// simulation's world contains only its own freshly created objects: if an
+    /// entry that was observed alive in the previous match no longer names an
+    /// existing subject when this Put arrives, the stores belong to a previous
+    /// match and are cleared before the Put is relayed. Entries that were
+    /// never observed live (for example an orphan created by an Ext&lt;T&gt;
+    /// probe) are ignored so legitimate in-match state is never discarded.
+    /// </summary>
+    private void PrepareSubjectHook(ExtensionContext context)
+    {
+        SyncEpochSeed(context);
+        ObserveHookFrame(context, context.Frame);
+        for (var i = 0; i < _stores.Count; i++)
+        {
+            if (!_stores[i].HasVanishedObservedSubject(context))
+                continue;
+            ResetForNewEpoch();
+            break;
+        }
     }
 
     private static readonly byte[] TrailerMagic = { (byte)'O', (byte)'E', (byte)'X', (byte)'T' };
@@ -305,38 +504,176 @@ public sealed class OreoObjectPackHost
             ordered[i].WriteState(writer);
     }
 
-    /// <summary>Reads the OEXT state section written by <see cref="WriteState"/>.</summary>
+    /// <summary>
+    /// Reads the OEXT state section written by <see cref="WriteState"/>.
+    /// <para>
+    /// Round 57 (QA M4): loading is atomic and strictly validated. Every type
+    /// block is parsed into staging storage first (including each entry's
+    /// generated fields and trailing-byte check); the live stores are swapped
+    /// only after the whole section has been accepted. Any malformed input
+    /// (bad/truncated header, count/type/version/schema mismatch, unknown or
+    /// duplicate type, negative/overlarge entry count, handle 0, duplicate
+    /// handle, invalid LastType/LastOwner reference, negative/overlarge/truncated
+    /// field data, trailing field bytes, malformed 7-bit string length or UTF-8)
+    /// throws <see cref="InvalidDataException"/> and leaves every live entry
+    /// exactly as it was, so a rejected snapshot cannot corrupt the running
+    /// match. Low-level reader exceptions (<see cref="EndOfStreamException"/>,
+    /// <see cref="IOException"/>, <see cref="FormatException"/>,
+    /// <see cref="OverflowException"/>, <see cref="ArgumentException"/>, etc.)
+    /// are wrapped in <see cref="InvalidDataException"/> so the generated
+    /// loader maps them to VersionMismatch rather than Internal.
+    /// </para>
+    /// <para>
+    /// The reader is positioned over the remaining pack state; this method
+    /// consumes exactly the OEXT section it parses (the envelope owns any
+    /// bytes that follow). A successful load marks the restored timeline so
+    /// the first hooks of the restored simulation do not clear the loaded
+    /// state when their frame numbers are older than the previous match's.
+    /// </para>
+    /// </summary>
     public void ReadState(BinaryReader reader)
     {
         ArgumentNullException.ThrowIfNull(reader);
-        var magic = reader.ReadBytes(TrailerMagic.Length);
-        if (magic.Length != TrailerMagic.Length)
-            throw new InvalidDataException("truncated object extension state header");
+        try
+        {
+            ReadAndCommitState(reader);
+        }
+        catch (InvalidDataException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsMalformedStateException(ex))
+        {
+            throw new InvalidDataException("malformed object extension state: " + ex.Message, ex);
+        }
+        _awaitingRestoredTimeline = true;
+    }
+
+    private static bool IsMalformedStateException(Exception ex) =>
+        ex is EndOfStreamException
+            or IOException
+            or FormatException
+            or OverflowException
+            or ArgumentException
+            or ArithmeticException
+            or NotSupportedException
+            or InvalidCastException
+            or IndexOutOfRangeException;
+
+    private void ReadAndCommitState(BinaryReader reader)
+    {
+        var magic = ReadExactBytes(reader, TrailerMagic.Length, "object extension state header");
         for (var i = 0; i < TrailerMagic.Length; i++)
             if (magic[i] != TrailerMagic[i])
                 throw new InvalidDataException("bad object extension state magic");
-        var version = reader.ReadInt32();
+        var version = ReadInt32Checked(reader, "object extension state version");
         if (version != TrailerVersion)
             throw new InvalidDataException("unsupported object extension state version " + version);
-        var count = reader.ReadInt32();
+        var count = ReadInt32Checked(reader, "object extension state type count");
         if (count < 0 || count != _stores.Count)
             throw new InvalidDataException("object extension state type count mismatch");
         // The stream layout is one complete [id, version, schema, entries...]
         // block per type, so each store's entries are consumed before the
-        // next type header is read.
-        for (var i = 0; i < _stores.Count; i++)
-            _stores[i].Clear();
+        // next type header is read. Parse every block into staging storage
+        // first; no live store is touched until the entire section is valid.
+        var stagedStores = new IStore[count];
+        var stagedStates = new object[count];
         var seen = new HashSet<string>(StringComparer.Ordinal);
         for (var i = 0; i < count; i++)
         {
-            var id = reader.ReadString();
-            var typeVersion = reader.ReadString();
-            var schema = reader.ReadInt32();
+            var id = ReadStateString(reader, "object extension type id");
+            var typeVersion = ReadStateString(reader, "object extension type version");
+            var schema = ReadInt32Checked(reader, "object extension schema");
             if (!_storesById.TryGetValue(id, out var store) || !seen.Add(id))
                 throw new InvalidDataException("unknown or duplicate object extension type '" + id + "' in state");
             if (!string.Equals(store.Version, typeVersion, StringComparison.Ordinal) || store.Schema != schema)
                 throw new InvalidDataException("object extension '" + id + "' version/schema mismatch");
-            store.ReadState(reader);
+            stagedStores[i] = store;
+            stagedStates[i] = store.ParseState(reader);
+        }
+        // All-or-nothing swap. Dictionary clear/add of already parsed entries
+        // cannot fail validation, so every store commits together.
+        for (var i = 0; i < count; i++)
+            stagedStores[i].CommitState(stagedStates[i]);
+    }
+
+    private static long RemainingBytes(BinaryReader reader)
+    {
+        var stream = reader.BaseStream;
+        if (stream == null || !stream.CanSeek)
+            return long.MaxValue;
+        var remaining = stream.Length - stream.Position;
+        return remaining < 0 ? 0 : remaining;
+    }
+
+    private static byte[] ReadExactBytes(BinaryReader reader, int count, string what)
+    {
+        if (count < 0 || RemainingBytes(reader) < count)
+            throw new InvalidDataException("truncated " + what);
+        var bytes = reader.ReadBytes(count);
+        if (bytes.Length != count)
+            throw new InvalidDataException("truncated " + what);
+        return bytes;
+    }
+
+    private static int ReadInt32Checked(BinaryReader reader, string what)
+    {
+        if (RemainingBytes(reader) < sizeof(int))
+            throw new InvalidDataException("truncated " + what);
+        return reader.ReadInt32();
+    }
+
+    private static ulong ReadUInt64Checked(BinaryReader reader, string what)
+    {
+        if (RemainingBytes(reader) < sizeof(ulong))
+            throw new InvalidDataException("truncated " + what);
+        return reader.ReadUInt64();
+    }
+
+    /// <summary>Reads a BinaryWriter 7-bit length prefix without allocating.</summary>
+    private static int Read7BitLength(BinaryReader reader, string what)
+    {
+        uint value = 0;
+        for (var shift = 0; shift < 35; shift += 7)
+        {
+            if (RemainingBytes(reader) < 1)
+                throw new InvalidDataException("truncated " + what + " length");
+            var b = reader.ReadByte();
+            if (shift == 28 && (b & 0xF0) != 0)
+                throw new InvalidDataException("malformed 7-bit length prefix for " + what);
+            value |= (uint)(b & 0x7F) << shift;
+            if ((b & 0x80) == 0)
+            {
+                if (value > int.MaxValue)
+                    throw new InvalidDataException("invalid length in " + what);
+                return (int)value;
+            }
+        }
+        throw new InvalidDataException("malformed 7-bit length prefix for " + what);
+    }
+
+    /// <summary>
+    /// Bounded BinaryWriter string reader used for untrusted state strings.
+    /// The declared byte length must fit the remaining stream before any
+    /// buffer is allocated, and the bytes must be strictly valid UTF-8.
+    /// </summary>
+    private static string ReadStateString(BinaryReader reader, string what)
+    {
+        var length = Read7BitLength(reader, what);
+        var remaining = RemainingBytes(reader);
+        if (length > remaining)
+            throw new InvalidDataException(
+                "truncated " + what + " (declared " + length + " bytes, " + remaining + " remain)");
+        var bytes = reader.ReadBytes(length);
+        if (bytes.Length != length)
+            throw new InvalidDataException("truncated " + what);
+        try
+        {
+            return StrictUtf8.GetString(bytes);
+        }
+        catch (Exception ex) when (ex is DecoderFallbackException or ArgumentException)
+        {
+            throw new InvalidDataException("malformed UTF-8 in " + what, ex);
         }
     }
 
@@ -609,20 +946,72 @@ public sealed class OreoObjectPackHost
             }
         }
 
-        public void ReadState(BinaryReader reader)
+        /// <summary>
+        /// True when an entry that was observed alive (a Techno entry with a
+        /// recorded engine type/owner baseline) no longer names an existing
+        /// subject in the current world. A new simulation's world cannot
+        /// contain the previous match's objects, so this is used at Put time to
+        /// discard the previous match's stores before any handle is reused.
+        /// </summary>
+        public bool HasVanishedObservedSubject(ExtensionContext context)
         {
-            var count = reader.ReadInt32();
+            // Only Techno entries record ObserveIdentity baselines.
+            if (Category != ObjectCategory.Techno || _entries.Count == 0)
+                return false;
+            foreach (var pair in _entries)
+            {
+                var entry = pair.Value;
+                if (entry.LastType == 0 && entry.LastOwner == 0)
+                    continue;
+                if (context.TrySubjectExists((uint)ExistsKind, pair.Key, out var exists) && !exists)
+                    return true;
+            }
+            return false;
+        }
+
+        private void ValidateObservedIdentity(ulong lastType, ulong lastOwner)
+        {
+            if (Category != ObjectCategory.Techno)
+            {
+                // Anim/Bullet entries never observe Type/Owner; the writer
+                // always emits the zero sentinels for them.
+                if (lastType != 0 || lastOwner != 0)
+                    throw new InvalidDataException("unexpected observed identity in non-Techno object extension '" + TypeId + "'");
+                return;
+            }
+            if (lastType != 0 && !IsValidTypeReference(lastType))
+                throw new InvalidDataException("invalid observed type reference in object extension '" + TypeId + "'");
+            if (lastOwner != 0 && !IsValidHouseReference(lastOwner))
+                throw new InvalidDataException("invalid observed owner reference in object extension '" + TypeId + "'");
+        }
+
+        /// <summary>
+        /// Parses this type's entry block into a fresh staging dictionary.
+        /// The live <see cref="_entries"/> are not modified, so a failure while
+        /// parsing any entry (including the generated ReadFields/trailing-byte
+        /// check) leaves the running match's state untouched.
+        /// </summary>
+        public object ParseState(BinaryReader reader)
+        {
+            const int MinimumEntryBytes = sizeof(ulong) + sizeof(ulong) + sizeof(ulong) + sizeof(int);
+            var count = ReadInt32Checked(reader, "entry count for object extension '" + TypeId + "'");
             if (count < 0)
                 throw new InvalidDataException("negative object extension entry count for '" + TypeId + "'");
+            var remaining = RemainingBytes(reader);
+            if (count > remaining / MinimumEntryBytes)
+                throw new InvalidDataException(
+                    "object extension entry count " + count + " exceeds the remaining state for '" + TypeId + "'");
+            var parsed = new Dictionary<ulong, Entry>(count);
             for (var i = 0; i < count; i++)
             {
-                var handle = reader.ReadUInt64();
+                var handle = ReadUInt64Checked(reader, "handle for object extension '" + TypeId + "'");
                 if (handle == 0)
                     throw new InvalidDataException("invalid handle 0 in object extension '" + TypeId + "'");
-                var lastType = reader.ReadUInt64();
-                var lastOwner = reader.ReadUInt64();
-                var length = reader.ReadInt32();
-                if (length < 0 || length > reader.BaseStream.Length - reader.BaseStream.Position)
+                var lastType = ReadUInt64Checked(reader, "observed type for object extension '" + TypeId + "'");
+                var lastOwner = ReadUInt64Checked(reader, "observed owner for object extension '" + TypeId + "'");
+                ValidateObservedIdentity(lastType, lastOwner);
+                var length = ReadInt32Checked(reader, "field data length for object extension '" + TypeId + "'");
+                if (length < 0 || length > RemainingBytes(reader))
                     throw new InvalidDataException("invalid field data length in object extension '" + TypeId + "'");
                 var bytes = reader.ReadBytes(length);
                 if (bytes.Length != length)
@@ -635,9 +1024,18 @@ public sealed class OreoObjectPackHost
                     if (buffer.Position != length)
                         throw new InvalidDataException("trailing object extension field data for '" + TypeId + "'");
                 }
-                if (!_entries.TryAdd(handle, new Entry { Instance = instance, LastType = lastType, LastOwner = lastOwner }))
+                if (!parsed.TryAdd(handle, new Entry { Instance = instance, LastType = lastType, LastOwner = lastOwner }))
                     throw new InvalidDataException("duplicate handle " + handle + " in object extension '" + TypeId + "'");
             }
+            return parsed;
+        }
+
+        public void CommitState(object parsed)
+        {
+            var entries = (Dictionary<ulong, Entry>)parsed;
+            _entries.Clear();
+            foreach (var pair in entries)
+                _entries.Add(pair.Key, pair.Value);
         }
 
         public void Clear() => _entries.Clear();

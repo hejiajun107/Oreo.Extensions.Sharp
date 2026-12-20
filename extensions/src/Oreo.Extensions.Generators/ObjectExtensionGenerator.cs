@@ -51,6 +51,7 @@ public sealed partial class OreoExtensionGenerator
         Techno = 0,
         Anim = 1,
         Bullet = 2,
+        SuperWeapon = 3,
     }
 
     private static object? NamedArgumentValue(AttributeData? attr, string name)

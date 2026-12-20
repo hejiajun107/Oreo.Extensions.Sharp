@@ -17,7 +17,7 @@ if (Test-Path -LiteralPath (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk\
 Write-Host '=== Build / publish C# extension packs (NativeAOT) ==='
 $apiSchemaPath = Join-Path $root 'specs\api\oreo-ext-api-v0.json'
 try { $apiSchema = Get-Content -Path $apiSchemaPath -Raw | ConvertFrom-Json } catch { throw "API schema JSON invalid: $($_.Exception.Message)" }
-if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 104) { throw 'API schema host_api host_struct_size must be 104' }
+if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 112) { throw 'API schema host_api host_struct_size must be 112 (Round 57 appended IniValue)' }
 $abiText = Get-Content -Path (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk.Raw\Raw\Abi.g.cs') -Raw
 if ($abiText -notmatch 'DO NOT EDIT') { throw 'generated Raw/Abi.g.cs is missing its generated header' }
 $hookConstants = @{}
@@ -53,7 +53,7 @@ foreach ($action in $apiSchema.actions) {
         throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in generated Raw/Abi.g.cs"
     }
 }
-foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt') {
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt', 'Pack.TypedIni') {
     $proj = Join-Path $root "extensions\samples\$p"
     Push-Location $proj
     dotnet publish -c Release -r win-x64 --nologo
@@ -246,6 +246,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.Round47 build failed' }
 $packCoreClrObjectExtProj = Join-Path $root 'extensions\samples\Pack.CoreClr.ObjectExt\Pack.CoreClr.ObjectExt.csproj'
 dotnet build $packCoreClrObjectExtProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ObjectExt build failed' }
+$packCoreClrTypedIniProj = Join-Path $root 'extensions\samples\Pack.CoreClr.TypedIni\Pack.CoreClr.TypedIni.csproj'
+dotnet build $packCoreClrTypedIniProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.TypedIni build failed' }
 $packCoreClrE2EProbeProj = Join-Path $root 'extensions\samples\Pack.CoreClr.E2EProbe\Pack.CoreClr.E2EProbe.csproj'
 dotnet build $packCoreClrE2EProbeProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.E2EProbe build failed' }
@@ -273,6 +276,16 @@ Get-Content $out6
 if (Select-String -Path $out6 -Pattern 'bound-filter-leak' -Quiet) { throw 'hook binding filter leaked in CoreCLR manifest run' }
 Remove-Item Env:OREO_UI_PREVIEW -ErrorAction SilentlyContinue
 Remove-Item Env:OREO_UI_PREVIEW_CLICK -ErrorAction SilentlyContinue
+
+Write-Host '=== Round 57 strongly typed INI managed probe ==='
+$typedIniProbeProj = Join-Path $root 'extensions\samples\TypedIniProbe\TypedIniProbe.csproj'
+$typedIniProbeLog = Join-Path $artifacts 'typed-ini-probe.txt'
+dotnet run --project $typedIniProbeProj -c Release *> $typedIniProbeLog
+$typedIniProbeCode = $LASTEXITCODE
+Get-Content $typedIniProbeLog | Select-String -Pattern '^(PASS|FAIL) |^typed ini probe:|^TYPED INI PROBE' | ForEach-Object { Write-Host $_.Line }
+if ($typedIniProbeCode -ne 0) { Get-Content $typedIniProbeLog -Tail 60; throw 'typed INI managed probe failed (defaults/typing/range/enum/host errors/cache identity)' }
+if (-not (Select-String -Path $typedIniProbeLog -Pattern '^typed ini probe: \d+ passed, 0 failed$' -Quiet)) { Get-Content $typedIniProbeLog -Tail 60; throw 'typed INI managed probe did not report all checks passing' }
+if (-not (Select-String -Path $typedIniProbeLog -Pattern '^TYPED INI PROBE OK$' -Quiet)) { Get-Content $typedIniProbeLog -Tail 60; throw 'typed INI managed probe did not finish OK' }
 
 Write-Host '=== UI Phase A headless bridge ==='
 $uiHeadlessProj = Join-Path $root 'extensions\samples\UiHeadless\UiHeadless.csproj'

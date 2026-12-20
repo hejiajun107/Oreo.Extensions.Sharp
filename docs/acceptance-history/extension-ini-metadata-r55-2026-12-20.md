@@ -40,13 +40,13 @@
 ## 规则身份 / 联机 digest
 
 - rules-authored（0/2/3）的 raw 值已由 `RulesLayerStack` raw content hash（经 `RuleSet::source_ini_hash`/`simulation_config_hash`）与 raw multiplayer rules digest 覆盖；修改 retained custom key 即改变身份，无需重复折入 typed field hash。
-- ART Anim metadata（category 1）不在 rules source hash 内：`simulation_config_hash` 新增条件性的 sorted category-1 fold（`ruleset/config_hash.rs:2033` `hash_extension_ini_anim_identity`）。为保持既有 stock digest 契约，当 `!phobos()` 时跳过 6 个 dormant Phobos-only raw keys（`MakeInfantryOwner`、`CreateUnit`、`CreateUnit.Owner`、`RemapAnim`、`InheritFacings`、`InheritTurretFacings`）；其它自定义 Anim 键一律折入。raw multiplayer digest 本身已含 ART source。
-- 影响说明：带 bound ART Anim metadata 的 ruleset（包括 stock ART）`simulation_config_hash` 会因新 fold 改变；rules-only fixtures 不变。相关既有 Phobos digest 测试已修正并通过。
+- **Round 57 QA M3 更正**：Round55 初版把 category-1 raw entries 折入 `simulation_config_hash`，会让**所有带 bound ART 的 stock ruleset** 的 config hash 相对 pre-Round-55 改变，导致旧存档/回放 `RulesMismatch`。QA 发现后已移除该 fold（`config_hash.rs` 不再有 `hash_extension_ini_anim_identity`；`extension_ini_tests` 改为断言 ART raw keys 不改变 `simulation_config_hash`）。
+- 当前身份语义：rules-authored（0/2/3）仍由 source_ini_hash/simulation_config_hash/raw multiplayer digest 覆盖；ART-authored（1）不改 `simulation_config_hash`，由 **raw multiplayer digest（含 ART 源文本）**覆盖联机身份；单机旧存档/回放兼容性保持；stock hash 不再被 raw ART engine keys 扰动。代价：自定义 ART Anim extension 字段不会改变单机 save/replay config hash（该行为与 pre-Round55 一致；联机仍会拒绝不一致 ART）。
 
 ## 验证（agent 实跑）
 
 - `cargo check -p vera20k-core --lib --tests --offline` → exit 0（最终日志 `artifacts/ini-metadata-r55/cargo-check.txt`）。
-- `cargo test -p vera20k-core --lib --offline --features test-focus,tests-rules-o-z extension_ini_tests -- --test-threads=1` → **8 passed / 0 failed**（`artifacts/ini-metadata-r55/extension-ini-tests.txt`）。
+- `cargo test -p vera20k-core --lib --offline --features test-focus,tests-rules-o-z extension_ini_tests -- --test-threads=1` → **8 passed / 0 failed**（Round55 初版；Round57 改断言后需在最终套件重跑，见 Round57 报告）。
 - 既有 ruleset 回归（重建 test exe 后，`rules::` filter）→ **387 passed / 0 failed / 38 ignored / 406 filtered**（`artifacts/ini-metadata-r55/rules-group-tests.txt`）。此前预修复版本暴露 `simulation_config_hash_covers_phobos_warhead_animation_rules` 失败（Phobos dormant Anim keys 被错误 fold），已按上节修复并通过。
 - Lead 独立重跑全量 `test-engine.ps1 -Full`（含 metadata + ObjectExtension）→ `ENGINE REGRESSION CHECKS PASSED`，**6520 passed / 11 WAIVED known baseline failed / 605 ignored = 7136 total**（`artifacts/round55-test-engine.log`）。
 

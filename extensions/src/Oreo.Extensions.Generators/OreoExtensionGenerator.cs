@@ -65,6 +65,8 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         var ifaceSym = compilation.GetTypeByMetadataName("Oreo.Extensions.IOreoExtensionComponent");
         var objectExtAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoObjectExtensionAttribute");
         var objectExtBase = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoObjectExtension");
+        var typeExtAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoTypeExtensionAttribute");
+        var iniAttr = compilation.GetTypeByMetadataName("Oreo.Extensions.OreoIniAttribute");
         if (extensionAttr == null || saveAttr == null || baseSym == null || ifaceSym == null)
             return;
 
@@ -85,6 +87,14 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
             CollectObjectExtensions(compilation.Assembly.GlobalNamespace, objectExtAttr, sourceObjectExtensions);
             foreach (var type in sourceObjectExtensions)
                 EmitObjectExtensionAccessor(accessor, type, objectExtAttr, saveAttr, objectExtBase, context);
+        }
+
+        if (typeExtAttr != null && iniAttr != null)
+        {
+            var sourceTypeExtensions = new List<INamedTypeSymbol>();
+            CollectTypeExtensions(compilation.Assembly.GlobalNamespace, typeExtAttr, sourceTypeExtensions);
+            foreach (var type in sourceTypeExtensions)
+                EmitTypeExtensionAccessor(accessor, type, typeExtAttr, iniAttr, context);
         }
 
         if (accessor.Length > 0)
@@ -170,7 +180,10 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         var allObjectExtensions = new List<ObjectExtensionSpec>();
         if (objectExtAttr != null && objectExtBase != null)
             allObjectExtensions = CollectObjectExtensionSpecs(assemblies, objectExtAttr, objectExtBase, saveAttr, compilation, context);
-        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind, allScripts, allObjectExtensions);
+        var allTypeExtensions = new List<TypeExtensionSpec>();
+        if (typeExtAttr != null && iniAttr != null)
+            allTypeExtensions = CollectTypeExtensionSpecs(assemblies, typeExtAttr, iniAttr, compilation, context);
+        EmitRuntime(runtimeCode, allComponents, extensionAttr, bindingAttr, typeBindingAttr, globalAttr, compilation.AssemblyName ?? "OreoExtensions", backendKind, allScripts, allObjectExtensions, allTypeExtensions);
         context.AddSource("OreoExtensions.Runtime.g.cs", SourceText.From(runtimeCode.ToString(), Encoding.UTF8));
     }
 
@@ -505,9 +518,11 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
     private static void EmitRuntime(StringBuilder sb, List<INamedTypeSymbol> components,
         INamedTypeSymbol extensionAttr, INamedTypeSymbol? bindingAttr, INamedTypeSymbol? typeBindingAttr,
         INamedTypeSymbol? globalAttr, string assemblyName, string backendKind,
-        List<(string Name, string Type)> scripts, List<ObjectExtensionSpec> objectExtensions)
+        List<(string Name, string Type)> scripts, List<ObjectExtensionSpec> objectExtensions,
+        List<TypeExtensionSpec> typeExtensions)
     {
         var hasObjectExtensions = objectExtensions.Count > 0;
+        var hasTypeExtensions = typeExtensions.Count > 0;
         var hasTechnoExtensions = objectExtensions.Any(extension => extension.Category == ObjectCategoryValue.Techno);
         var hasAnimExtensions = objectExtensions.Any(extension => extension.Category == ObjectCategoryValue.Anim);
         var hasBulletExtensions = objectExtensions.Any(extension => extension.Category == ObjectCategoryValue.Bullet);
@@ -783,6 +798,26 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("                global::Oreo.Extensions.OreoAutoScriptHost.OnInitialize();");
         sb.AppendLine("                if (_components == null)");
         sb.AppendLine("                {");
+        if (hasTypeExtensions)
+        {
+            // Round 57: generated registration descriptor for each typed INI
+            // extension class; emits no code for packs without [OreoTypeExtension].
+            foreach (var extension in typeExtensions)
+            {
+                var categoryName = extension.Category switch
+                {
+                    ObjectCategoryValue.Anim => "ObjectCategory.Anim",
+                    ObjectCategoryValue.Bullet => "ObjectCategory.Bullet",
+                    ObjectCategoryValue.SuperWeapon => "ObjectCategory.SuperWeapon",
+                    _ => "ObjectCategory.Techno",
+                };
+                var keys = extension.Properties.Count == 0
+                    ? "new string[0]"
+                    : "new string[] { " + string.Join(", ", extension.Properties.Select(p => p.Key).OrderBy(k => k, StringComparer.Ordinal).Select(k => "\"" + Escape(k) + "\"")) + " }";
+                sb.AppendLine("                    global::Oreo.Extensions.OreoTypeExtensionRegistry.Register<" + extension.FullType + ">("
+                    + categoryName + ", \"" + Escape(extension.Id) + "\", \"1.0.0\", 1, " + keys + ");");
+            }
+        }
         sb.AppendLine("                    _components = new IOreoExtensionComponent[] { " + string.Join(", ", types.Select(t => "new " + t + "()")) + " };");
         sb.AppendLine("                    var ctx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
         sb.AppendLine("                    foreach (var c in _components)");

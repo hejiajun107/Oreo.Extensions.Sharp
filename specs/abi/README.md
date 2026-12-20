@@ -36,18 +36,27 @@ hand-written `extensions/src/Oreo.Extensions.Sdk/Abi.cs` is present.
 | Output | Contents |
 |---|---|
 | `extensions/src/Oreo.Extensions.Sdk.Raw/Raw/Abi.g.cs` | C# Raw assembly: enum, 3 constant classes, 41 structs, `OreoRawEncoding` bit-pack/encode/decode helpers, `OreoRawAbiLayout.Verify()` size/offset self-check |
-| `ext-native/src/abi_layout_generated.rs` | Rust wire definitions for all 19 Rust-present ABI structs (public fields in the standalone loader crate; reused by `ext_probe` for its 14 payload/result views) + 137 compile-time size/offset assertions |
+| `ext-native/src/abi_layout_generated.rs` | Rust wire definitions for all 19 Rust-present ABI structs (public fields in the standalone loader crate; reused by `ext_probe` for its 14 payload/result views) + 138 compile-time size/offset assertions |
 | `ext-coreclr-bridge/src/abi_layout_generated.rs` | Same 5 generated Rust wire definitions + assertions for the CoreCLR bridge |
-| `Oreo/src/sim/abi_layout_generated.rs` | All 19 generated Rust wire definitions (engine-side private fields, core derives) + 137 compile-time size/offset assertions |
+| `Oreo/src/sim/abi_layout_generated.rs` | All 19 generated Rust wire definitions (engine-side private fields, core derives) + 138 compile-time size/offset assertions |
 
-Generated Rust function-pointer aliases (Round 54): 11 public aliases per
-loader/bridge crate (`OreoStateWriteFn`, `OreoFrameFn`, ... from
-`schema.rust_aliases`) and 11 engine-side private aliases (`StateWriteFn`,
-`FrameFn`, ...). No hand-written cross-ABI type aliases remain in the three
-crates.
+Generated Rust function-pointer aliases (Round 54, extended in Round 57): 12
+public aliases per loader/bridge crate (`OreoStateWriteFn`, `OreoFrameFn`, ...,
+`OreoIniValueFn` from `schema.rust_aliases`) and 12 engine-side private aliases
+(`StateWriteFn`, `FrameFn`, ..., `IniValueFn`). No hand-written cross-ABI type
+aliases remain in the three crates.
 
-Total Rust assertions: **320** (43 sizes + 277 field offsets); all are evaluated
+Total Rust assertions: **323** (43 sizes + 280 field offsets); all are evaluated
 at compile time when each generated file is `include!`d at module scope.
+
+Round 57 appended `IniValue` to `OreoHostApi` (104 → 112 bytes): a
+`ctx, category:u32, type_name_hash:u64, key_ptr, key_len:u32, out_buf,
+out_cap:u32 -> i32` callback that returns the required UTF-8 byte length (>0)
+for a retained extension INI value and copies it when the buffer fits, `0` when
+the key is missing, and negative on invalid argument/refused/unavailable rules.
+The C# generated reader (`[OreoTypeExtension]`/`[OreoIni]`) is its only
+intended consumer; see `specs/api/oreo-ext-api-v0.json` and
+`docs/acceptance-history/typed-ini-r57-2026-12-20.md`.
 
 ## Hand-written semantic layer
 

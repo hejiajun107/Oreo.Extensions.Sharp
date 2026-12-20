@@ -106,6 +106,12 @@ public enum ObjectCategory : uint
     Techno = 0,
     Anim = 1,
     Bullet = 2,
+    /// <summary>
+    /// Round 57: SuperWeapon types for <see cref="OreoTypeExtensionAttribute"/>.
+    /// Per-object <see cref="OreoObjectExtensionAttribute"/> instances are not
+    /// supported for this category (Techno/Anim/Bullet only).
+    /// </summary>
+    SuperWeapon = 3,
 }
 
 /// <summary>
@@ -133,4 +139,64 @@ public sealed class OreoObjectExtensionAttribute : Attribute
     /// not only <c>[SaveField]</c> values). Default false: state is preserved.
     /// </summary>
     public bool ResetOnConvert { get; set; }
+}
+
+/// <summary>
+/// Round 57: marks a partial class as a strongly typed, read-only type
+/// configuration extension (Ares/Phobos <c>TechnoTypeExt</c>-style). Declare
+/// properties with <see cref="OreoIniAttribute"/>; the source generator emits
+/// a reflection-free reader/factory that reads the final merged raw INI value
+/// for this type's section through the Host <c>IniValue</c> callback, applies
+/// defaults and validates range/enum values. One immutable instance is cached
+/// per type-name hash and shared by every object/script of that type; this is
+/// type-level static configuration, not per-object state (use
+/// <see cref="OreoObjectExtensionAttribute"/> for per-object mutable data).
+/// </summary>
+[AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
+public sealed class OreoTypeExtensionAttribute : Attribute
+{
+    /// <summary>
+    /// Engine type family whose type sections are read: Techno (rules INI:
+    /// Infantry/Vehicle/Aircraft/Building), Anim (bound ART INI), Bullet
+    /// (rules INI, canonical authored projectile section) or SuperWeapon
+    /// (rules INI <c>[SuperWeaponTypes]</c>). Defaults to Techno.
+    /// </summary>
+    public ObjectCategory Owner { get; set; } = ObjectCategory.Techno;
+}
+
+/// <summary>
+/// Round 57: declares one typed, read-only INI value for a property (or
+/// field) of an <see cref="OreoTypeExtensionAttribute"/> class. The key is
+/// looked up in the final merged section of the object's type (rules/ART,
+/// including <c>$Include</c>/<c>$Inherits</c>, overlays and map/mode rules),
+/// ASCII case-insensitively, and parsed once per type with the invariant
+/// culture. Supported member types are <c>int</c>, <c>uint</c>, <c>long</c>,
+/// <c>ulong</c>, <c>float</c>, <c>double</c>, <c>bool</c>, <c>string</c> and
+/// enums. Missing or empty values use <see cref="Default"/> (or the type's
+/// zero value / first zero-valued enum member when omitted).
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
+public sealed class OreoIniAttribute : Attribute
+{
+    /// <summary>INI key, matched ASCII case-insensitively on the type's section.</summary>
+    public string Key { get; }
+
+    /// <summary>
+    /// Value used when the key is missing or empty. Optional: when omitted the
+    /// member's zero value is used (0/0.0/false/"" or the enum member with
+    /// underlying value 0). The constant must be valid for the member type and
+    /// within <see cref="Min"/>..<see cref="Max"/>.
+    /// </summary>
+    public object? Default { get; set; }
+
+    /// <summary>Inclusive lower bound for numeric member types. Optional.</summary>
+    public object? Min { get; set; }
+
+    /// <summary>Inclusive upper bound for numeric member types. Optional.</summary>
+    public object? Max { get; set; }
+
+    public OreoIniAttribute(string key)
+    {
+        Key = key;
+    }
 }

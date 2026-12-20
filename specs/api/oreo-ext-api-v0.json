@@ -550,7 +550,7 @@
     }
   ],
   "host_api": {
-    "host_struct_size": 104,
+    "host_struct_size": 112,
     "functions": [
       {
         "name": "frame",
@@ -686,6 +686,18 @@
         ],
         "returns": "bool",
         "status": "implemented"
+      },
+      {
+        "name": "ini_value",
+        "args": [
+          "category:u32",
+          "type_hash:u64",
+          "key:utf8",
+          "out_buf:utf8"
+        ],
+        "returns": "string_or_zero_when_missing_negative_on_error",
+        "status": "implemented",
+        "notes": "Round 57: reads the final merged raw extension INI value retained by Round 55 RuleSet::extension_ini_value(category, type_hash, key). Returns the required UTF-8 byte length (>0) when found and copies up to out_cap bytes when out_buf is non-null and large enough; 0 when the key is missing (or the category/type is unknown); -1 invalid argument (null key, empty key, non-UTF-8 key, or length overflow), -2 rules unavailable (outside a hook world), -7 access refused (over-deep host reentrancy). Categories: 0 Techno rules, 1 Anim ART, 2 Projectile canonical authored section, 3 SuperWeapon rules. The C# SDK's [OreoTypeExtension]/[OreoIni] generated reader is the only intended consumer."
       }
     ],
     "abi_version": 65536

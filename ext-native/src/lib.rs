@@ -79,6 +79,7 @@ impl OreoHostApi {
             scenario_seed: None,
             type_scripts: None,
             subject_exists: None,
+            ini_value: None,
         }
     }
 }
@@ -424,8 +425,8 @@ mod tests {
         assert_eq!(std::mem::size_of::<OreoHookCall>(), 64);
         assert_eq!(std::mem::size_of::<OreoStateWriter>(), 24);
         // Round 47 appended scenario_seed + type_scripts; Round 49 appended
-        // subject_exists: 80 -> 96 -> 104.
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 104);
+        // subject_exists; Round 57 appended ini_value: 80 -> 96 -> 104 -> 112.
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 112);
     }
 
     struct DescriptorFixture {
