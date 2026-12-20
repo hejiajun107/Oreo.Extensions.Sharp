@@ -53,6 +53,12 @@ public static class OreoAbi
     public const uint HookCallHasResult = 1u << 0;
     public const uint HookCallDecision = 1u << 1;
     public const int LaunchFlagAbsoluteOrigin = 1;
+    public const ulong HostCapabilityUiV1 = 1UL;
+}
+
+public static class OreoHostCapabilities
+{
+    public const ulong UiV1 = 1UL;
 }
 
 public static class OreoProperty
@@ -488,6 +494,19 @@ public unsafe struct OreoHostApi
     public delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, byte*, uint, int> TypeScripts;
     public delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, int> SubjectExists;
     public delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, byte*, uint, byte*, uint, int> IniValue;
+    public delegate* unmanaged[Cdecl]<IntPtr, byte*, uint, int> UiSubmit;
+    public delegate* unmanaged[Cdecl]<IntPtr, byte*, uint, int> UiPollInput;
+    public delegate* unmanaged[Cdecl]<IntPtr, int> UiReset;
+    public delegate* unmanaged[Cdecl]<IntPtr, OreoUiScreenInfo*, int> UiScreenInfo;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct OreoUiScreenInfo
+{
+    public uint Width;
+    public uint Height;
+    public uint Generation;
+    public uint Flags;
 }
 
 /// <summary>Generated raw ABI bit-pack helpers. Do not hand-write these layouts elsewhere.</summary>
@@ -624,7 +643,7 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoStateWriter>("Ctx") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.Ctx: expected 0, got " + Marshal.OffsetOf<OreoStateWriter>("Ctx"));
         if ((long)Marshal.OffsetOf<OreoStateWriter>("Write") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.Write: expected 8, got " + Marshal.OffsetOf<OreoStateWriter>("Write"));
         if ((long)Marshal.OffsetOf<OreoStateWriter>("MaxSize") != 16) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.MaxSize: expected 16, got " + Marshal.OffsetOf<OreoStateWriter>("MaxSize"));
-        if (Unsafe.SizeOf<OreoHostApi>() != 112) throw new InvalidOperationException("ABI size mismatch for OreoHostApi: expected 112, got " + Unsafe.SizeOf<OreoHostApi>());
+        if (Unsafe.SizeOf<OreoHostApi>() != 144) throw new InvalidOperationException("ABI size mismatch for OreoHostApi: expected 144, got " + Unsafe.SizeOf<OreoHostApi>());
         if ((long)Marshal.OffsetOf<OreoHostApi>("AbiVersion") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.AbiVersion: expected 0, got " + Marshal.OffsetOf<OreoHostApi>("AbiVersion"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("StructSize") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.StructSize: expected 4, got " + Marshal.OffsetOf<OreoHostApi>("StructSize"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("Capabilities") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.Capabilities: expected 8, got " + Marshal.OffsetOf<OreoHostApi>("Capabilities"));
@@ -640,5 +659,14 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoHostApi>("TypeScripts") != 88) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.TypeScripts: expected 88, got " + Marshal.OffsetOf<OreoHostApi>("TypeScripts"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("SubjectExists") != 96) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.SubjectExists: expected 96, got " + Marshal.OffsetOf<OreoHostApi>("SubjectExists"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("IniValue") != 104) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.IniValue: expected 104, got " + Marshal.OffsetOf<OreoHostApi>("IniValue"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("UiSubmit") != 112) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.UiSubmit: expected 112, got " + Marshal.OffsetOf<OreoHostApi>("UiSubmit"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("UiPollInput") != 120) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.UiPollInput: expected 120, got " + Marshal.OffsetOf<OreoHostApi>("UiPollInput"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("UiReset") != 128) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.UiReset: expected 128, got " + Marshal.OffsetOf<OreoHostApi>("UiReset"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("UiScreenInfo") != 136) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.UiScreenInfo: expected 136, got " + Marshal.OffsetOf<OreoHostApi>("UiScreenInfo"));
+        if (Unsafe.SizeOf<OreoUiScreenInfo>() != 16) throw new InvalidOperationException("ABI size mismatch for OreoUiScreenInfo: expected 16, got " + Unsafe.SizeOf<OreoUiScreenInfo>());
+        if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Width") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Width: expected 0, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Width"));
+        if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Height") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Height: expected 4, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Height"));
+        if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Generation") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Generation: expected 8, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Generation"));
+        if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Flags") != 12) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Flags: expected 12, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Flags"));
     }
 }

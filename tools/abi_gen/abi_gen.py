@@ -158,6 +158,8 @@ def emit_rust(schema: dict, crate: str) -> str:
         'Action': 'action', 'Modify': 'modify', 'ScenarioSeed': 'scenario_seed',
         'TypeScripts': 'type_scripts', 'SubjectExists': 'subject_exists',
         'IniValue': 'ini_value',
+        'UiSubmit': 'ui_submit', 'UiPollInput': 'ui_poll_input',
+        'UiReset': 'ui_reset', 'UiScreenInfo': 'ui_screen_info',
     }
     # Generated function-pointer type aliases (single source: schema.rust_aliases).
     for alias in aliases.values():

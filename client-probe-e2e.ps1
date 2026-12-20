@@ -28,7 +28,7 @@
   the checkout, launches only the process it starts, and stops only that PID
   on timeout. No UI/CUA/input automation is used.
 
-  Real GUI path: the documented "-SPAWN" external launch reads ./spawn.ini and
+Real GUI path: the documented "-SPAWN -NOAUDIO" external launch (muted headless run) reads ./spawn.ini and
   the generated map beside it. VERA20K_SPAWN_HIDDEN_WINDOW=1 is the documented
   automated hidden-window switch; VERA20K_SPAWN_LEAVE_AT_FRAME=<Ticks> makes
   the match leave and shut down by itself.
@@ -158,7 +158,9 @@ function Invoke-ClientGame([string]$Dir, [string]$Label) {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $ExePath
-    $psi.Arguments = '-SPAWN'
+    # Always mute the automated GUI run: this is a headless test and must not
+    # initialize music or SFX output (user request, Round 60).
+    $psi.Arguments = '-SPAWN -NOAUDIO'
     $psi.WorkingDirectory = $Dir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
@@ -195,6 +197,13 @@ function Read-GameEvidence([string]$Dir, [string]$Label, $Run) {
     $logPath = Join-Path $Dir 'logs\ra2.log'
     if (-not (Test-Path -LiteralPath $logPath)) { throw "[$Label] missing client log $logPath" }
     $log = [IO.File]::ReadAllText($logPath)
+    # Headless/GUI automation must never initialize playback. The launch is
+    # always "-SPAWN -NOAUDIO"; fail closed if an audio backend ever started.
+    foreach ($audioMarker in @('AudioIndex: loaded', 'SFX output buffer:', 'Music track not found:')) {
+        if ($log.Contains($audioMarker)) {
+            throw "[$Label] audio output was initialized during muted headless run (missing -NOAUDIO?): $audioMarker"
+        }
+    }
     $resultPath = Join-Path $Dir 'spawn_result.json'
     if (-not (Test-Path -LiteralPath $resultPath)) { throw "[$Label] missing spawn_result.json" }
     $result = [IO.File]::ReadAllText($resultPath) | ConvertFrom-Json

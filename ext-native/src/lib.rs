@@ -80,6 +80,10 @@ impl OreoHostApi {
             type_scripts: None,
             subject_exists: None,
             ini_value: None,
+            ui_submit: None,
+            ui_poll_input: None,
+            ui_reset: None,
+            ui_screen_info: None,
         }
     }
 }
@@ -426,7 +430,20 @@ mod tests {
         assert_eq!(std::mem::size_of::<OreoStateWriter>(), 24);
         // Round 47 appended scenario_seed + type_scripts; Round 49 appended
         // subject_exists; Round 57 appended ini_value: 80 -> 96 -> 104 -> 112.
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 112);
+        // Round 60 appended ui_submit + ui_poll_input + ui_reset +
+        // ui_screen_info: 112 -> 144, plus the 16-byte OreoUiScreenInfo
+        // out-struct for ui_screen_info.
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 144);
+        assert_eq!(std::mem::size_of::<OreoUiScreenInfo>(), 16);
+        let host = OreoHostApi::new();
+        assert_eq!(host.struct_size, 144);
+        assert_eq!(host.abi_version, (1 << 16) | 0);
+        assert!(host.ui_submit.is_none());
+        assert!(host.ui_poll_input.is_none());
+        assert!(host.ui_reset.is_none());
+        assert!(host.ui_screen_info.is_none());
+        let screen = OreoUiScreenInfo::default();
+        assert_eq!((screen.width, screen.height, screen.generation, screen.flags), (0, 0, 0, 0));
     }
 
     struct DescriptorFixture {

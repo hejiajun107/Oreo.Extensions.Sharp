@@ -1,3 +1,5 @@
+> **Round60 音频更正（2026-12-20）**：本报告初版脚本以 -SPAWN 启动真实 GUI，未带 -NOAUDIO，实际初始化了音频后端（QA qa-round59-r60 M1）。Round60 已将 client-ext-e2e.ps1 改为 -SPAWN -NOAUDIO 并在读取日志时断言无音频初始化标记；Round47 muted 重跑 PASS（artifacts/round60-client-ext-muted-check.log）。Round58 的加载/哈希/回放结论不变，但历史运行不能作为静音证据。
+
 # Round 58 P0-2：真实客户端 `vera20k.exe` 内自动发现并执行 C# 扩展（真实 GUI 离线遭遇战 + replay-verify）
 
 日期：2026-12-20（Asia/Shanghai）
@@ -14,7 +16,7 @@
 
 ## 1. 真实客户端启动机制（为何能自动进入真实对局）
 
-`Oreo/src/main.rs` → `app/frontend/launch.rs`：`-SPAWN` 是独占启动模式（不可与 `-WIN`/`-NOAUDIO` 等同时使用），`App::new_spawn` 在创建窗口前读取 cwd 下 `spawn.ini`（文档 `Oreo/docs/zh-CN/spawn.md` 外部启动）。`PlayerCount=1, AIPlayers=1` 且无 `[Relay]` 被解析为离线 skirmish；`App::start_spawn_session` 自动进入对局并记录 `CnCNet offline skirmish: … players=2, seed=Some(2147483648)`。
+`Oreo/src/main.rs` → `app/frontend/launch.rs`：`-SPAWN` 是独占启动模式（不可与 `-WIN` 等其它启动模式同时使用；`-NOAUDIO` 是零售开关，会先被剥离，可与 `-SPAWN` 同时使用——Round60 更正），`App::new_spawn` 在创建窗口前读取 cwd 下 `spawn.ini`（文档 `Oreo/docs/zh-CN/spawn.md` 外部启动）。`PlayerCount=1, AIPlayers=1` 且无 `[Relay]` 被解析为离线 skirmish；`App::start_spawn_session` 自动进入对局并记录 `CnCNet offline skirmish: … players=2, seed=Some(2147483648)`。
 
 本轮使用客户端已有的两个自动化测试开关（仅 `-SPAWN` 生效）：
 
@@ -95,7 +97,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\client-ext-e2e.p
 
 - **核心已证**：真实 `vera20k.exe` GUI 离线对局 180 帧中，默认 Mods 自动发现→manifest 哈希校验→NativeAOT 运行时加载/initialize→运行时状态改变真实模拟哈希→确定性 replay 复验闭环；三种不同 pack 全部通过。直接 `context.Log` 证据确认真实帧内托管回调实际执行。
 - **未直接量化**：客户端不在日志打印 credits 或托管 RNG 像素/余额；未用 CUA 读游戏内余额或截图，因此不宣称从本轮真实 GUI 直接读到 Round47 的逐帧 1..7 credits、TypedIni 的每次 TechnoUpdate payout 或 ObjectExt milestone 数值。它们的代码语义/精确账本由已有 focused tests/headless E2E 覆盖；本轮新增的是真实客户端运行时 E2E。
-- 未以 `-WIN -NOAUDIO` 运行对局：`-SPAWN` 是独占参数。使用了文档化隐藏窗口测试开关，未观察实际屏幕像素/音频/输入。
+- 未以 `-WIN -NOAUDIO` 运行对局：`-SPAWN` 是独占模式参数；Round58 初版脚本误只传 `-SPAWN` 导致音频初始化（用户反馈后 Round60 已改 `-SPAWN -NOAUDIO` 并加无音频标记断言；muted Round47 重跑 PASS，`artifacts/round60-client-ext-muted-check.log`）。使用了文档化隐藏窗口测试开关，未观察实际屏幕像素/输入。
 - 本轮无源码改动、无提交、无构建；共享目录中其他代理的并发编辑/产物覆盖不属于本任务。publish TypedIni 在测试副本之后被并发重编译，故报告同时记录实跑 pin 哈希与当前 publish 差异，避免把旧实跑误称新字节。
 
 ## 7. 结论用语（给 lead）

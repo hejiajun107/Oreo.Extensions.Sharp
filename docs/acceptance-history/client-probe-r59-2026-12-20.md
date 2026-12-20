@@ -1,3 +1,5 @@
+> **Round60 更正（2026-12-20）**：①QA qa-round59-r60 M1 发现 Round59 初版 client-probe-e2e.ps1 仅传 -SPAWN，实际初始化了音频；Round60 已改为 -SPAWN -NOAUDIO 并加音频标记断言（AudioIndex: loaded/SFX output buffer:/Music track not found: 出现即失败）；muted NativeAOT 重跑 PASS（artifacts/round60-client-probe-audio-check.log），最终日志无音频标记。②Minor m1：本文 pack hash c37c5958…/日志字节数为首次运行数据；最终 build-and-test 重发布后重跑的 NativeAOT pack 为 f066b7eac2e48e2f253bbb51070b8553861a08b744944a1ec763b399232ca37d（日志 artifacts/round59-client-probe-final-nativeaot.log），CoreCLR 仍 4f6a8f60…；两后端最终结果/哈希/203 行 transcript 不变。首次运行原始 NativeAOT workdir 已被后续运行覆盖，故同时保留首次与 final 记录。
+
 # Round 59：真实客户端内可观测的扩展状态与 credits 账本（NativeAOT + CoreCLR）
 
 日期：2026-12-20（Asia/Shanghai）

@@ -17,7 +17,7 @@ if (Test-Path -LiteralPath (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk\
 Write-Host '=== Build / publish C# extension packs (NativeAOT) ==='
 $apiSchemaPath = Join-Path $root 'specs\api\oreo-ext-api-v0.json'
 try { $apiSchema = Get-Content -Path $apiSchemaPath -Raw | ConvertFrom-Json } catch { throw "API schema JSON invalid: $($_.Exception.Message)" }
-if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 112) { throw 'API schema host_api host_struct_size must be 112 (Round 57 appended IniValue)' }
+if (-not $apiSchema.host_api -or $apiSchema.host_api.host_struct_size -ne 144) { throw 'API schema host_api host_struct_size must be 144 (Round 60 appended UiSubmit/UiPollInput/UiReset/UiScreenInfo after IniValue)' }
 $abiText = Get-Content -Path (Join-Path $root 'extensions\src\Oreo.Extensions.Sdk.Raw\Raw\Abi.g.cs') -Raw
 if ($abiText -notmatch 'DO NOT EDIT') { throw 'generated Raw/Abi.g.cs is missing its generated header' }
 $hookConstants = @{}
@@ -53,7 +53,7 @@ foreach ($action in $apiSchema.actions) {
         throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in generated Raw/Abi.g.cs"
     }
 }
-foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt', 'Pack.TypedIni', 'Pack.ClientProbe') {
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt', 'Pack.TypedIni', 'Pack.ClientProbe', 'Pack.UiOverlay') {
     $proj = Join-Path $root "extensions\samples\$p"
     Push-Location $proj
     dotnet publish -c Release -r win-x64 --nologo
@@ -255,6 +255,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.E2EProbe build failed' }
 $packCoreClrClientProbeProj = Join-Path $root 'extensions\samples\Pack.CoreClr.ClientProbe\Pack.CoreClr.ClientProbe.csproj'
 dotnet build $packCoreClrClientProbeProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ClientProbe build failed' }
+$packCoreClrUiOverlayProj = Join-Path $root 'extensions\samples\Pack.CoreClr.UiOverlay\Pack.CoreClr.UiOverlay.csproj'
+dotnet build $packCoreClrUiOverlayProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.UiOverlay build failed' }
 $hostProj = Join-Path $root 'extensions\samples\CoreClrHost\CoreClrHost.csproj'
 dotnet build $hostProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'CoreClrHost build failed' }

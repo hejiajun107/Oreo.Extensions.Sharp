@@ -9,8 +9,8 @@
   (plus nothing else); it never modifies the retail installation or the checkout.
   It launches only the process it started and stops that PID on timeout.
 
-  The real GUI path is the documented external launch: the client is started with
-  only "-SPAWN" (and the documented VERA20K_SPAWN_HIDDEN_WINDOW=1 test switch),
+The real GUI path is the documented external launch: the client is started with
+"-SPAWN -NOAUDIO" (muted headless run; plus the documented VERA20K_SPAWN_HIDDEN_WINDOW=1 test switch),
   reads ./spawn.ini and the map beside it, plays an offline single-player match
   against one AI, and the documented VERA20K_SPAWN_LEAVE_AT_FRAME switch makes it
   leave and shut down by itself. No desktop/UI automation is used.
@@ -128,7 +128,9 @@ function Invoke-ClientGame([string]$Dir, [string]$Label) {
     # and PowerShell 7 (Start-Process -PassThru can return an empty ExitCode on 5.1).
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $ExePath
-    $psi.Arguments = '-SPAWN'
+    # Always mute the automated GUI run: this is a headless test and must not
+    # initialize music or SFX output (user request, Round 60).
+    $psi.Arguments = '-SPAWN -NOAUDIO'
     $psi.WorkingDirectory = $Dir
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
@@ -168,6 +170,13 @@ function Read-GameEvidence([string]$Dir, [string]$Label, $Run) {
     $logPath = Join-Path $Dir 'logs\ra2.log'
     if (-not (Test-Path -LiteralPath $logPath)) { throw "[$Label] missing client log $logPath" }
     $log = [IO.File]::ReadAllText($logPath)
+    # Headless/GUI automation must never initialize playback. The launch is
+    # always "-SPAWN -NOAUDIO"; fail closed if an audio backend ever started.
+    foreach ($audioMarker in @('AudioIndex: loaded', 'SFX output buffer:', 'Music track not found:')) {
+        if ($log.Contains($audioMarker)) {
+            throw "[$Label] audio output was initialized during muted headless run (missing -NOAUDIO?): $audioMarker"
+        }
+    }
     $resultPath = Join-Path $Dir 'spawn_result.json'
     if (-not (Test-Path -LiteralPath $resultPath)) { throw "[$Label] missing spawn_result.json" }
     $result = [IO.File]::ReadAllText($resultPath) | ConvertFrom-Json

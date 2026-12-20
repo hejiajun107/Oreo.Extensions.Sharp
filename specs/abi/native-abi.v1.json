@@ -212,6 +212,20 @@
           "name": "LaunchFlagAbsoluteOrigin",
           "type": "int",
           "expr": "1"
+        },
+        {
+          "name": "HostCapabilityUiV1",
+          "type": "ulong",
+          "expr": "1UL"
+        }
+      ]
+    },
+    "OreoHostCapabilities": {
+      "consts": [
+        {
+          "name": "UiV1",
+          "type": "ulong",
+          "expr": "1UL"
         }
       ]
     },
@@ -1679,6 +1693,51 @@
           "name": "IniValue",
           "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, ulong, byte*, uint, byte*, uint, int>",
           "access": "public"
+        },
+        {
+          "name": "UiSubmit",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, byte*, uint, int>",
+          "access": "public"
+        },
+        {
+          "name": "UiPollInput",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, byte*, uint, int>",
+          "access": "public"
+        },
+        {
+          "name": "UiReset",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, int>",
+          "access": "public"
+        },
+        {
+          "name": "UiScreenInfo",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoUiScreenInfo*, int>",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoUiScreenInfo": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Width",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Height",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Generation",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "uint",
+          "access": "public"
         }
       ]
     }
@@ -2480,7 +2539,7 @@
     },
     "OreoHostApi": {
       "rust_name": "OreoHostApi",
-      "size": 112,
+      "size": 144,
       "crates": [
         "ext-native",
         "oreo",
@@ -2576,6 +2635,65 @@
           "rust": "ini_value",
           "offset": 104,
           "size": 8
+        },
+        {
+          "name": "UiSubmit",
+          "rust": "ui_submit",
+          "offset": 112,
+          "size": 8
+        },
+        {
+          "name": "UiPollInput",
+          "rust": "ui_poll_input",
+          "offset": 120,
+          "size": 8
+        },
+        {
+          "name": "UiReset",
+          "rust": "ui_reset",
+          "offset": 128,
+          "size": 8
+        },
+        {
+          "name": "UiScreenInfo",
+          "rust": "ui_screen_info",
+          "offset": 136,
+          "size": 8
+        }
+      ]
+    },
+    "OreoUiScreenInfo": {
+      "rust_name": "OreoUiScreenInfo",
+      "size": 16,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Width",
+          "rust": "width",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Height",
+          "rust": "height",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Generation",
+          "rust": "generation",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 12,
+          "size": 4
         }
       ]
     }
@@ -2746,7 +2864,8 @@
       "OreoRuntimeDescriptor",
       "OreoHookCall",
       "OreoStateWriter",
-      "OreoHostApi"
+      "OreoHostApi",
+      "OreoUiScreenInfo"
     ],
     "public_crates": [
       "ext-native",
@@ -2776,6 +2895,9 @@
         "Default"
       ],
       "ProjectileFrameResult": [
+        "Default"
+      ],
+      "OreoUiScreenInfo": [
         "Default"
       ]
     },
@@ -2848,6 +2970,26 @@
       "oreo": "IniValueFn",
       "public": "OreoIniValueFn",
       "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, u64, *const u8, u32, *mut u8, u32) -> i32>"
+    },
+    "ui_submit": {
+      "oreo": "UiSubmitFn",
+      "public": "OreoUiSubmitFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *const u8, u32) -> i32>"
+    },
+    "ui_poll_input": {
+      "oreo": "UiPollInputFn",
+      "public": "OreoUiPollInputFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut u8, u32) -> i32>"
+    },
+    "ui_reset": {
+      "oreo": "UiResetFn",
+      "public": "OreoUiResetFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void) -> i32>"
+    },
+    "ui_screen_info": {
+      "oreo": "UiScreenInfoFn",
+      "public": "OreoUiScreenInfoFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut OreoUiScreenInfo) -> i32>"
     }
   }
 }

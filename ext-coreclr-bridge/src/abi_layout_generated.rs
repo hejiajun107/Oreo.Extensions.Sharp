@@ -13,6 +13,10 @@ pub type OreoScenarioSeedFn = Option<unsafe extern "C" fn(*mut c_void, *mut u64)
 pub type OreoTypeScriptsFn = Option<unsafe extern "C" fn(*mut c_void, u32, u64, *mut u8, u32) -> i32>;
 pub type OreoSubjectExistsFn = Option<unsafe extern "C" fn(*mut c_void, u32, u64) -> i32>;
 pub type OreoIniValueFn = Option<unsafe extern "C" fn(*mut c_void, u32, u64, *const u8, u32, *mut u8, u32) -> i32>;
+pub type OreoUiSubmitFn = Option<unsafe extern "C" fn(*mut c_void, *const u8, u32) -> i32>;
+pub type OreoUiPollInputFn = Option<unsafe extern "C" fn(*mut c_void, *mut u8, u32) -> i32>;
+pub type OreoUiResetFn = Option<unsafe extern "C" fn(*mut c_void) -> i32>;
+pub type OreoUiScreenInfoFn = Option<unsafe extern "C" fn(*mut c_void, *mut OreoUiScreenInfo) -> i32>;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -79,6 +83,19 @@ pub struct OreoHostApi {
     pub type_scripts: OreoTypeScriptsFn,
     pub subject_exists: OreoSubjectExistsFn,
     pub ini_value: OreoIniValueFn,
+    pub ui_submit: OreoUiSubmitFn,
+    pub ui_poll_input: OreoUiPollInputFn,
+    pub ui_reset: OreoUiResetFn,
+    pub ui_screen_info: OreoUiScreenInfoFn,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OreoUiScreenInfo {
+    pub width: u32,
+    pub height: u32,
+    pub generation: u32,
+    pub flags: u32,
 }
 
 // ---- Generated compile-time ABI layout assertions ----
@@ -115,7 +132,7 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoStateWriter, ctx) == 0, "ABI offset mismatch for OreoStateWriter.Ctx");
     assert!(core::mem::offset_of!(OreoStateWriter, write) == 8, "ABI offset mismatch for OreoStateWriter.Write");
     assert!(core::mem::offset_of!(OreoStateWriter, max_size) == 16, "ABI offset mismatch for OreoStateWriter.MaxSize");
-    assert!(core::mem::size_of::<OreoHostApi>() == 112, "ABI size mismatch for OreoHostApi");
+    assert!(core::mem::size_of::<OreoHostApi>() == 144, "ABI size mismatch for OreoHostApi");
     assert!(core::mem::offset_of!(OreoHostApi, abi_version) == 0, "ABI offset mismatch for OreoHostApi.AbiVersion");
     assert!(core::mem::offset_of!(OreoHostApi, struct_size) == 4, "ABI offset mismatch for OreoHostApi.StructSize");
     assert!(core::mem::offset_of!(OreoHostApi, capabilities) == 8, "ABI offset mismatch for OreoHostApi.Capabilities");
@@ -131,5 +148,14 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoHostApi, type_scripts) == 88, "ABI offset mismatch for OreoHostApi.TypeScripts");
     assert!(core::mem::offset_of!(OreoHostApi, subject_exists) == 96, "ABI offset mismatch for OreoHostApi.SubjectExists");
     assert!(core::mem::offset_of!(OreoHostApi, ini_value) == 104, "ABI offset mismatch for OreoHostApi.IniValue");
+    assert!(core::mem::offset_of!(OreoHostApi, ui_submit) == 112, "ABI offset mismatch for OreoHostApi.UiSubmit");
+    assert!(core::mem::offset_of!(OreoHostApi, ui_poll_input) == 120, "ABI offset mismatch for OreoHostApi.UiPollInput");
+    assert!(core::mem::offset_of!(OreoHostApi, ui_reset) == 128, "ABI offset mismatch for OreoHostApi.UiReset");
+    assert!(core::mem::offset_of!(OreoHostApi, ui_screen_info) == 136, "ABI offset mismatch for OreoHostApi.UiScreenInfo");
+    assert!(core::mem::size_of::<OreoUiScreenInfo>() == 16, "ABI size mismatch for OreoUiScreenInfo");
+    assert!(core::mem::offset_of!(OreoUiScreenInfo, width) == 0, "ABI offset mismatch for OreoUiScreenInfo.Width");
+    assert!(core::mem::offset_of!(OreoUiScreenInfo, height) == 4, "ABI offset mismatch for OreoUiScreenInfo.Height");
+    assert!(core::mem::offset_of!(OreoUiScreenInfo, generation) == 8, "ABI offset mismatch for OreoUiScreenInfo.Generation");
+    assert!(core::mem::offset_of!(OreoUiScreenInfo, flags) == 12, "ABI offset mismatch for OreoUiScreenInfo.Flags");
 };
-// structs checked: 5
+// structs checked: 6

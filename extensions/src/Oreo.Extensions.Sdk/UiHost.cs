@@ -1,0 +1,535 @@
+using System;
+
+namespace Oreo.Extensions;
+
+/// <summary>
+/// Managed view of the 16-byte native <c>OreoUiScreenInfo</c> filled by the
+/// append-only Round 60 <c>UiScreenInfo</c> host callback (HostApi offset 136).
+/// <para>
+/// <see cref="Width"/> and <see cref="Height"/> are the match frame/source
+/// pixel viewport (not window or logical pixels). <see cref="Generation"/> is
+/// owned by the app host and changes on first activation, reset, match
+/// teardown/new match, viewport size change or quarantine. When it changes the
+/// extension must discard its local <see cref="UiBridge"/> state and send the
+/// whole tree again. <see cref="Flags"/> bit 0 is <see cref="ActiveFlag"/>:
+/// while it is clear the extension UI surface is inactive and the host reports
+/// <c>Width == Height == 0</c>.
+/// </para>
+/// </summary>
+public readonly record struct UiScreenInfo(uint Width, uint Height, uint Generation, uint Flags)
+{
+    /// <summary>Bit 0 of <see cref="Flags"/>: the extension UI surface is active for this generation.</summary>
+    public const uint ActiveFlag = 1u;
+
+    /// <summary>True when <see cref="ActiveFlag"/> is set in <see cref="Flags"/>.</summary>
+    public bool Active => (Flags & ActiveFlag) != 0;
+
+    /// <summary>True when the host reports a zero-sized viewport.</summary>
+    public bool IsEmpty => Width == 0 && Height == 0;
+}
+
+/// <summary>Status enum carried by <see cref="UiHostException"/>; always one of the <see cref="OreoStatus"/> values.</summary>
+public sealed class UiHostException : InvalidOperationException
+{
+    public UiHostException(OreoStatus status, string message)
+        : base(message)
+    {
+        Status = status;
+    }
+
+    /// <summary>Classified failure: the host's status code, or <see cref="OreoStatus.Unsupported"/> when the guarded UI host is unavailable.</summary>
+    public OreoStatus Status { get; }
+}
+
+/// <summary>
+/// Guarded C# facade over the four append-only Round 60 <c>OreoHostApi</c> UI
+/// callbacks (offsets 112..136 of the 144-byte host struct):
+/// <c>UiSubmit</c> (112), <c>UiPollInput</c> (120), <c>UiReset</c> (128) and
+/// <c>UiScreenInfo</c> (136). Obtain it through <see cref="ExtensionContext.Ui"/>.
+/// <para>
+/// <b>Guard.</b> Every entry point first validates the host without touching
+/// any offset at or beyond 112: the <c>OreoHostApi*</c> must be non-null, the
+/// host's self-described <c>StructSize</c> must be at least 144, the ABI major
+/// (<c>AbiVersion &gt;&gt; 16</c>) must be 1, the host must advertise
+/// <see cref="OreoHostCapabilities.UiV1"/> (<see cref="OreoAbi.HostCapabilityUiV1"/>)
+/// in <c>Capabilities</c>, and all four UI callback slots must be non-null.
+/// A 112-byte pre-Round-60 host, a zero-initialized host, a version-mismatched
+/// host, a host without the capability bit, a null host and a 144-byte host
+/// with any null UI slot are all rejected deterministically before any field
+/// at offset 112 or later is read. <c>Try*</c> methods then return
+/// <see cref="OreoStatus.Unsupported"/> (or <c>false</c>) without calling the
+/// host; the throwing methods raise <see cref="UiHostException"/> with
+/// <see cref="UiHostException.Status"/> = <see cref="OreoStatus.Unsupported"/>.
+/// </para>
+/// <para>
+/// <b>Threading.</b> The wrapper keeps only the synchronous raw host pointer
+/// owned by <see cref="ExtensionContext"/>: call it from an existing component
+/// hook on the hook thread (for example <c>OnFrame</c>). Nothing here is
+/// asynchronous or thread-safe, and no managed pointer is retained by the host
+/// across calls. The host callbacks are pure mailbox/codec operations; they
+/// never touch the renderer or the real GUI tree.
+/// </para>
+/// <para>
+/// <b>Status codes.</b> Transport methods reuse <see cref="OreoStatus"/>:
+/// <c>Ok = 0</c>, <c>InvalidArgument = 1</c>, <c>Refused = 4</c>,
+/// <c>Limit = 6</c>, <c>VersionMismatch = 7</c>, <c>Disabled = 9</c>;
+/// <see cref="OreoStatus.Unsupported"/> (5) is returned when the guard rejects
+/// the host. Unknown, negative-submit or out-of-range host statuses are
+/// reported as <see cref="OreoStatus.Internal"/> and never treated as success.
+/// </para>
+/// </summary>
+public sealed unsafe class ExtensionUi
+{
+    /// <summary>Minimum <c>OreoHostApi.StructSize</c> required to read offsets 112..143.</summary>
+    public const uint MinimumHostStructSize = 144;
+
+    /// <summary>Offset of the <c>UiSubmit</c> function pointer in <c>OreoHostApi</c>.</summary>
+    public const uint UiSubmitOffset = 112;
+
+    /// <summary>Offset of the <c>UiPollInput</c> function pointer in <c>OreoHostApi</c>.</summary>
+    public const uint UiPollInputOffset = 120;
+
+    /// <summary>Offset of the <c>UiReset</c> function pointer in <c>OreoHostApi</c>.</summary>
+    public const uint UiResetOffset = 128;
+
+    /// <summary>Offset of the <c>UiScreenInfo</c> function pointer in <c>OreoHostApi</c>.</summary>
+    public const uint UiScreenInfoOffset = 136;
+
+    /// <summary>Maximum number of 32-byte event records the host returns from one poll batch.</summary>
+    public const int MaxPolledEventsPerBatch = 64;
+
+    /// <summary>Largest valid VUI1 Events frame accepted by <see cref="PollUiInput"/>: 20 + 32 * 64 = 2068 bytes.</summary>
+    public const int MaxEventsFrameBytes = UiProtocol.FrameHeaderSize + UiProtocol.EventRecordSize * MaxPolledEventsPerBatch;
+
+    /// <summary>Hard cap on full event batches drained by one <see cref="Pump"/> call.</summary>
+    public const int MaxEventBatchesPerPump = 8;
+
+    private const int PollAttempts = 3;
+    private readonly ExtensionContext _context;
+    private UiBridge? _bridge;
+    private uint _generation;
+    private bool _ready;
+
+    internal ExtensionUi(ExtensionContext context)
+    {
+        _context = context ?? throw new ArgumentNullException(nameof(context));
+    }
+
+    /// <summary>
+    /// True when the loaded host passes the full UI v1 guard: non-null host,
+    /// <c>StructSize &gt;= 144</c>, ABI major 1, <see cref="OreoHostCapabilities.UiV1"/>
+    /// capability bit set and all four UI callback slots non-null. Legacy
+    /// 112-byte hosts answer false without any offset &gt;= 112 being read.
+    /// </summary>
+    public bool IsAvailable => _context.TryGetUiHost(out _);
+
+    /// <summary>Generation of the currently bound <see cref="ExtensionUi"/> session (0 before the first successful <see cref="Pump"/> or after reset).</summary>
+    public uint Generation => _generation;
+
+    /// <summary>True while <see cref="Pump"/> holds a bound bridge for the active host generation.</summary>
+    public bool IsReady => _ready;
+
+    /// <summary>
+    /// Classified outcome of the most recent <see cref="Pump"/> call:
+    /// <see cref="OreoStatus.Ok"/> when it succeeded or the surface was
+    /// inactive; <see cref="OreoStatus.Unsupported"/> when the guarded host is
+    /// unavailable; otherwise the failing transport status.
+    /// </summary>
+    public OreoStatus LastStatus { get; private set; } = OreoStatus.Ok;
+
+    /// <summary>
+    /// Queries the host screen info through <c>UiScreenInfo</c>. Returns false
+    /// without touching any callback when the guard rejects the host or the
+    /// callback reports a non-zero status. On success <paramref name="screenInfo"/>
+    /// is the full 16-byte view: frame-pixel viewport width/height, the host
+    /// generation and the flags (bit 0 = Active).
+    /// </summary>
+    public bool TryGetScreenInfo(out UiScreenInfo screenInfo) =>
+        TryReadScreenInfo(out screenInfo) == OreoStatus.Ok;
+
+    /// <summary>
+    /// Queries the host screen info through <c>UiScreenInfo</c>. Throws
+    /// <see cref="UiHostException"/> with <see cref="OreoStatus.Unsupported"/>
+    /// when the guard rejects the host, or with the classified callback status
+    /// when the host returns a non-zero status.
+    /// </summary>
+    public UiScreenInfo GetUiScreenInfo()
+    {
+        var status = TryReadScreenInfo(out var info);
+        if (status != OreoStatus.Ok)
+            throw Failure(status, "UiScreenInfo");
+        return info;
+    }
+
+    /// <summary>
+    /// Submits one complete VUI1 Submit frame through <c>UiSubmit(ctx, frame, len)</c>.
+    /// The host copies what it keeps before returning; the pinned span pointer
+    /// is never retained. Returns <see cref="OreoStatus.Ok"/> when the frame
+    /// was accepted into the bounded pending queue, <see cref="OreoStatus.InvalidArgument"/>
+    /// for a malformed wire frame, <see cref="OreoStatus.Refused"/> when this
+    /// runtime is not the UI owner or the UI is closing/inactive,
+    /// <see cref="OreoStatus.Limit"/> when the queue/byte budget is exhausted,
+    /// <see cref="OreoStatus.VersionMismatch"/> for an unsupported VUI1 version,
+    /// <see cref="OreoStatus.Disabled"/> when the host quarantined the UI, or
+    /// <see cref="OreoStatus.Unsupported"/> when the host guard failed (no
+    /// callback is called in that case). An empty frame is rejected locally as
+    /// <see cref="OreoStatus.InvalidArgument"/> without calling the host.
+    /// <para>
+    /// Acceptance is only "queued"; semantic validation against the live host
+    /// nodes happens when the app applies the frame at its next render
+    /// boundary. A failed apply clears the overlay, increments the host
+    /// generation and requires a fresh full tree.
+    /// </para>
+    /// </summary>
+    public OreoStatus TryUiSubmit(ReadOnlySpan<byte> frame)
+    {
+        if (!_context.TryGetUiHost(out var host))
+            return OreoStatus.Unsupported;
+        if (frame.IsEmpty)
+            return OreoStatus.InvalidArgument;
+        fixed (byte* framePtr = frame)
+        {
+            return FromHostStatus(host->UiSubmit(host->Ctx, framePtr, (uint)frame.Length));
+        }
+    }
+
+    /// <summary>
+    /// Throwing counterpart of <see cref="TryUiSubmit"/>: returns normally
+    /// only when the VUI1 Submit frame was accepted; otherwise throws
+    /// <see cref="UiHostException"/> carrying the classified status.
+    /// </summary>
+    public void UiSubmit(ReadOnlySpan<byte> frame)
+    {
+        var status = TryUiSubmit(frame);
+        if (status != OreoStatus.Ok)
+            throw Failure(status, "UiSubmit");
+    }
+
+    /// <summary>
+    /// Low-level two-call poll through <c>UiPollInput(ctx, out, cap)</c>.
+    /// <para>
+    /// On <see cref="OreoStatus.Ok"/>, <paramref name="required"/> is the byte
+    /// size of the VUI1 Events frame at the front of the queue
+    /// (<c>20 + 32*n</c> for up to 64 events), or 0 when the queue is empty.
+    /// When <paramref name="required"/> is positive and
+    /// <c>buffer.Length &gt;= required</c>, the host copies exactly that frame
+    /// into <paramref name="buffer"/> and dequeues those events in the same
+    /// call. When the buffer is too small (including an empty buffer, which
+    /// passes a null pointer with capacity 0) nothing is copied and nothing is
+    /// dequeued; call again with a buffer of at least <paramref name="required"/>
+    /// bytes. A negative host return is mapped to its classified
+    /// <see cref="OreoStatus"/>; <see cref="OreoStatus.Unsupported"/> means the
+    /// host guard failed and no callback was called.
+    /// </para>
+    /// </summary>
+    public OreoStatus TryPollUiInput(Span<byte> buffer, out int required)
+    {
+        required = 0;
+        if (!_context.TryGetUiHost(out var host))
+            return OreoStatus.Unsupported;
+        int raw;
+        if (buffer.IsEmpty)
+        {
+            raw = host->UiPollInput(host->Ctx, null, 0);
+        }
+        else
+        {
+            fixed (byte* outPtr = buffer)
+            {
+                raw = host->UiPollInput(host->Ctx, outPtr, (uint)buffer.Length);
+            }
+        }
+        if (raw < 0)
+            return FromHostStatus(raw);
+        required = raw;
+        return OreoStatus.Ok;
+    }
+
+    /// <summary>
+    /// Convenience poll that returns a complete VUI1 Events frame
+    /// (<c>20 + 32*n</c> bytes, at most <see cref="MaxEventsFrameBytes"/>), or
+    /// null when the host event queue is empty. Queries the required size with
+    /// a zero-capacity call, allocates once, then copies in a second call; at
+    /// most three size/copy attempts are made if the queue grows between the
+    /// calls. Throws <see cref="UiHostException"/> with
+    /// <see cref="OreoStatus.Unsupported"/> when the guard rejects the host,
+    /// the classified transport status on a negative host return, or
+    /// <see cref="OreoStatus.Internal"/> when the host reports a size that is
+    /// not a valid Events frame length or keeps changing beyond the cap.
+    /// </summary>
+    public byte[]? PollUiInput()
+    {
+        var status = TryPollEventsFrame(out var frame);
+        if (status != OreoStatus.Ok)
+            throw Failure(status, "UiPollInput");
+        return frame;
+    }
+
+    /// <summary>
+    /// Resets this runtime's UI session through <c>UiReset(ctx)</c>. On
+    /// <see cref="OreoStatus.Ok"/> the local session (<see cref="IsReady"/>,
+    /// <see cref="Generation"/> and the bound <see cref="UiBridge"/>) is
+    /// discarded, so the next <see cref="Pump"/> rebuilds and resends the
+    /// whole tree. The host clears pending submits/events, removes this
+    /// owner's nodes and increments the generation at the next render
+    /// boundary. Statuses: <see cref="OreoStatus.Ok"/>,
+    /// <see cref="OreoStatus.Refused"/> for a non-owner/closing host,
+    /// <see cref="OreoStatus.VersionMismatch"/>, <see cref="OreoStatus.Disabled"/>,
+    /// or <see cref="OreoStatus.Unsupported"/> when the guard failed.
+    /// </summary>
+    public OreoStatus TryUiReset()
+    {
+        if (!_context.TryGetUiHost(out var host))
+            return OreoStatus.Unsupported;
+        var status = FromHostStatus(host->UiReset(host->Ctx));
+        if (status == OreoStatus.Ok)
+            ResetSession();
+        return status;
+    }
+
+    /// <summary>Throwing counterpart of <see cref="TryUiReset"/>.</summary>
+    public void UiReset()
+    {
+        var status = TryUiReset();
+        if (status != OreoStatus.Ok)
+            throw Failure(status, "UiReset");
+    }
+
+    /// <summary>
+    /// High-level, reflection-free pump for a component hook such as
+    /// <c>OnFrame</c>. Typical use is <c>_context.Ui.Pump(BuildRoot)</c>.
+    /// <para>
+    /// One call performs: (1) <c>UiScreenInfo</c>; if the host guard fails or
+    /// the surface is inactive it returns false and drops session readiness;
+    /// (2) if this is the first call for the reported generation, or the
+    /// generation changed (reset, viewport change, new match, quarantine,
+    /// apply failure), builds a fresh <see cref="UiBridge"/> over
+    /// <c>buildRoot()</c> so the next Sync sends the whole tree with serials
+    /// starting at 1; (3) drains queued VUI1 Events frames (up to
+    /// <see cref="MaxEventBatchesPerPump"/> full batches) and dispatches every
+    /// event through <see cref="UiBridge.Dispatch"/>, which may invoke
+    /// <c>UiNode.OnClick</c> handlers immediately; (4) calls
+    /// <see cref="UiBridge.Sync"/> and, when it yields ops, encodes one VUI1
+    /// Submit frame and calls <c>UiSubmit</c>.
+    /// </para>
+    /// <para>
+    /// Returns true when the surface is active and either no ops were needed
+    /// or the submit was accepted. Returns false when the host is unavailable,
+    /// the surface is inactive, a transport call failed, or the host rejected
+    /// the submit. On submit rejection the local bridge/serials are discarded,
+    /// <c>UiReset</c> is requested (its status is ignored; the host may be
+    /// quarantined/refusing) and the next Pump rebuilds from root. A host
+    /// decode failure for a polled frame is treated the same way but reports
+    /// <see cref="OreoStatus.Internal"/>. Exceptions thrown by user callbacks
+    /// or by <see cref="UiBridge.Sync"/> propagate; Sync stays transactional.
+    /// </para>
+    /// </summary>
+    public bool Pump(Func<UiNode> buildRoot)
+    {
+        ArgumentNullException.ThrowIfNull(buildRoot);
+
+        var screenStatus = TryReadScreenInfo(out var screen);
+        if (screenStatus != OreoStatus.Ok)
+        {
+            _ready = false;
+            LastStatus = screenStatus;
+            return false;
+        }
+        if (!screen.Active)
+        {
+            _ready = false;
+            LastStatus = OreoStatus.Ok;
+            return false;
+        }
+
+        if (!_ready || _bridge == null || screen.Generation != _generation)
+        {
+            _bridge = new UiBridge(buildRoot());
+            _generation = screen.Generation;
+            _ready = true;
+        }
+
+        for (var batch = 0; batch < MaxEventBatchesPerPump; batch++)
+        {
+            var pollStatus = TryPollEventsFrame(out var eventBytes);
+            if (pollStatus != OreoStatus.Ok)
+            {
+                _ready = false;
+                LastStatus = pollStatus;
+                return false;
+            }
+            if (eventBytes == null)
+                break;
+            if (!UiWire.TryDecode(eventBytes, out var decoded, out _) || decoded is not UiEventFrame events)
+            {
+                // The host is the trusted producer of Events frames; a frame
+                // that does not decode as VUI1 Events is a protocol failure.
+                // Drop the local session and ask for a reset; the next Pump
+                // rebuilds from root once the generation changes.
+                ResetSession();
+                TryUiReset();
+                LastStatus = OreoStatus.Internal;
+                return false;
+            }
+            foreach (var ev in events.Events)
+                _bridge.Dispatch(ev);
+            // The host returns up to 64 events per call; a shorter batch means
+            // the front of the queue was drained.
+            if (eventBytes.Length < MaxEventsFrameBytes)
+                break;
+        }
+
+        var frame = _bridge.Sync();
+        if (frame.Ops.Count == 0)
+        {
+            LastStatus = OreoStatus.Ok;
+            return true;
+        }
+
+        var encoded = UiWire.Encode(frame);
+        var submitStatus = TryUiSubmit(encoded);
+        if (submitStatus == OreoStatus.Ok)
+        {
+            LastStatus = OreoStatus.Ok;
+            return true;
+        }
+
+        // Rejected submit: the host did not accept this diff. Discard local
+        // serial/frame state and ask for a reset; the next Pump sends a fresh
+        // full tree once the generation changes.
+        ResetSession();
+        TryUiReset();
+        LastStatus = submitStatus;
+        return false;
+    }
+
+    private OreoStatus TryReadScreenInfo(out UiScreenInfo screenInfo)
+    {
+        screenInfo = default;
+        if (!_context.TryGetUiHost(out var host))
+            return OreoStatus.Unsupported;
+        OreoUiScreenInfo raw = default;
+        var status = FromHostStatus(host->UiScreenInfo(host->Ctx, &raw));
+        if (status != OreoStatus.Ok)
+            return status;
+        screenInfo = new UiScreenInfo(raw.Width, raw.Height, raw.Generation, raw.Flags);
+        return OreoStatus.Ok;
+    }
+
+    private OreoStatus TryPollEventsFrame(out byte[]? frame)
+    {
+        frame = null;
+        if (!_context.TryGetUiHost(out _))
+            return OreoStatus.Unsupported;
+        for (var attempt = 0; attempt < PollAttempts; attempt++)
+        {
+            var status = TryPollUiInput(Span<byte>.Empty, out var required);
+            if (status != OreoStatus.Ok)
+                return status;
+            if (required == 0)
+                return OreoStatus.Ok;
+            if (!IsValidEventsFrameLength(required))
+                return OreoStatus.Internal;
+            var buffer = new byte[required];
+            status = TryPollUiInput(buffer, out var written);
+            if (status != OreoStatus.Ok)
+                return status;
+            if (written == 0)
+                return OreoStatus.Ok;
+            if (written > buffer.Length)
+            {
+                // The queue grew between the size query and the copy; nothing
+                // was copied/dequeued, so retry with the newly reported size.
+                if (IsValidEventsFrameLength(written))
+                    continue;
+                return OreoStatus.Internal;
+            }
+            if (!IsValidEventsFrameLength(written))
+                return OreoStatus.Internal;
+            frame = written == buffer.Length ? buffer : buffer.AsSpan(0, written).ToArray();
+            return OreoStatus.Ok;
+        }
+        return OreoStatus.Internal;
+    }
+
+    private void ResetSession()
+    {
+        _bridge = null;
+        _generation = 0;
+        _ready = false;
+    }
+
+    private static bool IsValidEventsFrameLength(int length) =>
+        length >= UiProtocol.FrameHeaderSize &&
+        length <= MaxEventsFrameBytes &&
+        (length - UiProtocol.FrameHeaderSize) % UiProtocol.EventRecordSize == 0;
+
+    private static OreoStatus FromHostStatus(int status)
+    {
+        if (status < 0)
+        {
+            if (status == int.MinValue)
+                return OreoStatus.Internal;
+            status = -status;
+        }
+        return status switch
+        {
+            0 => OreoStatus.Ok,
+            1 => OreoStatus.InvalidArgument,
+            2 => OreoStatus.NotFound,
+            3 => OreoStatus.Gone,
+            4 => OreoStatus.Refused,
+            5 => OreoStatus.Unsupported,
+            6 => OreoStatus.Limit,
+            7 => OreoStatus.VersionMismatch,
+            8 => OreoStatus.Internal,
+            9 => OreoStatus.Disabled,
+            _ => OreoStatus.Internal,
+        };
+    }
+
+    private UiHostException Failure(OreoStatus status, string operation)
+    {
+        if (status == OreoStatus.Unsupported)
+        {
+            return new UiHostException(
+                OreoStatus.Unsupported,
+                $"{operation}: the UI v1 host bridge is unavailable. It requires a non-null OreoHostApi with StructSize >= {MinimumHostStructSize}, ABI major {OreoAbi.AbiMajor}, the HostCapabilityUiV1/OreoHostCapabilities.UiV1 capability bit, and non-null UiSubmit, UiPollInput, UiReset and UiScreenInfo callbacks. No UI callback was invoked.");
+        }
+        return new UiHostException(status, $"{operation} failed with status {status} ({(int)status}).");
+    }
+}
+
+public sealed unsafe partial class ExtensionContext
+{
+    private ExtensionUi? _ui;
+
+    /// <summary>
+    /// Round 60: guarded UI v1 facade over the append-only host callbacks
+    /// <c>UiSubmit</c>, <c>UiPollInput</c>, <c>UiReset</c> and
+    /// <c>UiScreenInfo</c>. Always non-null; check <see cref="ExtensionUi.IsAvailable"/>
+    /// or call <see cref="ExtensionUi.TryGetScreenInfo"/> to detect an older
+    /// host. A legacy 112-byte host is never read past offset 111.
+    /// </summary>
+    public ExtensionUi Ui => _ui ??= new ExtensionUi(this);
+
+    /// <summary>
+    /// Round 60 guard, evaluated before any appended UI slot is read:
+    /// non-null host, <c>StructSize &gt;= 144</c>, ABI major 1, the
+    /// <see cref="OreoHostCapabilities.UiV1"/> capability bit, and all four UI
+    /// callbacks non-null. Mirrors the Round 59 F3 <c>IniValue</c> guard.
+    /// </summary>
+    internal bool TryGetUiHost(out OreoHostApi* host)
+    {
+        host = _host;
+        if (host == null) return false;
+        if (host->StructSize < ExtensionUi.MinimumHostStructSize) return false;
+        if ((host->AbiVersion >> 16) != OreoAbi.AbiMajor) return false;
+        if ((host->Capabilities & OreoHostCapabilities.UiV1) == 0) return false;
+        if (host->UiSubmit == null) return false;
+        if (host->UiPollInput == null) return false;
+        if (host->UiReset == null) return false;
+        if (host->UiScreenInfo == null) return false;
+        return true;
+    }
+}

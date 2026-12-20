@@ -43,9 +43,21 @@ foreach ($required in @($packAll, $manifest, $actionProbe, $frameOnly, $scriptsP
         if (-not (Test-Path $required)) { throw "missing build artifact $required; run build-and-test.ps1 first" }
     }
 
+    # Round 60: the pure native-extension Host-contract tests extracted from
+    # `ext_native::tests` into their own `[[test]]` target. It needs no pack,
+    # runtime or environment variable; `--features test-support` enables the
+    # safe facade in `sim::ext_native::test_support`. This is a separate Cargo
+    # invocation on purpose, so editing the integration test never rebuilds
+    # the monolithic `--lib` test unit.
+    Write-Host '=== ext_native host-contract integration target (Round 60) ==='
+    $out = cargo test -p vera20k-core --test ext_native_host_contract --features test-support --offline -- --test-threads=1 2>&1
+    $code = $LASTEXITCODE
+    if ($code -ne 0) { $out | Out-Host; throw 'ext_native host-contract integration target failed' }
+    Show-TestLines ($out -join "`n")
+
 Write-Host '=== ext_native opt-in engine tests (Pack.All) ==='
-$env:OREO_EXT_TEST_RUNTIME = $packAll
-$env:OREO_NATIVE_EXTENSIONS = $packAll
+    $env:OREO_EXT_TEST_RUNTIME = $packAll
+    $env:OREO_NATIVE_EXTENSIONS = $packAll
 $out = cargo test -p vera20k-core --lib sim::ext_native::tests -- --test-threads=1 2>&1
 $code = $LASTEXITCODE
 Remove-Item Env:OREO_EXT_TEST_RUNTIME, Env:OREO_NATIVE_EXTENSIONS -ErrorAction SilentlyContinue
