@@ -447,12 +447,14 @@ public readonly struct Techno : IEquatable<Techno>
     }
 
     /// <summary>
-    /// Round 57: returns the cached, immutable <c>[OreoTypeExtension]</c>
-    /// type configuration for this Techno's current type. The type name hash is
+    /// Round 57: returns the cached, immutable (init-only members enforced by
+    /// the generator since Round 59 QA F4) <c>[OreoTypeExtension]</c> type
+    /// configuration for this Techno's current type. The type name hash is
     /// resolved from the host (<see cref="TypeNameHash"/>, property 26); the
     /// first access for a type reads and validates its declared INI keys once
-    /// and every object/script of the same type shares that instance. After a
-    /// type conversion the new type's configuration is returned. Invalid
+    /// and every object/script of the same type shares that instance until the
+    /// pack runtime shuts down. After a type conversion the new type's
+    /// configuration is returned. Invalid
     /// authored values or an unavailable host callback throw
     /// <see cref="OreoTypeExtensionException"/> (never a silent default).
     /// </summary>
@@ -519,11 +521,14 @@ public sealed unsafe partial class ExtensionContext
     /// <summary>
     /// Round 57: returns the cached, immutable <c>[OreoTypeExtension]</c>
     /// configuration for <paramref name="category"/> and the FNV-1a type-name
-    /// hash <paramref name="typeNameHash"/>. The cache lives in the loaded
-    /// runtime and is keyed by (category, type hash): the first access for a
-    /// type reads and validates its declared keys once through the host
-    /// <c>IniValue</c> callback; every later access returns the same instance.
-    /// Two different type hashes always map to distinct instances. Throws
+    /// hash <paramref name="typeNameHash"/>. The cache is keyed by (category,
+    /// type hash) and keyed to the loaded pack-runtime generation: the first
+    /// access for a type reads and validates its declared keys once through the
+    /// host <c>IniValue</c> callback; every later access returns the same
+    /// instance until <see cref="OreoTypeExtensionRegistry.Clear"/> runs at
+    /// generated runtime shutdown (Round 59 QA F4), after which a re-registered
+    /// runtime re-reads the values from its current host. Two different type
+    /// hashes always map to distinct instances. Throws
     /// <see cref="InvalidOperationException"/> when the type extension was not
     /// registered by the pack runtime, <see cref="ArgumentException"/> when
     /// <paramref name="category"/> differs from the class's declared

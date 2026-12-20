@@ -1,4 +1,4 @@
-# Round 58 compile-time measurement and snapshot recorder (PowerShell 5.1+).
+# Round 58/59 compile-time measurement and snapshot recorder (PowerShell 5.1+).
 #
 # Records what was actually measured and what is historical evidence:
 #   baseline.json    - before-change reference timings from preserved Round 54/57 logs
@@ -14,6 +14,9 @@
 #   -ExtPerfBuild        cargo build --release --features perf-probe -p vera20k-core --bin ext-perf --offline
 #   -ExtPerfIncremental  touch only Oreo\src\sim\ext_native_perf_probe.rs, then rebuild ext-perf
 #   -CoreCheck           cargo check -p vera20k-core --lib --tests --offline
+#   -DevCoreTestRebuild  touch only Oreo\src\sim\ext_native.rs, then
+#                        cargo test -p vera20k-core --lib --no-run --offline
+#                        (Round 59: dev/test profile, warm shared target, expensive)
 #   -CoreTestRebuild     touch only Oreo\src\sim\ext_native.rs, then
 #                        cargo test --release -p vera20k-core --lib --no-run --offline
 #                        (EXPENSIVE: the old monolithic release test build, ~16-18 min)
@@ -26,6 +29,13 @@
 #   & 'I:\vera\measure-build-times.ps1'
 #   & 'I:\vera\measure-build-times.ps1' -Mode Measure -ExtPerfIncremental -CoreCheck
 #   & 'I:\vera\measure-build-times.ps1' -Mode Measure -CoreTestRebuild -ExtE2eIncremental
+#   & 'I:\vera\measure-build-times.ps1' -Round 59 -ArtifactsDir artifacts\build-opt2-r59
+#   & 'I:\vera\measure-build-times.ps1' -Round 59 -Mode Measure -DevCoreTestRebuild
+#
+# Round 59 note: `-Round 59` defaults to artifacts\build-opt2-r59 and records
+# the dev/test `--lib` rebuild. On the shared i5-9600KF host the warm baseline
+# took 13m35s wall even with the incremental session warm; the `debug = 0`
+# profile trial was interrupted at 18m55s still compiling and reverted.
 #
 # Shared-worktree / agent-parallelism notes:
 #   * The default matrix must stay out of the monolithic `--lib` test harness:
@@ -51,10 +61,12 @@
 param(
     [ValidateSet('Record','Measure')]
     [string]$Mode = 'Record',
+    [int]$Round = 58,
     [string]$ArtifactsDir = '',
     [switch]$ExtPerfBuild,
     [switch]$ExtPerfIncremental,
     [switch]$CoreCheck,
+    [switch]$DevCoreTestRebuild,
     [switch]$CoreTestRebuild,
     [switch]$ExtE2eIncremental,
     [switch]$ClientCheck,
@@ -67,7 +79,7 @@ $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $oreo = Join-Path $root 'Oreo'
 $packageDir = Join-Path $oreo 'src'
 if ([string]::IsNullOrWhiteSpace($ArtifactsDir)) {
-    $artifacts = Join-Path $root 'artifacts\build-opt-r58'
+    $artifacts = if ($Round -eq 59) { Join-Path $root 'artifacts\build-opt2-r59' } else { Join-Path $root 'artifacts\build-opt-r58' }
 } elseif ([System.IO.Path]::IsPathRooted($ArtifactsDir)) {
     $artifacts = $ArtifactsDir
 } else {
@@ -161,6 +173,23 @@ function New-Measurement {
 }
 
 function New-BaselineSnapshot {
+
+    if ($Round -eq 59) {
+        return [ordered]@{
+            schema = 1; round = 59; kind = 'baseline'; captured_at = (Get-Date).ToString('o')
+            environment = [ordered]@{
+                workspace = $root; host = $env:COMPUTERNAME; processor_count = [Environment]::ProcessorCount
+                os = [Environment]::OSVersion.VersionString
+                cargo = (& cargo --version 2>&1 | Out-String).Trim()
+                rustc = (& rustc --version 2>&1 | Out-String).Trim()
+            }
+            context = 'Round 59 before-change measurement of the current test profile ([profile.test] opt-level=0 inheriting dev opt-level=1 deps and line-tables-only debug, incremental). Run after touching only Oreo/src/sim/ext_native.rs on a warm shared target; the huge test crate still rebuilt its monolithic unit and linked a 193.4 MB exe + 701.5 MB PDB.'
+            measurements = [ordered]@{
+                'dev-core-lib-test-rebuild' = (New-Measurement -Id 'dev-core-lib-test-rebuild' -Label 'Core --lib test target, dev/test profile, rebuild after touching ext_native.rs (Round 59 baseline)' -EvidencePath 'baseline-touch-ext_native-test-rebuild.log' -Command 'touch Oreo\src\sim\ext_native.rs; cargo test -p vera20k-core --lib --no-run --offline' -Kind 'measured-baseline' -Status 'measured-baseline' -Note 'Warm shared target, single run on loaded host (external apps ~89% load); Cargo Finished 13m35s, wrapper wall 815.6s, exit 0. Artifacts: 193,400,320-byte exe + 701,501,440-byte PDB. Not a clean-machine timing.')
+            }
+        }
+    }
+
     $snapshot = [ordered]@{
         schema = 1; round = 58; kind = 'baseline'; captured_at = (Get-Date).ToString('o')
         environment = [ordered]@{
@@ -239,6 +268,11 @@ if ($Mode -eq 'Measure') {
         $r = Invoke-TimedCargo -Id 'core-check' -LogName 'check-core-lib-tests.log' -CargoArgs @('check','-p','vera20k-core','--lib','--tests','--offline') -WorkingDir $oreo
         $script:measured += $r; if (-not $r.Passed) { $failures += $r.Id }
     }
+    if ($DevCoreTestRebuild) {
+        Write-Host '[measure] warning: -DevCoreTestRebuild rebuilds the monolithic dev/test --lib test unit; Round 59 baseline took 13m35s under load.'
+        $r = Invoke-TimedCargo -Id 'dev-core-lib-test-rebuild' -LogName 'dev-core-lib-test-rebuild.log' -CargoArgs @('test','-p','vera20k-core','--lib','--no-run','--offline') -WorkingDir $oreo -TouchPath (Join-Path $oreo 'src\sim\ext_native.rs')
+        $script:measured += $r; if (-not $r.Passed) { $failures += $r.Id }
+    }
     if ($CoreTestRebuild) {
         Write-Host '[measure] warning: -CoreTestRebuild runs the old monolithic release lib test target; expect ~16-18 minutes when cold.'
         $r = Invoke-TimedCargo -Id 'core-test-rebuild' -LogName 'release-core-lib-test-rebuild.log' -CargoArgs @('test','--release','-p','vera20k-core','--lib','--no-run','--offline') -WorkingDir $oreo -TouchPath (Join-Path $oreo 'src\sim\ext_native.rs')
@@ -266,6 +300,21 @@ if ($RefreshBaseline -or -not (Test-Path -LiteralPath $baselinePath)) {
     $baseline | ConvertTo-Json -Depth 10 | Set-Content -Path $baselinePath -Encoding UTF8
 }
 
+if ($Round -eq 59) {
+    $post = [ordered]@{
+        schema = 1; round = 59; kind = 'post-change'; captured_at = (Get-Date).ToString('o')
+        environment = [ordered]@{
+            workspace = $root; host = $env:COMPUTERNAME; processor_count = [Environment]::ProcessorCount
+            os = [Environment]::OSVersion.VersionString
+            cargo_target_dir = if ([string]::IsNullOrWhiteSpace($env:CARGO_TARGET_DIR)) { 'Oreo\target (shared)' } else { $env:CARGO_TARGET_DIR }
+        }
+        note = 'Round 59 tried [profile.test.package.vera20k-core] debug = false on the shared loaded host. The trial build was terminated at 18m55s while still compiling (no gain vs the 13m35s warm baseline), the Cargo.toml profile override was reverted, and no post-change timing is claimed. Only logs actually present in this artifacts directory are measured.'
+        measurements = [ordered]@{
+            'dev-core-lib-test-post-debug0' = (New-Measurement -Id 'dev-core-lib-test-post-debug0' -Label 'Core --lib test rebuild after touching ext_native.rs with [profile.test.package.vera20k-core] debug = false (Round 59 trial, reverted)' -EvidencePath 'post-debug0-core-lib-test-build.log' -Command 'touch Oreo\src\sim\ext_native.rs; cargo test -p vera20k-core --lib --no-run --offline' -Kind 'post-change-trial' -Status 'interrupted-timebox-no-gain' -Note 'Started 14:14:53; rustc (debuginfo=0 verified on its command line) ran 14:15:17-14:34:35 and was terminated at 18m55s wall while still compiling; raw log has 483 lines of warnings and no Finished/Executable line and no exit code. Cargo.toml was reverted. Not a completed post-change measurement and not an improvement.')
+            'dev-core-lib-test-rebuild' = (New-Measurement -Id 'dev-core-lib-test-rebuild' -Label 'Core --lib test rebuild after touching ext_native.rs (any later completed measurement)' -EvidencePath 'dev-core-lib-test-rebuild.log' -Command 'touch Oreo\src\sim\ext_native.rs; cargo test -p vera20k-core --lib --no-run --offline' -Kind 'post-change' -Note 'Optional; only recorded if a completed log is present.')
+        }
+    }
+} else {
 $post = [ordered]@{
     schema = 1; round = 58; kind = 'post-change'; captured_at = (Get-Date).ToString('o')
     environment = [ordered]@{
@@ -284,13 +333,14 @@ $post = [ordered]@{
         'dev-client-build' = (New-Measurement -Id 'dev-client-build' -Label 'Client vera20k incremental build' -EvidencePath 'dev-client-build.log' -Command 'cargo build --bin vera20k --offline' -Kind 'post-change' -Note 'Optional; only recorded if actually run. Feature perf-probe is off by default and does not affect the client.')
     }
 }
+}
 $postPath = Join-Path $artifacts 'post-change.json'
 $post | ConvertTo-Json -Depth 10 | Set-Content -Path $postPath -Encoding UTF8
 
 $baseData = Get-Content -LiteralPath $baselinePath -Raw | ConvertFrom-Json
 $postData = Get-Content -LiteralPath $postPath -Raw | ConvertFrom-Json
 Write-Host ''
-Write-Host '=== Round 58 build-time snapshot ==='
+Write-Host "=== Round $Round build-time snapshot ==="
 Write-Host ("{0,-31} {1,-24} {2,-15} {3}" -f 'measurement','status','cargo_finished','wall_s')
 Write-Host ("{0,-31} {1,-24} {2,-15} {3}" -f ('-' * 31),('-' * 24),('-' * 15),('-' * 8))
 foreach ($entry in @($baseData.measurements.PSObject.Properties) + @($postData.measurements.PSObject.Properties)) {

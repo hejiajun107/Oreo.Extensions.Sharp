@@ -521,15 +521,20 @@ public sealed partial class OreoExtensionGenerator
                 return MemberInvalid("explicit interface implementations are not supported");
             if (property.IsOverride)
                 return MemberInvalid("overridden properties are not supported; declare the [OreoIni] property on the extension class itself");
+            // Round 59 (QA F4): the cached instance is shared by every
+            // object/script of a type, so [OreoIni] members must be init-only
+            // properties. Reject non-init setters and fields instead of
+            // relying on mod authors to keep the instance read-only.
+            if (property.GetMethod == null || property.GetMethod.IsStatic)
+                return MemberInvalid("the property must have an accessible get accessor; [OreoIni] requires an init-only property ({ get; init; })");
             if (property.SetMethod == null || property.SetMethod.IsStatic)
-                return MemberInvalid("the property must have an accessible set or init accessor so the generated reader can assign it");
+                return MemberInvalid("the property must be an init-only property ({ get; init; }) so the generated reader can assign it and the cached shared instance stays read-only");
+            if (!property.SetMethod.IsInitOnly)
+                return MemberInvalid("mutable set accessors are not supported; declare the property as { get; init; } so the cached shared instance cannot be mutated after construction");
         }
-        else if (member is IFieldSymbol field)
+        else if (member is IFieldSymbol)
         {
-            if (field.IsConst)
-                return MemberInvalid("const fields are not supported");
-            if (field.IsReadOnly)
-                return MemberInvalid("readonly fields are not supported; use a property with an init accessor");
+            return MemberInvalid("fields are not supported (const, readonly and mutable alike); declare [OreoIni] on a { get; init; } property so the cached shared instance cannot be mutated after construction");
         }
         else
         {

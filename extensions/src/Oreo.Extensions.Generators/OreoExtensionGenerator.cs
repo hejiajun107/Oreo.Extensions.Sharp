@@ -842,6 +842,14 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnDestroy();");
         sb.AppendLine("                }");
         sb.AppendLine("                _components = null;");
+        if (hasTypeExtensions)
+        {
+            // Round 59 (QA F4): drop cached typed-INI instances/descriptors on
+            // shutdown so a later initialize/re-register in the same process
+            // re-reads values from the current host instead of serving stale
+            // configuration from the previous runtime.
+            sb.AppendLine("                global::Oreo.Extensions.OreoTypeExtensionRegistry.Clear();");
+        }
         if (hasObjectExtensions)
         {
             sb.AppendLine("                if (_objectHost != null) { _objectHost.Clear(); _objectHost = null; }");
@@ -1281,17 +1289,37 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         }
         if (hasObjectExtensions)
         {
+            // Round 59 (QA F1): OEXT parsing/commit is atomic on its own, but
+            // the generated envelope can still reject the load after
+            // _objectHost.ReadState committed (currently the trailing-bytes
+            // check below; any future validation added after the read must
+            // also restore objectRollback before returning non-zero). Capture
+            // a full host snapshot first and restore it on every failure so a
+            // rejected outer load leaves live entries and the restore-pending
+            // timeline flag exactly as they were.
+            sb.AppendLine("                global::Oreo.Extensions.OreoObjectPackSnapshot? objectRollback = null;");
             sb.AppendLine("                if (ms.Position < ms.Length)");
             sb.AppendLine("                {");
-            sb.AppendLine("                    try { _objectHost!.ReadState(r); }");
-            sb.AppendLine("                    catch (InvalidDataException) { return (int)OreoStatus.VersionMismatch; }");
+            sb.AppendLine("                    objectRollback = _objectHost!.CaptureSnapshot();");
+            sb.AppendLine("                    try { _objectHost.ReadState(r); }");
+            sb.AppendLine("                    catch (InvalidDataException) { _objectHost.RestoreSnapshot(objectRollback); return (int)OreoStatus.VersionMismatch; }");
+            sb.AppendLine("                    catch (Exception) { _objectHost.RestoreSnapshot(objectRollback); throw; }");
             sb.AppendLine("                }");
             sb.AppendLine("                else");
             sb.AppendLine("                {");
             sb.AppendLine("                    _objectHost!.Clear();");
             sb.AppendLine("                }");
+            sb.AppendLine("                if (ms.Position != ms.Length)");
+            sb.AppendLine("                {");
+            sb.AppendLine("                    // Round 59 (QA F1): outer envelope rejected after OEXT commit; roll back atomically.");
+            sb.AppendLine("                    if (objectRollback != null) _objectHost!.RestoreSnapshot(objectRollback);");
+            sb.AppendLine("                    return (int)OreoStatus.InvalidArgument;");
+            sb.AppendLine("                }");
         }
-        sb.AppendLine("                if (ms.Position != ms.Length) return (int)OreoStatus.InvalidArgument;");
+        else
+        {
+            sb.AppendLine("                if (ms.Position != ms.Length) return (int)OreoStatus.InvalidArgument;");
+        }
         sb.AppendLine("                return 0;");
         sb.AppendLine("            }");
         sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");

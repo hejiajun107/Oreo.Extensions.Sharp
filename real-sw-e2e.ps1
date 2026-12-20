@@ -27,13 +27,17 @@ param(
 # +1/+2 to the Player house (real 1C AddMoney), and the pack OEX1 state trailer
 # grows beyond the header-only 197 bytes.
 #
-# Default run (bounded, ~4x1500-tick scenarios):
+# Default run (bounded, ~4x1500-tick scenarios; 25 real launches total):
 #   retail control, unmodified -> no launch (Player delta 0, state 197B)
 #   scripts-only overlay control -> no launch (Player delta 0, state 197B)
-#   conyard NukeSpecial overlay, NativeAOT + CoreCLR -> 3 real AI launches
-#   conyard SpyPlaneSpecial overlay, NativeAOT + CoreCLR -> 3 real AI launches
-# -IncludeNatural adds the unmodified-grant path at 8000 ticks where an AI
-# house naturally builds and fires a real fast-charged superweapon.
+#   conyard NukeSpecial overlay, NativeAOT + CoreCLR -> 25 real AI launches
+#     total across Computer1 12 / Computer3 12 / Computer2 1 (not 3 or per-AI 25)
+#   conyard SpyPlaneSpecial overlay, NativeAOT + CoreCLR -> 25 real AI launches
+#     total with the same 12/12/1 house distribution
+# -IncludeNatural is opt-in and adds the unmodified-grant path at 8000 ticks
+# where Computer1 naturally builds/fires SpyPlaneSpecial (28 launches at the
+# default 8000 ticks); it is not part of the default 4-scenario run.
+# Console log from the recorded Round 57 run: artifacts/round57-real-sw-e2e.log.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path

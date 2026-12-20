@@ -144,13 +144,18 @@ public sealed class OreoObjectExtensionAttribute : Attribute
 /// <summary>
 /// Round 57: marks a partial class as a strongly typed, read-only type
 /// configuration extension (Ares/Phobos <c>TechnoTypeExt</c>-style). Declare
-/// properties with <see cref="OreoIniAttribute"/>; the source generator emits
-/// a reflection-free reader/factory that reads the final merged raw INI value
-/// for this type's section through the Host <c>IniValue</c> callback, applies
-/// defaults and validates range/enum values. One immutable instance is cached
-/// per type-name hash and shared by every object/script of that type; this is
-/// type-level static configuration, not per-object state (use
-/// <see cref="OreoObjectExtensionAttribute"/> for per-object mutable data).
+/// init-only properties with <see cref="OreoIniAttribute"/>; the source
+/// generator emits a reflection-free reader/factory that reads the final merged
+/// raw INI value for this type's section through the Host <c>IniValue</c>
+/// callback, applies defaults and validates range/enum values. Round 59
+/// (QA F4): fields and non-init setters are rejected by the generator
+/// (OREO008), so one read-only instance is cached per type-name hash and shared
+/// by every object/script of that type. The cache and registration descriptor
+/// are cleared by <see cref="OreoTypeExtensionRegistry.Clear"/> on runtime
+/// shutdown; they live for one initialized pack-runtime generation, not the
+/// whole process. This is type-level static configuration, not per-object
+/// state (use <see cref="OreoObjectExtensionAttribute"/> for per-object
+/// mutable data).
 /// </summary>
 [AttributeUsage(AttributeTargets.Class, AllowMultiple = false, Inherited = false)]
 public sealed class OreoTypeExtensionAttribute : Attribute
@@ -165,8 +170,10 @@ public sealed class OreoTypeExtensionAttribute : Attribute
 }
 
 /// <summary>
-/// Round 57: declares one typed, read-only INI value for a property (or
-/// field) of an <see cref="OreoTypeExtensionAttribute"/> class. The key is
+/// Round 57: declares one typed, read-only INI value for an init-only
+/// property of an <see cref="OreoTypeExtensionAttribute"/> class. Round 59
+/// (QA F4): <c>{ get; init; }</c> is required; mutable <c>set</c> accessors
+/// and fields are rejected with OREO008. The key is
 /// looked up in the final merged section of the object's type (rules/ART,
 /// including <c>$Include</c>/<c>$Inherits</c>, overlays and map/mode rules),
 /// ASCII case-insensitively, and parsed once per type with the invariant

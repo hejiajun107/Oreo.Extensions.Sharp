@@ -43,6 +43,15 @@ public static class OreoAutoScriptHost
     private static readonly Dictionary<ulong, string[]> SuperWeaponPlans = new();
     private static readonly Dictionary<ulong, ulong> ActiveAnim = new();
     private static readonly Dictionary<ulong, ulong> ActiveBullet = new();
+    // Round 59 (QA F5/m1): per-active-handle count of consecutive FrameEnd
+    // sweeps that could not confirm liveness (host status 7 refused or another
+    // error) for hosts that do provide SubjectExists. Same bounded-retry
+    // policy as OreoObjectPackHost: an alive answer or any driven hook resets
+    // the count; after MaxUnconfirmedSweeps unconfirmed sweeps the scripts are
+    // detached conservatively instead of lingering forever.
+    private const int MaxUnconfirmedSweeps = 3;
+    private static readonly Dictionary<ulong, int> UnconfirmedAnim = new();
+    private static readonly Dictionary<ulong, int> UnconfirmedBullet = new();
 
     /// <summary>Called from generated runtime initialization (clears only cached plans; script state is runtime-lifetime).</summary>
     public static void OnInitialize()
@@ -74,6 +83,7 @@ public static class OreoAutoScriptHost
         Dictionary<ulong, string[]> cache,
         ScriptManager manager,
         Dictionary<ulong, ulong> active,
+        Dictionary<ulong, int> unconfirmed,
         ulong subject,
         ulong typeNameHash,
         ExtensionContext context,
@@ -85,9 +95,14 @@ public static class OreoAutoScriptHost
             // A scripted Anim may change to an unscripted type via Next=;
             // detach its old scripts once instead of leaving stale instances.
             if (active.Remove(subject))
+            {
+                unconfirmed.Remove(subject);
                 manager.RemoveAll(subject, context);
+            }
             return;
         }
+        // A driven hook is evidence that the handle is live right now.
+        unconfirmed.Remove(subject);
         if (!active.TryGetValue(subject, out var knownHash) || knownHash != typeNameHash)
         {
             manager.SyncFromPlan(subject, plan, context);
@@ -99,11 +114,11 @@ public static class OreoAutoScriptHost
 
     /// <summary>Generated dispatch entry for Hook 8/9 (AnimUpdate / AnimLateUpdate).</summary>
     public static void OnAnimUpdate(ulong subject, ulong typeNameHash, ExtensionContext context, bool late) =>
-        Drive(ScriptHostKind.Anim, AnimPlans, AnimManager, ActiveAnim, subject, typeNameHash, context, late);
+        Drive(ScriptHostKind.Anim, AnimPlans, AnimManager, ActiveAnim, UnconfirmedAnim, subject, typeNameHash, context, late);
 
     /// <summary>Generated dispatch entry for Hook 10/11 (BulletUpdate / BulletLateUpdate).</summary>
     public static void OnBulletUpdate(ulong subject, ulong typeNameHash, ExtensionContext context, bool late) =>
-        Drive(ScriptHostKind.Projectile, BulletPlans, BulletManager, ActiveBullet, subject, typeNameHash, context, late);
+        Drive(ScriptHostKind.Projectile, BulletPlans, BulletManager, ActiveBullet, UnconfirmedBullet, subject, typeNameHash, context, late);
 
     /// <summary>
     /// Generated dispatch entry for Hook 13 (SuperWeaponLaunch). SuperWeapon
@@ -124,23 +139,57 @@ public static class OreoAutoScriptHost
         SuperWeaponManager.Launch(handle, call.House, call.SuperType, call.Cell, context);
     }
 
-    private static void Sweep(ScriptHostKind kind, ScriptManager manager, Dictionary<ulong, ulong> active, ExtensionContext context)
+    private static void Sweep(
+        ScriptHostKind kind,
+        ScriptManager manager,
+        Dictionary<ulong, ulong> active,
+        Dictionary<ulong, int> unconfirmed,
+        ExtensionContext context)
     {
         if (active.Count == 0)
+        {
+            unconfirmed.Clear();
             return;
+        }
         List<ulong>? dead = null;
         foreach (var handle in active.Keys)
         {
-            // Older hosts without SubjectExists return false: keep the scripts
-            // rather than detaching them on missing information.
-            if (!context.TrySubjectExists((uint)kind, handle, out var exists) || exists)
-                continue;
-            (dead ??= new List<ulong>()).Add(handle);
+            // Round 59 (QA m1): classify the probe exactly like the object
+            // extension host. Only Alive keeps; Gone/NoWorld (a definitive
+            // absence or no world installed) detach; a host without the
+            // callback (legacy) keeps on missing information; Refused/Error
+            // are retried on the next FrameEnd and detach after
+            // MaxUnconfirmedSweeps consecutive unconfirmed sweeps.
+            switch (context.ProbeSubjectExists((uint)kind, handle))
+            {
+                case SubjectExistsProbe.Alive:
+                case SubjectExistsProbe.NoCallback:
+                    unconfirmed.Remove(handle);
+                    break;
+                case SubjectExistsProbe.Gone:
+                case SubjectExistsProbe.NoWorld:
+                    unconfirmed.Remove(handle);
+                    (dead ??= new List<ulong>()).Add(handle);
+                    break;
+                default:
+                    var misses = unconfirmed.TryGetValue(handle, out var prior) ? prior + 1 : 1;
+                    if (misses >= MaxUnconfirmedSweeps)
+                    {
+                        unconfirmed.Remove(handle);
+                        (dead ??= new List<ulong>()).Add(handle);
+                    }
+                    else
+                    {
+                        unconfirmed[handle] = misses;
+                    }
+                    break;
+            }
         }
         if (dead == null)
             return;
         foreach (var handle in dead)
         {
+            unconfirmed.Remove(handle);
             manager.RemoveAll(handle, context);
             active.Remove(handle);
         }
@@ -151,8 +200,8 @@ public static class OreoAutoScriptHost
     {
         if (ActiveAnim.Count == 0 && ActiveBullet.Count == 0)
             return;
-        Sweep(ScriptHostKind.Anim, AnimManager, ActiveAnim, context);
-        Sweep(ScriptHostKind.Projectile, BulletManager, ActiveBullet, context);
+        Sweep(ScriptHostKind.Anim, AnimManager, ActiveAnim, UnconfirmedAnim, context);
+        Sweep(ScriptHostKind.Projectile, BulletManager, ActiveBullet, UnconfirmedBullet, context);
     }
 
     private static void RebuildActive()
@@ -163,6 +212,8 @@ public static class OreoAutoScriptHost
         ActiveBullet.Clear();
         foreach (var handle in BulletManager.AttachedHandles())
             ActiveBullet[handle] = 0;
+        UnconfirmedAnim.Clear();
+        UnconfirmedBullet.Clear();
     }
 
     /// <summary>True when any auto-hosted script is currently attached (diagnostics/tests).</summary>
@@ -204,5 +255,7 @@ public static class OreoAutoScriptHost
         SuperWeaponManager.Clear();
         ActiveAnim.Clear();
         ActiveBullet.Clear();
+        UnconfirmedAnim.Clear();
+        UnconfirmedBullet.Clear();
     }
 }

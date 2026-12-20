@@ -26,8 +26,10 @@ internal enum OreoIniReadStatus
 /// <see cref="OreoTypeExtensionAttribute"/> class. The generated partial class
 /// supplies one static factory that reads the declared <see cref="OreoIniAttribute"/>
 /// keys through an <see cref="OreoTypeExtensionReader"/> and constructs the
-/// immutable instance with an object initializer (so <c>{ get; init; }</c>
-/// properties work without reflection or public setters). Not for direct
+/// instance with an object initializer. Round 59 (QA F4): every
+/// <c>[OreoIni]</c> member must be an init-only property; the generator rejects
+/// fields and non-init setters (OREO008), so the cached shared instance is
+/// read-only to consumers without relying on convention. Not for direct
 /// mod authoring; the generated pack runtime calls
 /// <see cref="OreoTypeExtensionRegistry.Register{T}"/> and
 /// <see cref="ExtensionContext.TypeExt{T}(ObjectCategory, ulong)"/> /
@@ -85,9 +87,11 @@ public sealed class OreoTypeExtensionDescriptor
 public static class OreoTypeExtensionRegistry
 {
     /// <summary>
-    /// Registers <typeparamref name="T"/> for this runtime. Called by generated
-    /// <c>OreoExtInitialize</c>; idempotent for identical registrations.
-    /// </summary>
+/// Registers <typeparamref name="T"/> for this runtime. Called by generated
+/// <c>OreoExtInitialize</c>; idempotent for identical registrations. Also
+/// records the slot so <see cref="Clear"/> can drop every cached instance and
+/// descriptor on runtime shutdown (Round 59 QA F4).
+/// </summary>
     [EditorBrowsable(EditorBrowsableState.Never)]
     public static void Register<T>(ObjectCategory category, string id, string version, int schema, string[] keys)
         where T : class, IOreoTypeExtension<T>
@@ -95,6 +99,35 @@ public static class OreoTypeExtensionRegistry
         if (id == null) throw new ArgumentNullException(nameof(id));
         if (keys == null) throw new ArgumentNullException(nameof(keys));
         OreoTypeExtensionSlot<T>.Register(new OreoTypeExtensionDescriptor(typeof(T), category, id, version, schema, keys));
+        lock (ClearGate)
+        {
+            ClearActions[typeof(T)] = static () => OreoTypeExtensionSlot<T>.Clear();
+        }
+    }
+
+    private static readonly object ClearGate = new();
+    private static readonly Dictionary<Type, Action> ClearActions = new();
+
+    /// <summary>
+    /// Round 59 (QA F4): clears every registered type's cached instances and
+    /// descriptor. Called by generated <c>OreoExtShutdown</c> so a later
+    /// initialize/re-register in the same process (for example a CoreCLR host
+    /// restarting a pack against a new host or rules) starts from an empty
+    /// cache instead of serving instances parsed by the previous runtime.
+    /// Safe to call repeatedly; the next <see cref="Get{T}"/> after a new
+    /// <see cref="Register{T}"/> re-reads the INI values from the current host.
+    /// </summary>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static void Clear()
+    {
+        Action[] actions;
+        lock (ClearGate)
+        {
+            actions = new Action[ClearActions.Count];
+            ClearActions.Values.CopyTo(actions, 0);
+        }
+        for (var i = 0; i < actions.Length; i++)
+            actions[i]();
     }
 
     /// <summary>Returns the generated registration descriptor, or null when the type was not registered by a pack runtime.</summary>
@@ -108,11 +141,16 @@ public static class OreoTypeExtensionRegistry
 }
 
 /// <summary>
-/// Round 57: per-extension-type immutable configuration cache. Cache key is
+/// Round 57: per-extension-type configuration cache. Cache key is
 /// (category, typeNameHash); all objects and scripts of one type share the same
 /// instance, and two type hashes always get distinct instances (even when
-/// their INI values are identical). Failed parses are never cached: each access
-/// re-reads and throws the same deterministic
+/// their INI values are identical). Round 59 (QA F4): instances are immutable
+/// because the generator only accepts init-only properties for
+/// <c>[OreoIni]</c> members, and the cache/descriptor are cleared by
+/// <see cref="OreoTypeExtensionRegistry.Clear"/> on runtime shutdown, so the
+/// lifetime is one successful initialize-to-shutdown runtime generation (not
+/// process/AppDomain). Failed parses are never cached: each access re-reads and
+/// throws the same deterministic
 /// <see cref="OreoTypeExtensionException"/>, so an invalid authored value cannot
 /// silently fall back to defaults.
 /// </summary>
@@ -142,6 +180,15 @@ internal static class OreoTypeExtensionSlot<T>
                 return;
             }
             _descriptor = descriptor;
+        }
+    }
+
+    public static void Clear()
+    {
+        lock (Gate)
+        {
+            Cache.Clear();
+            _descriptor = null;
         }
     }
 
@@ -400,9 +447,16 @@ public readonly struct OreoTypeExtensionReader
     }
 
     /// <summary>
-    /// Reads an enum from its member name (case-insensitive, single defined
-    /// member only). Numeric spellings and flag combinations are rejected, as
-    /// are aliases of undefined values. Missing/empty returns
+    /// Reads an enum from exactly one declared member name (ASCII
+    /// case-insensitive). Round 59 (QA F2): the raw token must be a single
+    /// identifier (first character a letter or <c>_</c>, remaining characters
+    /// letters, digits or <c>_</c>) and is resolved by comparing it with each
+    /// <see cref="Enum.GetNames{TEnum}"/> entry (exact ordinal match first,
+    /// then <see cref="StringComparison.OrdinalIgnoreCase"/>); the value is the
+    /// corresponding defined member. Numeric spellings, commas/combinations
+    /// (even when the combined value equals a named member such as
+    /// <c>Ground, Air</c> =&gt; <c>Both</c>), surrounding whitespace, signs
+    /// and undefined values are all rejected. Missing/empty returns
     /// <paramref name="defaultValue"/>.
     /// </summary>
     public TEnum ReadEnum<TEnum>(string property, string key, TEnum defaultValue)
@@ -410,10 +464,33 @@ public readonly struct OreoTypeExtensionReader
     {
         var raw = ReadRaw(property, key);
         if (raw == null) return defaultValue;
-        if (raw.Length == 0 || !(char.IsLetter(raw[0]) || raw[0] == '_'))
-            throw InvalidValue(property, key, raw, $"expected a defined {typeof(TEnum).Name} member name (case-insensitive; numeric and combined values are rejected)");
-        if (!Enum.TryParse<TEnum>(raw, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
-            throw InvalidValue(property, key, raw, $"expected a defined {typeof(TEnum).Name} member name (case-insensitive; numeric and combined values are rejected)");
-        return parsed;
+        if (!IsSingleEnumIdentifier(raw))
+            throw InvalidValue(property, key, raw, $"expected exactly one defined {typeof(TEnum).Name} member name (case-insensitive; numeric spellings, commas/combinations and surrounding whitespace are rejected)");
+        var names = Enum.GetNames<TEnum>();
+        var values = Enum.GetValues<TEnum>();
+        for (var i = 0; i < names.Length; i++)
+        {
+            if (string.Equals(names[i], raw, StringComparison.Ordinal))
+                return values[i];
+        }
+        for (var i = 0; i < names.Length; i++)
+        {
+            if (string.Equals(names[i], raw, StringComparison.OrdinalIgnoreCase))
+                return values[i];
+        }
+        throw InvalidValue(property, key, raw, $"expected exactly one defined {typeof(TEnum).Name} member name (case-insensitive; numeric spellings, commas/combinations and surrounding whitespace are rejected)");
+    }
+
+    private static bool IsSingleEnumIdentifier(string raw)
+    {
+        if (raw.Length == 0) return false;
+        var first = raw[0];
+        if (!(char.IsLetter(first) || first == '_')) return false;
+        for (var i = 1; i < raw.Length; i++)
+        {
+            var ch = raw[i];
+            if (!(char.IsLetterOrDigit(ch) || ch == '_')) return false;
+        }
+        return true;
     }
 }

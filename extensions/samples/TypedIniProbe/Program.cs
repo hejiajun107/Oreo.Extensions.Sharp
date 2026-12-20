@@ -210,7 +210,7 @@ internal static unsafe class Program
             Equal(false, probe.B, "B zero default");
             Equal("", probe.S, "S zero default (overwrites the property initializer)");
             Equal(Stance.None, probe.E, "E zero-valued enum member default");
-            Equal(7, probe.FieldValue, "field [OreoIni] with explicit Default");
+            Equal(7, probe.FieldValue, "init-only [OreoIni] property with explicit Default");
         });
 
         Check("explicit values parse for int/uint/long/ulong/float/double/bool/string/enum", () =>
@@ -256,7 +256,7 @@ internal static unsafe class Program
             Equal(false, probe.B, "bool NO");
             Equal("a, b ,c", probe.S, "comma string preserved verbatim");
             Equal(Stance.Assault, probe.E, "explicit enum");
-            Equal(9, probe.FieldValue, "explicit field");
+            Equal(9, probe.FieldValue, "explicit init-only property");
         });
 
         Check("reads the host once per type hash and caches one immutable instance", () =>
@@ -390,9 +390,9 @@ internal static unsafe class Program
                 ("AuraScale", "Infinity", "Scale", "expected a finite decimal Single (invariant culture; NaN and Infinity are rejected)"),
                 ("Enabled", "maybe", "Enabled", "expected a boolean: true/false, yes/no, or 1/0 (ASCII case-insensitive)"),
                 ("Enabled", "2", "Enabled", "expected a boolean: true/false, yes/no, or 1/0 (ASCII case-insensitive)"),
-                ("AuraMode", "Plasma", "Mode", "expected a defined AuraMode member name (case-insensitive; numeric and combined values are rejected)"),
-                ("AuraMode", "1", "Mode", "expected a defined AuraMode member name (case-insensitive; numeric and combined values are rejected)"),
-                ("AuraMode", "Aggressive,Support", "Mode", "expected a defined AuraMode member name (case-insensitive; numeric and combined values are rejected)"),
+            ("AuraMode", "Plasma", "Mode", "expected exactly one defined AuraMode member name (case-insensitive; numeric spellings, commas/combinations and surrounding whitespace are rejected)"),
+            ("AuraMode", "1", "Mode", "expected exactly one defined AuraMode member name (case-insensitive; numeric spellings, commas/combinations and surrounding whitespace are rejected)"),
+            ("AuraMode", "Aggressive,Support", "Mode", "expected exactly one defined AuraMode member name (case-insensitive; numeric spellings, commas/combinations and surrounding whitespace are rejected)"),
             };
             foreach (var (key, raw, property, reason) in cases)
             {

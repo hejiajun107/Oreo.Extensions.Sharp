@@ -252,6 +252,22 @@ public sealed unsafe partial class ExtensionContext
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
+    // Round 59 (QA F3): Round 57 appended IniValue at offset 104 of
+    // OreoHostApi (104 -> 112 bytes). A typed pack loaded by an older host
+    // only has the 104-byte prefix, so reading _host->IniValue unconditionally
+    // would read past the caller's struct. Validate the host's self-described
+    // StructSize and ABI major before touching the appended slot.
+    private const uint IniValueOffset = 104;
+    private static readonly uint MinimumHostSizeForIniValue = IniValueOffset + (uint)IntPtr.Size;
+
+    private static bool HasIniValueCallback(OreoHostApi* host)
+    {
+        if (host == null) return false;
+        if (host->StructSize < MinimumHostSizeForIniValue) return false;
+        if ((host->AbiVersion >> 16) != OreoAbi.AbiMajor) return false;
+        return host->IniValue != null;
+    }
+
     /// <summary>
     /// Round 57: reads one final merged raw extension INI value for
     /// <paramref name="category"/>/<paramref name="typeNameHash"/> through the
@@ -262,11 +278,19 @@ public sealed unsafe partial class ExtensionContext
     /// key or empty value answers <see cref="OreoIniReadStatus.Missing"/>, and
     /// host refusals/unavailability are reported as distinct statuses instead
     /// of silently falling back to defaults.
+    /// Round 59 (QA F3): a null host, an older/smaller host whose
+    /// <c>StructSize</c> is below the 112-byte Round 57 layout (IniValue at
+    /// offset 104 + one pointer), a host whose ABI major differs from
+    /// <see cref="OreoAbi.AbiMajor"/> (for example a zero-initialized old
+    /// host), or a current host with a null <c>IniValue</c> slot all answer
+    /// <see cref="OreoIniReadStatus.HostUnavailable"/> without dereferencing
+    /// the appended slot; generated readers turn that into a deterministic
+    /// <see cref="OreoTypeExtensionException"/>.
     /// </summary>
     internal OreoIniReadStatus TryReadIniValue(uint category, ulong typeNameHash, string key, out string value)
     {
         value = "";
-        if (_host == null || _host->IniValue == null)
+        if (!HasIniValueCallback(_host))
             return OreoIniReadStatus.HostUnavailable;
         var keyBytes = Encoding.UTF8.GetBytes(key);
         if (keyBytes.Length == 0)

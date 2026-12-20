@@ -22,7 +22,7 @@ public sealed partial class ProbeDefaultsExt
     [OreoIni("B")] public bool B { get; init; }
     [OreoIni("S")] public string S { get; init; } = "sentinel";
     [OreoIni("E")] public Stance E { get; init; }
-    [OreoIni("FieldValue", Default = 7)] public int FieldValue;
+    [OreoIni("FieldValue", Default = 7)] public int FieldValue { get; init; }
 }
 
 /// <summary>Probe-only extension that is never registered, to test the unregistered-type diagnostic.</summary>

@@ -6,6 +6,31 @@ using System.Text;
 namespace Oreo.Extensions;
 
 /// <summary>
+/// Round 59 (QA F1): opaque rollback token returned by
+/// <see cref="OreoObjectPackHost.CaptureSnapshot"/>. It holds a complete copy
+/// of every store's entries (instances and observed identity baselines), the
+/// pending-sweep counters, and the host's epoch/timeline/restore-pending
+/// tracking flags. The generated state loader restores it when an outer
+/// envelope validation rejects a load after the OEXT section was read, so a
+/// failed load neither replaces live entries nor arms the restore-pending
+/// timeline. Tokens are produced and consumed only by
+/// <see cref="OreoObjectPackHost"/>.
+/// </summary>
+public sealed class OreoObjectPackSnapshot
+{
+    internal object[] StoreStates = Array.Empty<object>();
+    internal long TimelineFrame;
+    internal bool HasTimelineFrame;
+    internal long CommittedFrame;
+    internal bool HasCommittedFrame;
+    internal bool AwaitingRestoredTimeline;
+    internal ulong EpochSeed;
+    internal bool HasEpochSeed;
+
+    internal OreoObjectPackSnapshot() { }
+}
+
+/// <summary>
 /// Round 55 generator-supplied state writer/reader implemented explicitly by
 /// each generated <c>[OreoObjectExtension]</c> partial class. Packs only call
 /// it through the generated registration; mod code never implements it.
@@ -130,6 +155,8 @@ public sealed class OreoObjectPackHost
         void WriteState(BinaryWriter writer);
         object ParseState(BinaryReader reader);
         void CommitState(object parsed);
+        object CaptureState();
+        void RestoreState(object captured);
         bool HasVanishedObservedSubject(ExtensionContext context);
         void Clear();
     }
@@ -489,6 +516,55 @@ public sealed class OreoObjectPackHost
         _epochSeed = 0;
     }
 
+    /// <summary>
+    /// Round 59 (QA F1): captures the complete live object-extension state and
+    /// timeline flags so a later outer-envelope rejection can roll back a
+    /// committed OEXT read atomically. The returned token is independent of
+    /// subsequent store commits; entries hold the same instance references
+    /// (no hook runs between capture and rollback).
+    /// </summary>
+    public OreoObjectPackSnapshot CaptureSnapshot()
+    {
+        var states = new object[_stores.Count];
+        for (var i = 0; i < _stores.Count; i++)
+            states[i] = _stores[i].CaptureState();
+        return new OreoObjectPackSnapshot
+        {
+            StoreStates = states,
+            TimelineFrame = _timelineFrame,
+            HasTimelineFrame = _hasTimelineFrame,
+            CommittedFrame = _committedFrame,
+            HasCommittedFrame = _hasCommittedFrame,
+            AwaitingRestoredTimeline = _awaitingRestoredTimeline,
+            EpochSeed = _epochSeed,
+            HasEpochSeed = _hasEpochSeed,
+        };
+    }
+
+    /// <summary>
+    /// Round 59 (QA F1): atomically restores a snapshot taken by
+    /// <see cref="CaptureSnapshot"/>: every store's entries and pending-sweep
+    /// counters are replaced by their captured values and the epoch/timeline
+    /// flags (including <c>_awaitingRestoredTimeline</c>) return to their
+    /// pre-load values. The token remains reusable; restoring copies state
+    /// rather than moving it.
+    /// </summary>
+    public void RestoreSnapshot(OreoObjectPackSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        if (snapshot.StoreStates.Length != _stores.Count)
+            throw new InvalidOperationException("The object extension snapshot does not match this host's registered stores.");
+        for (var i = 0; i < _stores.Count; i++)
+            _stores[i].RestoreState(snapshot.StoreStates[i]);
+        _timelineFrame = snapshot.TimelineFrame;
+        _hasTimelineFrame = snapshot.HasTimelineFrame;
+        _committedFrame = snapshot.CommittedFrame;
+        _hasCommittedFrame = snapshot.HasCommittedFrame;
+        _awaitingRestoredTimeline = snapshot.AwaitingRestoredTimeline;
+        _epochSeed = snapshot.EpochSeed;
+        _hasEpochSeed = snapshot.HasEpochSeed;
+    }
+
     private void ClearStores()
     {
         for (var i = 0; i < _stores.Count; i++)
@@ -630,7 +706,13 @@ public sealed class OreoObjectPackHost
     /// Round 57 (QA M4): loading is atomic and strictly validated. Every type
     /// block is parsed into staging storage first (including each entry's
     /// generated fields and trailing-byte check); the live stores are swapped
-    /// only after the whole section has been accepted. Any malformed input
+    /// only after the whole section has been accepted. Round 59 (QA F1): outer
+    /// envelope rollback is handled by the generated loader through
+    /// <see cref="CaptureSnapshot"/> /
+    /// <see cref="RestoreSnapshot"/> around this call; a rejection performed by
+    /// the engine after this method returned success (for example a snapshot
+    /// resource check) is outside this host's transaction and remains an
+    /// engine-side boundary. Any malformed input
     /// (bad/truncated header, count/type/version/schema mismatch, unknown or
     /// duplicate type, negative/overlarge entry count, handle 0, duplicate
     /// handle, invalid LastType/LastOwner reference, negative/overlarge/truncated
@@ -808,6 +890,11 @@ public sealed class OreoObjectPackHost
         }
 
         private readonly Dictionary<ulong, Entry> _entries = new();
+        private sealed class StoreState
+        {
+            public Dictionary<ulong, Entry> Entries = new();
+            public Dictionary<ulong, int> UnconfirmedSweeps = new();
+        }
 
         // Round 58 (QA m1): a FrameEnd sweep that cannot get a definitive
         // existence answer from a host that HAS the SubjectExists callback
@@ -1213,10 +1300,53 @@ public sealed class OreoObjectPackHost
         public void CommitState(object parsed)
         {
             var entries = (Dictionary<ulong, Entry>)parsed;
+            ReplaceEntries(entries, null);
+        }
+
+        public object CaptureState()
+        {
+            var state = new StoreState();
+            foreach (var pair in _entries)
+            {
+                state.Entries.Add(pair.Key, new Entry
+                {
+                    Instance = pair.Value.Instance,
+                    LastType = pair.Value.LastType,
+                    LastOwner = pair.Value.LastOwner,
+                });
+            }
+            foreach (var pair in _unconfirmedSweeps)
+                state.UnconfirmedSweeps.Add(pair.Key, pair.Value);
+            return state;
+        }
+
+        public void RestoreState(object captured)
+        {
+            var state = (StoreState)captured;
+            var entries = new Dictionary<ulong, Entry>(state.Entries.Count);
+            foreach (var pair in state.Entries)
+            {
+                entries.Add(pair.Key, new Entry
+                {
+                    Instance = pair.Value.Instance,
+                    LastType = pair.Value.LastType,
+                    LastOwner = pair.Value.LastOwner,
+                });
+            }
+            ReplaceEntries(entries, state.UnconfirmedSweeps);
+        }
+
+        private void ReplaceEntries(Dictionary<ulong, Entry> entries, Dictionary<ulong, int>? sweeps)
+        {
             _entries.Clear();
             _unconfirmedSweeps.Clear();
             foreach (var pair in entries)
                 _entries.Add(pair.Key, pair.Value);
+            if (sweeps != null)
+            {
+                foreach (var pair in sweeps)
+                    _unconfirmedSweeps.Add(pair.Key, pair.Value);
+            }
         }
 
         public void Clear()
