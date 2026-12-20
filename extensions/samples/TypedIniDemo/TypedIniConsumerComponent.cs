@@ -28,6 +28,14 @@ namespace TypedIniDemo;
 /// structured fields and message, checks that repeated reads throw the exact
 /// same message, and pays 1,000 credits (or the 1,000,000 sentinel when the
 /// diagnostic contract is violated).
+///
+/// Round 62: typed configuration caches belong to one rules/scenario epoch.
+/// The generated pack reset export clears the registry caches on a new epoch
+/// (new match or snapshot/load adoption) while keeping the registration, so
+/// the next read re-parses from the current Host and intentionally returns a
+/// new instance for the same type hash. The audit dictionaries below are
+/// cleared whenever OreoTypeExtensionRegistry.Epoch changes: identity is
+/// required per epoch, not across an intentional invalidation boundary.
 /// </summary>
 [OreoExtension(Id = "demo.typed.ini.consumer", Version = "1.0.0", Schema = 1)]
 [OreoHookBinding(OreoAbi.HookTechnoUpdate)]
@@ -45,6 +53,7 @@ public partial class TypedIniConsumerComponent : OreoExtensionBase
     // managed-side audit memory used by the cache-identity assertions.
     private readonly Dictionary<ulong, MyTechnoTypeExt> _configByHash = new();
     private readonly Dictionary<ulong, string> _errorMessageByHash = new();
+    private long _cacheEpoch = long.MinValue;
 
     public override void OnRegister(ExtensionContext context)
     {
@@ -55,6 +64,18 @@ public partial class TypedIniConsumerComponent : OreoExtensionBase
     {
         var ctx = _context;
         if (ctx == null) return;
+        // Round 62: a scenario/rules epoch reset clears the registry cache while
+        // keeping registrations. Drop the per-epoch identity/diagnostic audit
+        // state before checking the freshly parsed instances; within one epoch
+        // the same hash must still return the identical cached instance and
+        // repeated invalid reads must still throw the identical message.
+        var registryEpoch = OreoTypeExtensionRegistry.Epoch;
+        if (registryEpoch != _cacheEpoch)
+        {
+            _cacheEpoch = registryEpoch;
+            _configByHash.Clear();
+            _errorMessageByHash.Clear();
+        }
         var tank = ctx.Techno(call.Subject);
         var hash = tank.TypeNameHash;
         try

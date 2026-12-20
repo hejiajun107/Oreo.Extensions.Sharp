@@ -678,6 +678,10 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("        private static ExtensionContext? _objectCtx;");
         }
         sb.AppendLine("        private static IntPtr _descriptor;");
+        // Round 62 (QA F6 / Round 55 M2 residual): last engine scenario epoch
+        // observed through the optional `oreo_ext_on_scenario_epoch` export.
+        // 0 means "no epoch notified yet"; the engine's epoch starts at 1.
+        sb.AppendLine("        private static ulong _lastScenarioEpoch;");
         sb.AppendLine("        private static readonly string[] _ids = new string[] { " + string.Join(", ", ids.Select(i => "\"" + Escape(i) + "\"")) + " };");
         sb.AppendLine("        private static readonly string[] _versions = new string[] { " + string.Join(", ", versions.Select(v => "\"" + Escape(v) + "\"")) + " };");
         sb.AppendLine("        private static readonly int[] _schemas = new int[] { " + string.Join(", ", schemas) + " };");
@@ -723,6 +727,45 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         }
         sb.AppendLine("                default: return 1;");
         sb.AppendLine("            }");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+
+        // Round 62 (P1-2 / QA F6): optional additive runtime export. The
+        // engine resolves `oreo_ext_on_scenario_epoch` optionally at load time
+        // (no HostApi/OreoHookCall/descriptor change). On a new epoch it makes
+        // the pack's state match a fresh scenario deterministically, before
+        // any hook of the new match can run, instead of relying on the
+        // Round 57 observed-heuristic fallback (frame rollback / seed change /
+        // vanished subject / repeated FrameEnd). Legacy engines never call it;
+        // legacy packs never export it and keep the heuristic.
+        // Round 62 F7: bit 63 (`RestoreFlag`) marks a state restore/adoption
+        // (engine `restore_scenario_state`) rather than a fresh scenario. OEXT
+        // stores/timeline and auto-script managers still clear before restored
+        // bytes are installed, but typed-INI configuration caches are NOT
+        // invalidated on restore: R57 requires cached TypeExt instances to
+        // keep identity across save/load/respawn within a match. A fresh
+        // scenario epoch (flag clear) still calls OnScenarioEpoch so a new
+        // rules set re-reads INI values.
+        sb.AppendLine("        [UnmanagedCallersOnly(EntryPoint = \"oreo_ext_on_scenario_epoch\", CallConvs = new Type[] { typeof(CallConvCdecl) })]");
+        sb.AppendLine("        public static int OreoExtOnScenarioEpoch(ulong epoch)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            try");
+        sb.AppendLine("            {");
+        sb.AppendLine("                const ulong RestoreFlag = 0x8000000000000000UL;");
+        sb.AppendLine("                bool restore = (epoch & RestoreFlag) != 0;");
+        sb.AppendLine("                ulong scenarioEpoch = epoch & ~RestoreFlag;");
+        sb.AppendLine("                if (scenarioEpoch == 0 || epoch == _lastScenarioEpoch) return 0;");
+        sb.AppendLine("                _lastScenarioEpoch = epoch;");
+        sb.AppendLine("                if (_components == null) return 0;");
+        if (hasObjectExtensions)
+            sb.AppendLine("                _objectHost!.ResetForScenario();");
+        if (autoHost)
+            sb.AppendLine("                global::Oreo.Extensions.OreoAutoScriptHost.ResetState();");
+        if (hasTypeExtensions)
+            sb.AppendLine("                if (!restore) global::Oreo.Extensions.OreoTypeExtensionRegistry.OnScenarioEpoch(scenarioEpoch);");
+        sb.AppendLine("                return 0;");
+        sb.AppendLine("            }");
+        sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");
         sb.AppendLine("        }");
         sb.AppendLine();
 
@@ -1370,6 +1413,7 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("        public static int SaveState(long writer) => ((delegate* unmanaged[Cdecl]<OreoStateWriter*, int>)&OreoRuntimeExports.OreoExtSaveState)((OreoStateWriter*)writer);");
         sb.AppendLine("        public static int LoadState(long data, long len) => ((delegate* unmanaged[Cdecl]<byte*, nuint, int>)&OreoRuntimeExports.OreoExtLoadState)((byte*)data, (nuint)len);");
         sb.AppendLine("        public static int AcceptsSubject(uint hookId, ulong typeNameHash) => ((delegate* unmanaged[Cdecl]<uint, ulong, int>)&OreoRuntimeExports.OreoExtAcceptsSubject)(hookId, typeNameHash);");
+        sb.AppendLine("        public static int OnScenarioEpoch(ulong epoch) => ((delegate* unmanaged[Cdecl]<ulong, int>)&OreoRuntimeExports.OreoExtOnScenarioEpoch)(epoch);");
         sb.AppendLine("    }");
         sb.AppendLine("}");
     }

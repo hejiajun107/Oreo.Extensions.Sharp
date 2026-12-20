@@ -66,6 +66,18 @@ public sealed partial class OreoExtensionGenerator
         Boolean,
         String,
         Enum,
+        Flags,
+        NullableInt32,
+        NullableUInt32,
+        NullableInt64,
+        NullableUInt64,
+        NullableSingle,
+        NullableDouble,
+        NullableBoolean,
+        NullableEnum,
+        NullableFlags,
+        Int32Array,
+        StringArray,
     }
 
     private sealed class IniPropertySpec
@@ -161,16 +173,104 @@ public sealed partial class OreoExtensionGenerator
             case SpecialType.System_Single: kind = IniValueKind.Single; return true;
             case SpecialType.System_Double: kind = IniValueKind.Double; return true;
             case SpecialType.System_Boolean: kind = IniValueKind.Boolean; return true;
-            case SpecialType.System_String: kind = IniValueKind.String; return true;
+            // Round 62: nullable reference-type annotations are not supported
+            // for string (missing/empty values use Default, never null); reject
+            // string? explicitly instead of silently treating it as string.
+            case SpecialType.System_String:
+                if (type.NullableAnnotation == NullableAnnotation.Annotated) break;
+                kind = IniValueKind.String;
+                return true;
         }
         if (type.TypeKind == TypeKind.Enum && type is INamedTypeSymbol namedEnum)
         {
             enumType = namedEnum;
-            kind = IniValueKind.Enum;
+            kind = HasFlagsAttribute(namedEnum) ? IniValueKind.Flags : IniValueKind.Enum;
             return true;
+        }
+        // Round 62: nullable value types (int?, uint?, long?, ulong?, float?,
+        // double?, bool?, enum?, [Flags] enum?).
+        if (type is INamedTypeSymbol nullable
+            && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T
+            && nullable.TypeArguments.Length == 1)
+        {
+            var inner = nullable.TypeArguments[0];
+            switch (inner.SpecialType)
+            {
+                case SpecialType.System_Int32: kind = IniValueKind.NullableInt32; return true;
+                case SpecialType.System_UInt32: kind = IniValueKind.NullableUInt32; return true;
+                case SpecialType.System_Int64: kind = IniValueKind.NullableInt64; return true;
+                case SpecialType.System_UInt64: kind = IniValueKind.NullableUInt64; return true;
+                case SpecialType.System_Single: kind = IniValueKind.NullableSingle; return true;
+                case SpecialType.System_Double: kind = IniValueKind.NullableDouble; return true;
+                case SpecialType.System_Boolean: kind = IniValueKind.NullableBoolean; return true;
+            }
+            if (inner.TypeKind == TypeKind.Enum && inner is INamedTypeSymbol innerEnum)
+            {
+                enumType = innerEnum;
+                kind = HasFlagsAttribute(innerEnum) ? IniValueKind.NullableFlags : IniValueKind.NullableEnum;
+                return true;
+            }
+            kind = default;
+            return false;
+        }
+        // Round 62: bounded comma-separated collections (int[] / string[]).
+        if (type is IArrayTypeSymbol array && array.Rank == 1 && array.NullableAnnotation != NullableAnnotation.Annotated)
+        {
+            if (array.ElementType.SpecialType == SpecialType.System_Int32)
+            {
+                kind = IniValueKind.Int32Array;
+                return true;
+            }
+            if (array.ElementType.SpecialType == SpecialType.System_String
+                && array.ElementType.NullableAnnotation != NullableAnnotation.Annotated)
+            {
+                kind = IniValueKind.StringArray;
+                return true;
+            }
         }
         kind = default;
         return false;
+    }
+
+    private static bool HasFlagsAttribute(INamedTypeSymbol enumType)
+    {
+        foreach (var attribute in enumType.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() == "System.FlagsAttribute")
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Maximum number of comma-separated collection items; mirrored by the SDK reader constant.</summary>
+    private const int MaxCollectionItems = 64;
+
+    private static IniValueKind? NullableNumericBaseKind(IniValueKind kind)
+    {
+        return kind switch
+        {
+            IniValueKind.NullableInt32 => IniValueKind.Int32,
+            IniValueKind.NullableUInt32 => IniValueKind.UInt32,
+            IniValueKind.NullableInt64 => IniValueKind.Int64,
+            IniValueKind.NullableUInt64 => IniValueKind.UInt64,
+            IniValueKind.NullableSingle => IniValueKind.Single,
+            IniValueKind.NullableDouble => IniValueKind.Double,
+            _ => null,
+        };
+    }
+
+    private static string NullableCastType(IniValueKind baseKind)
+    {
+        return baseKind switch
+        {
+            IniValueKind.Int32 => "int",
+            IniValueKind.UInt32 => "uint",
+            IniValueKind.Int64 => "long",
+            IniValueKind.UInt64 => "ulong",
+            IniValueKind.Single => "float",
+            IniValueKind.Double => "double",
+            _ => throw new InvalidOperationException("not a nullable numeric INI kind"),
+        };
     }
 
     private static bool IsIntegralConstantValue(object? value)
@@ -219,9 +319,141 @@ public sealed partial class OreoExtensionGenerator
     private static bool IsNumericKind(IniValueKind kind) => kind switch
     {
         IniValueKind.Int32 or IniValueKind.UInt32 or IniValueKind.Int64 or IniValueKind.UInt64
-            or IniValueKind.Single or IniValueKind.Double => true,
+            or IniValueKind.Single or IniValueKind.Double
+            or IniValueKind.NullableInt32 or IniValueKind.NullableUInt32 or IniValueKind.NullableInt64
+            or IniValueKind.NullableUInt64 or IniValueKind.NullableSingle or IniValueKind.NullableDouble => true,
         _ => false,
     };
+
+    private static ulong EnumConstantBits(object? value)
+    {
+        return value switch
+        {
+            sbyte s => unchecked((ulong)s),
+            byte b => b,
+            short h => unchecked((ulong)h),
+            ushort u => u,
+            int i => unchecked((ulong)i),
+            uint w => w,
+            long l => unchecked((ulong)l),
+            ulong ul => ul,
+            _ => 0UL,
+        };
+    }
+
+    /// <summary>
+    /// Round 62: a [Flags] default may be any named member constant or any
+    /// combination whose bits are all covered by defined members of the enum.
+    /// Non-flags enums keep requiring a single defined member.
+    /// </summary>
+    private static bool IsSubsetOfDefinedFlags(INamedTypeSymbol enumType, object? value)
+    {
+        if (!IsIntegralConstantValue(value)) return false;
+        ulong defined = 0;
+        foreach (var member in enumType.GetMembers().OfType<IFieldSymbol>())
+        {
+            if (member.IsConst && member.HasConstantValue)
+                defined |= EnumConstantBits(member.ConstantValue);
+        }
+        var bits = EnumConstantBits(value);
+        return (bits & ~defined) == 0;
+    }
+
+    /// <summary>
+    /// Emits a compile-time enum constant that has no single named member
+    /// (a [Flags] combination) as an explicit cast of its underlying value.
+    /// </summary>
+    private static string FormatEnumCombinationExpression(string enumTypeDisplay, INamedTypeSymbol enumType, object value)
+    {
+        var invariant = CultureInfo.InvariantCulture;
+        var underlying = enumType.EnumUnderlyingType?.SpecialType ?? SpecialType.System_Int32;
+        string literal;
+        switch (underlying)
+        {
+            case SpecialType.System_SByte:
+                var sb = Convert.ToSByte(value, invariant);
+                literal = "unchecked((" + enumTypeDisplay + ")(sbyte)" + sb.ToString(invariant) + ")";
+                return literal;
+            case SpecialType.System_Byte:
+                literal = "unchecked((" + enumTypeDisplay + ")(byte)" + Convert.ToByte(value, invariant).ToString(invariant) + ")";
+                return literal;
+            case SpecialType.System_Int16:
+                literal = "unchecked((" + enumTypeDisplay + ")(short)" + Convert.ToInt16(value, invariant).ToString(invariant) + ")";
+                return literal;
+            case SpecialType.System_UInt16:
+                literal = "unchecked((" + enumTypeDisplay + ")(ushort)" + Convert.ToUInt16(value, invariant).ToString(invariant) + ")";
+                return literal;
+            case SpecialType.System_UInt32:
+                literal = "unchecked((" + enumTypeDisplay + ")(uint)" + Convert.ToUInt32(value, invariant).ToString(invariant) + "u)";
+                return literal;
+            case SpecialType.System_Int64:
+                var l = Convert.ToInt64(value, invariant);
+                literal = "unchecked((" + enumTypeDisplay + ")(long)" + (l == long.MinValue ? "long.MinValue" : l.ToString(invariant) + "L") + ")";
+                return literal;
+            case SpecialType.System_UInt64:
+                literal = "unchecked((" + enumTypeDisplay + ")(ulong)" + Convert.ToUInt64(value, invariant).ToString(invariant) + "UL)";
+                return literal;
+            default:
+                var i = Convert.ToInt32(value, invariant);
+                literal = "unchecked((" + enumTypeDisplay + ")(int)" + (i == int.MinValue ? "int.MinValue" : i.ToString(invariant)) + ")";
+                return literal;
+        }
+    }
+
+    private static bool TryParseInt32List(string raw, out int[] values, out string error)
+    {
+        values = Array.Empty<int>();
+        error = "";
+        var tokens = raw.Split(',');
+        if (tokens.Length > MaxCollectionItems)
+        {
+            error = $"expected at most {MaxCollectionItems} comma-separated Int32 values, got {tokens.Length}";
+            return false;
+        }
+        var parsed = new int[tokens.Length];
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i].Trim();
+            if (token.Length == 0)
+            {
+                error = $"expected comma-separated decimal Int32 values (invariant culture); element {i + 1} is empty";
+                return false;
+            }
+            if (!int.TryParse(token, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value))
+            {
+                error = $"expected comma-separated decimal Int32 values (invariant culture); element {i + 1} '{token}' is not a decimal Int32";
+                return false;
+            }
+            parsed[i] = value;
+        }
+        values = parsed;
+        return true;
+    }
+
+    private static bool TryParseStringList(string raw, out string[] values, out string error)
+    {
+        values = Array.Empty<string>();
+        error = "";
+        var tokens = raw.Split(',');
+        if (tokens.Length > MaxCollectionItems)
+        {
+            error = $"expected at most {MaxCollectionItems} comma-separated string values, got {tokens.Length}";
+            return false;
+        }
+        var parsed = new string[tokens.Length];
+        for (var i = 0; i < tokens.Length; i++)
+        {
+            var token = tokens[i].Trim();
+            if (token.Length == 0)
+            {
+                error = $"expected comma-separated non-empty string values; element {i + 1} is empty";
+                return false;
+            }
+            parsed[i] = token;
+        }
+        values = parsed;
+        return true;
+    }
 
     /// <summary>
     /// Converts a Roslyn attribute constant to the canonical CLR value of the
@@ -545,7 +777,7 @@ public sealed partial class OreoExtensionGenerator
         {
             var typeDisplay = (member is IPropertySymbol p2 ? p2.Type : ((IFieldSymbol)member).Type).ToDisplayString();
             return MemberInvalid(
-                $"unsupported member type '{typeDisplay}'; supported types are int, uint, long, ulong, float, double, bool, string and enums (non-nullable, not flags combinations)");
+                $"unsupported member type '{typeDisplay}'; supported types are int, uint, long, ulong, float, double, bool, string, enums (including [Flags]), their nullable value-type forms (int?, uint?, long?, ulong?, float?, double?, bool?, enum?, [Flags] enum?) and int[]/string[] (comma-separated, at most {MaxCollectionItems} items)");
         }
 
         var keyArgument = iniData.ConstructorArguments.Length > 0 ? iniData.ConstructorArguments[0].Value as string : null;
@@ -567,13 +799,18 @@ public sealed partial class OreoExtensionGenerator
         var result = new IniPropertySpec { PropertyName = memberName, Key = key, Kind = kind };
         var numeric = IsNumericKind(kind);
         if (!numeric && (hasMin || hasMax))
-            return OptionInvalid(hasMin ? "Min" : "Max", "Min/Max are only supported on numeric member types (int, uint, long, ulong, float, double)");
+            return OptionInvalid(hasMin ? "Min" : "Max", "Min/Max are only supported on numeric member types (int, uint, long, ulong, float, double and their nullable forms)");
 
-        // Resolve the default value.
-        if (kind == IniValueKind.Enum)
+        // Round 62: [Flags] enums accept one or more defined member names
+        // separated by ',' or '|'. Plain enums keep the Round 59 QA F2 single
+        // member name rule (combinations/numeric spellings rejected).
+        if (kind == IniValueKind.Enum || kind == IniValueKind.Flags)
         {
             var targetEnum = enumType!;
+            var isFlags = kind == IniValueKind.Flags;
+            var enumTypeDisplay = targetEnum.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             IFieldSymbol? chosen = null;
+            string defaultExpression;
             if (hasDefault)
             {
                 if (defaultConstant.Kind != TypedConstantKind.Enum
@@ -590,8 +827,22 @@ public sealed partial class OreoExtensionGenerator
                         break;
                     }
                 }
-                if (chosen == null)
-                    return OptionInvalid("Default", $"Default value is not a defined member of enum '{targetEnum.ToDisplayString()}'");
+                if (chosen != null)
+                {
+                    defaultExpression = enumTypeDisplay + "." + chosen.Name;
+                }
+                else if (isFlags && IsSubsetOfDefinedFlags(targetEnum, defaultConstant.Value))
+                {
+                    // A [Flags] combination that has no single named member:
+                    // every set bit must be covered by a defined member.
+                    defaultExpression = FormatEnumCombinationExpression(enumTypeDisplay, targetEnum, defaultConstant.Value!);
+                }
+                else
+                {
+                    return OptionInvalid("Default", isFlags
+                        ? $"Default value is not a defined member or a combination of defined flags of enum '{targetEnum.ToDisplayString()}'"
+                        : $"Default value is not a defined member of enum '{targetEnum.ToDisplayString()}'");
+                }
             }
             else
             {
@@ -605,18 +856,67 @@ public sealed partial class OreoExtensionGenerator
                 }
                 if (chosen == null)
                     return OptionInvalid("Default", $"enum member type '{targetEnum.ToDisplayString()}' has no member with underlying value 0; specify Default explicitly");
+                defaultExpression = enumTypeDisplay + "." + chosen.Name;
             }
-            var enumTypeDisplay = targetEnum.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
             result.EnumType = enumTypeDisplay;
-            result.ReaderExpression = "reader.ReadEnum<" + enumTypeDisplay + ">("
+            var enumReaderMethod = isFlags ? "ReadFlags" : "ReadEnum";
+            result.ReaderExpression = "reader." + enumReaderMethod + "<" + enumTypeDisplay + ">("
                 + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", "
-                + enumTypeDisplay + "." + chosen.Name + ")";
+                + defaultExpression + ")";
             spec = result;
             return true;
         }
 
-        if (kind == IniValueKind.Boolean)
+        // Round 62: nullable enums / nullable [Flags] enums. Missing returns
+        // the nullable default (null unless a non-null Default was declared).
+        if (kind == IniValueKind.NullableEnum || kind == IniValueKind.NullableFlags)
         {
+            var targetEnum = enumType!;
+            var isFlags = kind == IniValueKind.NullableFlags;
+            var enumTypeDisplay = targetEnum.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            string innerDefault;
+            if (hasDefault)
+            {
+                if (defaultConstant.Kind != TypedConstantKind.Enum
+                    || !SymbolEqualityComparer.Default.Equals(defaultConstant.Type, targetEnum))
+                {
+                    return OptionInvalid("Default", $"Default for nullable enum member type '{targetEnum.ToDisplayString()}?' must be one of its members");
+                }
+                IFieldSymbol? chosen = null;
+                foreach (var candidate in targetEnum.GetMembers().OfType<IFieldSymbol>())
+                {
+                    if (!candidate.IsConst || !candidate.HasConstantValue) continue;
+                    if (Equals(candidate.ConstantValue, defaultConstant.Value))
+                    {
+                        chosen = candidate;
+                        break;
+                    }
+                }
+                if (chosen != null)
+                    innerDefault = enumTypeDisplay + "." + chosen.Name;
+                else if (isFlags && IsSubsetOfDefinedFlags(targetEnum, defaultConstant.Value))
+                    innerDefault = FormatEnumCombinationExpression(enumTypeDisplay, targetEnum, defaultConstant.Value!);
+                else
+                    return OptionInvalid("Default", isFlags
+                        ? $"Default value is not a defined member or a combination of defined flags of enum '{targetEnum.ToDisplayString()}'"
+                        : $"Default value is not a defined member of enum '{targetEnum.ToDisplayString()}'");
+                result.EnumType = enumTypeDisplay;
+                result.ReaderExpression = "reader." + (isFlags ? "ReadNullableFlags" : "ReadNullableEnum") + "<" + enumTypeDisplay + ">("
+                    + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", (" + enumTypeDisplay + "?)" + innerDefault + ")";
+            }
+            else
+            {
+                result.EnumType = enumTypeDisplay;
+                result.ReaderExpression = "reader." + (isFlags ? "ReadNullableFlags" : "ReadNullableEnum") + "<" + enumTypeDisplay + ">("
+                    + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", (" + enumTypeDisplay + "?)null)";
+            }
+            spec = result;
+            return true;
+        }
+
+        if (kind == IniValueKind.Boolean || kind == IniValueKind.NullableBoolean)
+        {
+            var nullable = kind == IniValueKind.NullableBoolean;
             var defaultBool = false;
             if (hasDefault)
             {
@@ -624,7 +924,15 @@ public sealed partial class OreoExtensionGenerator
                     return OptionInvalid("Default", "Default for a bool member must be true or false");
                 defaultBool = flag;
             }
-            result.ReaderExpression = "reader.ReadBoolean(" + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", " + (defaultBool ? "true" : "false") + ")";
+            if (nullable)
+            {
+                var defaultExpression = hasDefault ? "(bool?)" + (defaultBool ? "true" : "false") : "(bool?)null";
+                result.ReaderExpression = "reader.ReadNullableBoolean(" + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", " + defaultExpression + ")";
+            }
+            else
+            {
+                result.ReaderExpression = "reader.ReadBoolean(" + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", " + (defaultBool ? "true" : "false") + ")";
+            }
             spec = result;
             return true;
         }
@@ -639,6 +947,163 @@ public sealed partial class OreoExtensionGenerator
                 defaultString = text;
             }
             result.ReaderExpression = "reader.ReadString(" + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", " + IniStringLiteral(defaultString) + ")";
+            spec = result;
+            return true;
+        }
+
+        // Round 62: bounded comma-separated collections. Default is a raw
+        // comma-separated string constant (validated here with exactly the
+        // reader's grammar) or omitted (empty array for missing/empty keys).
+        if (kind == IniValueKind.Int32Array || kind == IniValueKind.StringArray)
+        {
+            var isInts = kind == IniValueKind.Int32Array;
+            string defaultLiteral;
+            if (hasDefault)
+            {
+                if (defaultConstant.Kind == TypedConstantKind.Array)
+                {
+                    // Round 62: C# also permits a one-dimensional array constant
+                    // for the object-typed Default named argument, e.g.
+                    // Default = new[] { 1, 2 } or new[] { "a", "b" }.
+                    var elements = defaultConstant.Values;
+                    if (isInts)
+                    {
+                        var elementType = (defaultConstant.Type as IArrayTypeSymbol)?.ElementType.SpecialType;
+                        if (elementType != SpecialType.System_Int32)
+                            return OptionInvalid("Default", "array Default for an int[] member must be an Int32[] constant (for example new[] { 1, 2 })");
+                        var parsed = new int[elements.Length];
+                        for (var i = 0; i < elements.Length; i++)
+                        {
+                            if (elements[i].Kind != TypedConstantKind.Primitive || !(elements[i].Value is int item))
+                                return OptionInvalid("Default", $"array Default for an int[] member must contain only Int32 constants; element {i + 1} is not an Int32");
+                            parsed[i] = item;
+                        }
+                        defaultLiteral = parsed.Length == 0
+                            ? "new int[0]"
+                            : "new int[] { " + string.Join(", ", parsed.Select(v => v.ToString(CultureInfo.InvariantCulture))) + " }";
+                    }
+                    else
+                    {
+                        var elementType = (defaultConstant.Type as IArrayTypeSymbol)?.ElementType.SpecialType;
+                        if (elementType != SpecialType.System_String)
+                            return OptionInvalid("Default", "array Default for a string[] member must be a String[] constant (for example new[] { \"a\", \"b\" })");
+                        var parsed = new string[elements.Length];
+                        for (var i = 0; i < elements.Length; i++)
+                        {
+                            if (elements[i].Kind != TypedConstantKind.Primitive || !(elements[i].Value is string item) || item.Length == 0)
+                                return OptionInvalid("Default", $"array Default for a string[] member must contain only non-empty string constants; element {i + 1} is invalid");
+                            parsed[i] = item;
+                        }
+                        defaultLiteral = parsed.Length == 0
+                            ? "new string[0]"
+                            : "new string[] { " + string.Join(", ", parsed.Select(IniStringLiteral)) + " }";
+                    }
+                }
+                else
+                {
+                    if (defaultConstant.Kind != TypedConstantKind.Primitive || !(defaultConstant.Value is string defaultText))
+                        return OptionInvalid("Default", isInts
+                            ? "Default for an int[] member must be a string constant containing comma-separated decimal Int32 values, or an Int32[] array constant"
+                            : "Default for a string[] member must be a string constant containing comma-separated non-empty string values, or a String[] array constant");
+                    var rawDefault = defaultText;
+                    if (isInts)
+                    {
+                        if (rawDefault.Length == 0)
+                        {
+                            defaultLiteral = "new int[0]";
+                        }
+                        else
+                        {
+                            if (!TryParseInt32List(rawDefault, out var defaultInts, out var defaultError))
+                                return OptionInvalid("Default", defaultError);
+                            defaultLiteral = "new int[] { " + string.Join(", ", defaultInts.Select(v => v.ToString(CultureInfo.InvariantCulture))) + " }";
+                        }
+                    }
+                    else
+                    {
+                        if (rawDefault.Length == 0)
+                        {
+                            defaultLiteral = "new string[0]";
+                        }
+                        else
+                        {
+                            if (!TryParseStringList(rawDefault, out var defaultStrings, out var defaultError))
+                                return OptionInvalid("Default", defaultError);
+                            defaultLiteral = "new string[] { " + string.Join(", ", defaultStrings.Select(IniStringLiteral)) + " }";
+                        }
+                    }
+                }
+            }
+            else
+            {
+                defaultLiteral = isInts ? "new int[0]" : "new string[0]";
+            }
+            if (isInts)
+            {
+                result.ReaderExpression = "reader.ReadInt32Array(" + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", "
+                    + defaultLiteral + ", global::Oreo.Extensions.OreoTypeExtensionReader.MaxCollectionItems)";
+            }
+            else
+            {
+                result.ReaderExpression = "reader.ReadStringArray(" + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", "
+                    + defaultLiteral + ", global::Oreo.Extensions.OreoTypeExtensionReader.MaxCollectionItems)";
+            }
+            spec = result;
+            return true;
+        }
+
+        // Round 62: nullable numeric kinds (int?, uint?, long?, ulong?,
+        // float?, double?). Missing returns the nullable default (null unless
+        // a non-null Default was declared); present values use the base
+        // type's conversion, inclusive Min/Max checks and diagnostics.
+        if (NullableNumericBaseKind(kind) is IniValueKind nullableBaseKind)
+        {
+            object? nullableDefault = null;
+            if (hasDefault)
+            {
+                if (!TryConvertNumericConstant(defaultConstant, nullableBaseKind, out var convertedDefault, out var nullableDefaultError))
+                    return OptionInvalid("Default", nullableDefaultError);
+                nullableDefault = convertedDefault;
+            }
+            object nullableMinValue = NumericKindMinimum(nullableBaseKind);
+            object nullableMaxValue = NumericKindMaximum(nullableBaseKind);
+            if (hasMin)
+            {
+                if (!TryConvertNumericConstant(minConstant, nullableBaseKind, out nullableMinValue, out var minError))
+                    return OptionInvalid("Min", minError);
+            }
+            if (hasMax)
+            {
+                if (!TryConvertNumericConstant(maxConstant, nullableBaseKind, out nullableMaxValue, out var maxError))
+                    return OptionInvalid("Max", maxError);
+            }
+            if (CompareNumericValues(nullableBaseKind, nullableMinValue, nullableMaxValue) > 0)
+                return OptionInvalid("Min", $"Min ({FormatNumericLiteral(nullableBaseKind, nullableMinValue)}) is greater than Max ({FormatNumericLiteral(nullableBaseKind, nullableMaxValue)})");
+            if (hasDefault && nullableDefault != null)
+            {
+                if (CompareNumericValues(nullableBaseKind, nullableDefault, nullableMinValue) < 0)
+                    return OptionInvalid("Default", $"Default ({FormatNumericLiteral(nullableBaseKind, nullableDefault)}) is below Min ({FormatNumericLiteral(nullableBaseKind, nullableMinValue)})");
+                if (CompareNumericValues(nullableBaseKind, nullableDefault, nullableMaxValue) > 0)
+                    return OptionInvalid("Default", $"Default ({FormatNumericLiteral(nullableBaseKind, nullableDefault)}) is above Max ({FormatNumericLiteral(nullableBaseKind, nullableMaxValue)})");
+            }
+            var nullableMethod = nullableBaseKind switch
+            {
+                IniValueKind.Int32 => "ReadNullableInt32",
+                IniValueKind.UInt32 => "ReadNullableUInt32",
+                IniValueKind.Int64 => "ReadNullableInt64",
+                IniValueKind.UInt64 => "ReadNullableUInt64",
+                IniValueKind.Single => "ReadNullableSingle",
+                IniValueKind.Double => "ReadNullableDouble",
+                _ => throw new InvalidOperationException("not a nullable numeric INI kind"),
+            };
+            var nullableDefaultExpression = nullableDefault == null
+                ? "null"
+                : "((" + NullableCastType(nullableBaseKind) + "?)" + FormatNumericLiteral(nullableBaseKind, nullableDefault) + ")";
+            result.ReaderExpression = "reader." + nullableMethod + "("
+                + IniStringLiteral(memberName) + ", " + IniStringLiteral(key) + ", "
+                + nullableDefaultExpression + ", "
+                + FormatNumericLiteral(nullableBaseKind, nullableMinValue) + ", "
+                + FormatNumericLiteral(nullableBaseKind, nullableMaxValue) + ")";
             spec = result;
             return true;
         }

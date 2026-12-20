@@ -32,6 +32,13 @@
 //!   is loaded; `oreo_ext_accepts_subject` keeps returning `1` (accept all)
 //!   so the engine falls back to its per-component filter. No export panics
 //!   or dereferences a NULL managed function pointer.
+//! * `oreo_ext_on_scenario_epoch(epoch: u64) -> i32` is an additive optional
+//!   v1 export (Round 62): the engine's scenario-epoch notification is
+//!   forwarded to every managed pack that exports `OreoExtOnScenarioEpoch`.
+//!   Packs that predate the export are skipped (old heuristic fallback), a
+//!   bridge that is not loaded or has no exporting pack returns `0` (nothing
+//!   to reset), and the first non-zero managed status is returned. No
+//!   descriptor, Host API or Hook Call layout changes.
 
 #![allow(clippy::missing_safety_doc)]
 #![allow(unsafe_op_in_unsafe_fn)]
@@ -56,6 +63,8 @@ type DispatchFn = unsafe extern "C" fn(*mut OreoHookCall) -> i32;
 type SaveStateFn = unsafe extern "C" fn(*mut OreoStateWriter) -> i32;
 type LoadStateFn = unsafe extern "C" fn(*const u8, usize) -> i32;
 type AcceptsSubjectFn = unsafe extern "C" fn(u32, u64) -> i32;
+/// Optional additive managed export (Round 62): `OreoExtOnScenarioEpoch(ulong)`.
+type ScenarioEpochFn = unsafe extern "C" fn(u64) -> i32;
 
 struct ManagedPack {
     describe: DescribeFn,
@@ -67,6 +76,9 @@ struct ManagedPack {
     /// Optional runtime-level subject filter (newer packs); `None` keeps the
     /// old per-component filtering behavior.
     accepts_subject: Option<AcceptsSubjectFn>,
+    /// Optional scenario-epoch reset (Round 62); `None` for older managed
+    /// packs, which keep their generated observed-heuristic fallback.
+    scenario_epoch: Option<ScenarioEpochFn>,
 }
 
 /// Wrapper that lets the immutable raw-pointer sentinel descriptor live in a
@@ -235,6 +247,23 @@ impl Bridge {
             }
         }
         0
+    }
+
+    /// Round 62: forward one scenario epoch to every managed pack that exports
+    /// `OreoExtOnScenarioEpoch`. Older packs are skipped (heuristic fallback),
+    /// never rejected. Returns the first non-zero managed status, or 0 when
+    /// every exporting pack accepted the notification / none exported it.
+    fn scenario_epoch(&self, epoch: u64) -> i32 {
+        let mut status = 0;
+        for pack in &self.packs {
+            if let Some(notify) = pack.scenario_epoch {
+                let current = unsafe { notify(epoch) };
+                if current != 0 && status == 0 {
+                    status = current;
+                }
+            }
+        }
+        status
     }
 }
 
@@ -477,6 +506,28 @@ fn load_bridge() -> Result<Bridge, String> {
             } else {
                 None
             };
+            // Round 62: optional additive epoch-reset export. Older managed
+            // packs do not export it; the bridge still loads and the engine
+            // keeps the historical heuristic behavior for them.
+            let optional_epoch_wide = wide(std::ffi::OsStr::new("OreoExtOnScenarioEpoch"));
+            let mut optional_epoch_ptr: *mut c_void = std::ptr::null_mut();
+            let optional_epoch_status = unsafe {
+                load_assembly(
+                    pack_wide.as_ptr(),
+                    type_wide.as_ptr(),
+                    optional_epoch_wide.as_ptr(),
+                    unmanaged_marker,
+                    std::ptr::null_mut(),
+                    &mut optional_epoch_ptr,
+                )
+            };
+            let scenario_epoch = if optional_epoch_status == 0 && !optional_epoch_ptr.is_null() {
+                Some(unsafe {
+                    std::mem::transmute::<*mut c_void, ScenarioEpochFn>(optional_epoch_ptr)
+                })
+            } else {
+                None
+            };
             let managed = ManagedPack {
                 describe: unsafe { std::mem::transmute(pointers[0]) },
                 initialize: unsafe { std::mem::transmute(pointers[1]) },
@@ -485,6 +536,7 @@ fn load_bridge() -> Result<Bridge, String> {
                 save_state: unsafe { std::mem::transmute(pointers[4]) },
                 load_state: unsafe { std::mem::transmute(pointers[5]) },
                 accepts_subject,
+                scenario_epoch,
             };
             let descriptor = unsafe { (managed.describe)() };
             if descriptor.is_null() {
@@ -849,6 +901,17 @@ pub extern "C" fn oreo_ext_accepts_subject(hook_id: u32, type_name_hash: u64) ->
     with_bridge(|bridge| bridge.accepts_subject(hook_id, type_name_hash), 1)
 }
 
+/// Additive optional v1 export (Round 62, QA F6): forward the engine's
+/// monotonic scenario epoch to the managed packs that export
+/// `OreoExtOnScenarioEpoch`. Returns 0 when the bridge is not loaded, when no
+/// managed pack exports the handler (older packs keep the observed-heuristic
+/// fallback) or when every exporting pack accepted it; returns the first
+/// non-zero managed status otherwise. Never panics or dereferences NULL.
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_on_scenario_epoch(epoch: u64) -> i32 {
+    with_bridge(|bridge| bridge.scenario_epoch(epoch), 0)
+}
+
 #[allow(dead_code)]
 fn _keep_close_referenced(bridge: &Bridge) -> i32 {
     unsafe { (bridge.close)(std::ptr::null_mut()) }
@@ -920,6 +983,14 @@ mod tests {
             save_state: dummy_save_state,
             load_state: dummy_load_state,
             accepts_subject: accepts,
+            scenario_epoch: None,
+        }
+    }
+
+    fn pack_with_epoch(epoch: Option<ScenarioEpochFn>) -> ManagedPack {
+        ManagedPack {
+            scenario_epoch: epoch,
+            ..pack(None)
         }
     }
 
@@ -973,6 +1044,48 @@ mod tests {
             pack(None),
         ]);
         assert_eq!(legacy.accepts_subject(6, 7), 1);
+    }
+
+    /// Round 62: `oreo_ext_on_scenario_epoch` forwards to every managed pack
+    /// that exports the handler, skips legacy packs without it, and reports
+    /// the first non-zero managed status without affecting the other packs.
+    #[test]
+    fn scenario_epoch_forwards_to_exporting_packs_and_skips_legacy_packs() {
+        static SEEN: Mutex<Vec<u64>> = Mutex::new(Vec::new());
+        unsafe extern "C" fn record_epoch(epoch: u64) -> i32 {
+            SEEN.lock().unwrap().push(epoch);
+            0
+        }
+        unsafe extern "C" fn reject_epoch(_epoch: u64) -> i32 {
+            // Any non-zero managed status (8 = OreoStatus.Internal).
+            8
+        }
+        // Older managed packs behind the new bridge: nothing exported, the
+        // notification is a silent no-op (their heuristic remains).
+        let legacy = bridge(vec![pack(None), pack(None)]);
+        assert_eq!(legacy.scenario_epoch(41), 0);
+        // Mixed packs: only the exporting pack is called; older packs skipped.
+        SEEN.lock().unwrap().clear();
+        let mixed = bridge(vec![pack(None), pack_with_epoch(Some(record_epoch))]);
+        assert_eq!(mixed.scenario_epoch(42), 0);
+        assert_eq!(*SEEN.lock().unwrap(), vec![42]);
+        // Multi-pack: every exporting pack receives the same epoch in load
+        // order; a failing handler is reported while later packs still run.
+        SEEN.lock().unwrap().clear();
+        let both = bridge(vec![
+            pack_with_epoch(Some(record_epoch)),
+            pack_with_epoch(Some(record_epoch)),
+        ]);
+        assert_eq!(both.scenario_epoch(43), 0);
+        assert_eq!(*SEEN.lock().unwrap(), vec![43, 43]);
+        SEEN.lock().unwrap().clear();
+        let one_fails = bridge(vec![
+            pack_with_epoch(Some(reject_epoch)),
+            pack_with_epoch(Some(record_epoch)),
+        ]);
+        let status = one_fails.scenario_epoch(44);
+        assert_ne!(status, 0, "managed handler failure is surfaced");
+        assert_eq!(*SEEN.lock().unwrap(), vec![44], "later packs still notified");
     }
 
     #[test]

@@ -143,6 +143,7 @@ public sealed class OreoObjectPackHost
         string Version { get; }
         int Schema { get; }
         int Count { get; }
+        long CallbackFailures { get; }
         bool Contains(ulong handle);
         void OnCreated(ulong handle, ExtensionContext context);
         void OnPut(ulong handle, ExtensionContext context);
@@ -238,6 +239,35 @@ public sealed class OreoObjectPackHost
                 total += _stores[i].Count;
             return total;
         }
+    }
+
+    /// <summary>
+    /// Round 62: total number of object-extension callbacks whose exceptions
+    /// were contained by this host since it was created (diagnostics/tests).
+    /// A contained failure is logged through <see cref="ExtensionContext.Log"/>
+    /// with the extension id, category, handle and hook name, the remaining
+    /// extensions and objects of the hook keep running, and the generated
+    /// relay still reports success to the engine. Fatal runtime errors
+    /// (<see cref="OutOfMemoryException"/>, <see cref="StackOverflowException"/>,
+    /// <see cref="AccessViolationException"/>) are never swallowed.
+    /// </summary>
+    public long CallbackFailureCount
+    {
+        get
+        {
+            long total = 0;
+            for (var i = 0; i < _stores.Count; i++)
+                total += _stores[i].CallbackFailures;
+            return total;
+        }
+    }
+
+    /// <summary>Round 62: contained callback failures for extension <typeparamref name="T"/> only.</summary>
+    public long CallbackFailureCountOf<T>() where T : OreoObjectExtension
+    {
+        if (!_storesByClrType.TryGetValue(typeof(T), out var store))
+            return 0;
+        return store.CallbackFailures;
     }
 
     // Round 58 (QA m7): engine stable object handles are allocated by the
@@ -515,6 +545,29 @@ public sealed class OreoObjectPackHost
         _hasEpochSeed = false;
         _epochSeed = 0;
     }
+
+    /// <summary>
+    /// Round 62 (QA F6 / Round 55 M2 residual): deterministic scenario reset
+    /// driven by the engine's monotonic scenario epoch rather than by observed
+    /// hooks. The generated optional <c>oreo_ext_on_scenario_epoch</c> export
+    /// calls this before any hook of a new real match/scenario can run, so a
+    /// same-seed new match with colliding handles 1..N never receives the
+    /// previous match's instances on tick 0/1, including Anim/Bullet-only
+    /// packs (which never take the Put/Created vanished-subject path) and a
+    /// previous simulation that never committed a FrameEnd.
+    /// <para>
+    /// Drops every per-object store/instance (fields, owner/type baselines,
+    /// pending-sweep counters), the timeline high-water/committed frames, the
+    /// restore-pending flag and the observed scenario-seed memory, so the next
+    /// hook starts from an empty epoch and re-seeds from the host. A snapshot
+    /// restore that the engine installs after this notification re-populates
+    /// the stores through <see cref="ReadState"/> and re-arms
+    /// <c>_awaitingRestoredTimeline</c>, so same-match save/load adoption keeps
+    /// its restored state. The Round 57 heuristic checks remain in place for
+    /// legacy packs whose runtime predates the epoch export.
+    /// </para>
+    /// </summary>
+    public void ResetForScenario() => Clear();
 
     /// <summary>
     /// Round 59 (QA F1): captures the complete live object-extension state and
@@ -904,6 +957,7 @@ public sealed class OreoObjectPackHost
         // subject hook or any newer lifecycle evidence resets the count.
         internal const int MaxUnconfirmedSweeps = 3;
         private readonly Dictionary<ulong, int> _unconfirmedSweeps = new();
+        private long _callbackFailures;
 
         public ObjectCategory Category { get; }
         public string TypeId { get; }
@@ -912,6 +966,7 @@ public sealed class OreoObjectPackHost
         public bool ResetOnConvert { get; }
 
         public int Count => _entries.Count;
+        public long CallbackFailures => _callbackFailures;
 
         public bool Contains(ulong handle) => _entries.ContainsKey(handle);
 
@@ -972,7 +1027,14 @@ public sealed class OreoObjectPackHost
                         entry.LastType = newType;
                         if (ResetOnConvert)
                             entry.Instance = new T { Handle = handle };
-                        entry.Instance.OnConvert(oldType, newType, context);
+                        try
+                        {
+                            entry.Instance.OnConvert(oldType, newType, context);
+                        }
+                        catch (Exception ex) when (!IsFatalCallbackException(ex))
+                        {
+                            ReportCallbackFailure(context, "OnConvert", handle, ex);
+                        }
                     }
                 }
             }
@@ -990,7 +1052,14 @@ public sealed class OreoObjectPackHost
                         var oldOwner = unchecked((ulong)OreoRawEncoding.DecodeHouseIndex(unchecked((long)entry.LastOwner)));
                         var newOwner = unchecked((ulong)OreoRawEncoding.DecodeHouseIndex(unchecked((long)rawOwner)));
                         entry.LastOwner = rawOwner;
-                        entry.Instance.OnOwnerChanged(oldOwner, newOwner, context);
+                        try
+                        {
+                            entry.Instance.OnOwnerChanged(oldOwner, newOwner, context);
+                        }
+                        catch (Exception ex) when (!IsFatalCallbackException(ex))
+                        {
+                            ReportCallbackFailure(context, "OnOwnerChanged", handle, ex);
+                        }
                     }
                 }
             }
@@ -1036,10 +1105,90 @@ public sealed class OreoObjectPackHost
             }
         }
 
+        // ------------------------------------------------------------------
+        // Round 62: per-instance / per-extension callback exception isolation.
+        //
+        // Every mod-authored callback invocation below is wrapped so that an
+        // exception thrown by one extension instance is contained at this
+        // store's boundary: it is counted and logged with the extension type
+        // id, owning category, object handle, hook name and exception
+        // type/message, the remaining extensions registered for the same
+        // handle and the remaining objects of the hook still run, and the
+        // generated relay returns success instead of Internal. A contained
+        // failure does not roll back field mutations the failing callback made
+        // before throwing (there is no generic way to snapshot arbitrary
+        // managed fields); it never touches another store's entries.
+        //
+        // Policy is fail-open for the hook with an explicit error log and
+        // failure counter: the failing instance stays live so a transient bug
+        // can recover on a later frame. Fatal runtime errors (OOM, stack
+        // overflow, access violation) are NOT caught here and still propagate
+        // to the generated dispatch's catch (status Internal). Removal hooks
+        // keep their existing finally cleanup, so a throwing On*Remove still
+        // removes the dying entry.
+        // ------------------------------------------------------------------
+        private static bool IsFatalCallbackException(Exception ex) =>
+            ex is OutOfMemoryException or StackOverflowException or AccessViolationException;
+
+        private void ReportCallbackFailure(ExtensionContext context, string hook, ulong handle, Exception ex)
+        {
+            _callbackFailures++;
+            try
+            {
+                context.Log("[OreoObjectExtension] callback failed and was contained: type='" + TypeId + "' category="
+                    + Category + " handle=" + handle + " hook=" + hook + " frame=" + context.Frame
+                    + " error=" + ex.GetType().FullName + ": " + ex.Message);
+            }
+            catch (Exception logError) when (!IsFatalCallbackException(logError))
+            {
+                // Diagnostics must never turn a contained callback failure into a hook failure
+                // (for example a host whose Log callback is unavailable or misbehaves).
+            }
+        }
+
+        private static string UpdateHookName(ObjectCategory category) => category switch
+        {
+            ObjectCategory.Techno => "OnTechnoUpdate",
+            ObjectCategory.Anim => "OnAnimUpdate",
+            ObjectCategory.Bullet => "OnBulletUpdate",
+            _ => "OnUpdate",
+        };
+
+        private static string LateUpdateHookName(ObjectCategory category) => category switch
+        {
+            ObjectCategory.Techno => "OnTechnoLateUpdate",
+            ObjectCategory.Anim => "OnAnimLateUpdate",
+            ObjectCategory.Bullet => "OnBulletLateUpdate",
+            _ => "OnLateUpdate",
+        };
+
+        private static string RemoveHookName(ObjectCategory category) => category switch
+        {
+            ObjectCategory.Techno => "OnTechnoRemove",
+            ObjectCategory.Anim => "OnAnimRemove",
+            ObjectCategory.Bullet => "OnBulletRemove",
+            _ => "OnRemove",
+        };
+
+        private static string DestroyedHookName(ObjectCategory category) => category switch
+        {
+            ObjectCategory.Techno => "OnTechnoDestroyed",
+            ObjectCategory.Anim => "OnAnimRemove",
+            ObjectCategory.Bullet => "OnBulletRemove",
+            _ => "OnDestroyed",
+        };
+
         public void OnCreated(ulong handle, ExtensionContext context)
         {
             var entry = GetOrCreateEntry(handle);
-            entry.Instance.OnTechnoCreated(context);
+            try
+            {
+                entry.Instance.OnTechnoCreated(context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, "OnTechnoCreated", handle, ex);
+            }
         }
 
         public void OnPut(ulong handle, ExtensionContext context)
@@ -1050,7 +1199,14 @@ public sealed class OreoObjectPackHost
             // reported. First observation is silent.
             if (Category == ObjectCategory.Techno)
                 ObserveIdentity(entry, handle, context);
-            entry.Instance.OnTechnoPut(context);
+            try
+            {
+                entry.Instance.OnTechnoPut(context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, "OnTechnoPut", handle, ex);
+            }
         }
 
         public void OnUpdate(ulong handle, long frame, ExtensionContext context)
@@ -1058,7 +1214,14 @@ public sealed class OreoObjectPackHost
             var entry = GetOrCreateEntry(handle);
             if (Category == ObjectCategory.Techno)
                 ObserveIdentity(entry, handle, context);
-            InvokeUpdate(entry.Instance, Category, frame, context);
+            try
+            {
+                InvokeUpdate(entry.Instance, Category, frame, context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, UpdateHookName(Category), handle, ex);
+            }
         }
 
         public void OnLateUpdate(ulong handle, long frame, ExtensionContext context)
@@ -1068,7 +1231,14 @@ public sealed class OreoObjectPackHost
             _unconfirmedSweeps.Remove(handle);
             if (Category == ObjectCategory.Techno)
                 ObserveIdentity(entry, handle, context);
-            InvokeLateUpdate(entry.Instance, Category, frame, context);
+            try
+            {
+                InvokeLateUpdate(entry.Instance, Category, frame, context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, LateUpdateHookName(Category), handle, ex);
+            }
         }
 
         public void OnDetonate(ulong handle, ExtensionContext context)
@@ -1076,7 +1246,14 @@ public sealed class OreoObjectPackHost
             if (!_entries.TryGetValue(handle, out var entry))
                 return;
             _unconfirmedSweeps.Remove(handle);
-            entry.Instance.OnBulletDetonate(context);
+            try
+            {
+                entry.Instance.OnBulletDetonate(context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, "OnBulletDetonate", handle, ex);
+            }
         }
 
         public void OnRemove(ulong handle, ExtensionContext context)
@@ -1086,6 +1263,10 @@ public sealed class OreoObjectPackHost
             try
             {
                 InvokeRemove(entry.Instance, Category, context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, RemoveHookName(Category), handle, ex);
             }
             finally
             {
@@ -1110,6 +1291,10 @@ public sealed class OreoObjectPackHost
             try
             {
                 InvokeDestroyed(entry.Instance, Category, context);
+            }
+            catch (Exception ex) when (!IsFatalCallbackException(ex))
+            {
+                ReportCallbackFailure(context, DestroyedHookName(Category), handle, ex);
             }
             finally
             {
@@ -1174,6 +1359,10 @@ public sealed class OreoObjectPackHost
                 try
                 {
                     InvokeDestroyed(entry.Instance, Category, context);
+                }
+                catch (Exception ex) when (!IsFatalCallbackException(ex))
+                {
+                    ReportCallbackFailure(context, DestroyedHookName(Category), handle, ex);
                 }
                 finally
                 {

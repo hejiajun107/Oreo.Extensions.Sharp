@@ -248,7 +248,22 @@ public static class OreoAutoScriptHost
         RebuildActive();
     }
 
-    /// <summary>Reset auto-host state when loading an older OEX1 state without an auto-host trailer.</summary>
+    /// <summary>
+    /// Clears every Anim/Bullet/SuperWeapon script manager (attached scripts,
+    /// their serialized state and pending bytes), the active-handle sets and
+    /// the unconfirmed-sweep counters.
+    /// <para>
+    /// Round 62 (QA F6): also drops the cached per-type script plans. The
+    /// generated optional <c>oreo_ext_on_scenario_epoch</c> export calls this
+    /// at a new real match/scenario start, where the next scenario's rules may
+    /// give a type hash a different Scripts= list; the plans are re-resolved
+    /// from the Host on the first Anim/Bullet/SuperWeapon hook of the new
+    /// scenario. The same reset runs when loading an older OEX1 state without
+    /// an auto-host trailer. A snapshot restore that follows the epoch
+    /// notification re-populates the managers through
+    /// <see cref="ReadState"/>.
+    /// </para>
+    /// </summary>
     public static void ResetState()
     {
         AnimManager.Clear();
@@ -258,6 +273,9 @@ public static class OreoAutoScriptHost
         ActiveBullet.Clear();
         UnconfirmedAnim.Clear();
         UnconfirmedBullet.Clear();
+        AnimPlans.Clear();
+        BulletPlans.Clear();
+        SuperWeaponPlans.Clear();
     }
 
     /// <summary>
