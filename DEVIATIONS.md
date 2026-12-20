@@ -1,3 +1,5 @@
+> **最新口径（2026-12-21 02:20，Round 63 续跑完成）**：最终生产 exe B `1832bd13…`（01:56:15，142,836,736B，含 F7 + R63 epoch 修复）；R63 修复 R62 真实客户端回归（`begin_scenario_epoch` 移至 `begin_loading` 在任何 Put/Created hooks 前）；exe B 上 pixel/OS input/ClientProbe Native+CoreCLR/ObjectExt replay-verify/Round47/TypedIni 全部 PASS；新增 ObjectExtAdvanced 真实 Anim/Bullet 帧双后端 byte-identical；自然 `test-engine.ps1 -Full` PASSED exit0 340.40s（34/34 sections, Pack.All 49/49, core **6546 passed/11 WAIVED/605 ignored=7162** → 合并 **6551 passed/11 WAIVED/605 ignored=7167 total**）；app crate 23/23 PASS（R62-tree binary）。最终 ext_native.rs 仅 tests-only 后改导致 fast-csharp `-RequireFreshHost` 机械 STALE；exe B managed default 19/19、AllPacks 42/42 PASS。详见 [Round63 续跑](<I:/vera/docs/acceptance-history/round63-hotfix-and-realfa-2026-12-21.md>)。
+
 # Oreo C# 扩展层原型 — 偏差登记册（Deviation Register）
 
 > 本文件是偏差的**唯一结构化账本**；[NIGHTLY-ACCEPTANCE.md](<I:/vera/NIGHTLY-ACCEPTANCE.md>) 记录轮次证据与验收结论，本文件按条目跟踪每个偏差的状态、影响与收敛计划。

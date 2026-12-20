@@ -27,7 +27,10 @@ param(
 # for `cargo test`; direct runs must set it explicitly (see $RustMinStack).
 #
 # Audit files (run.json, summary.txt, build logs, per-section stdout/stderr)
-# are written under artifacts/testflow-r62/engine-runs/<RunId>/ by default.
+# Round 63 keeps the same flow and adds the two env-gated real-engine
+# ObjectExtAdvanced sections (NativeAOT writes parity/state baselines; CoreCLR
+# compares its per-tick bundle and final state byte-for-byte against them).
+# Audit files are written under artifacts/testflow-r63/engine-runs/<RunId>/ by default.
 # The full suite output is also copied to artifacts/engine-full-test.log for
 # compatibility with earlier rounds.
 #
@@ -45,7 +48,7 @@ $KnownBaselineFailures = 11
 $RustMinStack = '16777216'
 $env:RUST_MIN_STACK = $RustMinStack
 
-if ([string]::IsNullOrWhiteSpace($AuditDir)) { $AuditDir = Join-Path $artifacts 'testflow-r62\engine-runs' }
+if ([string]::IsNullOrWhiteSpace($AuditDir)) { $AuditDir = Join-Path $artifacts 'testflow-r63\engine-runs' }
 elseif (-not [System.IO.Path]::IsPathRooted($AuditDir)) { $AuditDir = Join-Path $root $AuditDir }
 if ([string]::IsNullOrWhiteSpace($RunId)) { $RunId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID }
 $runDir = Join-Path $AuditDir $RunId
@@ -56,7 +59,7 @@ $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
 $script:SectionResults = New-Object System.Collections.Generic.List[object]
 $script:Audit = [ordered]@{
     script               = 'test-engine.ps1'
-    round                = 62
+    round                = 63
     runId                = $RunId
     fullRequested        = [bool]$Full
     auditDir             = $runDir
@@ -170,7 +173,7 @@ function Write-RunArtifacts {
     $jsonPath = Join-Path $runDir 'run.json'
     try { ($script:Audit | ConvertTo-Json -Depth 10) | Set-Content -LiteralPath $jsonPath -Encoding UTF8 } catch { Write-Host ("[audit] WARNING could not write run.json: " + $_.Exception.Message) }
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add('test-engine.ps1 (Round 62 direct-binary flow) - audit summary')
+    $lines.Add('test-engine.ps1 (Round 63 direct-binary flow; Round 62 single-build design) - audit summary')
     $lines.Add(("run id   : {0}" -f $RunId))
     $lines.Add(("started  : {0}" -f $script:Audit.started))
     $lines.Add(("finished : {0}" -f $script:Audit.finished))
@@ -335,7 +338,7 @@ try {
     $script:Audit.treeStart = Get-TreeStamp
     try { $script:Audit.cargoVersion = ((@(& cargo --version 2>$null)) -join ' ').Trim() } catch { }
     try { $script:Audit.rustcVersion = ((@(& rustc --version 2>$null)) -join ' ').Trim() } catch { }
-    Write-Host ("=== test-engine.ps1 (Round 62 direct-binary flow) run {0} ===" -f $RunId)
+    Write-Host ("=== test-engine.ps1 (Round 63 direct-binary flow) run {0} ===" -f $RunId)
     Write-Host ("[audit] dir: {0}" -f $runDir)
     Write-Host ("[tool] {0} / {1}; RUST_MIN_STACK={2}; Full={3}" -f $script:Audit.cargoVersion, $script:Audit.rustcVersion, $RustMinStack, [bool]$Full)
     if ($script:Audit.treeStart.oreoStatus) { Write-Host ("[tree] Oreo is dirty at run start (snapshot still valid if it stays unchanged during the run):`n{0}" -f $script:Audit.treeStart.oreoStatus) }
@@ -412,11 +415,12 @@ try {
     # Section registry: header, environment for that direct child process only,
     # libtest args, log name, optional pre-remove/post-require baseline files.
     # Keep headers identical to earlier rounds so logs remain comparable.
-    function New-ExactSection([string]$header, [string]$testName, [string]$envName, [string]$envValue, [string]$log, [string]$extraEnvName = '', [string]$extraEnvValue = '', [string]$preRemove = '', [string]$postRequire = '') {
+    function New-ExactSection([string]$header, [string]$testName, [string]$envName, [string]$envValue, [string]$log, [string]$extraEnvName = '', [string]$extraEnvValue = '', [object]$preRemove = @(), [object]$postRequire = @(), [hashtable]$moreEnv = @{}) {
         $e = @{}
+        if ($null -ne $moreEnv) { foreach ($k in $moreEnv.Keys) { $e[$k] = $moreEnv[$k] } }
         if ($extraEnvName) { $e[$extraEnvName] = $extraEnvValue }
         $e[$envName] = $envValue
-        return [pscustomobject]@{ header = $header; env = $e; args = @('--exact', $testName); log = $log; preRemove = $preRemove; postRequire = $postRequire }
+        return [pscustomobject]@{ header = $header; env = $e; args = @('--exact', $testName); log = $log; preRemove = @($preRemove | Where-Object { $_ }); postRequire = @($postRequire | Where-Object { $_ }) }
     }
     $sections = @()
     $sections += [pscustomobject]@{
@@ -470,15 +474,35 @@ try {
     $sections += New-ExactSection 'ext_native D11 multi-pack sequential chain (CoreCLR bridge)' 'sim::ext_native::tests::multi_pack_sequential_chain_coreclr_bridge' 'OREO_EXT_TEST_CHAIN_MANIFEST' $chainManifest '36-chain-coreclr.log'
     $sections += New-ExactSection 'ext_native type-binding auto-attach test' 'sim::ext_native::tests::type_binding_auto_attach_by_type_name' 'OREO_EXT_TEST_TYPE_BINDING' $scriptsPack '37-type-binding.log'
     $sections += New-ExactSection 'ext_native runtime-skip type-only pack test' 'sim::ext_native::tests::runtime_skip_type_bound_pack' 'OREO_EXT_TEST_TYPE_ONLY' $typeBindingOnly '38-runtime-skip-type-only.log'
+    # Round 63: real-engine ObjectExtAdvanced contract (five object extension
+    # classes across real Techno/Anim/Bullet objects). NativeAOT writes the
+    # per-tick [u64 len][state] parity bundle and final canonical OEXT state;
+    # CoreCLR must match both byte-for-byte. Each backend runs in its own
+    # process (the runtime store is process-global).
+    $objextAdvNative = Join-Path $root 'extensions\samples\Pack.ObjectExtAdvanced\bin\Release\net10.0\win-x64\publish\OreoPack.ObjectExtAdvanced.dll'
+    $objextAdvManifest = Join-Path $artifacts 'objext-real-r63\coreclr\manifest.json'
+    foreach ($required in @($objextAdvNative, $objextAdvManifest)) {
+        if (-not (Test-Path -LiteralPath $required)) { throw ("missing Round 63 ObjectExtAdvanced artifact {0}; publish Pack.ObjectExtAdvanced / stage artifacts\objext-real-r63\coreclr first" -f $required) }
+    }
+    $objextAdvDir = Join-Path $artifacts 'testflow-r63\objext-advanced'
+    New-Item -ItemType Directory -Force -Path $objextAdvDir | Out-Null
+    $objextAdvParityFile = Join-Path $objextAdvDir 'parity-native.bin'
+    $objextAdvStateFile = Join-Path $objextAdvDir 'state-native.bin'
+    $sections += New-ExactSection 'ext_native Round63 ObjectExtAdvanced real-engine Anim/Bullet/multi-type (NativeAOT, writes parity+state baseline)' 'sim::ext_native::tests::object_extension_advanced_real_frames' 'OREO_EXT_TEST_OBJEXT_ADVANCED' $objextAdvNative '39a-objext-advanced-native.log' '' '' @($objextAdvParityFile, $objextAdvStateFile) @($objextAdvParityFile, $objextAdvStateFile) @{ OREO_EXT_TEST_OBJEXT_ADV_PARITY_OUT = $objextAdvParityFile; OREO_EXT_TEST_OBJEXT_ADV_STATE_OUT = $objextAdvStateFile }
+    $sections += New-ExactSection 'ext_native Round63 ObjectExtAdvanced real-engine Anim/Bullet/multi-type (CoreCLR bridge, per-tick+final bytes == NativeAOT)' 'sim::ext_native::tests::object_extension_advanced_real_frames_coreclr' 'OREO_EXT_TEST_OBJEXT_ADVANCED_CORECLR' $objextAdvManifest '39b-objext-advanced-coreclr.log' '' '' @() @() @{ OREO_EXT_TEST_OBJEXT_ADV_PARITY_NATIVE = $objextAdvParityFile; OREO_EXT_TEST_OBJEXT_ADV_NATIVE_STATE = $objextAdvStateFile }
 
     foreach ($s in $sections) {
         Write-Host ("=== {0} ===" -f $s.header)
-        if ($s.preRemove -and (Test-Path -LiteralPath $s.preRemove)) { Remove-Item -Force -LiteralPath $s.preRemove }
+        if ($s.preRemove) { foreach ($pre in @($s.preRemove)) { if ($pre -and (Test-Path -LiteralPath $pre)) { Remove-Item -Force -LiteralPath $pre } } }
         $run = Invoke-DirectTest -Exe $coreBinary.executable -TestArgs $s.args -LogName $s.log -EnvVars $s.env
         Show-TestLines ($run.text -split "`r?`n")
         $ok = ($run.exitCode -eq 0 -and $run.parsed.matched -and $run.parsed.failed -eq 0 -and $run.parsed.passed -ge 1)
         $missingBaseline = ''
-        if ($ok -and $s.postRequire -and -not (Test-Path -LiteralPath $s.postRequire)) { $ok = $false; $missingBaseline = $s.postRequire }
+        if ($ok -and $s.postRequire) {
+            foreach ($post in @($s.postRequire)) {
+                if ($post -and -not (Test-Path -LiteralPath $post)) { $ok = $false; $missingBaseline = $post }
+            }
+        }
         $script:SectionResults.Add([ordered]@{
             kind = 'exact'; header = $s.header; status = $(if ($ok) { 'PASS' } else { 'FAIL' })
             exitCode = $run.exitCode; seconds = $run.seconds; resultLine = $run.parsed.resultLine

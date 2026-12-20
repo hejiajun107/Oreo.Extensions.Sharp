@@ -1,6 +1,8 @@
 # Oreo C# 扩展层 — 进度总览
 
-更新时间：2026-12-21（Round 62 Night Sprint 已完成并自然全量通过：真实 UI 独立像素可见+OS 输入、TypedINI/ObjectExt 扩面、epoch/txn、test-engine 重写、fast loop/ABI 矩阵）
+更新时间：2026-12-21 02:20（Round 63 续跑：R62 回归根因修复、最终 exe B 复验全 PASS、ObjectExtAdvanced 真实 Anim/Bullet 帧、自然 test-engine 6551/11/605=7167、app tests 23/23）
+
+> **最新口径（2026-12-21 02:20，Round 63 续跑完成）**：最终生产 exe B `1832bd13…`（01:56:15，142,836,736B，含 F7 + R63 epoch 修复）；R63 修复 R62 真实客户端回归（`begin_scenario_epoch` 移至 `begin_loading` 在任何 Put/Created hooks 前）；exe B 上 pixel/OS input/ClientProbe Native+CoreCLR/ObjectExt replay-verify/Round47/TypedIni 全部 PASS；新增 ObjectExtAdvanced 真实 Anim/Bullet 帧双后端 byte-identical；自然 `test-engine.ps1 -Full` PASSED exit0 340.40s（34/34 sections, Pack.All 49/49, core **6546 passed/11 WAIVED/605 ignored=7162** → 合并 **6551 passed/11 WAIVED/605 ignored=7167 total**）；app crate 23/23 PASS（R62-tree binary）。最终 ext_native.rs 仅 tests-only 后改导致 fast-csharp `-RequireFreshHost` 机械 STALE；exe B managed default 19/19、AllPacks 42/42 PASS。详见 [Round63 续跑](<I:/vera/docs/acceptance-history/round63-hotfix-and-realfa-2026-12-21.md>)。
 状态：可运行垂直切片原型——真实 debug 客户端（隐藏窗口 `-SPAWN -NOAUDIO`、离线 180 帧、1 人类+1 AI）中自动加载执行多类 C# 扩展、可观测权威 credits 账本与对象状态；**Round61 进一步证明 C# 扩展 UI 经真实 app render/GPU draw pass 绘制、真实 hover/click dispatch 驱动 Toggle→Toggled（trace/count 级）**；**仍不是功能完成/生产稳定**，像素级/可见窗口人工验收、OS 键盘真机/多人/长局/发布性能、真实客户端存读档未验收
 偏差唯一账本：[DEVIATIONS.md](<I:/vera/DEVIATIONS.md>)（canonical 状态以其顶部“⚠ 更正（Round 61）”块与更新后的 D 表为准）
 验收摘要：[NIGHTLY-ACCEPTANCE.md](<I:/vera/NIGHTLY-ACCEPTANCE.md>)
