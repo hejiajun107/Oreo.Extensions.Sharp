@@ -62,9 +62,10 @@ QA 报告：`artifacts/qa-r55-r56/REPORT.md`（1 Major M1 asset/2 Major M2/M3/M4
 
 - **M1 已修**：真实资产从 HEAD 恢复，overlay 撤回（见 §1）。
 - **M3 已修**（lead）：移除 Round55 初版将全部 category-1 raw ART entries 折入 `simulation_config_hash` 的逻辑；它会让所有 stock ART-bound ruleset config hash 改变、旧存档 `RulesMismatch`。现 ART metadata 不改 `simulation_config_hash`，联机身份由 raw multiplayer digest（含 ART 源文本）覆盖；stock 兼容性保持。`extension_ini_tests` 调整为断言 ART raw keys 不改 config hash、multiplayer digest 仍变化；`docs/acceptance-history/extension-ini-metadata-r55-2026-12-20.md` 已更正。记录残余：自定义 ART Anim 扩展键不改单机 save/replay config hash（pre-Round55 行为；联机仍校验）。
-- **M2/M4 已修**（objext-fix-r57，仅 `ObjectExtension.cs` + Rust tests；未改生成器/ABI）：
+- **M2/M4 已修（inner payload 层；QA Round58 F1 指出的外层残余见下）**（objext-fix-r57，仅 `ObjectExtension.cs` + Rust tests；未改生成器/ABI）：
   - **M2**：`OreoObjectPackHost` 增加 scenario/timeline 跟踪：TryGetScenarioSeed 变化、Put/Created 时旧 live entry 已不存在（SubjectExists）、hook frame rollback、FrameEnd committed tick 回退/不前进来清空 stale stores；成功 ReadState 后恢复 pending 采用 lagging frames/first FrameEnd，恢复后再次 scenario reset 被重新采用；`Clear()` 重置时间线/seed；in-match limbo re-Put 保留实例/计数。测试扩展 `run_object_extension_contract`：match2 新 seed 碰撞 handle 1..3、match3 同 seed、snapshot 恢复、新 timeline 均无泄漏；NativeAOT/CoreCLR 两后端通过，state 仍 538B SHA256 `5514A5D3…12A95` 与 Round55 baseline 一致。
   - **M4**：`ReadState` 改为先完整解析到 staging（`ParseState`/`CommitState`）校验 header/type count/ids/重复/version-schema/entry count/handle 0/重复 handle/LastType-LastOwner 形状/data 长度/field 读后无 trailing/严格 UTF-8 有界字符串；任一失败保留 live entries 字节不变并 wrap 为 `InvalidDataException`→generated catch → VersionMismatch(7)；成功才 swap。C# 真实 SDK harness 305/305 checks（273 M4 atomicity/malformed + 32 M2 simulated-engine），NativeAOT/CoreCLR focused Rust tests 各 1 passed。
+  - **QA Round58 `qa-round57-r58` F1（Major，仍未修，纠正上文“M4 已修”的范围）**：generated loader 只在 `_objectHost.ReadState` **commit 之后**才检查外层 `ms.Position != ms.Length`，且 `snapshot.rs` 可能在 OEXT 已装入后因更高层校验拒绝快照。因此“合法 OEXT 条目 + 末尾多 1 字节”会返回 InvalidArgument(4) 但运行中的 live entries 已被替换；被更高层拒绝的合法 OEXT 也不会回滚。需 generated loader 在 ReadState 前备份并在 trailing/外层失败时回滚（或引擎事务），列为下一轮优先修复。F2–F6 Minor 见 Round58 总览。
   - 残余（如实）：M2 同 seed 新 match 且首个 Put 只与仍全部存活的旧 entries 碰撞的极端情形要等首个 FrameEnd 才能区分，第1 tick 可能先跑；彻底 epoch 需引擎/generator 提供 epoch id。M4 外层 pack stream 的 OEXT section end 对 generated trailing-envelope 检查仍在 commit 后；需要 seekable stream；合法 OEXT 被更高层恢复校验拒绝时的回滚仍需引擎事务。`TrySubjectExists` positive error statuses（m1）等 minor 未修，记录。
 - 新增文档：`docs/acceptance-history/objext-fixes-r57-2026-12-20.md`、`artifacts/objext-fix-r57/REPORT.md`。
 
@@ -76,7 +77,7 @@ QA 报告：`artifacts/qa-r55-r56/REPORT.md`（1 Major M1 asset/2 Major M2/M3/M4
 - `real-sw-e2e.ps1 -IncludeNatural`（最终重建 ext-e2e，7m25s）→ **`REAL-DATA SUPERWEAPON E2E PASSED`**（`artifacts/round57-real-sw-e2e.log`）。
 - `e2e-headless.ps1`（最终 ext-e2e）→ **`HEADLESS REAL-DATA E2E PASSED`**：E2EProbe + Anim + Bullet 全部保持（`artifacts/round57-e2e-headless.log`）。
 - 真实资产客户端：`cargo check --bin vera20k` PASS（7m15s）、`cargo build --bin vera20k` exit0（28m06s）、CLI probes、真实 GUI 启动/干净关闭 PASS（无 guards、无客户端源码修改）。
-- 新 external doc `docs/csharp-full-rewrite-feasibility-2026-12-20.md` 已保留并随本轮提交（内容为外部调研，不是本轮实现声明）。
+- 一份与任务无关的外部调研文档已按用户要求忽略并从仓库移除，不再引用。
 - 证据/日志目录：`artifacts/round57-*`、`artifacts/typed-ini-r57/`、`artifacts/objext-fix-r57/`、`artifacts/real-sw-r57/`、`artifacts/port-client-r57/`、`artifacts/qa-r55-r56/`。
 
 ## 6. 下一步

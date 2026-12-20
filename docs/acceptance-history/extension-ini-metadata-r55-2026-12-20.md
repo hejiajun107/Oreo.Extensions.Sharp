@@ -22,7 +22,7 @@
   - `has_extension_ini(...) -> bool`
   - `extension_ini_entries(&self) -> impl Iterator<Item=(u8,u64,&str,&str)>`（确定性 BTreeMap 顺序：`(category, hash, lowercase key, raw value)`）
   - 存储字段 `RuleSet::extension_ini: BTreeMap<(u8,u64,String),String>`（`ruleset.rs:827`）；**不序列化**，每次从 processed rules / bound ART 重建。
-- key ASCII 大小写不敏感，首个 authored spelling 生效；value 原样返回（parser 已去首尾空白/注释；逗号列表保留 spacing）。空值 `Key=` 与缺键一样为 `None`（raw parser 不存空值）。
+- key ASCII 大小写不敏感；**Round58 QA m2 修复后：最终 merged section 的最后一个存储 occurrence 生效**（此前为 first authored spelling）；value 原样返回（parser 已去首尾空白/注释；逗号列表保留 spacing）。空值 `Key=` 与缺键一样为 `None`（raw parser 不存空值）。
 
 ## 数据来源与最终合并值
 
@@ -54,7 +54,7 @@
 
 - **尚未实现 §17 用户面**：Host API（如 `IniValue(category, typeHash, key, outBuf, cap)`）、ABI schema 追加、Rust Host 实现、C# `[OreoTypeExtension]`/`[OreoIni]` 属性、generator 无反射解析/缓存、`Techno.TypeExt<T>()` 访问器、范围/枚举校验与确定性错误报告均未在本轮实现；下一轮接入本 engine channel。
 - Host API 查询 category 2 时需用 canonical authored section name 的 hash（`MyBolt`）；若 weapon 写 `Projectile=mybolt` 且无 `[Projectiles]` alias，native `ProjectileType.id` 可能仍是 `"mybolt"`，接线前要 canonicalize bullet type name/reference hash。
-- 空值 `Key=` vs 缺失键不可区分（raw parser 不存空值）；key 大小写重复取 first authored；exact duplicate keys 行为取决于底层 IniFile lookup。
+- 空值 `Key=` vs 缺失键不可区分（raw parser 不存空值）；key 大小写重复取最后一个存储 occurrence（Round58 QA m2 修复；last stored wins）；exact duplicate keys 行为取决于底层 IniFile lookup。
 - 目前无 named accessor 架构 guard pin；retention 使用现有 `keys()+peek_value()`（不改变 `architecture_guards.rs` raw_entries pin list）。
 - 引擎不知道字段语义，也不校验数字范围/默认值；这些由下一轮 C# 生成 reader 负责。若 manifest/schema 要限制只保留声明键（评审推荐），当前实现是保留全部 raw entries 的通用通道，后续可加过滤。
 

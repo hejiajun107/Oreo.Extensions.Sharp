@@ -118,6 +118,7 @@ public sealed class OreoObjectPackHost
         string Version { get; }
         int Schema { get; }
         int Count { get; }
+        bool Contains(ulong handle);
         void OnCreated(ulong handle, ExtensionContext context);
         void OnPut(ulong handle, ExtensionContext context);
         void OnUpdate(ulong handle, long frame, ExtensionContext context);
@@ -212,14 +213,133 @@ public sealed class OreoObjectPackHost
         }
     }
 
-    /// <summary>Returns (creating on first access) the per-handle instance of extension <typeparamref name="T"/>.</summary>
+    // Round 58 (QA m7): engine stable object handles are allocated by the
+    // monotonic StableIdCursor starting at 1 for Technos, Anims and Bullets
+    // alike (all three categories share the same numeric space). Engine
+    // references that are NOT object handles occupy disjoint tagged spaces:
+    // house references carry bit 47, type references carry bit 48 and the
+    // synthetic AutoScript SuperWeapon handle carries bit 63. A value with any
+    // bit at or above 47 set therefore cannot be a stable object handle.
+    private const int ObjectHandleTagShift = 47;
+    private const ulong MaxObjectHandle = (1UL << ObjectHandleTagShift) - 1;
+
+    /// <summary>
+    /// Returns (creating on first access) the per-handle instance of extension
+    /// <typeparamref name="T"/>. <typeparamref name="T"/> must be registered
+    /// for this pack and <paramref name="handle"/> must be a non-zero engine
+    /// stable object handle: handle 0 and tagged references (type references,
+    /// house references, synthetic SuperWeapon handles) throw
+    /// <see cref="ArgumentOutOfRangeException"/> before any store is touched,
+    /// and an unregistered type throws <see cref="InvalidOperationException"/>.
+    /// This host-only overload cannot ask the engine whether the handle is
+    /// currently alive; <see cref="ExtensionContext.Ext{T}(ulong)"/> and
+    /// <see cref="Techno.Ext{T}"/> additionally verify the live subject kind
+    /// through the Host SubjectExists callback.
+    /// </summary>
     public T Ext<T>(ulong handle) where T : OreoObjectExtension
     {
-        if (handle == 0)
-            throw new ArgumentOutOfRangeException(nameof(handle), "Object handle 0 is not a valid object extension key.");
+        ValidateHandleShape(handle);
         if (!_accessors.TryGetValue(typeof(T), out var accessor))
             throw new InvalidOperationException("Object extension type '" + typeof(T).Name + "' is not registered in this pack.");
         return (T)accessor(handle);
+    }
+
+    /// <summary>
+    /// Round 58 (QA m7): context-aware lookup used by
+    /// <see cref="ExtensionContext.Ext{T}(ulong)"/>. In addition to the
+    /// category registration and handle shape checks, the handle must be a
+    /// live subject of <typeparamref name="T"/>'s registered category when the
+    /// Host SubjectExists callback is available, unless <typeparamref name="T"/>
+    /// already owns an instance for that handle (readable from cleanup
+    /// callbacks before removal); a handle that is alive only in another
+    /// category (or is dead/foreign with no existing instance) is rejected
+    /// instead of creating an orphan entry or returning another kind's
+    /// instance.
+    /// </summary>
+    internal T Ext<T>(ulong handle, ExtensionContext context) where T : OreoObjectExtension
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ValidateHandleShape(handle);
+        if (!_storesByClrType.TryGetValue(typeof(T), out var store))
+            throw new InvalidOperationException("Object extension type '" + typeof(T).Name + "' is not registered in this pack.");
+        ValidateLiveSubject(store, handle, context);
+        return (T)_accessors[typeof(T)](handle);
+    }
+
+    /// <summary>
+    /// Round 58 (QA m7): category-checked lookup used by
+    /// <see cref="Techno.Ext{T}"/>. Only an extension registered for
+    /// <paramref name="requiredCategory"/> is accepted; a Techno lookup of an
+    /// Anim/Bullet extension throws <see cref="InvalidOperationException"/>
+    /// instead of reading or creating an entry in the other category's store.
+    /// </summary>
+    internal T ExtForCategory<T>(ulong handle, ObjectCategory requiredCategory, ExtensionContext context)
+        where T : OreoObjectExtension
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ValidateHandleShape(handle);
+        if (!_storesByClrType.TryGetValue(typeof(T), out var store))
+            throw new InvalidOperationException("Object extension type '" + typeof(T).Name + "' is not registered in this pack.");
+        if (store.Category != requiredCategory)
+            throw new InvalidOperationException(
+                "Object extension type '" + typeof(T).Name + "' is registered for " + store.Category
+                + ", not " + requiredCategory + "; " + requiredCategory + ".Ext<T>() only returns "
+                + requiredCategory + "-owned extensions. Use ctx.Ext<T>(handle) with a "
+                + store.Category + " handle instead.");
+        ValidateLiveSubject(store, handle, context);
+        return (T)_accessors[typeof(T)](handle);
+    }
+
+    private static void ValidateHandleShape(ulong handle)
+    {
+        if (handle == 0 || handle > MaxObjectHandle)
+            throw new ArgumentOutOfRangeException(
+                nameof(handle),
+                handle,
+                "Object extension handles must be non-zero engine stable object handles; 0 and values with reference tag bits 47..63 set (type/house/synthetic references) are not object handles.");
+    }
+
+    private static void ValidateLiveSubject(IStore store, ulong handle, ExtensionContext context)
+    {
+        // An instance that already exists in T's own category store may be
+        // read from any hook, including a destroy/remove callback running while
+        // the subject is already gone but before the entry is removed (for
+        // example OnTechnoDestroyed during the FrameEnd sweep). This never
+        // creates an orphan and never crosses categories.
+        if (store.Contains(handle))
+            return;
+        var kind = store.Category switch
+        {
+            ObjectCategory.Techno => 0u,
+            ObjectCategory.Anim => 1u,
+            ObjectCategory.Bullet => 2u,
+            _ => throw new InvalidOperationException(
+                "Object extension '" + store.TypeId + "' has unsupported category " + store.Category + "."),
+        };
+        var probe = context.ProbeSubjectExists(kind, handle);
+        switch (probe)
+        {
+            case SubjectExistsProbe.Alive:
+                return;
+            case SubjectExistsProbe.NoCallback:
+                // Legacy host without SubjectExists: category registration and
+                // handle shape are all that can be checked; keep the Round 55
+                // behavior of allowing the lookup.
+                return;
+            case SubjectExistsProbe.Gone:
+                throw new ArgumentException(
+                    "Handle " + handle + " is not a live " + store.Category + "; object extension '"
+                    + store.TypeId + "' (" + store.Category + ") cannot be created or accessed for it.",
+                    nameof(handle));
+            case SubjectExistsProbe.NoWorld:
+            case SubjectExistsProbe.Refused:
+            case SubjectExistsProbe.Error:
+            default:
+                throw new InvalidOperationException(
+                    "Object extension '" + store.TypeId + "' for handle " + handle
+                    + " could not confirm a live " + store.Category + " (host SubjectExists probe: "
+                    + probe + ").");
+        }
     }
 
     /// <summary>Diagnostics: number of live instances for extension <typeparamref name="T"/>.</summary>
@@ -689,6 +809,15 @@ public sealed class OreoObjectPackHost
 
         private readonly Dictionary<ulong, Entry> _entries = new();
 
+        // Round 58 (QA m1): a FrameEnd sweep that cannot get a definitive
+        // existence answer from a host that HAS the SubjectExists callback
+        // (status 7 refused, or another error) is retried on the next sweep,
+        // but only this many consecutive unconfirmed sweeps are tolerated
+        // before the entry is removed conservatively. An alive answer, a
+        // subject hook or any newer lifecycle evidence resets the count.
+        internal const int MaxUnconfirmedSweeps = 3;
+        private readonly Dictionary<ulong, int> _unconfirmedSweeps = new();
+
         public ObjectCategory Category { get; }
         public string TypeId { get; }
         public string Version { get; }
@@ -696,6 +825,8 @@ public sealed class OreoObjectPackHost
         public bool ResetOnConvert { get; }
 
         public int Count => _entries.Count;
+
+        public bool Contains(ulong handle) => _entries.ContainsKey(handle);
 
         public ObjectExtensionStore(ObjectCategory category, string typeId, string version, int schema, bool resetOnConvert)
         {
@@ -726,6 +857,9 @@ public sealed class OreoObjectPackHost
 
         private Entry GetOrCreateEntry(ulong handle)
         {
+            // Reaching a subject hook is evidence that the subject is live in
+            // this category right now: clear any pending unconfirmed sweeps.
+            _unconfirmedSweeps.Remove(handle);
             if (!_entries.TryGetValue(handle, out var entry))
             {
                 entry = new Entry { Instance = new T { Handle = handle } };
@@ -844,6 +978,7 @@ public sealed class OreoObjectPackHost
         {
             if (!_entries.TryGetValue(handle, out var entry))
                 return;
+            _unconfirmedSweeps.Remove(handle);
             if (Category == ObjectCategory.Techno)
                 ObserveIdentity(entry, handle, context);
             InvokeLateUpdate(entry.Instance, Category, frame, context);
@@ -853,6 +988,7 @@ public sealed class OreoObjectPackHost
         {
             if (!_entries.TryGetValue(handle, out var entry))
                 return;
+            _unconfirmedSweeps.Remove(handle);
             entry.Instance.OnBulletDetonate(context);
         }
 
@@ -866,6 +1002,7 @@ public sealed class OreoObjectPackHost
             }
             finally
             {
+                _unconfirmedSweeps.Remove(handle);
                 _entries.Remove(handle);
             }
         }
@@ -874,10 +1011,14 @@ public sealed class OreoObjectPackHost
         {
             if (!_entries.TryGetValue(handle, out var entry))
                 return;
-            // A handle can collide between object kinds; only clear this
-            // category's instance when the subject no longer exists there (or
-            // when the host cannot tell us).
-            if (context.TrySubjectExists((uint)ExistsKind, handle, out var exists) && exists)
+            // A handle can collide between object kinds; keep this category's
+            // instance only when the host definitively confirms the subject is
+            // still alive in this category. A definitive "gone" (0), "no world"
+            // (2), a refused/failed probe (7/negative) or a legacy host without
+            // the callback all remove the entry: this hook names a specific
+            // destroyed subject, so unknown is not a reason to keep stale state
+            // (Round 58 QA m1: status 2/7 used to be misread as alive).
+            if (context.ProbeSubjectExists((uint)ExistsKind, handle) == SubjectExistsProbe.Alive)
                 return;
             try
             {
@@ -885,6 +1026,7 @@ public sealed class OreoObjectPackHost
             }
             finally
             {
+                _unconfirmedSweeps.Remove(handle);
                 _entries.Remove(handle);
             }
         }
@@ -892,15 +1034,48 @@ public sealed class OreoObjectPackHost
         public void Sweep(ExtensionContext context)
         {
             if (_entries.Count == 0)
+            {
+                _unconfirmedSweeps.Clear();
                 return;
+            }
             List<ulong>? dead = null;
             foreach (var handle in _entries.Keys)
             {
-                // Older hosts without SubjectExists keep the instance rather
-                // than dropping it on missing information.
-                if (!context.TrySubjectExists((uint)ExistsKind, handle, out var exists) || exists)
-                    continue;
-                (dead ??= new List<ulong>()).Add(handle);
+                var probe = context.ProbeSubjectExists((uint)ExistsKind, handle);
+                switch (probe)
+                {
+                    case SubjectExistsProbe.Alive:
+                        _unconfirmedSweeps.Remove(handle);
+                        continue;
+                    case SubjectExistsProbe.NoCallback:
+                        // Older hosts without SubjectExists keep the instance
+                        // rather than dropping it on missing information.
+                        continue;
+                    case SubjectExistsProbe.Gone:
+                    case SubjectExistsProbe.NoWorld:
+                        // Definitive absence (0), or no world installed (2):
+                        // the stored subject cannot be alive in this world.
+                        _unconfirmedSweeps.Remove(handle);
+                        (dead ??= new List<ulong>()).Add(handle);
+                        continue;
+                    default:
+                        // Refused (7) or another error from a host that has the
+                        // callback: may be transient (over-deep hook nesting),
+                        // so retry on the next FrameEnd, but never keep stale
+                        // state forever: remove after MaxUnconfirmedSweeps
+                        // consecutive unconfirmed sweeps.
+                        var misses = _unconfirmedSweeps.TryGetValue(handle, out var prior) ? prior + 1 : 1;
+                        if (misses >= MaxUnconfirmedSweeps)
+                        {
+                            _unconfirmedSweeps.Remove(handle);
+                            (dead ??= new List<ulong>()).Add(handle);
+                        }
+                        else
+                        {
+                            _unconfirmedSweeps[handle] = misses;
+                        }
+                        continue;
+                }
             }
             if (dead == null)
                 return;
@@ -915,6 +1090,7 @@ public sealed class OreoObjectPackHost
                 }
                 finally
                 {
+                    _unconfirmedSweeps.Remove(handle);
                     _entries.Remove(handle);
                 }
             }
@@ -963,8 +1139,12 @@ public sealed class OreoObjectPackHost
                 var entry = pair.Value;
                 if (entry.LastType == 0 && entry.LastOwner == 0)
                     continue;
-                if (context.TrySubjectExists((uint)ExistsKind, pair.Key, out var exists) && !exists)
-                    return true;
+                switch (context.ProbeSubjectExists((uint)ExistsKind, pair.Key))
+                {
+                    case SubjectExistsProbe.Gone:
+                    case SubjectExistsProbe.NoWorld:
+                        return true;
+                }
             }
             return false;
         }
@@ -1034,11 +1214,16 @@ public sealed class OreoObjectPackHost
         {
             var entries = (Dictionary<ulong, Entry>)parsed;
             _entries.Clear();
+            _unconfirmedSweeps.Clear();
             foreach (var pair in entries)
                 _entries.Add(pair.Key, pair.Value);
         }
 
-        public void Clear() => _entries.Clear();
+        public void Clear()
+        {
+            _entries.Clear();
+            _unconfirmedSweeps.Clear();
+        }
     }
 }
 
@@ -1049,11 +1234,29 @@ public sealed unsafe partial class ExtensionContext
     /// <typeparamref name="T"/> for <paramref name="handle"/>. The instance is
     /// owned by this pack's generated runtime; no dictionary or driver
     /// component is needed.
+    /// <para>
+    /// Round 58 (QA m7): <typeparamref name="T"/> must be registered for this
+    /// pack and <paramref name="handle"/> must be a non-zero untagged engine
+    /// stable object handle. When the host provides SubjectExists, the handle
+    /// must also currently be alive in <typeparamref name="T"/>'s registered
+    /// category to create a new instance; an instance that already exists in
+    /// <typeparamref name="T"/>'s own store is returned as-is so cleanup
+    /// callbacks can still read it before removal. A dead/foreign handle with
+    /// no existing instance throws <see cref="ArgumentException"/> and a
+    /// handle that collides with a different kind is resolved only for its
+    /// own category (an Anim handle is never accepted for a Techno extension
+    /// and vice versa), so no orphan entry is created and another kind's
+    /// instance is never returned. A host that cannot answer (no world /
+    /// refused / error) throws <see cref="InvalidOperationException"/> when
+    /// no instance exists yet; a legacy host without the callback is checked
+    /// by category and handle shape only. Wrong-category access through
+    /// <see cref="Techno.Ext{T}"/> throws <see cref="InvalidOperationException"/>.
+    /// </para>
     /// </summary>
     public T Ext<T>(ulong handle) where T : OreoObjectExtension
     {
         var host = ObjectHost ?? throw new InvalidOperationException(
             "ExtensionContext.Ext<T> is unavailable: this context is not attached to a pack with [OreoObjectExtension] registrations.");
-        return host.Ext<T>(handle);
+        return host.Ext<T>(handle, this);
     }
 }

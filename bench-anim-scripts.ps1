@@ -1,17 +1,22 @@
-# Round 54: real Anim/Bullet `Scripts=` gating performance matrix for the
-# Oreo extension layer. Runs the opt-in release-profile test
-# `sim::ext_native::tests::anim_gating_perf_probe` once per cell (one process
-# per cell because the extension manifest/state is OnceLock-cached and the
-# auto-host active sets are process-static). Requires a fresh published
+# Round 54/58: real Anim/Bullet `Scripts=` gating performance matrix for the
+# Oreo extension layer. Round 58 runs the standalone release binary
+# `ext-perf` (core `perf-probe` feature) once per cell instead of rebuilding
+# and running the huge `--lib` test harness for every cell. It exercises the
+# same real engine paths and emits the same `anim_perf:` lines and artifacts.
+# One process per cell because the extension manifest/state is OnceLock-cached
+# and the auto-host active sets are process-static. Requires a fresh published
 # Pack.ScriptsCategories from build-and-test.ps1; refuses to run on a missing
 # or stale publish rather than fabricating numbers.
 #
 # Usage (PowerShell 5.1+):
-#   & 'I:\vera\bench-anim-scripts.ps1' *> artifacts\perf-anim-r54\bench.log
+#   & 'I:\vera\bench-anim-scripts.ps1' *> artifacts\build-opt-r58\bench\bench.log
 #
 # Optional case-selection (for a quick pilot):
 #   -Families anim,bullet,churn,tanks   (default all)
 #   -OnlyNamePattern anim-scripts-n100-  (substring/regex filter on case name)
+#   -Warmup 3 -Ticks 5 -Rounds 1        (short non-published pilot timings)
+#   -ArtifactsDir <path>                 (default artifacts\build-opt-r58\bench)
+#   -SkipBuild                           (reuse an already built ext-perf.exe)
 param(
     [string[]]$Families = @('anim','bullet','churn','tanks'),
     [string]$OnlyNamePattern = '',
@@ -23,13 +28,22 @@ param(
     [int]$ChurnBirths = 100,
     [int]$TankWarmup = 10,
     [int]$TankTicks = 60,
-    [int]$TankRounds = 5
+    [int]$TankRounds = 5,
+    [string]$ArtifactsDir = '',
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $oreo = Join-Path $root 'Oreo'
-$artifacts = Join-Path $root 'artifacts\perf-anim-r54'
+$packageDir = Join-Path $oreo 'src'
+if ([string]::IsNullOrWhiteSpace($ArtifactsDir)) {
+    $artifacts = Join-Path $root 'artifacts\build-opt-r58\bench'
+} elseif ([System.IO.Path]::IsPathRooted($ArtifactsDir)) {
+    $artifacts = $ArtifactsDir
+} else {
+    $artifacts = Join-Path $root $ArtifactsDir
+}
 $logDir = Join-Path $artifacts 'logs'
 $env:Path = "$env:USERPROFILE\.cargo\bin;$env:Path"
 New-Item -ItemType Directory -Force -Path $artifacts | Out-Null
@@ -84,6 +98,18 @@ if (Test-Path $packPermissive) {
 $cargo = Get-Command cargo -ErrorAction SilentlyContinue
 if ($null -eq $cargo) { throw 'cargo not found on PATH (expected %USERPROFILE%\.cargo\bin\cargo.exe)' }
 
+# Resolve the Cargo target directory the same way Cargo does for this script:
+# an explicit CARGO_TARGET_DIR wins (relative paths are relative to Oreo),
+# otherwise the workspace-local target\release is used.
+$targetDir = $env:CARGO_TARGET_DIR
+if ([string]::IsNullOrWhiteSpace($targetDir)) {
+    $targetDir = Join-Path $oreo 'target'
+} elseif (-not [System.IO.Path]::IsPathRooted($targetDir)) {
+    $targetDir = Join-Path $oreo $targetDir
+}
+$exePath = Join-Path $targetDir 'release\ext-perf.exe'
+$buildLog = Join-Path $artifacts 'build.log'
+
 $envKeys = @(
     'OREO_ANIM_PERF_CASE','OREO_ANIM_PERF_FAMILY','OREO_ANIM_PERF_MODE','OREO_ANIM_PERF_PACK','OREO_ANIM_PERF_LABEL',
     'OREO_ANIM_PERF_N','OREO_ANIM_PERF_PCT','OREO_ANIM_PERF_WARMUP','OREO_ANIM_PERF_TICKS','OREO_ANIM_PERF_ROUNDS',
@@ -91,7 +117,35 @@ $envKeys = @(
     'OREO_EXT_TEST_BENCH','OREO_EXT_TEST_BENCH_LABEL','OREO_EXT_TEST_SCRIPT_CATEGORIES','OREO_EXT_BACKEND'
 )
 foreach ($k in $envKeys) { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
-Remove-Item (Join-Path $logDir '*.log') -ErrorAction SilentlyContinue
+Get-ChildItem -Path $logDir -Filter '*.log' -File -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue
+
+if (-not $SkipBuild) {
+    $cargoArgs = @('build','--release','--features','perf-probe','-p','vera20k-core','--bin','ext-perf','--offline')
+    Write-Host "[build] cargo $($cargoArgs -join ' ')"
+    $buildOut = @()
+    $buildCode = -1
+    Push-Location $oreo
+    $previousEap = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $buildOut = @(& cargo @cargoArgs 2>&1)
+        $buildCode = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $previousEap
+        Pop-Location
+    }
+    $buildText = @($buildOut | ForEach-Object { $_.ToString() })
+    $buildText | Set-Content -Path $buildLog -Encoding UTF8
+    $buildText | ForEach-Object { Write-Host $_ }
+    if ($buildCode -ne 0 -or -not (Test-Path $exePath)) {
+        throw "ext-perf release build failed (exit $buildCode, exe '$exePath' exists=$(Test-Path $exePath)); see $buildLog"
+    }
+} elseif (-not (Test-Path $exePath)) {
+    throw "-SkipBuild requested but '$exePath' does not exist; run without -SkipBuild once"
+}
+$exeInfo = Get-Item $exePath
+$exeSha = (Get-FileHash -Algorithm SHA256 $exePath).Hash.ToLowerInvariant()
+Write-Host "[exe] $exePath built=$($exeInfo.LastWriteTime.ToString('s')) sha256=$exeSha"
 
 function ConvertFrom-PerfLine {
     param([string]$Line)
@@ -121,13 +175,14 @@ function Invoke-ProbeCase {
     $logPath = Join-Path $logDir (($Name -replace '[^A-Za-z0-9_.-]', '_') + '.log')
     $out = @()
     $code = -1
-    Push-Location $oreo
+    Push-Location $packageDir
     $previousEap = $ErrorActionPreference
     try {
         # Windows PowerShell 5.1 turns native stderr lines into ErrorRecords
         # under 2>&1; keep them as data instead of terminating on a warning.
         $ErrorActionPreference = 'Continue'
-        $out = @(& cargo test --release -p vera20k-core --lib --offline -- --exact sim::ext_native::tests::anim_gating_perf_probe --nocapture 2>&1)
+        # Same cwd as a Cargo-run unit test of vera20k-core (the manifest dir).
+        $out = @(& $exePath 2>&1)
         $code = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $previousEap
@@ -248,8 +303,10 @@ if ($familySet -contains 'tanks') {
 
 $stamp = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz')
 $headerLines = @(
-    "=== ANIM/BULLET SCRIPTS= GATING BENCHMARK (Round 54, release test profile) ===",
+    "=== ANIM/BULLET SCRIPTS= GATING BENCHMARK (Round 58, standalone release ext-perf binary) ===",
     "time=$stamp",
+    "runner=ext-perf feature=perf-probe exe=$exePath built=$($exeInfo.LastWriteTime.ToString('s')) sha256=$exeSha build_log=$buildLog",
+    "cargo_target_dir=$targetDir cargo_profile=release cwd=Oreo\src one_process_per_cell=true",
     "warmup=$Warmup ticks=$Ticks rounds=$Rounds churn_warmup=$ChurnWarmup churn_ticks=$ChurnTicks churn_births=$ChurnBirths tank_warmup=$TankWarmup tank_ticks=$TankTicks tank_rounds=$TankRounds",
     "pack.scripts_categories=$($scriptPack.Path) mtime=$($scriptPack.LastWrite.ToString('s')) sha256=$($scriptPack.Sha256)",
     "pack.scripts_categories.newest_source=$($scriptPack.NewestSource.FullName) mtime=$($scriptPack.NewestSource.LastWriteTimeUtc.ToString('s'))",

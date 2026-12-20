@@ -433,8 +433,18 @@ public readonly struct Techno : IEquatable<Techno>
     /// Round 55: returns (creating on first access) the automatically owned
     /// <c>[OreoObjectExtension(Owner = ObjectCategory.Techno)]</c> instance for
     /// this Techno. Equivalent to <c>ctx.Ext&lt;T&gt;(Subject)</c>.
+    /// Round 58 (QA m7): only a Techno-owned extension is accepted; an
+    /// Anim/Bullet extension type throws <see cref="InvalidOperationException"/>
+    /// without touching that category's store. The Techno handle is also
+    /// verified to be alive through the host's SubjectExists probe (see
+    /// <see cref="ExtensionContext.Ext{T}(ulong)"/>).
     /// </summary>
-    public T Ext<T>() where T : OreoObjectExtension => Context.Ext<T>(Subject);
+    public T Ext<T>() where T : OreoObjectExtension
+    {
+        var host = Context.ObjectHost ?? throw new InvalidOperationException(
+            "Techno.Ext<T> is unavailable: this context is not attached to a pack with [OreoObjectExtension] registrations.");
+        return host.ExtForCategory<T>(Subject, ObjectCategory.Techno, Context);
+    }
 
     /// <summary>
     /// Round 57: returns the cached, immutable <c>[OreoTypeExtension]</c>

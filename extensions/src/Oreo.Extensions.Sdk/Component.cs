@@ -76,6 +76,29 @@ public abstract class OreoExtensionBase
     public virtual void OnLoadState(BinaryReader reader) { }
 }
 
+/// <summary>
+/// Round 58 (QA m1): classified answer of the Host <c>SubjectExists</c>
+/// callback. The Oreo host returns 1 alive, 0 gone, 2 without a world and 7
+/// refused (over-deep hook nesting); negative values are other errors. Only
+/// <see cref="Alive"/> and <see cref="Gone"/> are definitive per-subject
+/// answers: a positive error status (2/7) must never be reported as "alive".
+/// </summary>
+internal enum SubjectExistsProbe
+{
+    /// <summary>The host or its SubjectExists callback is unavailable (legacy host).</summary>
+    NoCallback,
+    /// <summary>A negative or unrecognized status: existence is unknown.</summary>
+    Error,
+    /// <summary>Status 1: the subject is alive in its category.</summary>
+    Alive,
+    /// <summary>Status 0: the handle is not present in its category.</summary>
+    Gone,
+    /// <summary>Status 2: no world is installed, so no subject of any kind is alive.</summary>
+    NoWorld,
+    /// <summary>Status 7: the probe was refused (over-deep/outside permitted hook access); may be transient.</summary>
+    Refused,
+}
+
 public sealed unsafe partial class ExtensionContext
 {
     private readonly OreoHostApi* _host;
@@ -182,18 +205,49 @@ public sealed unsafe partial class ExtensionContext
     }
 
     /// <summary>
+    /// Round 58 (QA m1): classifies one Host SubjectExists probe. Status 1 is
+    /// the only alive answer; 0 is gone; 2 (no world) and 7 (refused) are
+    /// positive error statuses and are never treated as alive; negative or
+    /// unrecognized statuses are <see cref="SubjectExistsProbe.Error"/>.
+    /// </summary>
+    internal SubjectExistsProbe ProbeSubjectExists(uint kind, ulong subject)
+    {
+        if (_host == null || _host->SubjectExists == null) return SubjectExistsProbe.NoCallback;
+        var status = _host->SubjectExists(_host->Ctx, kind, subject);
+        return status switch
+        {
+            1 => SubjectExistsProbe.Alive,
+            0 => SubjectExistsProbe.Gone,
+            2 => SubjectExistsProbe.NoWorld,
+            7 => SubjectExistsProbe.Refused,
+            _ => SubjectExistsProbe.Error,
+        };
+    }
+
+    /// <summary>
     /// Round 49: tests whether a subject handle still exists (0=Techno,
-    /// 1=Anim, 2=Projectile/Bullet). Returns false when the host lacks the
-    /// SubjectExists callback or refuses the read.
+    /// 1=Anim, 2=Projectile/Bullet). Returns true only when the host gave a
+    /// definitive per-subject answer: status 1 sets <paramref name="exists"/>
+    /// to true and status 0 sets it to false. Returns false (with
+    /// <paramref name="exists"/> false) when the host lacks the callback,
+    /// reports no world (2), refuses the read (7), or returns any other error.
+    /// Round 58 (QA m1): positive error statuses are no longer reported as
+    /// alive; callers that act on "no world"/"refused" use
+    /// <see cref="ProbeSubjectExists"/>.
     /// </summary>
     internal bool TrySubjectExists(uint kind, ulong subject, out bool exists)
     {
         exists = false;
-        if (_host == null || _host->SubjectExists == null) return false;
-        var status = _host->SubjectExists(_host->Ctx, kind, subject);
-        if (status < 0) return false;
-        exists = status != 0;
-        return true;
+        switch (ProbeSubjectExists(kind, subject))
+        {
+            case SubjectExistsProbe.Alive:
+                exists = true;
+                return true;
+            case SubjectExistsProbe.Gone:
+                return true;
+            default:
+                return false;
+        }
     }
 
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
