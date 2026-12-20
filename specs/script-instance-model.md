@@ -117,6 +117,8 @@ public abstract class OreoScript : OreoExtensionBase
 - 类型绑定写在 manifest、组件代码还是规则 INI 扩展；
 - 实例状态存储布局（集中表 vs 每对象块）及其对 `Seldom` 大小/性能的影响。
 
+> **Round61 canonical errata（2026-12-20，历史注记）**：以下 Round8–Round24 增补/剩余项中的 `D19 ENV`、`D19 仍 PARTIAL/ENV`、`D19 环境` 均为当时（2026-12-18）口径，**已撤销**。Round57/61 查明所谓“缺 48 条编译期源资产”是 `HEAD` 中 tracked 的真实 blob 仅被 sparse-checkout/skip-worktree 隐藏；Round57 已恢复真实资产并构建/启动真实 `vera20k.exe`，Round58–60 已用 `-SPAWN -NOAUDIO` 在真实客户端跑 180 帧扩展 E2E（自动加载/执行多类 C# pack）。**D19 现为 PARTIAL，仅 Hook 2 `ScenarioStart`/Hook 3 `ScenarioEnd` 的 schema/callsite/生命周期/确定性测试语义仍 OPEN；D1/D12 = PARTIAL（Round60 Phase B1 headless 真实 Rust 类型完成，真实 app GPU/输入接线为 R61 进行中）；D3 PARTIAL；D4 WAIVED（Round60 全量 6544 passed / 11 WAIVED failed / 605 ignored = 7160 total）。** 历史测试数字（6479–6484 等）仅作当轮记录。canonical 见 [DEVIATIONS.md](<I:/vera/DEVIATIONS.md>) 顶部“⚠ 更正（Round 61）”块与 [ledger-correction-r61-2026-12-20.md](<I:/vera/docs/acceptance-history/ledger-correction-r61-2026-12-20.md>)。
+
 > Round 8 增补：L2 类型绑定 MVP 已接入——只读属性 `OreoProperty.TypeNameHash = 26`（engine FNV-1a 64 位 of interned 类型名）；SDK `ScriptManager.HashTypeName`/`BindType(typeName, factory)`/`SyncTypeBindings(handle, hash, context)`；`TypeBindingProbeComponent` 绑定 "GRIZ" 并在 TechnoUpdate 读取 TypeNameHash 后自动挂载/更新；`type_binding_auto_attach_by_type_name` 验证 2 GRIZ + 1 MTNK 仅 GRIZ 获脚本并支付 11（共 22）。仍缺引擎级类型过滤/订阅表、生成器 `[OreoTypeBinding]` 声明、SuperWeapon generation、Projectile 非引爆清理。
 
 > Round 10 增补：Projectile 非引爆清理已接入——`retire_non_entity_object` 的 Projectile 分支在 unregister 前派发 Hook 5 `ObjectDestroyed`；`ProjectileScriptDemoComponent` 绑定 `HookObjectDestroyed` 并在 `OnObjectDestroyed` 调 `RemoveAll`（若已由 BulletDetonate 清理则 no-op）；`projectile_non_detonation_cleanup` 验证首帧 +3 后直接 retire bullet → OnRemove +2（总 5），bullet 入 pending delete；原引爆测试仍 +5。仍缺：引擎级类型过滤/订阅表、生成器 `[OreoTypeBinding]` 声明、SuperWeapon generation。
@@ -160,32 +162,32 @@ public abstract class OreoScript : OreoExtensionBase
 
 > Round 18（2026-12-18，SuperWeapon generation 评估 + D19 i18n 恢复尝试）：
 > - **SuperWeapon generation 试验/回退**：实现 `SuperWeaponInstance.generation`（grant 递增）、Hook 13 payload/SDK `Generation` 与 handle `(generation<<48)|...` 后，全量回归新增 2 个失败（6479/13）：`the_current_writer_layout_is_the_audited_migration_target`（layout 0x990D_9F3C→2691740127）与 `previous_factory_completion_bytes_migrate_without_a_factory_error`（UnsupportedTarget）。根因是新增序列化字段改变 snapshot layout，旧快照迁移链未覆盖；已完整回退，baseline 恢复 6480/11/605（7096 total）。结论：generation 必须先完成 D9 snapshot layout 迁移（新 layout 常量+旧快照缺失字段迁移），当前句柄保持 `(house<<32)|superType`。
-> - **D19 环境**：从上游 `YuriPlanet/vera20k/src/i18n` 补齐 19 个非 rs 资产（21 文件/3.22MB）；client `cargo check` 失败点转移到 `build.rs font_coverage` 缺 `src/render/fonts`；字体大文件下载中止并清理半成品，D19 仍 PARTIAL/ENV。
+> - **D19 环境**：从上游 `YuriPlanet/vera20k/src/i18n` 补齐 19 个非 rs 资产（21 文件/3.22MB）；client `cargo check` 失败点转移到 `build.rs font_coverage` 缺 `src/render/fonts`；字体大文件下载中止并清理半成品，D19 仍 PARTIAL/ENV。〔Round61 更正：该“缺资产/ENV”前提已撤销；真实资产在 HEAD tracked，Round57 恢复并真实构建/启动 vera20k.exe；D19 现 PARTIAL，仅 Hook2/3 语义 OPEN〕
 
 > Round 21（2026-12-18，类型过滤类型哈希扩展到 Bullet Hooks 10/11）：
 > - `ext_native::subject_type_name_hash` 扩展 Hook 10/11：通过 `sim.projectiles.get(subject).payload().projectile_type()` 解析 projectile type 并计算与 `host_get TypeNameHash`/`HashTypeName` 一致的 FNV-1a 64-bit；`dispatch_subject_hook` 将哈希写入 `OreoHookCall.Reserved0`，生成 `[OreoTypeBinding]` 过滤可用于 Bullet 类型。
 > - `script_snapshot_projectile_replay` 新增断言：飞行中 bullet 的 Hook 10 哈希 == `type_name_hash("Shell")`；测试继续通过。
 > - 验证：`test-engine.ps1 -Full` 全绿（6480 passed / 11 baseline failed / 605 ignored；`artifacts/engine-full-test.log` 已更新）；未新增测试条目；未改 C#/ABI。
-> - 剩余：descriptor/运行时级跳过、Anim 8/9 类型哈希、SuperWeapon generation（需 D9 迁移）、D19 ENV、D20 产品确认。
+> - 剩余：descriptor/运行时级跳过、Anim 8/9 类型哈希、SuperWeapon generation（需 D9 迁移）、D19 当时记 ENV〔Round61 更正：资产/环境前提已撤销；现 PARTIAL，仅 Hook2/3 语义 OPEN〕、D20 产品确认。
 
 > Round 22（2026-12-18，类型过滤类型哈希扩展到 Anim Hooks 8/9）：
 > - `subject_type_name_hash` 增加 Hook 8/9：`sim.substrate.anims.get(subject).map(|anim| type_name_hash(interner.resolve(anim.type_id())))`；`dispatch_subject_hook` 写入 `Reserved0`，类型哈希现覆盖 Techno 6/7、Anim 8/9、Bullet 10/11。
 > - 新增常驻测试 `subject_type_hash_covers_anim_hooks`：`[Animations] 0=FIRE` + `[FIRE] End=20`、`spawn_anim_object` 后断言 Hook 8/9 哈希 == `type_name_hash("FIRE")`。
 > - 验证：`test-engine.ps1 -Full` 全绿（Pack.All 25；全量 **6481 passed / 11 baseline failed / 605 ignored**，7097 total）；未改 C#/ABI。
-> - 剩余：descriptor/运行时级跳过、SuperWeapon generation（需 D9 迁移）、D19 ENV、D20 产品确认。
+> - 剩余：descriptor/运行时级跳过、SuperWeapon generation（需 D9 迁移）、D19 当时记 ENV〔Round61 更正：资产/环境前提已撤销；现 PARTIAL，仅 Hook2/3 语义 OPEN〕、D20 产品确认。
 
 > Round 23（2026-12-18，runtime 级类型跳过 `oreo_ext_accepts_subject`）：
 > - 生成器新增可选导出 `oreo_ext_accepts_subject(uint hookId, ulong typeNameHash) -> int`；按组件绑定汇总接受集合（任一未绑定 hook/无类型绑定组件则整 runtime 接受全部；否则仅匹配绑定的 FNV-1a 哈希）。ABI 结构/尺寸不变，无 SDK 扫描表。
 > - `LoadedRuntime` 可选加载该符号；旧生成器/CoreCLR bridge 缺省回退逐组件过滤。`dispatch_subject_hook` 对 Hook 6..=11 在进入 runtime 前跳过不接受 subject 的 runtime。
 > - 新增 `TypeOnlyDemo`/`Pack.TypeBindingOnly`（唯一 Hook 6 组件绑定 GRIZ，更新 +1 American credit）；`runtime_skip_type_bound_pack` 断言 MTNK 的 Hook 6 runtime 调用 0 / credits 0，GRIZ 进入 1 次 / credits +1。
 > - 验证：`build-and-test.ps1` 全绿（8 NativeAOT packs + CoreCLR）；`test-engine.ps1 -Full` 全绿（Pack.All 26；全量 **6482 passed / 11 baseline failed / 605 ignored**，7098 total）。
-> - 剩余：混合 pack 未绑定组件语义；CoreCLR bridge 可选导出转发；SuperWeapon generation 需 D9 迁移；D19 ENV；D20 产品确认。
+> - 剩余：混合 pack 未绑定组件语义；CoreCLR bridge 可选导出转发；SuperWeapon generation 需 D9 迁移；D19 当时记 ENV〔Round61 更正：资产/环境前提已撤销；现 PARTIAL，仅 Hook2/3 语义 OPEN〕；D20 产品确认。
 
 > Round 24（2026-12-18，SuperWeapon generation + D9 snapshot layout 迁移）：
 > - `SuperWeaponInstance.generation: u32`（serde default）在 `apply_grant_state` inactive→active 时 `wrapping_add(1)`；重复 grant no-op、deactivate 保留；`grant_generation_increments_only_when_regranted` 断言首次 1、重复 1、re-grant 2。
 > - Hook 13 payload/SDK 增 `Generation`（24→32B），`ScriptsDemo` handle 改为 `(generation<<48)|(house&0xFFFF)<<32|superType`；`ext_probe` 同步。Snapshot layout 从 `0x990D_9F3C` 迁移到 `0xA070_B1DF`：旧布局 `PRE_SUPERWEAPON_GENERATION` 与全部更早布局 `absent_fields` 追加 `("SuperWeaponInstance", ["generation"])`；迁移测试 11 passed / 3 baseline sav 失败。
 > - 验证：`build-and-test.ps1` 全绿（8 packs + CoreCLR + probes）；`test-engine.ps1 -Full` 全绿（Pack.All 26；全量 **6483 passed / 11 baseline failed / 605 ignored**，7099 total）。
-> - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 ENV；D20 产品确认。
+> - 剩余：混合 pack 未绑定组件语义、CoreCLR bridge 可选导出转发、真实零售对局；D19 当时记 ENV〔Round61 更正：资产/环境前提已撤销；现 PARTIAL，仅 Hook2/3 语义 OPEN〕；D20 产品确认。
 
 > Round 25（2026-12-18，SuperWeapon generation previous-layout 迁移测试）：
 > - 新增 `superweapon_generation_previous_layout_omits_field`：`superweapons` 中 generation=2 的当前快照解码保持 2；切到 `PRE_SUPERWEAPON_GENERATION` 后 `serialize_previous` 省略 generation，`deserialize_previous` 断言 `missing` 非空且 generation 回到默认 0。

@@ -109,6 +109,8 @@ public sealed unsafe class ExtensionUi
     private UiBridge? _bridge;
     private uint _generation;
     private bool _ready;
+    private bool _resetPending;
+    private uint _resetWaitGeneration;
 
     internal ExtensionUi(ExtensionContext context)
     {
@@ -130,10 +132,25 @@ public sealed unsafe class ExtensionUi
     public bool IsReady => _ready;
 
     /// <summary>
+    /// True after a reset was successfully queued with <c>UiReset</c> until
+    /// <c>UiScreenInfo</c> reports a generation newer than the one sampled
+    /// immediately before that reset. While pending, <see cref="Pump"/>
+    /// returns false without rebuilding, polling or submitting, so a fresh
+    /// full tree is never queued behind the unprocessed reset or sent to the
+    /// old populated surface. Cleared when the generation advances or the
+    /// surface is observed inactive.
+    /// </summary>
+    public bool IsResetPending => _resetPending;
+
+    /// <summary>
     /// Classified outcome of the most recent <see cref="Pump"/> call:
     /// <see cref="OreoStatus.Ok"/> when it succeeded or the surface was
     /// inactive; <see cref="OreoStatus.Unsupported"/> when the guarded host is
-    /// unavailable; otherwise the failing transport status.
+    /// unavailable; otherwise the failing transport status. While
+    /// <see cref="IsResetPending"/> is true it keeps the failure status that
+    /// triggered the reset (for example <see cref="OreoStatus.Disabled"/> for
+    /// quarantine, <see cref="OreoStatus.Limit"/> for a rejected submit, or
+    /// <see cref="OreoStatus.Internal"/> for a malformed Events frame).
     /// </summary>
     public OreoStatus LastStatus { get; private set; } = OreoStatus.Ok;
 
@@ -269,21 +286,39 @@ public sealed unsafe class ExtensionUi
     /// Resets this runtime's UI session through <c>UiReset(ctx)</c>. On
     /// <see cref="OreoStatus.Ok"/> the local session (<see cref="IsReady"/>,
     /// <see cref="Generation"/> and the bound <see cref="UiBridge"/>) is
-    /// discarded, so the next <see cref="Pump"/> rebuilds and resends the
-    /// whole tree. The host clears pending submits/events, removes this
-    /// owner's nodes and increments the generation at the next render
-    /// boundary. Statuses: <see cref="OreoStatus.Ok"/>,
+    /// discarded and <see cref="IsResetPending"/> is armed: the pre-reset
+    /// generation is sampled from <c>UiScreenInfo</c> before the host call, and
+    /// <see cref="Pump"/> then refuses to rebuild, poll or submit until the host
+    /// reports a newer generation (the render boundary processed the reset and
+    /// removed the old overlay). The host clears pending submits/events, clears
+    /// quarantine, removes this owner's nodes and increments the generation at
+    /// the next render boundary. Statuses: <see cref="OreoStatus.Ok"/>,
     /// <see cref="OreoStatus.Refused"/> for a non-owner/closing host,
     /// <see cref="OreoStatus.VersionMismatch"/>, <see cref="OreoStatus.Disabled"/>,
-    /// or <see cref="OreoStatus.Unsupported"/> when the guard failed.
+    /// or <see cref="OreoStatus.Unsupported"/> when the guard failed. A non-Ok
+    /// status queues no reset and leaves the pending gate and session unchanged.
     /// </summary>
     public OreoStatus TryUiReset()
     {
         if (!_context.TryGetUiHost(out var host))
             return OreoStatus.Unsupported;
+        // Sample the generation BEFORE queuing the reset. The render boundary
+        // cannot process this reset before the host call below, so the next
+        // generation change seen through UiScreenInfo means the boundary ran
+        // and the old overlay is gone. This also captures a quarantine/overflow
+        // generation bump that already happened before the reset request.
+        var baseline = _generation;
+        if (TryReadScreenInfo(out var beforeReset) == OreoStatus.Ok)
+            baseline = beforeReset.Generation;
+        else if (baseline == 0 && _resetPending)
+            baseline = _resetWaitGeneration;
         var status = FromHostStatus(host->UiReset(host->Ctx));
         if (status == OreoStatus.Ok)
+        {
             ResetSession();
+            _resetPending = true;
+            _resetWaitGeneration = baseline;
+        }
         return status;
     }
 
@@ -305,7 +340,11 @@ public sealed unsafe class ExtensionUi
     /// generation changed (reset, viewport change, new match, quarantine,
     /// apply failure), builds a fresh <see cref="UiBridge"/> over
     /// <c>buildRoot()</c> so the next Sync sends the whole tree with serials
-    /// starting at 1; (3) drains queued VUI1 Events frames (up to
+    /// starting at 1; while a queued reset is still pending
+    /// (<see cref="IsResetPending"/>) and the generation has not advanced since
+    /// the reset was requested, the call returns false immediately without
+    /// rebuilding, polling, resetting or submitting; (3) drains queued VUI1
+    /// Events frames (up to
     /// <see cref="MaxEventBatchesPerPump"/> full batches) and dispatches every
     /// event through <see cref="UiBridge.Dispatch"/>, which may invoke
     /// <c>UiNode.OnClick</c> handlers immediately; (4) calls
@@ -316,12 +355,32 @@ public sealed unsafe class ExtensionUi
     /// Returns true when the surface is active and either no ops were needed
     /// or the submit was accepted. Returns false when the host is unavailable,
     /// the surface is inactive, a transport call failed, or the host rejected
-    /// the submit. On submit rejection the local bridge/serials are discarded,
-    /// <c>UiReset</c> is requested (its status is ignored; the host may be
-    /// quarantined/refusing) and the next Pump rebuilds from root. A host
-    /// decode failure for a polled frame is treated the same way but reports
-    /// <see cref="OreoStatus.Internal"/>. Exceptions thrown by user callbacks
-    /// or by <see cref="UiBridge.Sync"/> propagate; Sync stays transactional.
+    /// the submit. Three failures request a reset and enter the generation-wait
+    /// gate: a poll returning <see cref="OreoStatus.Disabled"/> (the host
+    /// quarantined the UI after an apply failure or queue/event overflow; the
+    /// owner must call <c>UiReset</c> to clear quarantine), a polled frame that
+    /// is not a decodable VUI1 Events frame (<see cref="OreoStatus.Internal"/>),
+    /// and any rejected submit (for example <see cref="OreoStatus.Limit"/> or
+    /// <see cref="OreoStatus.Refused"/>). The local bridge/serials are dropped,
+    /// <c>UiReset</c> is requested, and the next Pumps return false without
+    /// rebuilding or submitting until <c>UiScreenInfo</c> reports a newer
+    /// generation (the render boundary removed the old overlay). When the
+    /// surface is observed inactive the pending gate is cleared. Exceptions
+    /// thrown by user callbacks or by <see cref="UiBridge.Sync"/> propagate;
+    /// Sync stays transactional.
+    /// <para>
+    /// Reentrancy: an <see cref="UiNode.OnClick"/> handler invoked while
+    /// dispatching a polled event may itself call <see cref="TryUiReset"/> or
+    /// <see cref="UiReset"/>. On a successful reset the handler has already
+    /// discarded the bound bridge and armed the generation-wait gate, so Pump
+    /// stops immediately after that dispatch (remaining events in the batch
+    /// and any resulting diff are abandoned), does not call
+    /// <see cref="UiBridge.Sync"/> or <c>UiSubmit</c> for the invalidated
+    /// session, reports <see cref="OreoStatus.Ok"/> as
+    /// <see cref="LastStatus"/> and returns false. The next Pumps wait for the
+    /// boundary generation bump and then rebuild and resubmit from root
+    /// exactly once. A reset attempt that is refused leaves the session bound
+    /// and Pump continues normally.
     /// </para>
     /// </summary>
     public bool Pump(Func<UiNode> buildRoot)
@@ -338,8 +397,25 @@ public sealed unsafe class ExtensionUi
         if (!screen.Active)
         {
             _ready = false;
+            _resetPending = false;
+            _resetWaitGeneration = 0;
             LastStatus = OreoStatus.Ok;
             return false;
+        }
+
+        if (_resetPending)
+        {
+            if (screen.Generation == _resetWaitGeneration)
+            {
+                // A reset is queued but the render boundary has not removed
+                // the old overlay / bumped the generation yet. Rebuilding or
+                // submitting now would queue a fresh full Create tree behind
+                // the unprocessed Reset (or into the old populated serials).
+                _ready = false;
+                return false;
+            }
+            _resetPending = false;
+            _resetWaitGeneration = 0;
         }
 
         if (!_ready || _bridge == null || screen.Generation != _generation)
@@ -348,12 +424,25 @@ public sealed unsafe class ExtensionUi
             _generation = screen.Generation;
             _ready = true;
         }
+        // Hold the bound session locally across Dispatch: an OnClick handler
+        // may call TryUiReset()/UiReset(), which clears _bridge and arms the
+        // generation-wait gate. We never dereference _bridge again after a
+        // possible user callback without comparing it with this local.
+        var bridge = _bridge!;
 
         for (var batch = 0; batch < MaxEventBatchesPerPump; batch++)
         {
             var pollStatus = TryPollEventsFrame(out var eventBytes);
             if (pollStatus != OreoStatus.Ok)
             {
+                if (pollStatus == OreoStatus.Disabled)
+                {
+                    // Host quarantined the UI (apply failure or queue/event
+                    // overflow). Polling alone never clears quarantine: request
+                    // the owner reset and wait for the boundary generation bump
+                    // before rebuilding. TryUiReset() ignores nothing here.
+                    return PauseForReset(OreoStatus.Disabled);
+                }
                 _ready = false;
                 LastStatus = pollStatus;
                 return false;
@@ -365,21 +454,40 @@ public sealed unsafe class ExtensionUi
                 // The host is the trusted producer of Events frames; a frame
                 // that does not decode as VUI1 Events is a protocol failure.
                 // Drop the local session and ask for a reset; the next Pump
-                // rebuilds from root once the generation changes.
-                ResetSession();
-                TryUiReset();
-                LastStatus = OreoStatus.Internal;
-                return false;
+                // rebuilds from root only once the boundary bumps generation.
+                return PauseForReset(OreoStatus.Internal);
             }
             foreach (var ev in events.Events)
-                _bridge.Dispatch(ev);
+            {
+                bridge.Dispatch(ev);
+                if (_resetPending || !ReferenceEquals(_bridge, bridge) || !_ready)
+                {
+                    // The handler reset the UI session. The local bridge is
+                    // stale (successful reset already dropped it), the host
+                    // reset is queued and the boundary will bump generation.
+                    // Do not dispatch more stale events, Sync the dead model
+                    // or submit a diff for the old session.
+                    _ready = false;
+                    LastStatus = OreoStatus.Ok;
+                    return false;
+                }
+            }
             // The host returns up to 64 events per call; a shorter batch means
             // the front of the queue was drained.
             if (eventBytes.Length < MaxEventsFrameBytes)
                 break;
         }
 
-        var frame = _bridge.Sync();
+        // Defensive re-check before Sync/Submit: if anything invalidated the
+        // bound session while events were being dispatched, bail cleanly.
+        if (_resetPending || !ReferenceEquals(_bridge, bridge) || !_ready)
+        {
+            _ready = false;
+            LastStatus = OreoStatus.Ok;
+            return false;
+        }
+
+        var frame = bridge.Sync();
         if (frame.Ops.Count == 0)
         {
             LastStatus = OreoStatus.Ok;
@@ -396,10 +504,28 @@ public sealed unsafe class ExtensionUi
 
         // Rejected submit: the host did not accept this diff. Discard local
         // serial/frame state and ask for a reset; the next Pump sends a fresh
-        // full tree once the generation changes.
-        ResetSession();
-        TryUiReset();
-        LastStatus = submitStatus;
+        // full tree only once the boundary has processed the reset and bumped
+        // the generation (never against the old populated serials).
+        return PauseForReset(submitStatus);
+    }
+
+    /// <summary>
+    /// Failure-path reset: call <see cref="TryUiReset"/> (which on Ok discards
+    /// the session and arms the generation-wait gate using the pre-reset
+    /// generation), then report <paramref name="failure"/> as the pump status.
+    /// If the reset itself was refused/unavailable no reset is queued and no
+    /// generation bump is guaranteed; only the local session is dropped.
+    /// </summary>
+    private bool PauseForReset(OreoStatus failure)
+    {
+        var resetStatus = TryUiReset();
+        if (resetStatus != OreoStatus.Ok)
+        {
+            ResetSession();
+            _resetPending = false;
+            _resetWaitGeneration = 0;
+        }
+        LastStatus = failure;
         return false;
     }
 

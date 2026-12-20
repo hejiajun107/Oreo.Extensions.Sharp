@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19；Round 46 基线与 Round 51 更新）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 60 最新复核见文末 §18）
+
+> **Round 60 复核提示（2026-12-20）：** 下文 Round 46–51 的正文与顶部的“当前有效状态”已为历史；Round 54–60 已完成真实客户端（真实资产构建的 `vera20k.exe`）内扩展 pack 实机 E2E、可观测 credits/对象状态双后端探针、`[OreoObjectExtension]`、`[OreoTypeExtension]`/`[OreoIni]`、UI Phase B1 headless 真实类型和编译拆分第一切片。**最新结论、已解决项、遗留问题与文档矛盾见 §18。**
 
 > **当前有效状态（Round 51，优先阅读；以下 Round 46 正文保留为历史）：**
 > 最新全量测试 **6508 passed / 11 WAIVED known baseline failed / 605 ignored = 7124 total**（`artifacts/engine-full-test.log`；11 个失败为 D4 用户明确 WAIVED，不是绿色套件、也不允许新增）。已落地 Round 47 RNG Option A、Round 48 typed-action matrix、Round 49–51 DP `Scripts=`（Techno/Anim/Bullet/SuperWeapon + 自动宿主 + 真实 retail rules/ART 覆盖）、Round 50/51 真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR hash/state/credits 一致）。
@@ -208,3 +210,76 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 4. 集成游戏本体的真实 UI/渲染/输入 E2E（D1 Phase B）、D6 app 启动与 D19 表现层源资产仍受完整环境阻塞；外挂启动器不在范围内。D7/D8/D18 剩余按真实迁移逐项精化；D4 的 11 项是用户 WAIVED，继续记录且不可新增失败。
 
 > 2026-12-20 追加：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）、第 16 项（Ares/Phobos `TechnoExt` 式对象扩展数据抽象缺失，当前只有手工字典/手动序列化过渡方案）与第 17 项（强类型 INI 读取/类型扩展配置，需要生成器 + 通用 extension metadata 通道）是当前未完成的 SDK 工具/体验债。真实零售 headless core E2E 已通过，不代表游戏本体内 UI/渲染/输入的 Phase B E2E 已完成；外挂启动器不属于验证范围。
+
+---
+
+## 18. Round 54–60 进展复核（2026-12-20，最新有效结论）
+
+### 18.1 总体评价
+
+**这是项目启动以来最强的一段收敛：之前反复列为“未验证/未实现”的核心能力——真实客户端加载 C# 扩展、可观测的托管回调、自动每对象扩展字段、强类型类型扩展 INI、真实 SuperWeapon/Bullet E2E、真实资产的客户端构建/启动、UI host 的 Rust 侧真实类型实现——在 Round 54–60 都取得了实质证据。**
+
+定位应从“只能算 headless/合成探针原型”升级为：**已在真实客户端（debug 构建、隐藏窗口 `-SPAWN`）中通过 180 帧离线遭遇战和 replay-verify 的可运行垂直切片**。但仍不是“功能完成/生产稳定”：真实游戏窗口内的 C# UI 尚未接线到 GPU/输入（R61）、真实客户端存档/输入/多人/长时间对局未验收、若干 QA 事务/epoch 边界未修、Rust 编译负担只完成了第一切片，且 canonical 偏差账本仍有与事实冲突的旧记录。
+
+### 18.2 已取得的关键证据（强项）
+
+1. **真实资产与真实客户端构建/启动（Round 56–57 更正）**
+   - 之前宣称“D19 缺 48 条编译期源资产、必须等上游”的核心前提是错的：这些文件实际是 `HEAD` 中 tracked 的真实 blob，被 sparse-checkout/skip-worktree 隐藏。Round56 的占位 overlay 曾覆盖 29 条真实资产，QA 发现后 Round57 已全部撤回，改用 `materialize-assets.ps1` 从 `HEAD` 恢复真实文件，无占位/外部副本/逆向。
+   - 恢复后 `cargo build --bin vera20k --offline` 成功（28m06s），`Oreo/target/debug/vera20k.exe` 142,676,480B；真实启动日志显示 RTX2060 Vulkan、真实 rulesmd/artmd、字体/GAME.FNT、shader、21 个真实归档与 clean shutdown。
+   - **评审判断**：D19 的“资产/构建阻塞”应被更正撤销；不能再把它当作“无法做真实客户端验证”的理由。尚需保留的只是 Hook2/3 等实际未完成的语义缺口，以及历史文档的清理责任。
+
+2. **真实客户端内扩展自动发现与执行（Round 58–59）**
+   - 未修改的真实 `vera20k.exe` 以 `-SPAWN` 跑 180 帧隐藏窗口离线遭遇战（1 人类+1 AI）；不设 `OREO_NATIVE_EXTENSIONS*`，从隔离 `Mods/<Mod>/extensions/manifest.json` 自动校验并加载 Round47、TypedIni、ObjectExt 三份 NativeAOT C# pack，三者都改变最终 hash；同 exe `--replay-verify` 仅随匹配 pack 逐位复现，control/错误 pack 被拒绝。`Pack.Damage` 日志直接看到逐帧托管回调执行。
+   - Round59 新增 `ClientProbe` 的可观测证据：真实客户端日志的权威 `House.Credits` 180 帧账本（5000→5003→5008，+8，同回调重读无 pending overlay）与 `[OreoObjectExtension] ProbeTechnoExt` 对多个稳定 handle 的自动 put/created/update/remove、逐对象计数（如 0x167 第 59/119/179 帧 updates=60/120/180）。NativeAOT 与 CoreCLR 的最终 hash、replay 字节、203 行规范化探针文本完全一致；控制组四次一致；两种 runtime 的 replay-verify 均通过。
+   - Round60 修正了 Round58/59 脚本未传 `-NOAUDIO` 的真实问题：Now `client-ext-e2e.ps1`/`client-probe-e2e.ps1` 以 `-SPAWN -NOAUDIO` 启动并 fail-closed 断言日志无音频初始化标记；Round60 的 NativeAOT/CoreCLR muted probe 与 Round47 muted ext E2E 均 PASS。
+   - **评审判断**：这已覆盖之前最关键的“扩展层从未在真实 Oreo 运行”缺口，且不只是加载 DLL，而是可观测状态、确定性回放和双后端一致。边界是 debug exe、隐藏窗口 `-SPAWN`、离线 180 帧、无人为键鼠输入/像素验收，不能等同于完整零售 GUI/联机/长局验收。
+
+3. **§16 对象扩展数据：Ares/Phobos `TechnoExt` 式体验已落地（Round55/57/59）**
+   - `[OreoObjectExtension(Owner=..., ResetOnConvert=...)]`、`OreoObjectExtension` 基类、`ctx.Ext<T>(handle)`/`Techno.Ext<T>()`；生成器自动生成 `[SaveField]` 序列化、OEXT trailer、每 pack `OreoObjectPackHost` 与自动 relay（Techno/Anim/Bullet Hook 列表）；零组件 pack 也可运行。
+   - `ObjectExtDemo` 三个仅扩展类、0 组件；真实帧测试及 Round58 真实客户端 ObjectExt 自动加载通过；Round59 真实客户端 4 个稳定 Techno handle 的逐对象计数与生命周期可观测，NativeAOT/CoreCLR 一致。
+   - **残余限制（不阻塞已声明场景，但写清楚）**：真实帧/真实客户端只测过 Techno；Anim/Bullet 自动宿主代码已实现但缺真实帧/性能验证；`[SaveField]` 仍仅标量/`OreoRandom`，无集合/结构体/枚举组合；回调异常不做 per-instance 隔离（返回 Internal，finally 清理）；无多 pack/性能测试。Round59 QA 已修 generated loader 外层 trailing-byte/OEXT 原子回滚，但**合法 OEXT 被更高层 engine snapshot 校验（如 `require_player_resources`）拒绝时引擎侧仍无事务回滚**；AutoScriptHost/组件 trailer 也未纳入该回滚。同 seed 新 match 极端 handle 碰撞仍需 engine/generator epoch id。
+
+4. **§17 强类型 INI/type metadata 已落地（Round55–57）**
+   - 引擎 `RuleSet::extension_ini` 保留注册类型 section 的最终合并 raw 条目（category 0 Techno/1 ART Anim/2 Projectile/3 SuperWeapon）；Host API 追加 `IniValue`（HostApi 104→112B，offset104）读取；ART metadata 初版错误折入 `simulation_config_hash` 已被 QA 发现并在 Round57 移除，stock hash/旧存档兼容恢复；联机由 raw multiplayer digest 覆盖 ART 文本。
+   - C# `[OreoTypeExtension(Owner=...)]` + `[OreoIni(Key, Default, Min, Max)]`：int/uint/long/ulong/float/double/bool/string/单成员 enum；default/inclusive Min-Max/invariant 解析；失败 fail-closed `OreoTypeExtensionException`（key/raw/reason），失败不缓存；`Techno.TypeExt<T>()`/`ExtensionContext.TypeExt<T>` 按 type hash 缓存不可变值；无反射/AOT；`TypedIniProbe` 13/13、真实帧 NativeAOT/CoreCLR typed-INI roundtrip 一致（credits 34604、state_hash 等）与真实客户端加载 Pack.TypedIni 通过。
+   - **残余限制**：真实帧样例仅 Techno（Anim/Bullet/SuperWeapon reader 支持但无样例）；无 nullable/集合/结构体/flags；空字符串与缺失都走 Default；缓存生命周期=已加载 runtime（shutdown 清空），无 per-rules epoch/hot reload——同一 runtime 内不 shutdown 而换规则且已缓存类型会读旧值；无 typed field hash；未在真实客户端对 typed 值/AuraRange 做逐项日志探针（真实客户端只证 pack 加载/执行/改变 hash）。Round59 QA 修复 F2 enum、F3 Host size/version guard、F4 cache immutability/生命周期。
+
+5. **ABI/代码生成与 Raw 隔离持续收口（Round54 起）**
+   - ABI schema 唯一源、Rust/C# 双向生成与生成断言、append-only lock、`abi_gen --check`；HostApi 按需 append（104→112 `IniValue`→144 UI callbacks），旧 112B host 的 C# UiHost 以 StructSize/major/capability 检查安全拒绝且不触碰 offset≥112，PAGE_NOACCESS canary 证明。ABI 主版本仍为 1，宿主/生成断言覆盖 350 条（文档值）。
+   - **仍非冻结**：HostApi 在一天内连续增长、UI capability 与 typed-INI 都是新面；需要把“ABI 1.0 已冻结/仅追加”的兼容矩阵与旧 pack 行为正式固化；C# 快速循环仍依赖稳定宿主，Rust 重编成本在 Round58–60 才优化第一刀。
+
+6. **UI Phase B1（Round60）：Rust 真实类型的 Host 基础已成形，但尚未真正显示或接收输入**
+   - 已完成：Rust 严格 VUI1 Submit decoder、Events codec、安全有界 owner mailbox（256 frames/4MiB/64KiB frame/256 events/64 poll，two-call/reset/quarantine/generation）；生产 `ext_native.rs` 接入 4 个 Host callbacks@112/120/128/136、per-runtime opaque Ctx token、capability；`vera20k_gui` 新增 `Layer::Extensions` 与 `Origin::External(4)`；`app/ext_ui` 的 `ExtUiHost` 将 VUI1 diff 事务应用到真实 `Gui` 节点，经真实 `HudPaint::build_from` 生成 Solid/BitFont glyph runs，并实现 pointer/focus/Tab/Enter/Escape/picture_key lifecycle；client app 测试 15/15、core wire+mailbox 20/20、独立 `ui-abi-r60` harness 395/395 fake-host checks、C# `UiHost.cs`/`UiOverlayDemo`/`Pack.UiOverlay` 与 CoreCLR 变体发布。
+   - **明确未完成（R61 清单）**：`MatchState` 持有 `ExtUiHost`、`App::render_frame` 调用 `host.render_frame`、renderer 上传 `host.hud().instances()` 到真实 GPU buffer 并记录/绘制 Solid+Glyphs runs（放在 module Overlay 后、tooltips/modals 前）、`picture_key` 折入 `StillFrame::Battlefield`/禁用 still 跳过、真实 pointer+keyboard input callsites（normal+replay/observer）、teardown/leave/pause/menu/loading 清理、真实 `-SPAWN -NOAUDIO` UiOverlay probe + control + trace/可选 readback。
+   - **评审判断**：这是从 headless UI 协议向真实 Oreo UI host 的实质跨越，但目前是 **headless CPU + 真实 Rust 类型**。不能声称“C# 已能在真实游戏窗口中绘制 UI”或把 D1/D12 标为完成；R61 才验证真实窗口 on-screen 渲染、输入焦点/拦截、redraw gate、GPU 画面和 stock isolation。UI B1 范围也只支持 Panel/Dialog/Text/Button、绝对像素、host solid theme + BitFont、左键和有限键盘；不覆盖所有 VUI1 kind/自绘/任意 GPU pipeline。
+
+7. **真实 SuperWeapon/Bullet/Anim 覆盖与编译优化**
+   - Round57 `real-sw-e2e.ps1 -IncludeNatural` 在真实零售数据上用自然 AI 建 NARADR 并发射 28×SpyPlaneSpecial（Player +3；state 240B/`2a2cac6d34be0b0c`，NativeAOT==CoreCLR），另有 driven Nuke/SpyPlane 25 launches（+9，state 326B）；controls 0。配合 Round54 Bullet、Round51 Anim，三类 `Scripts=` 自动宿主已有真实零售数据覆盖，不再是仅合成测试。
+   - Round58 将 perf 探针移为 feature-gated `ext-perf` 独立 release binary，首次 release 17m58→10m20（−42.4%），探针源增量 16m37→7m45（−53.3%，2.14×），33 格 benchmark 非 timing 字段与 Round54 完全一致；Round59 的 profile 试验无收益已回退，不再声称通过改 test profile 获收益；Round60 首切 `ext_native_host_contract` integration target（4 tests）+ 最小 `test_support` facade：integration 增量约 7.3s/7.5s、facade 1m24，monolithic `--lib` test 重建基线仍约 13m35（loaded machine）。`ext_native.rs` 仍约 394KB（生产+tests 大量同文件），全拆 1.5–3 天未做。
+   - C# 侧最新 full build 含 15 NativeAOT+8 CoreCLR packs 约 3.2min；相对 Rust 冷编/大改 7–28min 明显小。C# fast loop 方向正确，但当前 `build-and-test.ps1` 仍跑全 Rust/cargo/ext-native，应继续提供 prebuilt-host + dotnet-only 快速路径。
+
+### 18.3 当前测试/验证状态（必须如实引用）
+
+- **全量 Rust**：Round60 `test-engine.ps1 -Full` → `ENGINE REGRESSION CHECKS PASSED`；core lib **6540 passed / 11 WAIVED failed / 605 ignored = 7156**；合并搬出的 `ext_native_host_contract` integration **4 passed** → **6544 passed / 11 failed / 605 ignored = 7160 total**。11 个失败仍是 D4 上游已知基线用户 WAIVED，不是全绿，不允许新增。
+- `build-and-test.ps1`（含 `UiOverlayDemo`/Pack.UiOverlay CoreCLR 等）→ **ALL BUILD AND PROBE CHECKS PASSED**；`abi_gen --check` PASS；C# 项目 52 build 0 failed；UiHeadless 116/116；qa-f1 94/94；qa-minor 98/98；object 305/305；TypedIniProbe 13/13。
+- 真实客户端三次 muted 回归均 PASS：NativeAOT probe、CoreCLR probe、Round47 client-ext；不是“仅靠旧证据”。
+- 但：UI Phase B1 的真实 app/GPU/输入 probe 尚未存在（只有 headless CPU 真类型测试）；真实客户端存档/读档、GUI 输入、多玩家/网络场景、正常可见窗口人工验收、发布版性能尚未由这些 E2E 覆盖。
+
+### 18.4 发现的问题与残余风险（按优先级）
+
+1. **文档/偏差账本与实际状态冲突（应立刻修）**：`DEVIATIONS.md` 的 canonical 状态表仍写 D19 ENV（理由为 client 缺 48 条资产等上游）并把 D1/D3/D6 写成“待 extension-enabled Oreo/上游源码/真实环境”。这与 Round57–60 已从 HEAD 恢复真实资产、构建并启动真实 `vera20k.exe`、真实客户端加载六类 pack、可观测 credits/对象状态双后端一致直接冲突。D19 的资产前提已被证伪；应区分“Hook2/3 ScenarioStart/End 等真实语义缺口”和“已撤销的资产/环境阻塞”，更新 D1/D3/D6 状态与证据链接；否则“唯一账本”会误导下一轮验收，也说明版本收口存在治理债。
+2. **UI R61 未接线，不能提前庆祝**：真实 app 的 `MatchState`/`render_frame`/GPU upload+draw pass/redraw gate/pointer+keyboard callsites/teardown 全部未做；真实窗口是否显示扩展 UI、输入焦点是否抢 stock、layer/zoom/字体/theme 是否与真实 GPU 对齐均未知。R61 必须跑 `-SPAWN -NOAUDIO` UiOverlay + stock control + trace/可选 readback，并把 D1/D12 标 PARTIAL 直到真实画面+输入证据。
+3. **QA 残存事务/epoch 边界未闭**：合法 OEXT 被更高层 snapshot/resource 校验拒绝时不会回滚已成功装入的 OEXT；AutoScriptHost/组件 trailer 没有同类事务回滚；same-seed 新 match 的首 tick handle 碰撞极端情形依赖 epoch id；这些不影响当前 180 帧演示，但会影响真实存档失败回退/多场景切换的健壮性，应作为 R61/R62 前的高优先级 QA 项。
+4. **对象扩展/typed INI 功能面仍是最小切片**：OreoObjectExtension 真实只证 Techno，`[SaveField]` 仅标量+OreoRandom；回调异常无实例级隔离；Anim/Bullet 未实测；性能/多 pack 未证。OreoTypeExtension 仅标量/单 enum、无集合/struct/flags、无 rules epoch/hot reload、真实客户端未逐值验证；这些是“可用 MVP”，不是“Ares/Phobos 全功能对等”。
+5. **ABI/构建稳定性仍处于 append-only 演进期**：HostApi 104→112→144、UI capability、新 callbacks 都在近期加入；ABI major1 的兼容矩阵和 legacy host/pack 回归要持续测；C# fast loop 尚未脚本化为常规路径；ext_native.rs 仍巨大，full Rust 重编 10–28min 是工程效率主瓶颈，Round60 仅拆了 4 个 host-contract tests。
+6. **真实客户端 E2E 的范围仍需如实命名**：`-SPAWN` 隐藏窗口、debug exe、`-NOAUDIO`、1 人类+1 AI、180 帧、无人为输入/CUA、无存档读档流程；Round58–59 证明真实客户端 runtime/回放/托管账本，但不是完整玩家操作、多人联机、发布构建性能或 UI 视觉验收。外挂启动器 `ClientApp`/CnCNet 启动器仍不在范围内。
+7. **Rust 侧“频繁改动”原因部分已缓解但未消失**：Round58 移出 perf 探针、Round60 拆首批集成测试已降低改测试导致的 core 重编；未来 R61 UI 接线、typed INI/rules epoch、事务回滚、Hook2/3 等仍需要真实 Rust 工作。C# fast loop 要等 ABI/UI 基础稳定并预编译宿主落地后才充分发挥。
+
+### 18.5 建议的下一步（按优先级）
+
+1. **立即修正 `DEVIATIONS`/`NIGHTLY`/README 状态口径**：撤销 D19 的“缺资产等上游”旧结论，保留 Hook2/3 与真实 app 缺口为明确 PARTIAL；更新 D1/D3/D6 及“当前验证范围”，把 Round57–60 真实客户端/UI B1 证据挂到对应条目；不要让旧的“等 extension-enabled exe”继续出现在唯一账本。
+2. **完成 R61 UI Phase B2 真实 app 接线并实测**：`MatchState` 持有、render_frame、GPU buffer/draw pass、redraw gate、真实输入 callsites、teardown，随后跑 `-SPAWN -NOAUDIO` UiOverlay control/probe + trace/可选 readback；通过后再把 D1/D12 提升到 PARTIAL/完成相应切片，并保留 stock UI/layer/输入不回归。
+3. **关闭 Round58–60 QA 残项**：OEXT 在更高层 snapshot 拒绝时的事务回滚、AutoScriptHost/组件 trailer 回滚、engine/scenario epoch id；为真实客户端存档失败/切换场景/同 seed 新 match 补失败注入与双后端测试。
+4. **冻结 ABI 1.x 并落地 C# fast loop**：UI B1 后暂停新增 Host API，除非明确需求；提供预编译 Rust 宿主 + `dotnet` only 快速脚本，避免 C# 迭代每次 cargo；继续把 monolithic tests 从 ext_native.rs 分拆并记录 Rust/C# 编译计时。
+5. **按实际 mod 需求扩展 MVP 边界**：对象扩展的集合/结构体、异常隔离、多 pack、性能；typed INI 的集合/struct/flags、rules epoch/hot reload 与真实客户端逐值探针；不要把当前标量+Techno 证据外推为全类别/全类型完成。
+6. **保持独立 QA**：本轮已再次证明其价值（识破占位 overlay/隐藏 git 资产、抓到音频未静音、OEXT 回滚/enum/host guard 等）；下一步 UI 真实画面/输入和事务回滚必须继续由独立 QA 验证。

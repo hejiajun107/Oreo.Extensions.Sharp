@@ -1,5 +1,7 @@
 # E2E 绕过缺失 client 资产的可行性研判（2026-12-19）
 
+> **Round61 canonical 更正（2026-12-20，优先于下文历史研判）**：本文是 Round49/50 时点基于“client 缺 48 条编译期资产”前提所做的可行性调研，**该“缺资产/需上游/需要 extension-enabled client”前提已于 Round57 撤销**（真实资产是 `HEAD` 中 tracked 的真实 blob，仅被 sparse-checkout/skip-worktree 隐藏；Round57 已用 `materialize-assets.ps1` 从 `HEAD` 恢复，撤回 Round56 占位 overlay，并真实构建/启动 `vera20k.exe`）。Round58–60 未改的真实 `vera20k.exe` 已以 `-SPAWN -NOAUDIO` 跑 180 帧隐藏窗口离线遭遇战，自动发现/加载/执行多类 C# pack（Round47/TypedIni/ObjectExt/Damage/ClientProbe NativeAOT+CoreCLR），可观测 credits 账本与对象状态双后端一致；Round60 Phase B1 完成 headless CPU + 真实 Rust `Gui`/`HudPaint` 类型 UI host。**D19 现为 PARTIAL（仅 Hook2/3 语义 OPEN）；D3 PARTIAL；D1/D12 PARTIAL（真实 app UI 渲染/输入接线为 R61 进行中待办）。** 本文的 headless E2E 结论（真实零售数据+真实 core 可运行）仍作为历史有效证据保留；下文“仍需 extension-enabled client / 受 48 条缺资产阻塞”的判断作废。canonical 见 [DEVIATIONS.md](<I:/vera/DEVIATIONS.md>) 顶部“⚠ 更正（Round 61）”块、[ledger-correction-r61-2026-12-20.md](<I:/vera/docs/acceptance-history/ledger-correction-r61-2026-12-20.md>)、`specs/asset-materialization.md`。
+
 > 问题：D19 缺的 48 条文件是否不影响核心功能、可以先绕开来做真实扩展层 E2E？
 > 结论：**可以。缺失文件全部是 root client（render/fonts/updater 等）的编译期资产；核心 `vera20k-core` 不含这些 include，能用真实 Full-Win64 零售数据、真实地图和真实逻辑帧运行 headless E2E，并已实测 NativeAOT/CoreCLR pack 在真实零售场景中生效。**
 
@@ -47,7 +49,7 @@
 ## 4. 结论与建议
 
 1. **不需要等 48 条 client 资产，也不需要逆向提取/伪造 shader/字体，就能做真实核心 E2E**：用 `vera20k-core` headless 漏斗 + 真实 Full-Win64 `Game\Data` + 真实地图；这对 D3 扩展层真实场景验证（core 侧）、D6 loader/hash/pack 行为、D14 1C/state/hash、D11/D8/D7 核心逻辑都有直接价值。
-2. **仍需真实 client 的部分**：D1 Phase B（真实 `Gui`/`UiTree`/Vulkan/输入路由）、真实 GPU 画面/窗口、app 层启动/菜单/UI E2E、完整 updater 构建，仍需要 extension-enabled client；这些才受 48 条缺资产阻塞。若强行为 client 写占位 shader/PNG/字体，最多能骗过 rustc，但 renderer/字体/更新器不可用，不适合作为正式 E2E；从 exe 提取也不作为正式来源（D19 决定）。
+2. **仍需真实 client 的部分（Round49/50 当时判断；Round61 更正）**：~~D1 Phase B（真实 `Gui`/`UiTree`/Vulkan/输入路由）、真实 GPU 画面/窗口、app 层启动/菜单/UI E2E、完整 updater 构建，仍需要 extension-enabled client；这些才受 48 条缺资产阻塞。~~ **〔Round61：该前提已撤销。Round57 已从 `HEAD` 真实资产构建并启动真实 `vera20k.exe`（142,676,480B debug，RTX2060 Vulkan，真实 rulesmd/artmd/字体/归档，clean shutdown），Round58–60 已在真实客户端以 `-SPAWN -NOAUDIO` 跑 180 帧扩展 E2E；不存在“extension-enabled client/缺 48 条资产”阻塞。Round60 Phase B1 已落地 headless CPU + 真实 Rust `Gui`/`HudPaint` 类型 `ExtUiHost`/mailbox/HostApi144/C# guarded `UiHost`（client app `app::ext_ui` 15/15、core wire+mailbox 20/20、`ui-abi-r60` harness 395/395）。仍待 R61 Phase B2 的是：真实 app 的 `MatchState`/`render_frame`/GPU upload+draw pass/redraw gate/真实 pointer+keyboard callsites/teardown、真实 `-SPAWN -NOAUDIO` UiOverlay+control+trace/可选 readback，以及真实客户端存档/读档、玩家输入、多人/长局/发布性能与可见窗口人工验收；D1/D3/D12 保持 PARTIAL。见 `DEVIATIONS.md`、`ledger-correction-r61-2026-12-20.md`。〕** 占位 shader/PNG/字体或从 exe 逆向提取仍不作为正式资产来源（政策不变；真实资产本就以 tracked blob 存在于 `HEAD`，由 `materialize-assets.ps1` 恢复）。
 3. **下一步（建议 Round 50）**：在 core 增加正式的 `ext-e2e` headless harness（或扩展 `sim-bench`）：
    - 使用 `headless_scenario::load`/`load_session` + `advance_frame_for_tooling`，从参数读 retail 目录/地图/seed/ticks；
    - 通过 `IniRootConfig`/mod 规则覆盖给真实零售类型加 `Scripts=`，驱动 Round49 auto-host（Anim/Bullet/SuperWeapon 与 Techno）在真实规则上运行；

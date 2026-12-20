@@ -1,5 +1,7 @@
 # C# UI 接入 Oreo 现有 UI / 渲染 / 输入路径（D1 设计 + Phase A 切片）
 
+> **Round61 canonical UI status（2026-12-20，优先于下文 Phase A/设计期历史叙述）**：**D1/D12 = PARTIAL；不再有上游/extension-enabled/缺资产阻塞。** 真实 debug client 已存在：Round57 从 `HEAD` 真实资产构建并启动 `vera20k.exe`（142,676,480B，RTX2060 Vulkan），Round58–60 以 `-SPAWN -NOAUDIO` 在真实客户端跑 180 帧扩展 E2E。UI 方面：**Round60 Phase B1 已完成 headless CPU + 真实 Rust 类型**——HostApi 112→144B（`UiSubmit`/`UiPollInput`/`UiReset`/`UiScreenInfo`@112/120/128/136，`OreoUiScreenInfo`16B，`HostCapabilityUiV1`）、严格 VUI1 decoder/Events codec、有界 owner mailbox（256 frames/4MiB/64KiB frame/256 events/64 poll）、`app/ext_ui::ExtUiHost` 将 diff 事务应用到真实 `Gui` 节点（`vera20k_gui` 新增 `Layer::Extensions`/`Origin::External(4)`）并经真实 `HudPaint::build_from` 生成 Solid/BitFont runs、pointer/focus/Tab/Enter/Escape/picture_key/render_frame lifecycle、C# guarded `UiHost`/`UiOverlayDemo`/`Pack.UiOverlay`+CoreCLR；证据：client app `app::ext_ui` **15/15**、core wire+mailbox **20/20**、独立 `ui-abi-r60` harness **395/395**、`artifacts/ui-phaseb-r60/`、`artifacts/ui-abi-r60/`、`docs/acceptance-history/ui-phaseb-r60-2026-12-20.md`、`ui-phaseb-abi-r60-2026-12-20.md`、`round60-ui-phaseb1-build-split-audio-2026-12-20.md`。**R61 Phase B2（进行中）**才做真实 app 接线：`MatchState` 持有 `ExtUiHost`、`App::render_frame` 调用、renderer 上传 `host.hud().instances()` 到真实 GPU buffer 并记录/绘制 Solid+Glyphs runs（module Overlay 后、tooltips/modals 前）、`picture_key` 折入 `StillFrame::Battlefield`/禁用 still 跳过/redraw gate、真实 pointer+keyboard input callsites（normal+replay/observer）、teardown/leave/pause/menu/loading 清理、真实 `-SPAWN -NOAUDIO` UiOverlay probe + stock control + trace/可选 readback。**通过前不得声称 C# UI 已在真实游戏窗口显示或接收输入；D1/D12 保持 PARTIAL。** 当前 canonical 状态见 [DEVIATIONS.md](<I:/vera/DEVIATIONS.md>) D1/D12 行与 [ledger-correction-r61-2026-12-20.md](<I:/vera/docs/acceptance-history/ledger-correction-r61-2026-12-20.md>)；下文 §3–§7 的 Phase A/设计期“未完成/OPEN”均为历史记录。
+
 > 状态（2026-12-19，含 Round 44 QA m4/m5/m6/n2 修复）：**D1 仍 `OPEN`，D12 仍 `PARTIAL`**（对应 `DEVIATIONS.md` D1 / D12）。真实 Oreo `[VeraUI]`/`Gui` 节点树、GPU `HudPaint`/draw pass、真实输入路由仍未接入；本文档 §3–§5 记录已落地的 **Phase A 纯托管 headless bridge 切片**（协议 + SDK `UiBridge` + 参考 host + 116 项无 GPU/无桌面自检）以及仍未完成的 Rust/引擎侧工作。
 >
 > 外部复核结论保持：**冻结独立 `UiFramework` / `UiSoftwareRenderer` 作为可行性原型，不再扩面**；本轮未修改 `UiFramework.cs`、`UiSoftwareRenderer.cs`、`CoreClrHost/Program.cs` 或 `Oreo/**`。M3 正式实现仍必须复用 Oreo 现有 `[VeraUI]` 节点树、状态模板、`HudPaint`/GPU draw 管线和输入路由；Phase A 的参考 host 只是可验证协议模型，不是 Oreo 引擎。
@@ -163,9 +165,9 @@ foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', '
 }
 ```
 
-### 3.7 Phase A 尚未完成 / 明确不在本切片内
+### 3.7 Phase A 当时尚未完成 / 明确不在本切片内（历史；Round60 Phase B1 的完成项见顶部 canonical 注记）
 
-- **未写 Oreo Rust/app 层 headless 测试**：用真实 `Gui`/`UiTree`/`UiModules` 执行 VUI1 或等价 `client_node_*` 的测试仍需改 `Oreo/**`（本轮写作用域不含 Oreo，且没有 extension-enabled 构建）；这是 Phase B 前最直接的下一步；
+- **未写 Oreo Rust/app 层 headless 测试（Phase A 当时状态，历史）**：用真实 `Gui`/`UiTree`/`UiModules` 执行 VUI1 或等价 `client_node_*` 的测试当时仍需改 `Oreo/**`，且当时写作用域不含 Oreo。**〔Round61 更正：Round60 Phase B1 已在 Oreo 侧完成真实 `Gui`/`HudPaint` 类型的 `ExtUiHost` 与 VUI1 decoder/owner mailbox headless 测试（client app `app::ext_ui` 15/15、core wire+mailbox 20/20、`ui-abi-r60` harness 395/395）；真实 `vera20k.exe` 已可构建/运行（Round57 起），不再有 extension-enabled/上游阻塞；R61 待做的是真实 app 渲染/GPU/输入 callsites/teardown 与真实窗口 probe〕**
 - **未定义/实现最终 `OreoUiApi`/Host API `ui` 回调**：`Submit`/`PollInput`/`QueryScreen` 中仅 Submit 与 PollInput 的参考载荷已实现；`QueryScreen`、Hotkey 注册、Dismiss/MapClick、`client_node_find` 请求帧、create ack/错误回执均未实现（参考 host 对非法提交直接抛异常、单帧非原子）；
 - **未接入真实渲染/输入/主题/布局**：无 `HudPaint`/GPU/`SpriteInstance`/`AssetManager`、无 `[VeraUI]` 解析、无 Row/Column 流式布局与剪裁、无真实字体度量；图片/列表/条/复选框等节点类型只有枚举/回退，无完整绘制；
 - **未做跨线程队列/双缓冲/时序/存档**：参考 host 单线程；事件时序、UI 是否影响模拟哈希等留待 Phase B；
@@ -178,7 +180,7 @@ foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', '
 
 1. 定义 `ui` 载荷格式（与 wasm client 节点操作对齐）——**已落地 managed VUI1 格式**；Rust 侧对齐/最终 ABI 规约待 Phase B 决策；
 2. SDK 新增 `UiBridge`：把 `UiNode`/`UiStateTemplate` 映射为 submit 命令，把输入事件映射到 `UiInteraction`——**已落地 `UiBridge`**：映射 `UiNode` 为 submit 并分发 host 事件，含事务回滚、可达性校验、`Detach`/ghost 对账与 `Remove`、名字复用（见 §3.4）；状态颜色改为 host 主题（见 §3.2/§3.4），`UiInteraction` 保留为冻结本地原型，bridge 路由不复用它；
-3. 在 Oreo Rust 侧实现 headless UI bridge 测试——**未完成（纯托管参考 host `UiHeadlessHost` 已替代验证数据模型/绘制/输入行为；真实 `Gui`/`UiTree`/`UiModules` 测试待 Oreo 侧改动）**；
+3. 在 Oreo Rust 侧实现 headless UI bridge 测试——Phase A 当时未完成（由纯托管参考 host `UiHeadlessHost` 验证）；**Round60 Phase B1 已完成真实 Rust 类型 `ExtUiHost`/真实 `Gui`/`HudPaint` headless 测试；R61 待做真实 app 接线与真实窗口验证**；
 4. 此阶段不修改实际 GPU draw pass，只验证数据模型/协议一致性——**遵守：未改 Oreo/GPU/真实 draw pass**。
 
 ### Phase B（真实渲染/输入接入）
@@ -188,6 +190,8 @@ foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', '
 3. 在 `pointer_moved`/`pointer_button`/键盘入口接入命中与事件队列；
 4. `CoreClrHost` 的独立 `UiSoftwareRenderer` 仅保留为预览/单元验证工具，不参与正式对局；
 5. 将 VUI1/reference host 验证过的节点/事件/绘制语义映射到真实 `Gui`/`UiTree`，并决定 §3.3 的串号归属、Click 时机、键盘焦点扩展与主题/diff 策略。
+
+> **Round60/61 进展注记**：上述 Phase B 列表是设计期清单。Round60 Phase B1 已在 headless CPU 上把 VUI1 diff 应用到真实 `Gui` 节点并经真实 `HudPaint::build_from` 生成 Solid/BitFont runs（`ExtUiHost`、mailbox、HostApi144、pointer/focus/Tab/Enter/Escape/picture_key lifecycle、C# guarded `UiHost`）；**尚未完成**：真实 `MatchState` 持有、`App::render_frame` 调用、renderer GPU buffer upload/draw pass、`picture_key` redraw gate、真实 pointer+keyboard callsites（normal+replay/observer）、teardown/leave/pause/menu/loading 清理、真实 `-SPAWN -NOAUDIO` UiOverlay+control+trace/可选 readback。这些是 **R61 Phase B2 进行中**待办；D1/D12 保持 PARTIAL。
 
 ### Phase C（可选）
 
@@ -204,9 +208,9 @@ foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', '
 4. 无扩展时原有路径无变化：本轮未改 Oreo/旧 CoreClrHost，旧 `ui prototype` 两条断言仍通过；参考 host 是独立新项目，不参与正式对局/旧脚本路径。真正“Oreo 无 C# UI 时零开销 draw pass”仍需 Phase B 在引擎内验证。
 5. Round 44 QA 回归：Sync 首次/中途失败不消耗 Frame 与 serial，修正后重试 Frame/serial 连续且 host 正常应用；外部移除或 `Detach` 后 stale Click/Hover/FocusChanged 被拒绝、旧回调不触发，下一次成功 Sync 只对最顶 ghost 发 Remove、随后才 Create 同名新节点并可复用名字，host 协调事件与画面剔除正确；参考渲染器对经 VUI1 解码的极端 int32 rect 不崩溃、不越界、不回绕到可见位置，正常及对齐文本像素与全部 golden 保持不变。
 
-真实 Oreo 内验收（仍待 Phase B）：在 extension-enabled `Oreo.exe` + 上游源码下，把同样的面板+标题+Toggle 场景通过真实 `[VeraUI]`/`Gui`/`HudPaint`/输入路由重放，断言真实 UI 树/paint 命令、真实指针与键盘激活、无扩展零开销路径。
+真实 Oreo 内验收（**Round61 canonical：D1/D12 PARTIAL；R61 Phase B2 进行中**）：真实 debug `vera20k.exe` 已由 Round57 从 `HEAD` 真实资产构建/启动，Round58–60 已跑 `-SPAWN -NOAUDIO` 真实客户端扩展 E2E；**不再需要 extension-enabled `Oreo.exe` 或等待上游源码/资产**。Round60 Phase B1 已在 headless CPU + 真实 Rust 类型上，把同样的面板+标题+Toggle 场景应用到真实 `Gui` 节点并经真实 `HudPaint::build_from` 生成 Solid/BitFont runs（client app `app::ext_ui` 15/15、core wire+mailbox 20/20、`ui-abi-r60` harness 395/395）。**仍待 R61 完成并在真实 app/GPU/输入路径实测**：`MatchState` 持有 `ExtUiHost`、`App::render_frame` 调用、真实 GPU buffer upload/draw pass（module Overlay 后、tooltips/modals 前）、`picture_key` redraw gate、真实 pointer+keyboard callsites、teardown，以及真实 `-SPAWN -NOAUDIO` UiOverlay + stock control + trace/可选 readback；在此之前不得声称真实窗口已显示 C# UI、输入焦点不抢 stock 或 stock 零回归，不把 D1/D12 标完成。
 
-## 6. 待决策与未完成项
+## 6. 待决策与未完成项（设计期清单；当前状态见顶部 canonical 注记与 DEVIATIONS.md）
 
 - UI 桥接放 app 层（推荐）还是 `sim::ext_native` + app 协作；
 - 独立 `OreoUiApi` 表 vs 扩展 `OreoHostApi`（ABI 震动最小化）；`QueryScreen`、ack/错误状态、Hotkey 注册等载荷；
@@ -219,7 +223,7 @@ foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', '
 
 ## 7. 与现有偏差的关系
 
-- D1：Phase A **managed headless bridge 切片已落地并有 116 项可运行验证**（VUI1 协议、`UiBridge`、参考 host、软件预览、指针/键盘/焦点/多节点 diff/disabled/hidden/cull/remove，以及 Round 44 QA 的事务回滚/幽灵 `Detach`/名字复用/渲染器整数边界回归）；但真实 Oreo 节点树/GPU draw pass/输入路由接入仍未实现，**状态仍为 `OPEN`**；
-- D12：SDK 已有 hover/press/click、Focusable、Tab/Enter、Focused 原型；Phase A 在参考 host 上验证了事件驱动的 `Hover`/`Click`/`FocusChanged` 路由；Oreo 正式输入路由依赖 Phase B，D12 保持 `PARTIAL`；
+- D1：Phase A **managed headless bridge 切片已落地并有 116 项可运行验证**（VUI1 协议、`UiBridge`、参考 host、软件预览、指针/键盘/焦点/多节点 diff/disabled/hidden/cull/remove，以及 Round 44 QA 的事务回滚/幽灵 `Detach`/名字复用/渲染器整数边界回归）；**Round60 Phase B1 已完成 headless CPU + 真实 Rust `Gui`/`HudPaint` 类型 `ExtUiHost`/有界 mailbox/HostApi144/C# guarded `UiHost`**（client app `app::ext_ui` 15/15、core wire+mailbox 20/20、`ui-abi-r60` harness 395/395）；真实 app 的 `MatchState`/`render_frame`/GPU upload+draw/redraw gate/真实 pointer+keyboard callsites/teardown/真实 `-SPAWN -NOAUDIO` UiOverlay probe 仍待 R61 Phase B2（进行中）。**D1 现为 `PARTIAL`（不是 `OPEN`，也不是完成）；不再等 extension-enabled exe/上游**；见 `DEVIATIONS.md` D1 行与 `docs/acceptance-history/ui-phaseb-r60-2026-12-20.md`；
+- D12：SDK 已有 hover/press/click、Focusable、Tab/Enter、Focused 原型；Phase A 在参考 host 上验证了事件驱动的 `Hover`/`Click`/`FocusChanged` 路由；Round60 Phase B1 在真实 `Gui` 节点上实现 pointer/focus/Tab/Enter/Escape/picture_key lifecycle 与 render_frame 事务（headless）；真实引擎 pointer+keyboard callsites（normal+replay/observer）、焦点/拦截、redraw gate 待 R61。**D12 保持 `PARTIAL`**，不再归因于 upstream/extension-enabled；
 - D16：`UiFramework` 与 `UiSoftwareRenderer` 为冻结 preview helper；本轮仅新增 `UiBridge*`/UiHeadless 独立文件与项目，未扩面旧类；
 - D17：已有项目名 Oreo 正式保留；本轮新增公共类型沿用 `Ui*` 前缀（`UiBridge`、`UiWire`、`UiProp` 等），不新增 `Oreo*` 前缀。

@@ -4,6 +4,12 @@
 extension ABI. Do not add hand-written copies of these structs/constants to the
 SDK, the Rust engine crates, or samples.
 
+> **Round 61 freeze policy:** ABI 1.x is frozen at the Round 60 144-byte
+> `OreoHostApi` baseline; further change is append-only under explicit review.
+> See [`abi-1.x-compatibility-matrix.md`](abi-1.x-compatibility-matrix.md) for
+> the 104/112/144-byte host matrix, legacy pack behavior and rules for new
+> fields.
+
 ## Contents of the schema
 
 - `version` / ABI 1.0 metadata and target assembly namespace.
@@ -138,11 +144,18 @@ payload or runtime descriptor changed.
   --manifest-path ext-native/Cargo.toml --all-targets`, `cargo check
   --manifest-path ext-coreclr-bridge/Cargo.toml --all-targets`, `cargo test
   --manifest-path ext-native/Cargo.toml --lib` (7/7) PASS; C# harness
-  `artifacts/ui-abi-r60/csharp-tests` (395 checks, including the real
+  `artifacts/ui-abi-r60/csharp-tests` (452 checks, including the real
   `UiOverlayDemo` component against a fake host) PASS; all 52 sample projects
   build, `Pack.UiOverlay` NativeAOT publish succeeds; existing QA harnesses
   qa-f1 94/94, qa-minor 98/98, object 305/305 and UiHeadless 116/116 still
-  PASS. See
+  PASS. Round 61 QA follow-up: `ExtensionUi.Pump` now tolerates the mailbox's
+  unowned-token poll returning 0 before the first Submit claims ownership,
+  requests `UiReset` on a `Disabled` poll (quarantine), and gates rebuilds on
+  a generation sampled before `UiReset` (`IsResetPending`) so a Reset is
+  processed by the render boundary before the fresh full tree is sent. A
+  reentrant `TryUiReset`/`UiReset` from an `OnClick` handler during Pump halts
+  dispatch immediately without `Sync`/submit on the dead bridge and recovers
+  once after the boundary bump (F4 Minor). See
   `docs/acceptance-history/ui-phaseb-abi-r60-2026-12-20.md` and
   `artifacts/ui-abi-r60/REPORT.md`.
 

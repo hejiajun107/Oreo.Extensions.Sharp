@@ -10,7 +10,7 @@
   - 两脚本读取 `logs/ra2.log` 后 **fail-closed 断言**不得出现 `AudioIndex: loaded`、`SFX output buffer:`、`Music track not found:`（一旦出现即抛错，不会静默看作通过）。
   - 更正文档：`client-ext-e2e-r58`（errata、原错误说明与独占参数描述）、`client-probe-r59`（errata + 首次/final 数据区分，QA Minor m1）、`artifacts/ui-phaseb-r59/DESIGN.md` 的 real smoke 命令改 `vera20k.exe -SPAWN -NOAUDIO`。
 - **muted 重跑验证**：
-  - `client-probe-e2e.ps1 -Runtime NativeAOT`：exit0，真实客户端日志 **0 条音频初始化标记**，PASS（`artifacts/round60-client-probe-audio-check.log`、workdir 日志无 audio/music/sfx 行）；最终 final hash/control/replay 仍一致（`16429511052389684584` / `12569771752959507650`）。脚本解析 0 errors。
+  - `client-probe-e2e.ps1 -Runtime NativeAOT`：exit0，真实客户端日志 **0 条音频初始化标记**，PASS（`artifacts/round60-client-probe-audio-check.log`；workdir 日志无音频输出初始化标记（`AudioIndex: loaded`/`SFX output buffer:`/`Music track not found:`）；仍有静态 sound-catalog/INI 元数据行如 `Process audio catalog selected`/`audiomd.mix`/`SoundRegistry`，并非音频播放初始化）；最终 final hash/control/replay 仍一致（`16429511052389684584` / `12569771752959507650`）。脚本解析 0 errors。
   - `client-ext-e2e.ps1 -Pack Round47`：exit0，PASS（`artifacts/round60-client-ext-muted-check.log`；final hash `4759329946972034892`、control `10455157698139575519`）。
   - 后续所有 agent 指引均要求任何真实客户端启动只用 `-SPAWN -NOAUDIO`；本轮 UI/build-split agents 未启动真实客户端/未初始化音频。QA 指出仓库既有非本流水线脚本（`Oreo/tools/scale_bench_client.py`、`Oreo/tools/spawn/run.sh`、`Oreo/tools/lua_sync/lua_sync.py`）历史未带静音，本轮未改，记录。
 - **其余 Round59 QA**：Minor m1 文档首次/final 数据混用已用 errata 区分（首次 NativeAOT pack `c37c5958…`；final 重发布 pack `f066b7ea…`，结果/哈希/transcript 不变）；Nits N1（脚本可加绝对断言）/N2（483 非空行 vs 535 raw lines）/N3（519 prefixes 含 len=0）记录，不阻塞。

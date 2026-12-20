@@ -1260,67 +1260,101 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                if (r.ReadInt32() != 1) return (int)OreoStatus.VersionMismatch;");
         sb.AppendLine("                int count = r.ReadInt32();");
         sb.AppendLine("                if (count != comps.Length) return (int)OreoStatus.VersionMismatch;");
-        sb.AppendLine("                for (int i = 0; i < count; i++)");
+        // Round 61 (QA residual: component/AutoScriptHost trailer rollback):
+        // the complete envelope is a transaction over ALL extension runtime
+        // state, not only the OEXT stores. Before the first section commits,
+        // capture every component's serialized state, the auto-script host
+        // trailer and the OEXT object-host snapshot. A rejection or exception
+        // anywhere after that point (component state/trailer mismatch,
+        // AutoScriptHost/script ReadState error, OEXT version/schema error,
+        // the outer trailing-byte check, or any future validation added
+        // below) restores components, auto scripts and OEXT together.
+        // Round 59's objectHost-only rollback is subsumed by this transaction.
+        sb.AppendLine("                var componentRollback = new byte[comps.Length][];");
+        sb.AppendLine("                for (int i = 0; i < comps.Length; i++)");
         sb.AppendLine("                {");
-        sb.AppendLine("                    string id = r.ReadString();");
-        sb.AppendLine("                    string version = r.ReadString();");
-        sb.AppendLine("                    int schema = r.ReadInt32();");
-        sb.AppendLine("                    int stateLen = r.ReadInt32();");
-        sb.AppendLine("                    if (stateLen < 0 || ms.Position + stateLen > ms.Length) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                    IOreoExtensionComponent? found = null;");
-        sb.AppendLine("                    foreach (var c in comps)");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (c.ComponentId == id && c.ComponentVersion == version && c.SchemaVersion == schema) { found = c; break; }");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    if (found == null) return (int)OreoStatus.VersionMismatch;");
-        sb.AppendLine("                    var state = r.ReadBytes(stateLen);");
-        sb.AppendLine("                    if (state.Length != stateLen) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                    using var cms = new MemoryStream(state, false);");
-        sb.AppendLine("                    using var cr = new BinaryReader(cms, Encoding.UTF8, leaveOpen: true);");
-        sb.AppendLine("                    found.ReadState(cr);");
-        sb.AppendLine("                    if (cms.Position != stateLen) return (int)OreoStatus.InvalidArgument;");
+        sb.AppendLine("                    using var rollbackStream = new MemoryStream();");
+        sb.AppendLine("                    using (var rollbackWriter = new BinaryWriter(rollbackStream, Encoding.UTF8, leaveOpen: true))");
+        sb.AppendLine("                        comps[i].WriteState(rollbackWriter);");
+        sb.AppendLine("                    componentRollback[i] = rollbackStream.ToArray();");
         sb.AppendLine("                }");
         if (autoHost)
+            sb.AppendLine("                byte[]? autoRollback = global::Oreo.Extensions.OreoAutoScriptHost.CaptureState();");
+        if (hasObjectExtensions)
+            sb.AppendLine("                global::Oreo.Extensions.OreoObjectPackSnapshot? objectRollback = _objectHost!.CaptureSnapshot();");
+        sb.AppendLine("                int status = 0;");
+        sb.AppendLine("                bool committed = false;");
+        sb.AppendLine("                try");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    for (int i = 0; i < count; i++)");
+        sb.AppendLine("                    {");
+        sb.AppendLine("                        string id = r.ReadString();");
+        sb.AppendLine("                        string version = r.ReadString();");
+        sb.AppendLine("                        int schema = r.ReadInt32();");
+        sb.AppendLine("                        int stateLen = r.ReadInt32();");
+        sb.AppendLine("                        if (stateLen < 0 || ms.Position + stateLen > ms.Length) { status = (int)OreoStatus.InvalidArgument; break; }");
+        sb.AppendLine("                        IOreoExtensionComponent? found = null;");
+        sb.AppendLine("                        foreach (var c in comps)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            if (c.ComponentId == id && c.ComponentVersion == version && c.SchemaVersion == schema) { found = c; break; }");
+        sb.AppendLine("                        }");
+        sb.AppendLine("                        if (found == null) { status = (int)OreoStatus.VersionMismatch; break; }");
+        sb.AppendLine("                        var state = r.ReadBytes(stateLen);");
+        sb.AppendLine("                        if (state.Length != stateLen) { status = (int)OreoStatus.InvalidArgument; break; }");
+        sb.AppendLine("                        using var cms = new MemoryStream(state, false);");
+        sb.AppendLine("                        using var cr = new BinaryReader(cms, Encoding.UTF8, leaveOpen: true);");
+        sb.AppendLine("                        found.ReadState(cr);");
+        sb.AppendLine("                        if (cms.Position != stateLen) { status = (int)OreoStatus.InvalidArgument; break; }");
+        sb.AppendLine("                    }");
+        if (autoHost)
         {
-            sb.AppendLine("                if (ms.Position < ms.Length)");
-            sb.AppendLine("                    global::Oreo.Extensions.OreoAutoScriptHost.ReadState(r);");
-            sb.AppendLine("                else");
-            sb.AppendLine("                    global::Oreo.Extensions.OreoAutoScriptHost.ResetState();");
+            sb.AppendLine("                    if (status == 0)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        if (ms.Position < ms.Length)");
+            sb.AppendLine("                            global::Oreo.Extensions.OreoAutoScriptHost.ReadState(r);");
+            sb.AppendLine("                        else");
+            sb.AppendLine("                            global::Oreo.Extensions.OreoAutoScriptHost.ResetState();");
+            sb.AppendLine("                    }");
         }
         if (hasObjectExtensions)
         {
-            // Round 59 (QA F1): OEXT parsing/commit is atomic on its own, but
-            // the generated envelope can still reject the load after
-            // _objectHost.ReadState committed (currently the trailing-bytes
-            // check below; any future validation added after the read must
-            // also restore objectRollback before returning non-zero). Capture
-            // a full host snapshot first and restore it on every failure so a
-            // rejected outer load leaves live entries and the restore-pending
-            // timeline flag exactly as they were.
-            sb.AppendLine("                global::Oreo.Extensions.OreoObjectPackSnapshot? objectRollback = null;");
-            sb.AppendLine("                if (ms.Position < ms.Length)");
-            sb.AppendLine("                {");
-            sb.AppendLine("                    objectRollback = _objectHost!.CaptureSnapshot();");
-            sb.AppendLine("                    try { _objectHost.ReadState(r); }");
-            sb.AppendLine("                    catch (InvalidDataException) { _objectHost.RestoreSnapshot(objectRollback); return (int)OreoStatus.VersionMismatch; }");
-            sb.AppendLine("                    catch (Exception) { _objectHost.RestoreSnapshot(objectRollback); throw; }");
-            sb.AppendLine("                }");
-            sb.AppendLine("                else");
-            sb.AppendLine("                {");
-            sb.AppendLine("                    _objectHost!.Clear();");
-            sb.AppendLine("                }");
-            sb.AppendLine("                if (ms.Position != ms.Length)");
-            sb.AppendLine("                {");
-            sb.AppendLine("                    // Round 59 (QA F1): outer envelope rejected after OEXT commit; roll back atomically.");
-            sb.AppendLine("                    if (objectRollback != null) _objectHost!.RestoreSnapshot(objectRollback);");
-            sb.AppendLine("                    return (int)OreoStatus.InvalidArgument;");
-            sb.AppendLine("                }");
+            sb.AppendLine("                    if (status == 0)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        if (ms.Position < ms.Length)");
+            sb.AppendLine("                        {");
+            sb.AppendLine("                            try { _objectHost!.ReadState(r); }");
+            sb.AppendLine("                            catch (InvalidDataException) { status = (int)OreoStatus.VersionMismatch; }");
+            sb.AppendLine("                        }");
+            sb.AppendLine("                        else");
+            sb.AppendLine("                        {");
+            sb.AppendLine("                            _objectHost!.Clear();");
+            sb.AppendLine("                        }");
+            sb.AppendLine("                        if (status == 0 && ms.Position != ms.Length) status = (int)OreoStatus.InvalidArgument;");
+            sb.AppendLine("                    }");
         }
         else
         {
-            sb.AppendLine("                if (ms.Position != ms.Length) return (int)OreoStatus.InvalidArgument;");
+            sb.AppendLine("                    if (status == 0 && ms.Position != ms.Length) status = (int)OreoStatus.InvalidArgument;");
         }
-        sb.AppendLine("                return 0;");
+        sb.AppendLine("                    if (status == 0) committed = true;");
+        sb.AppendLine("                }");
+        sb.AppendLine("                finally");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    if (!committed)");
+        sb.AppendLine("                    {");
+        if (hasObjectExtensions)
+            sb.AppendLine("                        _objectHost!.RestoreSnapshot(objectRollback!);");
+        if (autoHost)
+            sb.AppendLine("                        global::Oreo.Extensions.OreoAutoScriptHost.RestoreState(autoRollback!);");
+        sb.AppendLine("                        for (int i = 0; i < comps.Length; i++)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            using var restoreStream = new MemoryStream(componentRollback[i], false);");
+        sb.AppendLine("                            using var restoreReader = new BinaryReader(restoreStream, Encoding.UTF8, leaveOpen: true);");
+        sb.AppendLine("                            comps[i].ReadState(restoreReader);");
+        sb.AppendLine("                        }");
+        sb.AppendLine("                    }");
+        sb.AppendLine("                }");
+        sb.AppendLine("                return status;");
         sb.AppendLine("            }");
         sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");
         sb.AppendLine("        }");

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 
 namespace Oreo.Extensions;
 
@@ -257,5 +258,36 @@ public static class OreoAutoScriptHost
         ActiveBullet.Clear();
         UnconfirmedAnim.Clear();
         UnconfirmedBullet.Clear();
+    }
+
+    /// <summary>
+    /// Round 61 (QA residual: component/script trailer rollback): captures
+    /// the complete serialized auto-script host state (the same bytes
+    /// <see cref="WriteState"/> stores in the pack trailer) so a failed
+    /// generated load can restore it through <see cref="RestoreState"/>.
+    /// </summary>
+    public static byte[] CaptureState()
+    {
+        using var ms = new MemoryStream();
+        using (var writer = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))
+            WriteState(writer);
+        return ms.ToArray();
+    }
+
+    /// <summary>
+    /// Round 61: restores state captured by <see cref="CaptureState"/>.
+    /// <see cref="ReadState"/> reconciles every manager and rebuilds the
+    /// active Anim/Bullet sets; the input must be exactly one captured
+    /// trailer with no trailing bytes. Throws <see cref="InvalidDataException"/>
+    /// (or another reader exception) if the captured bytes are malformed.
+    /// </summary>
+    public static void RestoreState(byte[] state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        using var ms = new MemoryStream(state, false);
+        using var reader = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);
+        ReadState(reader);
+        if (ms.Position != ms.Length)
+            throw new InvalidDataException("trailing bytes in captured auto script host state");
     }
 }

@@ -3,6 +3,8 @@
 > 状态：设计草案（P1 / D14）。本文档先定方案与验收标准，再按最小原型实施；在方案落地前冻结新增 Host Action/Set 属性/UI 回调及新包扩面。
 > 背景与外部评审见 `specs/oreo-csharp-direction-review.md`；偏差账本见 `DEVIATIONS.md` D14（并新增 D19：Hook 1/2/3 世界上下文缺口）。
 
+> **Round61 canonical errata（2026-12-20，历史注记）**：本文 §7 的 Round1–5 等维护记录中关于 `D19` 的“Hook 2/3 未接入/Phase 3 未做”是历史阶段记录；其中若被解读为“D19 = ENV/等上游/缺资产阻塞”均为旧口径，**已撤销**。Round57/61 查明真实资产是 `HEAD` 中 tracked 的真实 blob，仅被 sparse-checkout/skip-worktree 隐藏；Round57 已恢复并真实构建/启动 `vera20k.exe`，Round58–60 真实客户端（`-SPAWN -NOAUDIO`，180 帧）自动加载/执行多类 C# pack。**当前 canonical：D19 = PARTIAL；Hook 1/16/17 world 上下文已补齐并走 safe 框架；仍 OPEN 的只是 Hook 2 `ScenarioStart`/Hook 3 `ScenarioEnd` 的 schema/engine callsite/生命周期与确定性测试语义缺口（没有资产/环境阻塞）。** 另：D20 已由 Round42 的 1C 契约 CLOSED；D1/D12 = PARTIAL（Round60 Phase B1 headless 真实 Rust 类型完成，真实 app GPU/输入接线为 R61 进行中）；D3 PARTIAL；D4 WAIVED（Round60 全量 6544/11/605=7160 total）；D6 PARTIAL。canonical 见 [DEVIATIONS.md](<I:/vera/DEVIATIONS.md>) 顶部“⚠ 更正（Round 61）”块与 [ledger-correction-r61-2026-12-20.md](<I:/vera/docs/acceptance-history/ledger-correction-r61-2026-12-20.md>)；下文历史测试数字（6471 等）仅作当轮记录。
+
 ## 1. 问题陈述
 
 当前实现：
@@ -177,12 +179,12 @@
   - 抽取 `dispatch_with_world_value`/`dispatch_with_world`：safe 模式下 push `SafeFrame` → `SAFE_ACTIVE=true` → 只读 `WorldGuard` → dispatch → `SAFE_ACTIVE=false` → pop → 安全点 drain；非 safe 模式保持旧路径；
   - `dispatch_subject_hook`（5/6/7/8/9/10/11/12/14/15）与 `object_created`(4)、`super_weapon_launch`(13)、`techno_fire_at`(18)、`bullet_detonate`(19)、`logic_update`(20)、`logic_late_update`(21)、`projectile_frame`(22)、`projectile_launch`(23) 全部改用该 helper；
   - `test-engine.ps1` 的 5 个 Scripts 测试（Techno/Remove/Convert/Owner 及 SuperWeaponLaunch/ProjectileFrame+BulletDetonate）现在在 `OREO_EXT_SAFE_DISPATCH=1` 下运行并全部通过；ActionProbe（19/19、credits 936）仍以 safe 模式通过；Phase 1 嵌套测试通过；`test-engine -Full` 全绿（6471 / 11 baseline）；
-  - 剩余：仅未接入的 2/3 不在 safe 框架（D19/Phase 3）；staged 投影/provisional token 精确化；移除 env 门控与原型计数；Miri。
+  - 剩余：仅未接入的 2/3 不在 safe 框架（D19/Phase 3）；staged 投影/provisional token 精确化；移除 env 门控与原型计数；Miri。〔Round61 注：本行是 Round2 阶段历史记录；后续 1/16/17 已补齐并走 safe 框架，D20 已由 1C 契约 CLOSED；D19 资产/环境前提已撤销，现 PARTIAL，仅 Hook2/3 ScenarioStart/End 语义仍 OPEN，见顶部 errata〕
 - **Round 4 更新（Hook 1/16/17 world 上下文）**：
   - `frame_end(sim, rules, frame)`：`master_frame` 传 `self, rules`；`techno_receive_damage(sim, rules, ...)`：`world_receiver` 传 `world, rules`；`take_damage(sim, rules, ...)`：`receiver_health` 传 `&mut self.world, self.rules`；
   - 三个 Hook 改走 `dispatch_with_world*`，safe 模式下决策回调可读世界、写操作入队到安全点；旧模式同样有 WorldGuard（此前在 Hook 1/16/17 内 Host get/set/action 返回 2）；
   - 验证：`DamageDecisionProbeComponent`（Hook 16/17：Health==250 时 damage 40→33/31）+ `decision_hooks_have_world_context`（safe 模式：16→Some(33)、17→Some(31)、41→None）；`build-and-test.ps1` 全绿（TechnoOnly 重发布）；`test-engine -Full` 全绿（6472 passed / 11 baseline failed）；
-  - 剩余：Hook 2/3 未接入（D19）；staged 投影/provisional token 精确化；移除 env 门控与原型计数；Miri 不可用。
+  - 剩余：Hook 2/3 未接入（D19）；staged 投影/provisional token 精确化；移除 env 门控与原型计数；Miri 不可用。〔Round61 注：历史 Round4 记录；Hook 1/16/17 已补齐；D19 现 PARTIAL 仅 Hook2/3 OPEN，不再是 ENV/资产阻塞；staged 投影已由 Round42 1C 取代〕
 - **Round 5 更新（safe-dispatch 默认化）**：
   - 删除 `OREO_EXT_SAFE_DISPATCH` 门控、`safe_dispatch_enabled` 与 `SAFE_PROTO_*` 原型计数；`dispatch_with_world_value` 不再有旧路径分支，所有已接入 Hook 始终走 safe frame/只读世界/安全点 drain；
   - `SafeDispatchProbeComponent` 的嵌套回调在读取 staged 262 并排队 Heal(+1) 后 `AddMoney(house1,7)`；`safe_dispatch_phase1_heal_and_staged_health` 改为行为断言（credits +7、tank 被移除、state 非空）；
@@ -198,7 +200,7 @@
 - **仍在进行（D14 保持 `PARTIAL`）**：
   - Phase 2 未做：safe 模式仍是 env 门控的原型；其余 Hook（4/13/16–23 等）与其余 17 个 Action、Set、Modify 仍走旧路径；`Modify` 的 staged/预留 handle、CreateObject/Convert Owner 等 overlay 语义未设计实现；
   - 测试计数/探针字段是原型 instrumentation，迁移完成后需清理；
-  - Phase 3（D19：Hook 2/3、1/16/17 世界上下文）未做；
+  - Phase 3（D19：Hook 2/3、1/16/17 世界上下文）当时未做；〔Round61 更新：Hook 1/16/17 world 上下文已补齐并有测试；Hook 2/3 仍 OPEN；D19 资产/环境前提已撤销，现 PARTIAL，不再是 ENV/等上游或“缺 48 条资产”〕；
   - 无 Miri 可用，别名安全性仍以借用结构评审 + 测试 + 压测为证据（未跑 Miri）。
 
 - **Round 7 更新（D14 关闭）**：
@@ -206,7 +208,7 @@
   - `host_action`/`host_set`/`host_modify_api` 在 `SAFE_ACTIVE=true` 时只入队（用 `&*` 只读世界），非回调状态返回 4，不再保留旧可变 raw 路径；
   - 旧 `host_*` 的 match arm 抽取为 `apply_host_action(world: &mut Simulation, rules, ...)` / `apply_host_set` / `apply_host_modify`，drain 直接以 `&mut Simulation` 调用，移除 drain 内的临时 `WorldGuard`；`&mut *world_pointer`/`sim as *mut Simulation` 已从代码中消除；
   - 验证：`test-engine -Full` 全绿（Pack.All 17；6473 passed / 11 baseline failed）；`build-and-test.ps1`、`package-selfcontained.ps1` 通过；`bench-gating.ps1`：none 32.12ms / frame-only 32.84ms / techno-update 63.47ms；
-  - D14 标为 **CLOSED**；staged 投影/句柄精度残留（Damage 近似、SetMission 近似、Modify/CreateObject provisional token）登记为 **D20 OPEN**；Hook 2/3 未接入属 D19；Miri 未运行（环境无 nightly/miri 组件），以借用结构评审 + 压测 + 行为测试为证据。
+  - D14 标为 **CLOSED**；staged 投影/句柄精度残留（Damage 近似、SetMission 近似、Modify/CreateObject provisional token）当时登记为 **D20 OPEN**（〔Round61 注：D20 已由 Round42 的 1C 契约 CLOSED〕）；Hook 2/3 未接入属 D19（〔Round61：现 D19 PARTIAL，仅 Hook2/3 语义 OPEN；资产/环境前提已撤销〕）；Miri 未运行（环境无 nightly/miri 组件），以借用结构评审 + 压测 + 行为测试为证据。
 
 - **Round 12 更新（D20 v0 实现侧契约，待产品确认）**：
   - **实现侧暂按 v0 接受并文档化 staged write semantics**，不承诺同回调内“读己所写”与引擎结算完全一致；契约写入 `specs/api/README.md`「Staged write semantics (D20 v0 contract, 2026-12-17)」。**注意：用户/产品方尚未明确确认接受该语义；确认后方可作为 v0 产品契约，否则应提升为待决产品问题。**

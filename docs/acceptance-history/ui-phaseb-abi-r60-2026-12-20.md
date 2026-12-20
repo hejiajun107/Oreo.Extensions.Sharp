@@ -20,7 +20,7 @@ still ahead.
 | `Oreo/src/sim/ext_native.rs` initializer | **not edited by this part** (owned by `ui-host-r60`); the exact delta was sent and the file now already wires all four `Some(...)` callbacks + `capabilities: HOST_CAPABILITY_UI_V1` (`= 1`) |
 | `extensions/src/Oreo.Extensions.Sdk/UiHost.cs` (new, ~23.7 KB) | guarded `ExtensionContext.Ui` → `ExtensionUi` transport/session facade |
 | `Component.cs` / `TypedApi.cs` | unchanged (the partial `ExtensionContext` lives in `UiHost.cs`; no existing API was altered) |
-| C# harness `artifacts/ui-abi-r60/csharp-tests` | 395 checks, 0 failed, 0 build warnings |
+| C# harness `artifacts/ui-abi-r60/csharp-tests` | 452 checks, 0 failed, 0 build warnings (after the Round 61 QA Pump/reset/reentrancy fixes below) |
 | Docs/specs | `specs/abi/README.md`, `specs/api/README.md`, `specs/api/oreo-ext-api-v0.json` (host_struct_size 144 + four function entries), `build-and-test.ps1` host_struct_size check 112 → 144 and `Pack.UiOverlay` added to the publish list |
 | Sample (`UiOverlayDemo`, `Pack.UiOverlay`, `Pack.CoreClr.UiOverlay`, `manifest.coreclr.ui-overlay.json`) | added after `ui-host-r60` asked this part to own it; 0 warnings, NativeAOT publish succeeds, sample component exercised by the harness against the fake host |
 
@@ -100,7 +100,7 @@ remaining test fixture crates are owned by `build-split-r60`.
 Public surface, namespace `Oreo.Extensions`:
 
 - `ExtensionContext.Ui` → cached `ExtensionUi` (non-null even on old hosts).
-- `ExtensionUi.IsAvailable`, `Generation`, `IsReady`, `LastStatus`.
+- `ExtensionUi.IsAvailable`, `Generation`, `IsReady`, `IsResetPending`, `LastStatus`.
 - `bool TryGetScreenInfo(out UiScreenInfo)` / `UiScreenInfo GetUiScreenInfo()`.
 - `OreoStatus TryUiSubmit(ReadOnlySpan<byte>)` / `void UiSubmit(ReadOnlySpan<byte>)` (throws `UiHostException` unless `Ok`).
 - `OreoStatus TryPollUiInput(Span<byte>, out int required)` / `byte[]? PollUiInput()`.
@@ -143,21 +143,36 @@ Transport contracts:
   empty/drained, and throws `UiHostException` with `Unsupported`/classified
   status/`Internal` for bad sizes. Never allocates beyond 2068 bytes from a
   host-reported size.
-- `TryUiReset`/`UiReset`: invokes `UiReset(ctx)`, maps status; on `Ok` discards
-  the managed session (`IsReady=false`, `Generation=0`, bridge dropped).
+- `TryUiReset`/`UiReset`: samples the pre-reset generation from `UiScreenInfo`
+  (one extra screen call), invokes `UiReset(ctx)`, maps status; on `Ok`
+  discards the managed session (`IsReady=false`, `Generation=0`, bridge
+  dropped) and arms the generation-wait gate (`IsResetPending=true`). Non-Ok
+  queues no reset and leaves the gate/session unchanged.
 - `Pump(buildRoot)`: `UiScreenInfo` → if unavailable/inactive returns false
-  (`LastStatus` `Unsupported`/`Ok`), dropping readiness; on first call for a
+  (`LastStatus` `Unsupported`/`Ok`), dropping readiness and clearing any
+  reset-pending gate on deactivation; while `IsResetPending` and the reported
+  generation still equals the pre-reset baseline it returns false immediately
+  **without rebuilding, polling, resetting or submitting**; once a newer
+  generation is reported it clears the gate and proceeds. On first call for a
   generation or any generation change constructs a fresh `UiBridge(buildRoot())`
   (full tree from frame 1/serial 1); drains Events frames via `PollUiInput`
   (up to 8 full batches per Pump; a short batch ends draining) and
   `UiWire.TryDecode` → `UiBridge.Dispatch` (OnClick handlers run now); calls
   `Sync()`; if ops exist encodes VUI1 Submit and calls `TryUiSubmit`. Zero ops
-  returns true without submitting. Submit rejection discards the local bridge,
-  calls `TryUiReset()` (status ignored), sets `LastStatus` to the rejection
-  status and returns false; the next Pump rebuilds once the host serves the new
-  generation. A polled frame that is not a decodable VUI1 Events frame triggers
-  the same discard+reset with `LastStatus=Internal`. User callback/Sync
-  exceptions propagate (Sync remains transactional).
+  returns true without submitting. Three failures discard the local bridge,
+  call `TryUiReset()` and arm the generation-wait gate, set `LastStatus` to the
+  failure and return false: a poll returning `Disabled` (quarantine; `UiReset`
+  clears quarantine), a polled frame that is not a decodable VUI1 Events frame
+  (`Internal`), and any rejected submit (e.g. `Limit`/`Refused`/`Disabled`).
+  The next Pumps return false until the generation advances past the baseline
+  sampled immediately before `UiReset` (the render boundary removed the old
+  overlay and bumped generation); only then does Pump rebuild from root and
+  submit one fresh full tree. This holds even when the failed Submit itself
+  already bumped generation for quarantine/overflow: the baseline is the
+  post-quarantine/pre-reset generation, so the next boundary's bump is awaited.
+  If `TryUiReset` itself is refused/unavailable, no reset is queued and no
+  generation wait is armed; the local session is dropped and a later Pump may
+  retry. User callback/Sync exceptions propagate (Sync remains transactional).
 
 `Component.cs` and `TypedApi.cs` were left untouched; `ExtensionContext` is
 partial already so the new file adds `Ui` and the private guard only.
@@ -171,7 +186,7 @@ partial already so the new file adds `Ui` and the private guard only.
 | `cargo check --manifest-path ext-coreclr-bridge/Cargo.toml --all-targets` | PASS | `artifacts/ui-abi-r60/bridge-check.log` |
 | `cargo test --manifest-path ext-native/Cargo.toml --lib` | 7 passed, 0 failed (includes 144/16 size test) | `artifacts/ui-abi-r60/ext-native-tests.log` |
 | `dotnet build extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release` | 0 warnings, 0 errors | console |
-| `dotnet build artifacts/ui-abi-r60/csharp-tests/UiAbiR60Tests.csproj -c Release` + run | **395 passed, 0 failed**; 0 warnings | `artifacts/ui-abi-r60/harness-build.log`, `harness-run.log` |
+| `dotnet build artifacts/ui-abi-r60/csharp-tests/UiAbiR60Tests.csproj -c Release` + run | **452 passed, 0 failed**; 0 warnings | `artifacts/ui-abi-r60/harness-build.log`, `harness-run.log` |
 | All `extensions/samples/**/*.csproj` Release builds (52 projects, incl. the 3 new UI overlay projects) | 52 OK, 0 failed | `artifacts/ui-abi-r60/samples-build.log` |
 | `dotnet publish extensions/samples/Pack.UiOverlay/Pack.UiOverlay.csproj -c Release -r win-x64` | PASS; `OreoPack.UiOverlay.dll` 1,391,104 bytes SHA-256 `38C3E9172F82A9F0587C104109B9C065FF0B0CB966C0204B374FF5C51D965933` | `artifacts/ui-abi-r60/sample-publish-Pack.UiOverlay.log` |
 | `Oreo.UiHeadless.exe` regression | 116 passed, 0 failed | `artifacts/ui-abi-r60/ui-headless-run.log` |
@@ -212,6 +227,83 @@ logs one ready transition, emits exactly `SetText(button, Label, "Toggled")`
 on Click and back to `"Toggle"` on a second Click, resends the full tree on a
 generation change, and on a legacy 112-byte host makes zero UI callback calls
 and logs one idle/Unsupported transition.
+
+### Round 61 QA addendum (Pump/mailbox integration blockers)
+
+QA found three blockers between `ExtensionUi.Pump` and the Rust mailbox; all
+three are fixed in `UiHost.cs` and covered by the expanded 431-check harness:
+
+1. **Fresh pump polled before submit while `owner=None`.** Rust now returns
+   `0` for an allowed, unquarantined token polling before any owner is claimed
+   (the C# pump order stays ScreenInfo → poll → first Submit, which claims
+   ownership). The fake host now models the mailbox's single-owner rules
+   (`EnforceOwner`): fresh active Pump yields call order `screen,poll,submit`,
+   the first poll returns 0 without claiming, the non-empty Submit claims
+   owner, and the next Pump polls normally and delivers a Click.
+2. **Quarantine recovery.** Poll returning `Disabled` (9) after an apply
+   failure/queue overflow no longer just returns false (which left the sample
+   stuck forever). Pump now calls `TryUiReset()` (owner reset clears
+   quarantine), sets `LastStatus=Disabled`, arms the reset gate with baseline
+   generation G, and returns false. Pumps before the boundary (still G) are
+   no-ops; after the boundary bumps to G+1 the next Pump rebuilds once,
+   submits one fresh full tree at frame 1, and the following unchanged Pump
+   emits nothing.
+3. **Reset-ordering / duplicate Create hazard.** `TryUiReset()` samples the
+   generation before queuing `UiReset`; successful resets arm
+   `IsResetPending` with that baseline. Pump refuses to rebuild/poll/submit
+   while the reported generation equals the baseline and clears the gate on a
+   newer generation or observed deactivation. The submit-rejection test makes
+   the failed Submit itself bump generation (Limit + quarantine, old bound
+   gen1 → gen2): the baseline is sampled as gen2, so a Pump at gen2 still
+   waits and only gen3 (after the boundary processed Reset) submits the fresh
+   full tree once — no duplicate Create against populated serials. Explicit
+   `TryUiReset` also waits for the boundary; deactivation clears the gate.
+
+The new harness sections are
+`Round 61 QA: fresh active host polls before submit`,
+`Round 61 QA: quarantine poll Disabled(-9)`, `Round 61 QA: submit rejection
+reset ordering`, and `Round 61 QA: explicit TryUiReset also waits...`
+(36 additional checks; 431 at that point). The previous 395 checks still pass
+without expectation changes. `IsResetPending` is a new read-only property; no
+other public signature changed.
+
+### Round 61 QA F4 Minor addendum (reentrant reset from `OnClick`)
+
+`UiBridge.Dispatch` invokes `UiNode.OnClick` handlers synchronously inside
+`Pump`. If a handler called `UiReset()`/`TryUiReset()`, the successful reset
+dropped `_bridge`, and Pump then dereferenced it for `Sync()`/submit → NRE.
+Fixed in `UiHost.cs` (SHA-256 `CC8AEEBF41B4AA41B9FAD67CC5EE3E19B6A7845152625CB4CEF34166FFB971CE`;
+rebuilt SDK dll `477B4E39…`):
+
+- Pump holds the bound session in a local `bridge` and dispatches through it.
+- After every `bridge.Dispatch(ev)` it checks `_resetPending`,
+  `ReferenceEquals(_bridge, bridge)` and `_ready`. If a handler reset the
+  session, Pump stops immediately: remaining events in the dequeued batch are
+  abandoned (the reset invalidated them), no `Sync`/`Submit` is called for the
+  dead session, `LastStatus=Ok` (an explicit reset is not a transport error),
+  `IsResetPending=true`, and Pump returns false. The same defensive check runs
+  just before `Sync`.
+- The existing generation-wait gate then applies: Pumps before the boundary
+  bump do nothing; after the bump the next Pump rebuilds from root and sends
+  one fresh full tree at frame 1. A refused `TryUiReset` inside a handler
+  leaves the session bound, so Pump continues normally and Syncs/submits the
+  handler's mutations.
+
+Harness sections (`Round 61 F4: ...`, +21 checks, total **452**):
+
+- `TryUiReset` inside OnClick with a 2-Click Events batch: no exception, Pump
+  returns false, only the first Click ran (`clicks==1`), one `UiReset` queued,
+  `SubmitCalls` unchanged (no stale diff), pending gate armed; pre-boundary
+  Pump no-ops; gen2 Pump rebuilds once and submits the fresh 3-node tree at
+  frame 1; next unchanged Pump emits nothing.
+- `UiReset()` throwing wrapper inside OnClick: returns normally on Ok, no
+  exception/NRE, no stale Submit, pending gate, gen2 recovery once.
+- Refused `TryUiReset()` inside OnClick (`ResetStatus=4`): handler returns
+  Refused, gate not armed, session stays ready, handler's
+  `button.Text="AfterRefusedReset"` is Sync'd/submitted as one SetText.
+
+Re-verified after the fix: qa-f1 94/94, qa-minor 98/98, object 305/305,
+UiHeadless 116/116; no ABI/schema/cargo/real-client changes this turn.
 
 Note: the harness is a fake-host/unit harness. It does not prove the real
 Rust `ExtUiHost`/mailbox/GPU overlay; that evidence belongs to `ui-host-r60`
