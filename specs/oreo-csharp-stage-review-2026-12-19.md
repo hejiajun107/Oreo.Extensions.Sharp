@@ -1,6 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 60 最新复核见文末 §18）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 最新复核见文末 §19）
 
-> **Round 60 复核提示（2026-12-20）：** 下文 Round 46–51 的正文与顶部的“当前有效状态”已为历史；Round 54–60 已完成真实客户端（真实资产构建的 `vera20k.exe`）内扩展 pack 实机 E2E、可观测 credits/对象状态双后端探针、`[OreoObjectExtension]`、`[OreoTypeExtension]`/`[OreoIni]`、UI Phase B1 headless 真实类型和编译拆分第一切片。**最新结论、已解决项、遗留问题与文档矛盾见 §18。**
+> **Round 61 最新复核提示（2026-12-20 21:xx）：** §18 的 Round60 复核为上一快照。Round61 又完成了真实客户端 C# UI 的 trace-level 绘制/输入接线 E2E（`-SPAWN -NOAUDIO`，点击切换 C# 按钮并重新 draw）、R60 Pump F1–F4 修复、generated loader 事务回滚、snapshot admission 先验后装、`fast-csharp.ps1` 无 cargo 快速循环、ABI 1.x 冻结政策与账本更正。**最新判断、证据边界、残余风险与下一步见 §19。**
 
 > **当前有效状态（Round 51，优先阅读；以下 Round 46 正文保留为历史）：**
 > 最新全量测试 **6508 passed / 11 WAIVED known baseline failed / 605 ignored = 7124 total**（`artifacts/engine-full-test.log`；11 个失败为 D4 用户明确 WAIVED，不是绿色套件、也不允许新增）。已落地 Round 47 RNG Option A、Round 48 typed-action matrix、Round 49–51 DP `Scripts=`（Techno/Anim/Bullet/SuperWeapon + 自动宿主 + 真实 retail rules/ART 覆盖）、Round 50/51 真实零售数据 + 真实 core 的 headless E2E（NativeAOT/CoreCLR hash/state/credits 一致）。
@@ -210,6 +210,73 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 4. 集成游戏本体的真实 UI/渲染/输入 E2E（D1 Phase B）、D6 app 启动与 D19 表现层源资产仍受完整环境阻塞；外挂启动器不在范围内。D7/D8/D18 剩余按真实迁移逐项精化；D4 的 11 项是用户 WAIVED，继续记录且不可新增失败。
 
 > 2026-12-20 追加：第 10/11 项已由 Round 47/49 解决；第 12/13/14 项（raw API 泄漏、ABI 映射未生成、跨 ABI struct 必须生成）、第 16 项（Ares/Phobos `TechnoExt` 式对象扩展数据抽象缺失，当前只有手工字典/手动序列化过渡方案）与第 17 项（强类型 INI 读取/类型扩展配置，需要生成器 + 通用 extension metadata 通道）是当前未完成的 SDK 工具/体验债。真实零售 headless core E2E 已通过，不代表游戏本体内 UI/渲染/输入的 Phase B E2E 已完成；外挂启动器不属于验证范围。
+
+---
+
+## 19. Round 61 最新复核（2026-12-20 晚）
+
+### 19.1 总体判断
+
+**Round61 是对 §18.5 优先清单的高质量执行：此前最不确定的“真实游戏窗口内 C# UI 绘制/输入”已有真实客户端 trace-level 闭环证据；canonical 账本已纠正；QA 发现并修复了 R60 在真实 fresh host 上会阻断 Pump 的 Major 缺陷；C# 快速循环与 ABI 冻结进入有报告的工程化阶段。**
+
+当前定位：**真实客户端内的 UI/扩展垂直切片已从“真实类型 headless”推进到“真实 app 接线 + 输入 → C# 回调 → 重绘 → 回放”的可运行闭环，但仍不是像素/视觉、真实 OS 键鼠、多局/存档/联机/发布验收完成。** 继续按可行性工程原型评审，不拔高为生产就绪。
+
+### 19.2 本轮新增的有效证据
+
+1. **UI Phase B2 真实客户端 trace-level E2E PASS（最大进展）**
+   - 新 debug `vera20k.exe`（142,786,560B，sha `f4cb7a17…d7287`，mtime 19:39）含 `MatchState::ext_ui`、`App::render_frame` 调用、真实 `dialog_ui.gui_mut()`/BitFont 布局、renderer 上传 `ext_ui` buffer、真实 Solid/Glyphs draw runs（module Overlay 后、tooltips/dialogs 前）、`picture_key` 进 redraw gate、真实 pointer/keyboard callsites 和 teardown。
+   - `client-ui-e2e.ps1` 6 次 `-SPAWN -NOAUDIO` 隐藏窗口、180 帧离线遭遇战全部 exit0/clean；control 无 overlay/extension 行；autodiscovery `Pack.UiOverlay` 后真实 app trace：`applied gen=1 nodes=3 runs=4 instances=21` → `drawn runs=4 instances=21` → hover/press/focus/click@96,125 → C# `toggle overlay.toggle Toggle→Toggled clicks=1 frame=61` → `applied … instances=22` → `drawn 4/22` → Leave `cleared gen=2 inactive`。两点 repeated runs 的 Rust 13 行与 C# 4 行 transcript 各自确定；`--replay-verify` control/mod 互拒且匹配通过；点击不改变 sim hash、归一化 replay 与静态 pack 一致。
+   - 说明真实 app 的渲染/输入接线、C# `UiBridge.Pump`、Host API 4 callbacks、VUI1 mailbox/Gui/HudPaint、重绘与生命周期方向已打通；这不是纯 fake-host 单测。
+   - **硬边界**：**trace/count-level，无 GPU readback、截图、像素 diff 或人工可见窗口验收**；`drawn` 来自真实 draw pass 自己的 change-only trace，不是独立 framebuffer 观察。真实输入是由 `-SPAWN`-only 环境变量合成 frame-pixel 坐标，调用真实 `dispatch`/`input` 函数（不是 OS 窗口消息/窗口 offset/真实 zoom 全链路）；只测按钮中心一次 hover+左键；无双击/外部点击/多分辨率；**真实键盘 Tab/BackTab/Enter/Escape 未在真实客户端测**（仅 headless 逻辑）；只直接观察 Leave 的 teardown，pause/menu/load/restore 未逐路径真机；**CoreCLR UI pack 未在真实客户端跑**（真机只 NativeAOT）；仍是 debug exe、隐藏窗口、离线 180 帧、1 人类+1 AI。D1/D12 保持 PARTIAL 正确，不能写“UI 已在游戏内显示并经视觉验证”。
+
+2. **QA R60 Pump F1–F4 修复（避免“fake-host 全绿但真机卡死”）**
+   - QA 发现 committed R60 的 Major：fresh active host `ExtensionUi.Pump` 先 poll，Rust `ui_poll_input` 在 owner=None 返回 -4，导致 C# 永远 Refused/不 Submit；另有 quarantine 永久卡死、reset 后 generation race、OnClick 内 UiReset 重入 NRE。R61 已修（owner=None poll→0、Disabled(9) reset/等待 generation、reset pending gate、dispatch 每次检查 bridge/reset），C# harness **452/452**（trace-on **463/463**），真实客户端 UI E2E 6 runs PASS。
+   - 这是 QA 与真实客户端 probe 价值的再一次直接证明：fake-host/headless 测试无法替代 fresh-host 集成；报告已保留旧缺陷记录。剩余 QA F5 nit（超长 submit 检查顺序）与 F6 latent（NativeState drop 未 unregister，当前不可达）记录未修，可接受但需跟踪。
+
+3. **事务回滚补齐（§18.4-3 大部分解决）**
+   - **generated loader 全事务**：`OreoExtLoadState` 在 mutation 前捕获所有组件 `WriteState`、AutoScriptHost trailer、OEXT snapshot；任何非成功退出（外层 trailing、component/auto/script exception、OEXT 坏 magic、长度/trailing）都恢复全部 sections，同时保留原返回码/legacy 布局兼容。C# 真实生成 pack harness **34/34** 覆盖截断/尾字节/坏 magic/多 sections 回滚；既有 qa-f1 94、qa-minor 98、object 305 通过。
+   - **snapshot admission 先验后装**：`load_with_resources` 改为 `read_header → decode_admitted(validate + install manager stores, 不调 extension) → require_player_resources → install_extension_state`；`load_state_bytes` 先校验长度帧再安装；多 runtime 失败回滚前面已提交 runtime；新增 NativeAOT+CoreCLR 两个 Rust tests，在 R61 运行通过（`ext_native` 44 + integration 5）。
+   - **仍开边界（如实）**：`app/persistence/resource_load.rs::prepare_resources` 在 `load_with_resources` 成功后的 app-level checks（地形/维度/光照/radar/theater/fixed ART hash 等）仍可在 extension 已安装后拒绝——需 app prepare/commit split 或 whole-prepare rollback；多 runtime rollback 重读捕获字节会 re-arm 早期 runtime 的 restore-pending flag；失败 `save_state` runtime 无法引擎回滚；legacy 无 R59/R61 rollback 的 pack 可能留部分状态；回滚触发 `OnLoadState`。这些是真实失败路径残余，不能宣称所有事务已闭。
+
+4. **C# fast loop 与 ABI 1.x 冻结（§18.4-5 有实质进展）**
+   - `fast-csharp.ps1`（PS5.1，**不调 cargo**）：默认 warm **39.88s**（outer 42.6s），19/19 stages PASS、1021 managed checks，覆盖 SDK build、4/18 NativeAOT packs（Round47/TypedIni/ObjectExt/UiOverlay）+ 2/11 CoreCLR packs（ObjectExt/UiOverlay）+ 6 个 probes/harnesses（其中 UiAbi 默认旧 395）。定向 UI `-Packs ... -Probes UiAbi,TypedIni` **14.94s** 7/7；`-Quick` warm **3.09s** 5/5、129 checks；fresh host `-Quick -RequireFreshHost` **4.93s** 5/5 PASS；stale host 明确 `HOST STALE`，缺失/`-RequireFreshHost` stale exit2。首次 default1 因脚本自动探测选错 probe DLL 失败，修复后 default2 PASS；该 bug 记录如实。
+   - **边界**：默认是**子集**（4 NativeAOT+2 CoreCLR packs 与 6 个 managed/fake-host probes），不是全量等价验证；默认 19-stage 未在 fresh host 重跑（fresh 只证 Quick 5 stages）；旧 host 11:52 与 ABI 17:31/代码更新 stale 的事实由脚本报告；它不能替代全量 Rust、真实客户端或 CoreCLR runtime 验证。`-AllPacks` 未测。报告与脚本本身清晰，应作为日常 C# 迭代入口纳入团队工作流。
+   - **ABI 1.x freeze policy**：`specs/abi/abi-1.x-compatibility-matrix.md` 冻结 R60 144B `OreoHostApi` 基线，只允许显式评审的 tail append，列出 104/112/144 host × 104/112/144 pack 矩阵、guards、legacy 行为。**值得注意的是矩阵中 112B host 有 R60 PAGE_NOACCESS canary 直接证据；104B host canary 与二进制 legacy pack×144 host 明确标 expected/to-test 未执行**；因此“冻结政策+生成断言”成立，但全兼容矩阵尚未全部运行。R61 无 ABI/schema 变更，`abi_gen --check` PASS。
+
+5. **canonical 文档账本更正已完成（§18.4-1 关闭）**
+   - `DEVIATIONS.md` 新顶块撤销 D19 的“缺 48 条资产/等上游/environment”前提，改 D19 PARTIAL（仅 Hook2/3 `ScenarioStart/End` 语义 OPEN）；D1/D12/D3/D6 改 PARTIAL 并逐项列已证/残余；D4 WAIVED + 当前 Round60 基线；同步 `NIGHTLY-ACCEPTANCE.md`、`README.md`、`PROGRESS.md`、`specs/asset-materialization.md`、`specs/d19-embedded-assets-investigation.md` 与 API/架构/UI/RNG/reentrancy/hook mapping 文档；历史轮次保留为快照并加 errata。`ledger-correction-r61-2026-12-20.md` 给出 before/after 证据索引。
+   - **评审判断**：此项缓解，文档不再以错误环境前提阻塞 D19/D1/D3/D6；保留的残余列表与事实一致。唯一注意：`README` 顶部仍同时保留“Round61 进行中”的编辑提示与已完成的 R61 块（叙述层重复），以及一些旧文档的历史“待 upstream”措辞需靠顶部提示消歧；不影响当前状态判断，但建议后续保持单一最新块。
+
+6. **真实客户端经验在本轮的表现**
+   - Round61 重新编译的 `vera20k.exe`（debug，22m26s，142,786,560B）真实 UI E2E 6 runs 的每个日志都验证 OS cmdline `-SPAWN -NOAUDIO`、音频标记 0、无 panic/ERROR/validation、clean shutdown；这补充了 R60 muted 回归。核心 baseline 与 replay 证据仍以 artifact 为准。
+
+### 19.3 当前验证状态（Round61 精确口径）
+
+- Rust core lib full：**6541 passed / 11 WAIVED failed / 605 ignored = 7157**（直接运行 Cargo 已构建的 core test exe，`artifacts/round61-core-full-suite-direct.log`，85.11s）；+ `ext_native_host_contract` integration **5 passed** = **6546 passed / 11 WAIVED failed / 605 ignored = 7162**。
+- **官方 `test-engine.ps1 -Full` 在 R61 没有完整跑到自然结束**：integration 5/5、Pack.All 44/44 通过后，脚本进入下一 section 时在共享负载机器上再次触发 monolithic core test 重建，lead 中断重复重建并用已构建的 core test binary 直接跑完 core lib suite。因此 6546/7162 是“分段实测合并”，不是一次端到端全脚本绿色日志；应如实说明，修好/重跑一次完整 `test-engine` 前不要把历史 `ENGINE REGRESSION CHECKS PASSED` 文案套到 R61 尾部。
+- `build-and-test.ps1` → ALL BUILD AND PROBE CHECKS PASSED；`abi_gen --check` PASS；UiHeadless 116/116、qa-f1 94/94、qa-minor 98/98、object 305/305、C# qa-txn 34/34、Pump harness 452/452（trace-on 463/463）、TypedIniProbe 13/13；C# fast loop default2 19/19/1021 checks（子集），fresh quick 5/5/129。
+- 真实客户端 UI E2E 6 runs PASS（trace-level）；真实客户端扩展/credits/对象/typed-INI/SW 回归证据仍成立；11 失败仍是用户 WAIVED 已知基线，不允许新增。
+- **未重新运行/待验证**：`Oreo/src/app/ext_ui` 的 15 个 client unit tests 与 `redraw_gate` （报告明言 R61 未重建/未跑；真实客户端 E2E 已实际走过渲染路径）；`ui-probe` 没有 CoreCLR real-client UI；UI 视觉/像素/OS 输入/键盘真机/多分辨率/多路径 lifecycle 未验证。
+
+### 19.4 仍存问题与风险（按优先级）
+
+1. **UI trace-level ≠ 视觉验收；下一步必须补独立 readback/像素或人工可见证据**
+   - 现在能证明“真实 app 收到 VUI1、应用到真实 Gui/HudPaint、向真实 GPU draw pass 发出了 4 runs/21→22 instances、点击进入 C# 并触发重绘”，但不能证明 framebuffer 像素正确、字体/主题/布局/坐标在真实屏幕可见、stock 视觉未受污染、zoom/窗口坐标映射正确。`note_draw_evidence` 是**被测代码自己的 trace**，不是独立观察；需要有界 offscreen readback/截屏 diff（不依赖 CUA）+ 至少一张真实可见窗口人工/截图验收；否则 D1/D12 不能从 PARTIAL 升级到完成。继续覆盖真实 OS pointer/keyboard（Tab/Enter/Escape、Shift+Tab、焦点恢复/释放）、CoreCLR UI pack 真机、pause/menu/load/restore 逐路径 teardown、双击/外部点击/多分辨率/缩放窗口。
+2. **事务残余仍未全闭**：app-level `prepare_resources` 后置校验（fixed ART hash/terrain/dimensions/lighting/radar/power-bar/theater）在 extension 已安装后拒绝 → 仍无回滚；需 prepare/commit split 或 whole-prepare rollback。engine/scenario epoch id 仍未实现（same-seed 新 match 第 1 tick 的 handle 碰撞/Anim-Bullet-only/no-commit 仍开），仅设计文档；失败 `save_state` runtime 不可回滚、legacy pack 无回滚为已知边界。真实 save/load 场景变多前应作为 QA 优先项。
+3. **快速循环是有效的“子集迭代工具”，还不是替代验证**：default 39.88s/1021 checks 只覆盖 4+2 packs 和 fake-host/managed probes；fresh host 只重跑 Quick 5 stages；默认 warm 还标记 HOST STALE。应将其定位为开发内循环，并在 CI/提交前仍跑真机 E2E + 完整 ABI/schema + Rust suites；后续可在 uncontended 环境重跑 fresh host default/AllPacks 并记录，避免把“39.88s 快”误解成“完整测试时间”。
+4. **ABI 冻结是政策级，未覆盖全部兼容矩阵**：112B host canary 有直接证据，104B/legacy-pack 等组合标 expected/to-test。需要按矩阵逐项补运行证据（至少 104B canary + 二进制 legacy pack×144 host），并把“任何 append 需要显式评审 + 新字段 offset/guard/lock/assertion”固化成生成器/CI 检查；否则下一次新 HostApi 追加时容易重回手工同步风险。
+5. **验证脚本完整性/资源调度**：R61 full `test-engine` 被共享 target lock/重编打断，靠手动直接跑 core binary 补证；这是可接受的诚实记录，但官方验证入口不能自然完成，是工程流程债。需要解决 cargo 测试 target 的增量重建/并发锁调度，或让 `test-engine` 支持“复用已构建 test binary direct run”并可审计（记录 hash/mtime），同时完成 `ext_native.rs` 拆分第三片降低 rebuilding；`ext_native.rs` 仍约 396KB，22m26s 的 vera20k build 说明构建优化远未结束。
+6. **上一轮对象扩展/typed INI 的 MVP 边界仍在**：OreoObjectExtension 真实帧/真机只证 Techno，`[SaveField]` 仅标量/`OreoRandom`；无集合/struct/enum/flags；回调异常无 per-instance 隔离；Anim/Bullet 未真机；无多 pack/性能；OreoTypeExtension 仅标量+单 enum，无 rules epoch/hot reload，真实客户端未逐值验证；无像素/代码审计可覆盖所有这些。不要因快速循环/新 UI 让这些残留被遗忘。
+7. **真实客户端范围仍小**：所有 UI/扩展 E2E 为 debug exe、隐藏窗口、`-SPAWN -NOAUDIO`、离线 180 帧、1 人类+1 AI、无真实人为键鼠、无多人/网络、无真实存档/读档流程、无发布性能。D3/D6/D18 PARTIAL 合理；外挂启动器不在范围。
+
+### 19.5 下一步建议（按优先级）
+
+1. **把 UI 从 trace-level 推到独立可见/像素证据**：加 framebuffer readback/截图 diff（offline test-only，静音不 CUA）或人工可见窗口验收；覆盖真实 OS 鼠标/键盘（含 Tab/Shift+Tab/Enter/Escape）、缩放/窗口偏移、外部/禁用/双击、pause/menu/load/restore 逐路径 teardown、CoreCLR Ui pack 真机。未过之前 D1/D12 保持 PARTIAL。
+2. **关闭事务/epoch 残余**：app `prepare_resources` prepare/commit 或 whole rollback；engine/scenario epoch id 实现并接入 bridge/调用点；补 save/load 失败注入/多局切换测试；保留 F5/F6 跟踪。
+3. **让 R61 全量验证自然完整**：重跑一次不中断的 `test-engine.ps1 -Full` 和 fresh-host `fast-csharp.ps1` default/AllPacks，并对齐计数；继续拆 `ext_native.rs` 的 monolithic test/target/模块边界，解决共享 cargo 锁与重复重建。
+4. **固化 ABI 1.x 冻结与快速循环**：补齐 104B/legacy-pack 兼容矩阵实测；将 `fast-csharp.ps1` 纳入日常 C# 修改路径/文档并标明“子集不等于全量”；为未来任何 HostApi append 增加显式评审+生成/断言清单。
+5. **按真实 mod 需求推进对象扩展/typed INI**：集合/struct/flags/nullable、异常隔离、Anim/Bullet 真机、性能/多 pack；typed-INI rules epoch/hot reload 与真实客户端逐值探针。
+6. **尽快一次真实客户端存档/读档 + 长局/多局/多人验证**（若在下一里程碑范围），把 D1/D3/D6/D7/D8/D18 的残余按优先级收敛；继续独立 QA，当前报告已如实记录并修复 F1–F4、事务多数项，流程有效。
 
 ---
 
