@@ -12,7 +12,7 @@
 ## 1. 最终验证（全部自然完整）
 
 - **`build-and-test.ps1`**（最终 sha `c3e2db34…eaa99b`）：run1 18:40:40–18:43:24 exit0 164.57s；发现/修正 bridge 机械新鲜度：仅 touch `ext-coreclr-bridge/src/lib.rs` mtime（内容 sha `5f583bbe…` 不变）后重建；**run2 18:57:18–18:59:03 exit0 105.01s，`ALL BUILD AND PROBE CHECKS PASSED`**（ABI OK；ext-native 7 lib+9 bin+7 fixtures=**23/23**；全部 ext_probe 严格/legacy/tamper 探针 PASS；TypedIniProbe 27/27；UiHeadless 116/116；bridge 14/14；CoreCLR/packaged-layout probes PASS）。重建 release/sample bridge：199,168B @18:57:02.479 sha **`885f740a3d9f11c9b3c5bd5b55c477979fee0a0a1d19e10b64fcd81c4c8780c8`**（与旧 `7ea4eb17…` 不同为 MSVC 链接非确定性；源码未变，run2 桥测试/probe 验证；staged objext-r64 CoreCLR bridge 仍旧 `7ea4eb17…` 但 manifest 不哈希 bridge）。证据 `artifacts/round64-build-and-test*.log/-exit.txt`、`artifacts/testflow-r64/build-and-test-artifacts-run2.txt`。
-- **自然 `test-engine.ps1 -Full` r64-final-green PASSED**：19:07:41–19:34:35（含全 mtime 重置重编），exit0 wall 1774.11s；script sha `033e2787…`；34/34 sections PASS：
+- **自然 `test-engine.ps1 -Full` r64-final-green PASSED**：19:03:53.745–19:33:27.861（wrapper；run.json wall 1772.64s；含全 mtime 重置重编），exit0 wall 1774.11s；script sha `033e2787…`；34/34 sections PASS：
   - integration host-contract **5/5**；Pack.All **52/52**（含 D6 3 个默认 strict/legacy/tamper 测试）；section35 native chain 含 shutdown 断言 **1/1**；其余 exact sections 全 PASS；
   - 39a ObjectExtAdvanced NativeAOT **1/1** + 39b CoreCLR **1/1**（R64 native `fc3dc618…` + R64 staged CoreCLR `0c7ce868…`），per-tick parity 198,646B `00990811…`、final state 7,428B `036d98ef…` 与 R63 相同；
   - core full：**6549 passed / 11 WAIVED failed / 605 ignored = 7165**（raw exit101 waived；11 失败名字与 R63 diff=0）→ **合并 6554 passed / 11 WAIVED failed / 605 ignored = 7170 total**（R63 6551 +3 D6）。
@@ -71,3 +71,10 @@
 ## 8. 提交
 
 见最终回报：Oreo `src` 6+probe/ext-native；root 全部 docs/scripts/new packs/specs/review 用户更新快照。测试/证据 artifacts ignored 保留工作区。
+
+
+## 9. 补记（19:50–20:00 文档收尾）
+
+- **更长 ObjectExtAdvanced 真机尝试（1500 ticks）**：`artifacts/objext-r64/client-advanced-e2e-1500/console.log`（exe D、`-RequireAnimBullet $true` 默认）：control exit0 29.3s hash `5267825773918780948`，mod exit0 29.1s hash `4909012514521795633`；聚合 3 个 rotated gz + live；alphaContainedFailures=14、alphaRecoveredLogs=4538、survivorHandles=14、advPut=14/advUpdate=4552、ANIM update 等丰富证据；**仍 0 Bullet**，脚本按要求 exit1 失败（无弹丸发射/引爆）；因此真实客户端 Bullet 仍未被观测，保持 **PARTIAL**；真实 Bullet 逻辑由 R63 real-engine 与 R64 39a/39b 双后端证明。
+- **QA r64 最终签字**：`artifacts/qa-r64/REPORT.md` §6；committed HEAD root `f2d4ec7` / Oreo `3ae4cfd` 两仓 clean/ahead=0；无遗留 Major gate/headline 问题；已核 exe D/时间戳/所有自然门禁/真机证据/save-load PARTIAL 口径/D21 OPEN/D6 PARTIAL/Hook2/3 OPEN/11 WAIVED 无新增；仅留 Minor/Nit（旧正文标签、roundup 时间/TO FILL 文字、D6 latch 理论竞态、RFC evidence-cut 文字、app 既有失败），本轮文档修正已应用。
+- **口径重申**：save/load d8 仅分类不变量 PASS；不升级 bit-exact/full PASS。真实客户端 Bullet 未直接观测；legacy×144 未在 D 重跑（历史 R62/R63 证据）。
