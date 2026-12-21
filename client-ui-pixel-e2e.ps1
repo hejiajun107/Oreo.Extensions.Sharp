@@ -63,7 +63,7 @@ param(
     [string]$Ra2Dir = 'I:\Oreo-CnCNet-V2-Fix2-Full-Win64\Oreo\Game\Data',
     [string]$PackDll = '',
     [string]$ExpectedPackSha256 = '2fd2611d3ce843707187e8fe4b03af47542a0a0d742cf97a96ecd0aff6151aed',
-    [string]$ExpectedExeSha256 = 'ee5a38aaa6e39decc12a0e86d22d632b5d67c73b4b4dd73578e95f9450d664f2',
+    [string]$ExpectedExeSha256 = '55faf7eaae3522ef99820451e71f84a264dfb0f4233022974c3d82c78b4d0afd',
     [int]$Ticks = 180,
     [int[]]$StaticFrames = @(20, 21, 22, 79, 80),
     [int[]]$InputFrames = @(20, 21, 45, 46, 79, 80),

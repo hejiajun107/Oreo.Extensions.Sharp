@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 复核 §19；UI 联机底线 §20，2026-12-21）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 复核 §19；UI 联机底线 §20；Round 62–65 综合复核 §21，2026-12-21 晚）
+
+> **§21 最新追加（2026-12-21 22:37）：** Round62–65 已把真实客户端 UI 从“有画面/OS 输入”推进到独立像素+真实 OS 鼠标/键盘/Enter-focus/CoreCLR/分辨率验证；TypedINI/ObjectEXT 显著扩面，D6 opt-in strict integrity 和 release 构建完成，Round64 自然全量 **6554 passed / 11 WAIVED / 605 ignored = 7170**、fast-loop fresh default 36.05s/AllPacks 92.99s。**但三个硬缺口仍未闭合**：①D21 UI→逻辑→联机（RFC/源码调研完成，未实现/未证明；且源码显示 LAN/WOL live checksum 未折入 native ext state_bytes）；②真实存档/读档仅分类不变量 PARTIAL，stock load 唤醒全部对象导致扩展 post-load 轨迹与 state hash 不一致；③真实客户端 ObjectExtAdvanced Bullet 仍未观测，Round66 正在处理 stock presentation panic/场景问题（未提交/未验收）。详见 §21。
 
 > **§20 最新追加（2026-12-21，方法于 16:15 更正）：** 会影响游戏逻辑/共享确定性状态的 C# UI 操作，**必须先调研 Oreo 实际联机命令流并验证跨端一致性**；评审只提出风险、调研问题和验收标准，**不预设“必须使用某种 replicated command 接口/不能从 OnClick 调本地世界”的实现裁决**。现有真实客户端 UI 像素/OS 输入/本地 C# Toggle 闭环不等于“UI 逻辑操作 + 网络同步”闭环。详见 §20，尤其 §20.5 的方法更正和源码调研事实。
 
@@ -423,3 +425,79 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
   3. RFC 必须覆盖：命令/动作的授权与 house 归属、排序/tick/输入延迟、容量/同步阻塞、重复/失效/恶意输入、扩展版本/schema 身份、replay/存档/重连/观测者、错误/降级、ABI/协议变更需求；并说明 UI 本地 pending 如何与权威状态分离。
 - **评审保留的验收问题（不是实现规定）**：单端点击触发的逻辑操作必须经真实路径验证；双端/loopback 联机下由一端点击触发的游戏逻辑效果必须在所有应执行端一致生效，最终 state hash/关键状态/replay 一致，远端表现层按权威状态更新；重复/同时/非法/过期/暂停/observer/重打等有确定结果；若某条路径选为“仅本地表现/不允许影响共享逻辑”，必须由设计明确并在 API 层阻止或文档/测试可证，不能一方面写共享状态/hash、另一方面只在本机执行。
 - **状态与优先级**：将“UI 逻辑操作的联机调研/设计”列为下一轮 P0 设计输入，先交源码调研/RFC/最小双端探针，再决定实现任务；不应把某一机制写死为已定方案。原 §20.2 中“硬性设计不变量”应读作待验证的风险检查表；§20.4 的“发货门槛”保留为**在证明跨端一致前不得宣称联机逻辑闭环/不得把单机 UI 逻辑操作作为 completed mod capability**，但具体实现路线待调研。
+
+---
+
+## 21. Round 62–65 综合复核（2026-12-21 晚，最新有效结论）
+
+### 21.1 总体判断
+
+**Round62–65 又把项目往前推了一大步：真实客户端 UI 已同时有独立像素、真实 OS 输入（含 Enter-focus 修复）、CoreCLR、分辨率/暂停恢复证据；TypedINI/ObjectExt 从标量 MVP 扩到 flags/nullable/arrays/lists/structs/dictionaries、异常隔离与真实 Anim/Bullet 引擎帧；D6 strict integrity 与 release 构建已落地；Round64 自然全量、fresh fast-loop 都真实跑通。**
+
+但当前准确成熟度是：**单机/本地展示与脚本扩展已达到“可在真实客户端试水”的较强工程原型；联机逻辑闭环、完整存档语义、真实客户端 Bullet、默认严格 loader、发布全功能矩阵和应用全量测试仍明显未收口。** 不能因为自然全量/fresh fast-loop 绿色就把这些升格为完成。
+
+### 21.2 已取得的关键进展
+
+1. **真实客户端 C# UI 的像素/输入闭环更扎实（Round62/63/64）**
+   - 独立 swapchain PPM 证据（Round62/63 修复 HudPaint origin/world-scroll bug 后；Round64 exe D 重跑）：panel 26,784/26,784 px 变化、panel 外 0，hover `#404040→#606060`（3427 px），Toggled glyph 差异（ink 162→196、components 6→7）；静态重复一致；最终 exe D/Pack pin 对齐。
+   - 真实 Win32 `PostMessageW` 到自隐藏 HWND：6/6 clean cases（control、mouse、keyboard、enter-shadow、CoreCLR UI、1600×900）+ CoreCLR replay matrix；Round64 修复 Enter 被 InGameChat 抢占：真实 pointer click 获得 ext focus 后，真实 OS Enter 激活焦点按钮 `Toggle→Toggled→Toggle`（键被消费、applied/drawn 回 21、末尾 cleared）；chat 正在编辑/无 ext focus 时仍 stock。Headless 17/17、redraw_gate 7/7、UI harness 452/452（trace-on 463/463）。
+   - 残余：初始 Tab 打开 stock dialog 的 stock fallback、disabled/hidden/right-middle-wheel/hardware dblclick/zoom/letterbox/DPI/人工可见窗口未逐一验收；D1/D12 保持 PARTIAL。
+   - **UI 逻辑/联机仍是 D21 OPEN**：见 §21.4，不属于已完成闭环。
+
+2. **TypedINI / ObjectExt 功能面明显扩展，并有真实引擎/客户端证据（Round62/64）**
+   - TypedINI：`[Flags]`、nullable 基础值/enum/flags、bounded `int[]`/`string[]`；F4 minor 修复（数组字面量 Default 强制 ≤64、string[] 空白/逗号/null 诊断）；`OnScenarioEpoch` revalidate（raw 相同保同实例、值变新实例、失败不缓存、restore 用 RestoreFlag 保引用身份）；`TypedIniProbe` 由 13 增至 27/27；真实客户端 exe D 重验 **64/64 values、180 invalid reads、70 行规范化转录**，control/mod hash 与 replay 矩阵 PASS；release 构建在 Windows PowerShell 5.1 下也重验 TypedINI PASS。
+   - ObjectExt：`[SaveField]` 支持 enums/flags（各种底层整数）、nullable primitives/enums/OreoRandom、`T[]`/`List<T>`（bounded，strict UTF-8，null vs empty）、struct flatten、`Dictionary<string|int,T>`（确定性排序/拒重复/拒 oversize），旧 OEXT v1 向后兼容；per-instance 自动 relay 异常隔离（失败计数+日志+fail-open，OOM/stack overflow/access violation 不 catch，mutated-before-throw 保留，removal finally 清理）；新 `ObjectExtAdvanced`/`ObjectExtStructured` packs；structured harness **352/352 NativeAOT + 352/352 CoreCLR**，state 36,893B 双后端一致，malformed/truncated 全拒保 live；advanced 234/234、旧 object 305/305 保持。
+   - 真实引擎：`ObjectExtAdvanced` 真实 `Simulation::advance_tick` 29 tick（Techno 16 字段/nested collections/nullable/RNG、throw 隔离、Anim FIRE/GLOW 生命周期/compaction、真实 fired Bullet、目标 HP 4000→3975、OEXT 每 tick+final 双后端 byte parity 198,646B/7,428B）NativeAOT/CoreCLR 通过，并并入自然 test-engine 39a/39b。
+   - 真实客户端：ObjectExtAdvanced exe D 600 tick `-RequireAnimBullet:$false` PASS 了 Techno+Anim+containment/recovery/replay；**Bullet 仍未观测**（见 §21.4）；Structured pack 未做真实引擎/真机 E2E（仅生成器/fake-host）；ObjectExt/typed 的完整 client 值验证逐步补充中。
+
+3. **D6 integrity/strict 与 ABI 清理（Round64/65）**
+   - ext-native CoreCLR 增加 opt-in `integrity:"strict"`：bridge + packs + effective runtimeconfig + deps.json + 所引用的 runtime/runtimeTargets 依赖 DLL 纳入 SHA-256 closure；legacy/bridge+packs-only manifest 保持旧行为。真实客户端 strict-overlay / strict-objectext-advanced、legacy-overlay、tamper runtimeconfig/dependency、missing-hash/missing-dependency 共 **8/8 PASS**（exe D，hidden muted，tamper/missing 时 runtime 未加载、fail-open 继续 stock）。Round65 legacy 二进制 pack（pre-R60 `923b4e82…`）×144B host 在 exe D 的 explicit 与 clean-env auto-discovery 双路径 PASS，replay-verify 6/6。
+   - `shutdown_runtimes()` one-way token/mask 清理 + 可选 `oreo_ext_shutdown` Drop 语义已有测试；ABI 1.x 保持 144B（本轮未新增 HostApi 字段，仅 exports/非 HostApi 功能），`abi_gen --check` PASS。
+   - **D6 仍 PARTIAL**：strict 仅 opt-in（默认仍未切 strict）；无用户可见预检/失败状态 API；app teardown（entry.rs）未调用 shutdown_runtimes；base .NET runtime/hostfxr/shared framework 不在 closure；runtimeconfig 哈希兼容策略仍需明确；无热重载/卸载语义。
+
+4. **自然全量、fresh fast-loop、release 构建已落地（Round64/65）**
+   - 最终生产 exe D：`ee5a38aa…6450d664f2`（142,927,360B，19:05:52）；`build-and-test.ps1` 最终 run2 PASS；`test-engine.ps1 -Full` 自然完整 PASS 34/34（wall 1774.11s，因恢复文件树后全量重编）：core **6549 passed / 11 WAIVED failed / 605 ignored = 7165** + integration 5 → **6554 passed / 11 WAIVED failed / 605 ignored = 7170 total**；Pack.All 52/52；D6 3 新默认测试通过。
+   - `fast-csharp.ps1 -RequireFreshHost` on exe D：default **19/19 36.05s**，AllPacks **42/42 92.99s**，共 1092 checks，**FRESH PASS**；解决 R63 的 tests-only mtime STALE 问题。
+   - release 构建成功：`53ee9ff3…`（132,844,032B，14m12s，154 crates）；12 次干净 debug/release 180/600 tick plain 矩阵 PASS，hash/replay 逐字节一致；release 仅额外验证 TypedINI 真机 PASS，未跑完整 UI/CoreCLR/ObjectExt/save 矩阵。描述性指标 release frame_ms 比 debug D 低约 2.7–3.4×（共享机，非 benchmark gate，不能推导 FPS/外推）。
+   - **app crate** focused 30 passed（ext_ui 17、redraw_gate 7、persist probe 4、transitions 1、resource_load env 1）；全 `app::` **881 passed / 68 failed / 42 ignored**，68 失败均未豁免、不计 PASS：52 个 frozen-save fixture 既有问题、10 个 `Hills.mmx`（当前 Fix2 retail 安装确实缺此资产）、3 个 contract mtime-sparse artifact、1 个 `MOVIES01.MIX` 缺失、1 retail rules oracle、1 env-gated order-dependent。；文档/验收绝不能把 app:: 写成全绿。Round64 还发生过误 `git sparse-checkout` 隐藏 tracked 文件的事故并已恢复，之后禁止再运行 sparse/checkout/reset/clean。
+
+5. **UI→逻辑→联机：调研/RFC/D21 已补齐（G0）但实现/验证为 0**
+   - `specs/round64-ui-gameplay-commands-rfc.md`（68KB 提案）+ `ui-command-r64` 完成源码追踪、A–E 路径比较、T1–T8 验收计划；DEVIATIONS 已新增 **D21 OPEN**；`specs/ui-integration.md`/`oreo-csharp-extension-layer.md`/`api/README.md` 已加注。评审 §20.5 的“先调研不预设实现”要求被正确执行。
+   - 源码事实（需作为后续设计输入）：`House.AddMoney`/TryAction/TrySet/TryModify → HostApi → `ext_native.rs::host_action/safe_handle_action` → `SafeCommand` 1C → drain → 本地 `&mut Simulation`；**不进 OutList/DoList/issue_local_commands/CommandExchange/LiveCommandSession/replay record**。标准 orders → native 111B CommandRecord → issue_local_commands → LAN CommandExchange / relay SequencedSession → DoList dispatch → checksum；新 opcode 被三处白名单拒绝；FrameEnd drain 在 frame state_hash 之后。RFC 建议优先考虑 engine-owned schema-versioned generic replicated extension gameplay command，但**未决定/未实现**。
+   - **关键发现（评审高优先）**：源码追踪称 **LAN/WOL live multiplayer checksum 未折入 native ext `ext_native::state_bytes()`**（`sim/multiplayer_checksum.rs` 折入 credits/health/triggers/ext_modules 但不含 native ext state；`world_hash.rs` 只在 single-player/replay state hash 折入）。若属实，native 扩展（OEXT/脚本/组件）状态在联机中的分叉不会被逐帧 checksum 检测，只可能靠启动身份/最终回放或人工发现。此项应先于 D21 实现被官方/实现方复核并设计修复，不能继续依赖“state hash 含扩展状态”的笼统说法。
+   - 真实运行仅诊断：既有 R63 `ext-e2e` headless 探针（stack diagnostic copy）证明本地 FrameEnd/TechnoUpdate typed AddMoney→credits 1020、hash `e2fd2fc6…`、state 117B 可重复；**不是 UI、不是网络、不是 replay-verify**。单端 UI-click→真实命令、双端 loopback 探针均未执行；D21 仍 OPEN，任何改共享逻辑的 UI 点击仍只能算实验性/单机。
+
+### 21.3 真实存读档：分类不变量 PASS，但不是完整存档等价（G4/G5 PARTIAL）
+
+- Round64 新增 test-only `Oreo/src/app/persistence/probe.rs` + `client-save-e2e.ps1`；exe D 上 17 次 hidden muted 启动全部 exit0/clean；9/9 分类不变量场景 PASS（stock stability、ClientProbe save/load、multi-match同seed、cross-process load、TypedINI save/load、multi-match TypedINI、ObjectExt save/load、ObjectExtAdvanced save/load、ClientProbe 1500 tick 长局）。恢复时 tick/credits/houses/entities/extension bytes/sha 精确一致；badload 被拒且 live 不变；epoch 递增；同 seed fresh 多进程 174/176 tick 严格一致；长局 1500 tick 完成。
+- **但核心发现：不是 bit-exact 恢复。**
+  - F1：stock player-load 有意 normalization/重启 transient timers/caches/cloak/lighting，且 `EntityStore cols.sleep/steady_summaries` 未保存/未哈希；load 后所有对象被唤醒，restored full `state_hash` 与 saved 不同、之后持续不同（172–174/174 post ticks）。
+  - F2–F4：TypedINI/ObjectExt/ObjectExtAdvanced 在 load tick 恢复的扩展字节精确相等，但 post-load 轨迹偏离未中断 control：`HookTechnoUpdate` 由 object AI visit 触发，恢复后原本 steady-idle 被跳过的对象每 tick 都被 visit，TypedINI 多付/每 tick 87 vs control 58+burst；OEXT UnitCounter 每 handle 每 tick 多 +1；Advanced 的 `Label("tick-N")` 因多 visit 变宽 +1B。**不是 TypedINI 缓存或 OEXT 序列化恢复 bug**（ext blob 恒等/每 tick 规则正确），而是 stock load 唤醒全部对象 + 扩展每 tick 更新策略的语义后果。
+  - F5/F6 边界：spawn-leave 的 after_frame 竞态需排除 tick==Ticks；cross-process 仅同 map/seed/pack；不同 map/pack 迁移未证；real-client memory/long soak 未做。
+- 评审结论：**production save/load 的底层装配、坏档拒绝、epoch/rollback、restored bytes 可用；但“保存后恢复=未中断运行”并不成立**。对依赖每帧 Hook 计数/发钱的扩展，读档后行为会变；若以后用于联机恢复/重连或防作弊需先解决（持久化 sleep/steady marks，或让 Hook 语义不依赖 steady-AI skip）。D3 仍 PARTIAL；不应在发布文案中写“完整存档/回放 bit-exact 通过”。
+
+### 21.4 真实客户端 ObjectExtAdvanced Bullet 仍未观测 + Round66 进行中
+
+- Round64 600 tick 真机只证 Techno+Anim+containment/recovery；Bullet 0 行；默认随机图只生成 MCV 和 2 个 E2 侦察兵，AI 1500 tick 仍在经济/Gather，没有战斗 → 0 Bullet 是**没有发射**，不是 Bullet relay 失败。
+- Round65 attempts 1–2、4–5 的 authored fixture 仍未观察到 Bullet：默认 600/1500 tick、Guard/Area Guard/Hunt 等各种场景，人工 MTNK 只在 tick 1..24/42/61 被 visit，之后不再 visit，在 passive-scan 45 frame 到达前停止 → 永远不 acquire/fire；Attempt3 自定义多单位/no-MCV map 使 **无 pack 的 stock control panic exit101**：presentation `phobos_deploying_anim_unit`（`presentation/lighting.rs:758`）通过 `overlays.rs:713`→`build_instances.rs:625`→`App::render_frame` 读取了 presentation copy 的 entity store（`entity_store.rs:1369 read of objects of a presentation copy`）。这是作者场景暴露的 stock presentation defect，与 pack/Bullet 无关，未在 R65 修改；R65 结论维持 **real-client Bullet NOT OBSERVED / advanced E2E PARTIAL**；Bullet 逻辑仅由 R63/R64 真实引擎 29 tick + 双后端 parity 证明。
+- **当前正在 Round66（22:37 只读观察）**：Oreo 工作树有未提交 4 文件（`presentation/curtain_tint_tests.rs`、`presentation/instances/overlays.rs`、`presentation/lighting.rs`、`entry.rs`，+102/−11），artifacts 出现 `presentation-panic-r66`、`round66/bullet-attempt3-E`，仍有 `vera20k`/PowerShell 进程运行；root `bullet-e2e-r65` 文档有未提交修改。**Round66 未提交、未验收，不能把正在跑的尝试当结果；应等其修复 stock presentation panic/Bullet 真机证据后再评审。**
+
+### 21.5 仍存关键风险/未完成（按优先级）
+
+1. **D21 联机逻辑闭环 OPEN + 联机 checksum 未覆盖 native ext state 风险**：RFC 只是 proposal；双端/loopback、单端 UI→命令均未执行；同时需要复核/修复 LAN/WOL live checksum 未折入 `ext_native::state_bytes` 的问题，否则 OEXT/脚本状态分叉不可检测。该问题应先于/伴随 D21 通用复制命令设计解决。
+2. **真实存档/读档语义偏差**：G4/G5 只是分类不变量 PASS；load 唤醒全部对象使 TypedINI/ObjectExt post-load 轨迹和 state hash 偏离未中断运行。需要明确产品语义或引擎修复（持久化 sleep/steady marks/不依赖 visit 的 Hook 触发等）；在此之前不要宣称完整存档等价/联机恢复安全。
+3. **真实客户端 Bullet / Round66**：ObjectExtAdvanced Bullet 真机仍 0，Round66 正在修复 stock presentation panic / 场景问题；待其完成并复验 exe/回归；不得沿用“真实客户端 Anim+Bullet 全通过”。
+4. **D6 仍 PARTIAL**：strict 只 opt-in、默认不 strict；无用户可见预检/状态 API；app teardown 未调用 shutdown；base runtime/hostfxr 不在 integrity closure；legacy/sha 策略、runtimeconfig 兼容需明确。
+5. **App 全量测试债不是绿色**：881 passed / 68 failed / 42 ignored，52 frozen-save fixture + 10 Hills.mmx 缺失 + 其它环境/夹具失败未豁免；需要决定修复/恢复真实资产/明确 waiver，不能把 focused 30 passed 当全 app:: 通过。事故恢复后禁止 sparse/checkout/reset/clean。
+6. **UI 细节/发布覆盖仍窄**：初始 Tab stock fallback、disabled/hidden/right-middle/wheel/dblclick/zoom/DPI/letterbox/人工可见窗口未验收；release 仅 plain+TypedINI 真机，其余 UI/CoreCLR/OEXT/save/matrix 仅 debug D；无 FPS/soak/多人/网络。
+7. **测试/构建效率与发布**：exe D 的 fast-loop fresh 表现好（default 36.05s/AllPacks 92.99s），但完整 `test-engine -Full` 因夹具恢复全重编耗时 **1774s**；release 构建 852s；`ext_native.rs` 仍巨大，slice3 未做；日常全量验证/重建仍是成本中心。
+8. **既有边界仍存**：D7/D8/D18 PARTIAL，D19 Hook2/3 OPEN，D4 11 WAIVED 不可新增；D3/D18 真实 long/多人/网络未验收；文档历史轮次较多、需保持单一 canonical 顶部块。
+
+### 21.6 建议下一步
+
+1. **先收口 Round66（进行中）**：修复 stock presentation panic（presentation 路径不得读不存在的 live store；补 presentation-copy 契约测试），让 ObjectExtAdvanced 真实客户端 Bullet 有明确 muted E2E 证据（若当前场景调度边界无法触发，改用显式可复现攻击命令/引擎 fixture，不降低 assertion）。完成后重建唯一新 exe、重跑自然全量/fresh fast-loop/回归/doc。
+2. **复核并处理联机 checksum 扩展状态缺口**：验证 `multiplayer_checksum` 是否确实不折入 native ext state；设计兼容方案（纳入 checksum/版本协商/状态边界）并测试双端；不要等到 D21 命令实现后才发现。
+3. **把 D21 从 RFC 推进到可审核的最小实现**：按 Round64 RFC 选定机制（需评审、ABI/协议版本策略），实现 engine-owned generic replicated extension gameplay command 或证明不宜做；先做单端 UI→命令→权威 state/UI 刷新（T1），再做 LAN/loopback 双端、重复/同时/非法/暂停/observer/存读档矩阵与负向本地绕过对照；在证据前 D21 保持 OPEN。
+4. **解决存档语义偏差**：明确产品要求是“事件/账本/字节恢复”还是“后续轨迹等价”；对每 tick Hook 型扩展处理 steady-idle 唤醒差异（持久化 sleep/steady marks 或改变 Hook 调度/写明兼容语义），补 TypedINI/ObjectExt/Advanced post-load 与 control 对照；如暂不修，则在 API/发布文档明确禁止宣称 exact continuation。
+5. **D6 与 app 债收口**：决定 strict 是否默认、补用户可见 preflight/status、teardown shutdown 接入、基础 runtime closure；处理 full app:: 68 失败（区分 52 frozen fixture、10 Hills missing、其余）并形成正式 waiver/修复记录；禁止 sparse-checkout 等危险操作。
+6. **保持验证节奏**：exe 冻结后一次自然完整 `test-engine -Full`、`build-and-test`、`abi_gen --check`、fresh `fast-csharp` default/AllPacks；扩展 release 功能矩阵从 plain+TypedINI 到 UI/CoreCLR/OEXT/save 的至少核心项；继续独立 QA 与 canonical docs 更新（本 §21 已覆盖 R62–65，后续以新 exe/证据再更新）。
