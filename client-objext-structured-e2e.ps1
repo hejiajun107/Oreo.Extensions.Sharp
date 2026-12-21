@@ -63,6 +63,23 @@
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -TraceMode -WorkDir I:\vera\artifacts\round77\structured-trace\debug-trace
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -ExePath I:\vera\Oreo\target\release\vera20k.exe -WorkDir I:\vera\artifacts\round77\structured-trace\release-default
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -ExePath I:\vera\Oreo\target\release\vera20k.exe -TraceMode -WorkDir I:\vera\artifacts\round77\structured-trace\release-trace
+
+  Round 80: -Backend NativeAOT (default; R76/R77 behavior unchanged) or CoreCLR.
+  CoreCLR stages the rebuilt Pack.CoreClr.ObjectExtStructured output dir under
+  Mods\ObjectExtStructured\extensions\packs\ObjectExtStructured\ (pack,
+  runtimeconfig, deps, Demo, Sdk, Sdk.Raw) plus
+  bridge\oreo_coreclr_bridge.dll copied from ext-coreclr-bridge\target\release,
+  with a legacy CoreCLR manifest: runtimes.coreclr { kind="coreclr", bridge,
+  packs, runtimeconfig, hashes{ bridge, pack } } (same layout/manifest as the D6
+  strict script's legacy non-strict CoreCLR path). Expected loaded line is
+  backend 2: "loaded oreo-pack:OreoPack.CoreClr.ObjectExtStructured 0.1.0 (abi
+  1.0, backend 2, components )". Pins: CoreCLR pack
+  a1e1bf3cec5c757f811d4fcff2a8f25b6ea251b358e24ef9ea357fd345adeb49, bridge
+  885f740a3d9f11c9b3c5bd5b55c477979fee0a0a1d19e10b64fcd81c4c8780c8. CLI
+  replay-verify sets OREO_NATIVE_EXTENSIONS_MANIFEST to the staged manifest for
+  CoreCLR (and OREO_NATIVE_EXTENSIONS to the staged DLL for NativeAOT); all
+  extension env vars are cleared for no-ext cases and restored at exit. All
+  trace/default/negative-control/state-hash assertions apply to both backends.
 #>
 [CmdletBinding()]
 param(
@@ -75,6 +92,10 @@ param(
     [string]$ExePath = '',
     [int]$TimeoutSeconds = 180,
     [string]$ExpectedPackSha256 = 'bb14268b93dff74f76c27ceb3fc6d87faa107dfd8a07fbbc61833b08ac1d5030',
+    [ValidateSet('NativeAOT', 'CoreCLR')]
+    [string]$Backend = 'NativeAOT',
+    [string]$ExpectedCoreClrPackSha256 = 'a1e1bf3cec5c757f811d4fcff2a8f25b6ea251b358e24ef9ea357fd345adeb49',
+    [string]$ExpectedBridgeSha256 = '885f740a3d9f11c9b3c5bd5b55c477979fee0a0a1d19e10b64fcd81c4c8780c8',
     [switch]$TraceMode,
     # Pins for the default generated map at 180 ticks (R64/R76 baseline; unchanged by R77 default-off
     # initializer and by trace-only logging). Pass '' to disable when using a custom -Map/-Ticks.
@@ -94,7 +115,7 @@ if ($TimeoutSeconds -lt 10) { throw '-TimeoutSeconds must be at least 10' }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $envNames = @('VERA20K_SPAWN_HIDDEN_WINDOW', 'VERA20K_SPAWN_LEAVE_AT_FRAME', 'OREO_NATIVE_EXTENSIONS',
-    'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE', 'OREO_OBJEXT_STRUCTURED_TRACE')
+    'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE', 'OREO_OBJEXT_STRUCTURED_TRACE', 'OREO_CORECLR_PACK', 'OREO_CORECLR_RUNTIMECONFIG', 'OREO_HOSTFXR')
 $savedEnv = @{}
 foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 
@@ -105,11 +126,25 @@ $PackTable = @{
         ModName = 'ObjectExtStructured'
         Components = @()
         LoadedLine = 'loaded oreo-pack:OreoPack.ObjectExtStructured 0.1.0 (abi 1.0, backend 1, components )'
+        CoreClrOutputRel = 'extensions\samples\Pack.CoreClr.ObjectExtStructured\bin\Release\net10.0'
+        CoreClrDll = 'OreoPack.CoreClr.ObjectExtStructured.dll'
+        CoreClrLoadedLine = 'loaded oreo-pack:OreoPack.CoreClr.ObjectExtStructured 0.1.0 (abi 1.0, backend 2, components )'
+        BridgeSourceRel = 'ext-coreclr-bridge\target\release\oreo_coreclr_bridge.dll'
     }
 }
 $spec = $PackTable[$Pack]
-$packSource = Join-Path $RepoRoot (Join-Path $spec.PublishRel $spec.Dll)
-$expectedPackSha = $ExpectedPackSha256.Trim().ToLowerInvariant()
+$isCoreClr = ($Backend -eq 'CoreCLR')
+$loadedLine = if ($isCoreClr) { $spec.CoreClrLoadedLine } else { $spec.LoadedLine }
+if ($isCoreClr) {
+    $coreClrOutDir = Join-Path $RepoRoot $spec.CoreClrOutputRel
+    $packSource = Join-Path $coreClrOutDir $spec.CoreClrDll
+    $expectedPackSha = $ExpectedCoreClrPackSha256.Trim().ToLowerInvariant()
+    $expectedBridgeSha = $ExpectedBridgeSha256.Trim().ToLowerInvariant()
+    $bridgeSource = Join-Path $RepoRoot $spec.BridgeSourceRel
+} else {
+    $packSource = Join-Path $RepoRoot (Join-Path $spec.PublishRel $spec.Dll)
+    $expectedPackSha = $ExpectedPackSha256.Trim().ToLowerInvariant()
+}
 
 function Write-TextFile([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($Path, $Text, $utf8)
@@ -285,6 +320,21 @@ try {
     $sourcePackSha = (Get-FileHash -LiteralPath $packSource -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Output "pack source sha256=$sourcePackSha (expected canonical $expectedPackSha)"
     if ($sourcePackSha -ne $expectedPackSha) { throw "canonical structured pack hash mismatch: actual=$sourcePackSha expected=$expectedPackSha; the canonical publish must not be rebuilt/modified for this test. Pass -ExpectedPackSha256 only to intentionally test a different canonical publish." }
+    $closureHashes = $null
+    if ($isCoreClr) {
+        if (-not (Test-Path -LiteralPath $bridgeSource)) { throw "CoreCLR bridge not found: $bridgeSource" }
+        $sourceBridgeSha = (Get-FileHash -LiteralPath $bridgeSource -Algorithm SHA256).Hash.ToLowerInvariant()
+        Write-Output "bridge source: $bridgeSource sha256=$sourceBridgeSha (expected canonical $expectedBridgeSha)"
+        if ($sourceBridgeSha -ne $expectedBridgeSha) { throw "CoreCLR bridge hash mismatch: actual=$sourceBridgeSha expected=$expectedBridgeSha" }
+        $requiredClosure = @($spec.CoreClrDll, 'OreoPack.CoreClr.ObjectExtStructured.runtimeconfig.json', 'OreoPack.CoreClr.ObjectExtStructured.deps.json', 'ObjectExtStructuredDemo.dll', 'Oreo.Extensions.Sdk.dll', 'Oreo.Extensions.Sdk.Raw.dll')
+        $closureHashes = [ordered]@{}
+        foreach ($name in $requiredClosure) {
+            $full = Join-Path $coreClrOutDir $name
+            if (-not (Test-Path -LiteralPath $full)) { throw "CoreCLR closure file missing: $full" }
+            $closureHashes[$name] = (Get-FileHash -LiteralPath $full -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        Write-Output ("CoreCLR closure: " + (($closureHashes.Keys | ForEach-Object { "$_=$($closureHashes[$_])" }) -join ' '))
+    }
 
     New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
     $controlDir = Join-Path $WorkDir 'control'
@@ -361,35 +411,69 @@ HouseAllyOne=0
     Initialize-PlayerDir $modDir
     Initialize-PlayerDir $mod2Dir
 
-    # Auto-discovery layout: <workdir>/Mods/<Mod>/extensions/{manifest.json,OreoPack.*.dll}
-    $extDir = Join-Path $modDir ('Mods\' + $spec.ModName + '\extensions')
-    New-Item -ItemType Directory -Force -Path $extDir | Out-Null
-    $installedDll = Join-Path $extDir $spec.Dll
-    Copy-Item -LiteralPath $packSource -Destination $installedDll -Force
-    $packSha = (Get-FileHash -LiteralPath $installedDll -Algorithm SHA256).Hash.ToLowerInvariant()
-    $componentRows = @()
-    foreach ($id in $spec.Components) { $componentRows += [ordered]@{ id = $id; version = '1.0.0'; schema = 1 } }
-    $manifest = [ordered]@{
-        schema = 1; id = 'com.example.oreo-samples.' + $spec.ModName.ToLowerInvariant()
-        name = 'Oreo real-client E2E ' + $spec.ModName + ' pack'; version = '0.1.0'
-        components = $componentRows
-        runtimes = @([ordered]@{ kind = 'nativeaot-pack'; path = $spec.Dll; components = $componentRows; sha256 = $packSha })
-        trust = 'trusted'; permissions = @()
+    # Auto-discovery layout under each mod player dir: Mods\<Mod>\extensions\manifest.json + closure
+    if ($isCoreClr) {
+        $relBridge = 'bridge/oreo_coreclr_bridge.dll'
+        $relPackDir = 'packs/ObjectExtStructured'
+        $relPack = $relPackDir + '/' + $spec.CoreClrDll
+        $relRc = $relPackDir + '/OreoPack.CoreClr.ObjectExtStructured.runtimeconfig.json'
+        foreach ($player in @($modDir, $mod2Dir)) {
+            $pExtDir = Join-Path $player ('Mods\' + $spec.ModName + '\extensions')
+            $bridgeDst = Join-Path $pExtDir ($relBridge -replace '/', '\')
+            $packsDir = Join-Path $pExtDir ($relPackDir -replace '/', '\')
+            New-Item -ItemType Directory -Force -Path (Split-Path -Parent $bridgeDst), $packsDir | Out-Null
+            Copy-Item -LiteralPath $bridgeSource -Destination $bridgeDst -Force
+            Get-ChildItem -LiteralPath $coreClrOutDir -File | ForEach-Object { Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $packsDir $_.Name) -Force }
+            $pInstalled = Join-Path $packsDir $spec.CoreClrDll
+            $pPackSha = (Get-FileHash -LiteralPath $pInstalled -Algorithm SHA256).Hash.ToLowerInvariant()
+            $pBridgeSha = (Get-FileHash -LiteralPath $bridgeDst -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($pPackSha -ne $expectedPackSha) { throw "installed CoreCLR pack sha256 $pPackSha differs from expected canonical $expectedPackSha" }
+            if ($pBridgeSha -ne $expectedBridgeSha) { throw "installed bridge sha256 $pBridgeSha differs from expected canonical $expectedBridgeSha" }
+            $legacyHashes = [ordered]@{}
+            $legacyHashes[$relBridge] = $pBridgeSha
+            $legacyHashes[$relPack] = $pPackSha
+            $coreclrRuntime = [ordered]@{ kind = 'coreclr'; bridge = $relBridge; packs = @($relPack); runtimeconfig = $relRc; hashes = $legacyHashes }
+            $man = [ordered]@{
+                schema = 1; id = 'com.example.oreo-samples.objectextstructured.r80.coreclr'
+                name = 'Oreo Round 80 real-client ObjectExtStructured CoreCLR pack'; version = '0.1.0'
+                components = @(); runtimes = [ordered]@{ coreclr = $coreclrRuntime }
+                trust = 'trusted'; permissions = @()
+            }
+            $pManifestPath = Join-Path $pExtDir 'manifest.json'
+            Write-TextFile $pManifestPath (($man | ConvertTo-Json -Depth 10) + "`n")
+            if ($player -eq $modDir) { $extDir = $pExtDir; $installedDll = $pInstalled; $packSha = $pPackSha; $bridgeSha = $pBridgeSha; $manifestPath = $pManifestPath }
+            Write-Output "CoreCLR mod (auto-discovery): player=$player pack=$pInstalled bytes=$((Get-Item -LiteralPath $pInstalled).Length) sha256=$pPackSha bridge=$pBridgeSha manifest=$pManifestPath"
+        }
+    } else {
+        $extDir = Join-Path $modDir ('Mods\' + $spec.ModName + '\extensions')
+        New-Item -ItemType Directory -Force -Path $extDir | Out-Null
+        $installedDll = Join-Path $extDir $spec.Dll
+        Copy-Item -LiteralPath $packSource -Destination $installedDll -Force
+        $packSha = (Get-FileHash -LiteralPath $installedDll -Algorithm SHA256).Hash.ToLowerInvariant()
+        $componentRows = @()
+        foreach ($id in $spec.Components) { $componentRows += [ordered]@{ id = $id; version = '1.0.0'; schema = 1 } }
+        $manifest = [ordered]@{
+            schema = 1; id = 'com.example.oreo-samples.' + $spec.ModName.ToLowerInvariant()
+            name = 'Oreo real-client E2E ' + $spec.ModName + ' pack'; version = '0.1.0'
+            components = $componentRows
+            runtimes = @([ordered]@{ kind = 'nativeaot-pack'; path = $spec.Dll; components = $componentRows; sha256 = $packSha })
+            trust = 'trusted'; permissions = @()
+        }
+        $manifestPath = Join-Path $extDir 'manifest.json'
+        Write-TextFile $manifestPath ($manifest | ConvertTo-Json -Depth 8)
+        Write-Output "mod (auto-discovery): $installedDll bytes=$((Get-Item -LiteralPath $installedDll).Length) sha256=$packSha"
+        if ($packSha -ne $expectedPackSha) { throw "installed pack sha256 $packSha differs from expected canonical $expectedPackSha" }
+        # Second independent mod run uses its own directory/copy of the same staged pack + manifest.
+        $mod2ExtDir = Join-Path $mod2Dir ('Mods\' + $spec.ModName + '\extensions')
+        New-Item -ItemType Directory -Force -Path $mod2ExtDir | Out-Null
+        Copy-Item -LiteralPath $installedDll -Destination (Join-Path $mod2ExtDir $spec.Dll) -Force
+        Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $mod2ExtDir 'manifest.json') -Force
     }
-    $manifestPath = Join-Path $extDir 'manifest.json'
-    Write-TextFile $manifestPath ($manifest | ConvertTo-Json -Depth 8)
-    Write-Output "mod (auto-discovery): $installedDll bytes=$((Get-Item -LiteralPath $installedDll).Length) sha256=$packSha"
-    if ($packSha -ne $expectedPackSha) { throw "installed pack sha256 $packSha differs from expected canonical $expectedPackSha" }
-    # Second independent mod run uses its own directory/copy of the same staged pack + manifest.
-    $mod2ExtDir = Join-Path $mod2Dir ('Mods\' + $spec.ModName + '\extensions')
-    New-Item -ItemType Directory -Force -Path $mod2ExtDir | Out-Null
-    Copy-Item -LiteralPath $installedDll -Destination (Join-Path $mod2ExtDir $spec.Dll) -Force
-    Copy-Item -LiteralPath $manifestPath -Destination (Join-Path $mod2ExtDir 'manifest.json') -Force
 
     # Real GUI client, auto-discovery only: no OREO_NATIVE_EXTENSIONS* variables.
     [Environment]::SetEnvironmentVariable('VERA20K_SPAWN_HIDDEN_WINDOW', '1', 'Process')
     [Environment]::SetEnvironmentVariable('VERA20K_SPAWN_LEAVE_AT_FRAME', [string]$Ticks, 'Process')
-    foreach ($name in @('OREO_NATIVE_EXTENSIONS', 'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE')) {
+    foreach ($name in @('OREO_NATIVE_EXTENSIONS', 'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE', 'OREO_CORECLR_PACK', 'OREO_CORECLR_RUNTIMECONFIG', 'OREO_HOSTFXR')) {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
     if ($TraceMode) {
@@ -442,18 +526,40 @@ HouseAllyOne=0
     }
 
     # ---- mod pack load / manifest / preflight evidence (aggregated full log) ----
-    $manifestNeedle = 'manifest sha256 verified for Mods\' + $spec.ModName + '\extensions\' + $spec.Dll + ': ' + $packSha
+    $extPrefix = 'Mods\' + $spec.ModName + '\extensions\'
     $preflightPattern = 'native extensions preflight: 1 runtime\(s\) planned, 1 loaded, capabilities 0x[0-9a-f]+ \(active\)'
     $preflightLines = @()
+    $coreClrVerifiedLines = @()
+    $coreClrSummaryLines = @()
+    $coreClrLayoutLines = @()
+    $manifestInfo = ''
+    if ($isCoreClr) {
+        $bridgeVerifiedRegex = 'manifest sha256 verified for ' + [regex]::Escape($extPrefix) + 'bridge[\\/]oreo_coreclr_bridge\.dll: ' + [regex]::Escape($bridgeSha)
+        $packVerifiedRegex = 'manifest sha256 verified for ' + [regex]::Escape($extPrefix) + 'packs[\\/]ObjectExtStructured[\\/]OreoPack\.CoreClr\.ObjectExtStructured\.dll: ' + [regex]::Escape($packSha)
+        $manifestInfo = 'bridge=' + $relBridge + ' sha256=' + $bridgeSha + '; pack=' + $relPack + ' sha256=' + $packSha + '; manifest=' + $manifestPath
+    } else {
+        $manifestNeedle = 'manifest sha256 verified for ' + $extPrefix + $spec.Dll + ': ' + $packSha
+        $manifestInfo = $manifestNeedle
+    }
     foreach ($run in @($mod, $mod2)) {
-        Assert-Contains $run.Log $manifestNeedle ($run.Label + ' client log')
-        Assert-Contains $run.Log $spec.LoadedLine ($run.Label + ' client log')
+        if ($isCoreClr) {
+            if ($run.Log -notmatch $bridgeVerifiedRegex) { throw "[$($run.Label)] missing CoreCLR bridge manifest sha256 verified line (expected path under $extPrefix bridge/) for $bridgeSha" }
+            if ($run.Log -notmatch $packVerifiedRegex) { throw "[$($run.Label)] missing CoreCLR pack manifest sha256 verified line (expected packs/ObjectExtStructured/) for $packSha" }
+            if ($run.Log -notmatch 'manifest hashes verified for .*: 2 artifact\(s\) \(bridge \+ all packs\)') { throw "[$($run.Label)] missing legacy CoreCLR manifest hashes summary (2 artifacts: bridge + all packs)" }
+            $coreClrVerifiedLines += @($run.Log -split "`r?`n" | Where-Object { $_ -match 'manifest sha256 verified for ' } | ForEach-Object { $_.Substring($_.IndexOf('manifest sha256 verified for ')) })
+            $coreClrSummaryLines += @([regex]::Matches($run.Log, 'manifest hashes verified for [^\r\n]+') | ForEach-Object { $_.Value })
+            $coreClrLayoutLines += @([regex]::Matches($run.Log, 'coreclr layout=[^\r\n]+') | ForEach-Object { $_.Value })
+        } else {
+            Assert-Contains $run.Log $manifestNeedle ($run.Label + ' client log')
+        }
+        Assert-Contains $run.Log $loadedLine ($run.Label + ' client log')
         if ($run.Log -notmatch $preflightPattern) { throw "[$($run.Label)] missing active native runtime preflight line (expected 1 planned, 1 loaded, capabilities ... (active))" }
         Assert-Contains $run.Log 'native extensions shutdown: 1 runtime(s) unloaded' ($run.Label + ' client log')
         $pfm = [regex]::Match($run.Log, $preflightPattern)
         $preflightLines += $pfm.Value
     }
     Write-Output "mod preflight (both runs): $($preflightLines[0])"
+    if ($isCoreClr) { Write-Output "CoreCLR verified/summary/layout lines: verified=$($coreClrVerifiedLines.Count) summary=$($coreClrSummaryLines.Count) layout=$($coreClrLayoutLines.Count) summary0=$($coreClrSummaryLines[0])" }
 
     # ---- state hash / deterministic evolution ----
     if ($control.FinalStateHash -eq $mod.FinalStateHash) { throw "extension loaded but did not change the real simulation's final state hash ($($mod.FinalStateHash))" }
@@ -648,10 +754,19 @@ HouseAllyOne=0
     # ---- real client CLI: --replay-verify cross-checks ----
     Write-Output "--- real client CLI: --replay-verify cross-checks ---"
     $verifyResults = [ordered]@{}
-    function Invoke-VerifyCase([string]$Label, [string]$ReplayPath, [string]$ExtensionEnv, [int]$ExpectExit, [string]$ExpectHash) {
-        [Environment]::SetEnvironmentVariable('OREO_NATIVE_EXTENSIONS', $ExtensionEnv, 'Process')
-        foreach ($name in @('OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND')) {
+    function Invoke-VerifyCase([string]$Label, [string]$ReplayPath, [bool]$WithExt, [int]$ExpectExit, [string]$ExpectHash) {
+        foreach ($name in @('OREO_NATIVE_EXTENSIONS', 'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_CORECLR_PACK', 'OREO_CORECLR_RUNTIMECONFIG', 'OREO_HOSTFXR')) {
             [Environment]::SetEnvironmentVariable($name, $null, 'Process')
+        }
+        $extensionEnvDesc = ''
+        if ($WithExt) {
+            if ($isCoreClr) {
+                [Environment]::SetEnvironmentVariable('OREO_NATIVE_EXTENSIONS_MANIFEST', $manifestPath, 'Process')
+                $extensionEnvDesc = 'OREO_NATIVE_EXTENSIONS_MANIFEST=' + $manifestPath
+            } else {
+                [Environment]::SetEnvironmentVariable('OREO_NATIVE_EXTENSIONS', $installedDll, 'Process')
+                $extensionEnvDesc = 'OREO_NATIVE_EXTENSIONS=' + $installedDll
+            }
         }
         $res = Invoke-ClientCli $Label @('--replay-verify', $ReplayPath, '--ra2-dir', $Ra2Dir) $WorkDir
         $hash = ''
@@ -667,15 +782,15 @@ HouseAllyOne=0
         } else {
             if ($res.Stderr -notmatch 'differs|mismatch') { throw "[$Label] replay-verify failed for an unexpected reason: $($res.Stderr)" }
         }
-        $verifyResults[$Label] = [ordered]@{ exit = $res.ExitCode; final_state_hash = $hash; stderr = $res.Stderr; stdout = $res.Stdout }
+        $verifyResults[$Label] = [ordered]@{ exit = $res.ExitCode; final_state_hash = $hash; stderr = $res.Stderr; stdout = $res.Stdout; withExtension = $WithExt; extensionEnv = $extensionEnvDesc }
         return $res
     }
-    [void](Invoke-VerifyCase 'control-noext' $control.ReplayPath $null 0 $control.FinalStateHash)
-    [void](Invoke-VerifyCase 'control-with-ext' $control.ReplayPath $installedDll 1 '')
-    [void](Invoke-VerifyCase 'mod-with-ext' $mod.ReplayPath $installedDll 0 $mod.FinalStateHash)
-    [void](Invoke-VerifyCase 'mod-noext' $mod.ReplayPath $null 1 '')
-    [void](Invoke-VerifyCase 'mod2-with-ext' $mod2.ReplayPath $installedDll 0 $mod2.FinalStateHash)
-    [void](Invoke-VerifyCase 'mod2-noext' $mod2.ReplayPath $null 1 '')
+    [void](Invoke-VerifyCase 'control-noext' $control.ReplayPath $false 0 $control.FinalStateHash)
+    [void](Invoke-VerifyCase 'control-with-ext' $control.ReplayPath $true 1 '')
+    [void](Invoke-VerifyCase 'mod-with-ext' $mod.ReplayPath $true 0 $mod.FinalStateHash)
+    [void](Invoke-VerifyCase 'mod-noext' $mod.ReplayPath $false 1 '')
+    [void](Invoke-VerifyCase 'mod2-with-ext' $mod2.ReplayPath $true 0 $mod2.FinalStateHash)
+    [void](Invoke-VerifyCase 'mod2-noext' $mod2.ReplayPath $false 1 '')
     Write-Output "PASS replay verification: stock replay passes stock / rejects extension; both mod replays pass with extension / reject stock; reproduced hashes=$($mod.FinalStateHash) and $($mod2.FinalStateHash)"
 
     $structuredEvidence = [ordered]@{
@@ -683,9 +798,16 @@ HouseAllyOne=0
         packSourceSha256 = $sourcePackSha
         expectedCanonicalPackSha256 = $expectedPackSha
         installedPackSha256 = $packSha
-        loadedLine = $spec.LoadedLine
+        backend = $Backend
+        isCoreClr = $isCoreClr
+        loadedLine = $loadedLine
         preflightLine = $preflightLines[0]
-        manifestVerifiedLine = $manifestNeedle
+        manifestVerifiedLine = $manifestInfo
+        coreClrClosure = $closureHashes
+        coreClrBridgeSha256 = if ($isCoreClr) { $bridgeSha } else { '' }
+        coreClrVerifiedLines = @($coreClrVerifiedLines)
+        coreClrSummaryLine = if ($coreClrSummaryLines.Count -gt 0) { $coreClrSummaryLines[0] } else { '' }
+        coreClrLayoutLines = @($coreClrLayoutLines)
         shutdownUnloadLine = 'native extensions shutdown: 1 runtime(s) unloaded'
         controlFinalStateHash = $control.FinalStateHash
         mod1FinalStateHash = $mod.FinalStateHash
@@ -701,7 +823,7 @@ HouseAllyOne=0
         traceMode = [bool]$TraceMode
         expectedControlStateHash = $ExpectedControlStateHash
         expectedModStateHash = $ExpectedModStateHash
-        boundary = if ($TraceMode) { 'R77 opt-in diagnostic trace (OREO_OBJEXT_STRUCTURED_TRACE=1) only; sample TraceEnabled defaults false and is inert without the env var. Trace text is the sample own deterministic Describe() formatting, not an independent byte oracle or exhaustive field-by-field checker. No save/load/CoreCLR/LAN/Anim/Bullet claim; single Techno [OreoObjectExtension].' } else { 'R77 default (no OREO_OBJEXT_STRUCTURED_TRACE): zero STRUCT lines in control/mod1/mod2 (opt-in inert); state/replay hashes equal pinned pre-R77 baselines. Evidence proves real-client load + deterministic state evolution/replay; per-field logs require -TraceMode. Per-field correctness also remains the R64 352-check harness. Single Techno [OreoObjectExtension]; no Anim/Bullet claim.' }
+        boundary = if ($TraceMode) { 'R77/R80 opt-in diagnostic trace (OREO_OBJEXT_STRUCTURED_TRACE=1) only; sample TraceEnabled defaults false and is inert without the env var. Trace text is the sample own deterministic Describe() formatting, not an independent byte oracle or exhaustive field-by-field checker. R80 adds CoreCLR backend real-client load/trace/replay via legacy coreclr manifest; no save/load/LAN/Anim/Bullet claim; single Techno [OreoObjectExtension].' } else { 'R77/R80 default (no OREO_OBJEXT_STRUCTURED_TRACE): zero STRUCT lines in control/mod1/mod2 (opt-in inert); state/replay hashes equal pinned pre-R77 baselines. Evidence proves real-client load + deterministic state evolution/replay; per-field logs require -TraceMode. Per-field correctness also remains the R64 352-check harness. Single Techno [OreoObjectExtension]; no Anim/Bullet claim.' }
     }
 
     $finalSummary['ok'] = $true
@@ -712,6 +834,7 @@ HouseAllyOne=0
     $finalSummary['pack'] = $Pack
     $finalSummary['packDllSha256'] = $packSha
     $finalSummary['ticks'] = $Ticks
+    $finalSummary['backend'] = $Backend
     $finalSummary['control'] = [ordered]@{
         exitCode = $control.ExitCode; seconds = $control.Seconds; result = $control.Result.result; frames = $control.Result.frames
         replay = $control.ReplayName; replaySha256 = $control.ReplaySha256; finalStateHash = $control.FinalStateHash
@@ -720,12 +843,12 @@ HouseAllyOne=0
     $finalSummary['mod'] = [ordered]@{
         exitCode = $mod.ExitCode; seconds = $mod.Seconds; result = $mod.Result.result; frames = $mod.Result.frames
         replay = $mod.ReplayName; replaySha256 = $mod.ReplaySha256; finalStateHash = $mod.FinalStateHash
-        loadedLine = $spec.LoadedLine; rotatedLogs = $mod.RotatedLogs; aggregatedLogPath = $mod.AggregatedLogPath; aggregatedLogChars = $mod.AggregatedLogChars
+        loadedLine = $loadedLine; rotatedLogs = $mod.RotatedLogs; aggregatedLogPath = $mod.AggregatedLogPath; aggregatedLogChars = $mod.AggregatedLogChars
     }
     $finalSummary['mod2'] = [ordered]@{
         exitCode = $mod2.ExitCode; seconds = $mod2.Seconds; result = $mod2.Result.result; frames = $mod2.Result.frames
         replay = $mod2.ReplayName; replaySha256 = $mod2.ReplaySha256; finalStateHash = $mod2.FinalStateHash
-        loadedLine = $spec.LoadedLine; rotatedLogs = $mod2.RotatedLogs; aggregatedLogPath = $mod2.AggregatedLogPath; aggregatedLogChars = $mod2.AggregatedLogChars
+        loadedLine = $loadedLine; rotatedLogs = $mod2.RotatedLogs; aggregatedLogPath = $mod2.AggregatedLogPath; aggregatedLogChars = $mod2.AggregatedLogChars
     }
     $finalSummary['logAggregation'] = 'live logs\ra2.log + chronological rotated logs\ra2-*.log.gz (GZipStream); full text also written to logs\ra2.aggregated.log; audio fail-closed markers checked on full aggregate'
     $finalSummary['replayVerify'] = $verifyResults
@@ -733,7 +856,7 @@ HouseAllyOne=0
     $finalSummary['trace'] = $structTraceEvidence
     $finalSummary['traceMode'] = [bool]$TraceMode
     $finalSummary['workDir'] = $WorkDir
-    Write-Output "RESULT: PASS real client ObjectExtStructured E2E (pack=$Pack, ticks=$Ticks; canonicalPack=$packSha; traceMode=$([bool]$TraceMode); structLines=$($modStructLines.Count); modHashesEqual=$($mod.FinalStateHash -eq $mod2.FinalStateHash); controlVsModReplayHashDiffs=$($ctlVsModDiff.Count)/$ctlVsModCommon)"
+    Write-Output "RESULT: PASS real client ObjectExtStructured E2E (backend=$Backend, pack=$Pack, ticks=$Ticks; canonicalPack=$packSha; traceMode=$([bool]$TraceMode); structLines=$($modStructLines.Count); modHashesEqual=$($mod.FinalStateHash -eq $mod2.FinalStateHash); controlVsModReplayHashDiffs=$($ctlVsModDiff.Count)/$ctlVsModCommon)"
 } catch {
     $exitCode = 1
     $finalSummary['ok'] = $false
