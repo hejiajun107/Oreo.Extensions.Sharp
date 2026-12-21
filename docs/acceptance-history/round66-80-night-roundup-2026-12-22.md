@@ -65,3 +65,34 @@
 - R81 本总览 committed `f773bc3`；R79 harness回归（CoreCLR/NativeAOT各352/352）详见 `objectext-structured-r79-harness-regression-2026-12-22.md`（lead-run）。
 - **R82 CoreCLR Structured D6 strict closure**：新 `client-objext-structured-strict-e2e.ps1` 91,325B sha `143fe248…8c202`；debug G + release R72 12/12 PASS exit0 wall202.54s single attempt：strict manifest `497e2381…` 7 hashes → **7/7 verified**（bridge/pack/runtimeconfig/deps/Demo/Sdk.Raw/Sdk）+ `7 artifact(s) strict closure` + backend2 + caps c0f2 + trace378 sha `eb496f68…` + mod hash5198962761967784482 + replay strict exit0/noext exit1；control hash10455157698139575519 zero ext；tamper-demo（4 verified后mismatch G e476da92…/R72 6831dab1…）与tamper-runtimeconfig（2 verified后 mismatch 5fa11acb…/46166657…）fail-open0 loaded normalized==control raw12443261012081617246 planned-skipped；missing-hash/dependency 2 preflight ERROR zero loaded raw==control；全部 exit0/180/clean muted/audio0/panic0，normalized `30f0d405…3603f` equal control。**QA R82 ACCEPT**（`artifacts/qa-r82/REPORT.md`）。关闭 R80 legacy-only strict 边界（R80 legacy证据保留）；**D6 仍 PARTIAL（strict opt-in only，无 status API/default/strict base runtime/hot reload/real early-exit injection）；trace仍非独立byte oracle；PDB/base runtime不在closure；无 Oreo/exe/pack修改；G/release hashes unchanged。** 详见 `objectext-structured-strict-r82-2026-12-22.md`、`artifacts/round82/structured-strict/**`。
 - Root commits after f773bc3: `55d4a8d` (R82), this QA/docs update. 现进入收敛/封板阶段：停止高风险新功能，仅收尾 QA/账本/冻结，07:40–08:00 最终报告并 complete。
+
+
+## 7. 06:00 冻结前审计与 D21/§20 专项状态（2026-12-22 06:00 +08）
+### 7.1 冻结审计（只读复核）
+- Root HEAD `9175d96`，`git status -sb` clean，本地与 `origin/main` 同步（R82 QA/roundup 已在 04:11 推送）；Oreo HEAD `d5ecb42`，`git status -sb` clean，无未推送（status 无 ahead）。`specs/oreo-csharp-stage-review-2026-12-19.md` 用户 23:03 版本保留为 `0580b37` 提交，无后续用户改动。
+- 最终二进制实际盘上复核：
+  - debug G `Oreo\target\debug\vera20k.exe` 142,935,552B mtime `2026-12-22T01:43:57.2046110+08:00` sha `09d11c8d76189f1c4a0f3c9c957083a4f7627601605a6c05f8c6998ea6ea2f13`；
+  - release R72 `Oreo\target\release\vera20k.exe` 132,890,624B mtime `2026-12-22T02:15:20.8609470+08:00` sha `413f9860b426dc46fe2c17a9e79bb3efc231f3a6d4981b1ec21962bf3de09402`；
+  - native Structured `OreoPack.ObjectExtStructured.dll` 1,433,600B @03:28:54.4765 sha `bb14268b93dff74f76c27ceb3fc6d87faa107dfd8a07fbbc61833b08ac1d5030`；
+  - CoreCLR Structured `OreoPack.CoreClr.ObjectExtStructured.dll` 21,504B @03:43:25.6030 sha `a1e1bf3cec5c757f811d4fcff2a8f25b6ea251b358e24ef9ea357fd345adeb49`；
+  - bridge 199,168B @18:57:02.4792 sha `885f740a3d9f11c9b3c5bd5b55c477979fee0a0a1d19e10b64fcd81c4c8780c8`。
+- **Oreo/src 最新 mtime**：`entry.rs` 01:23:51（随后 exe G 01:43:57 构建，晚 ~20min）；checksum `multiplayer_checksum.rs` 23:30:13；presentation 文件 22:15:xx。**所有 Oreo/src（含 app/tests）编辑早于 G 构建**；G 之后无 Oreo/src 改动；release R72 02:15:20 晚于 G/所有 Oreo/src（release 从同 frozen 源构建）。R77/R79 后续只改 `extensions/samples/ObjectExtStructuredDemo/StructuredStateExt.cs` 并 publish sample packs，未触碰 Oreo/src 或 exe；R80/R82 仅脚本/文档，验证用的 G/release 未改。
+- 进程：`Get-Process vera20k,cargo,rustc,dotnet,python` 无结果；无残留客户端/后台构建/QA agent 活跃。
+- R77/R79 构建副作用已知并入账：shared SDK/Generators Release bin 非固定 hash、CoreCLR Structured bin a1e1bf3c；其它 canonical packs 未变；R77/R79 后未重跑 build-and-test/test-engine/fastloop（R71 全量/构建证据基于 R71 canonical；R77/R80/R82 单独真机/harness回归覆盖 Structured 新包）。
+- 剩余时间至 07:40：**只做最终只读复核、账本/报告更新、提交/push、清理**，不编辑源码/二进制/packs、不启动新功能。
+
+### 7.2 D21 / 评审 §20 G0 专项状态（不夸大）
+**评审 §20 原始问题：C# UI gameplay command 如何进入权威逻辑/联机一致复制。当前 D21 = OPEN（未实现）。**
+- **已证（本地展示 LocalPresentationOnly）**：C# `[OreoUiComponent]`/UiHost 的按钮在真实客户端经像素（R64/R72/R75）、真实 OS hidden PostMessage 指针/键鼠（R64/R70/R73/R74/R75/R76–R82）与 trace/replay 验证 `Toggle→Toggled→Toggle`、disabled/hidden/non-left/dblclick/keyboard/多分辨率；这些是**本地展示状态**（C# UiNode/渲染/输入），不写权威 simulation credits/objects/命令流。R69/R70 的 C# 状态只影响本地 overlay；state hash 不因本地展示切换变化。R70/R75/R76–R80 UI edge 的 stock empty Select 仅为 stock input passthrough nuance，不是 UI 命令复制。
+- **已证（相关基础，但不是 D21 命令通道）**：
+  1. R67 live checksum 折入 native extension `state_bytes()`（stock exact unchanged）；R69/R70 在真实 muted 双进程 direct-loopback 上以 test-only `FrameOnlyDiverge` 制造仅 native ext state 分歧，双端真实 `ChecksumMismatch` frame260/modal，Escape 后自然 exit13/disconnected/main-menu shell clean shutdown；R72/R75/R82 release/strict 复验。→ **native ext 状态变化能被 live LAN checksum 检测**；不等于 replay/relay observer/所有 pack 语义验证。
+  2. R69/R71 真实客户端 **directed ForceFire**：真实 PostMessageW 选择 MTNK + Ctrl-only + 右键目标 → replay `MegaMission opcode0x04 action=1 Attack target Entity id3 NAHAND` → ObjectExtAdvanced 扩展回调收到真实 Bullet lifecycle 9 handles/108 行（update45/late45/detonate9/remove9），baseline Move/0。→ 证明**现有原生玩家命令 → 引擎攻击 → 扩展 Hook（BULLET）**端到端；这不是 C# UI OnClick 提交的命令，也不是引擎为 mod 提供的通用 gameplay 命令类型/复制。
+  3. R76/R77/R80/R82 Structured NativeAOT/CoreCLR 真实客户端 + trace + strict closure：证明扩展对象 state 在真实客户端按 deterministic tick 演化、trace/replay/hash 双后端一致与 strict/tamper 行为；非游戏命令。
+  4. R74 perf 指示性整进程 bound：active pack 开销未明确超噪声；非 isolated SHA/生产多 pack。
+- **未做/未证（D21 OPEN 核心）**：
+  - 没有新增 engine-owned generic replicated extension gameplay command（RFC Path B 的 record/schema/version/`extension_id_hash`/`command_id`/sequence/whitelist/admission/DoList dispatch 均未实现）；没有新 opcode/ABI/HostApi/SDK submit API 变更；冻结 `OreoHostApi` 144B 未改。
+  - **T1 单端 UI-click→权威逻辑探针未执行**：不存在 C# UI OnClick→引擎命令队列→OutList→DoList→权威 credits/objects/ext state 改变的通道。现有 ClientProbe/TypedINI/AddMoney 等是 host callback/FrameEnd 直接写 world 的本地机制，UNet replicated command 不经过；不可冒充 UI command replication。
+  - **T2 dual-client A 点击 B 不点击同 tick/同秩序执行未执行**；无单端/双端 UI 逻辑探针；无 T3 forge/duplicate/expiry/capacity 矩阵、T4 bypass negative control（本地 AddMoney 分歧被 checksum 抓）、T5 save/reconnect、T6 schema identity、T7 backpressure、T8 回归矩阵。
+  - **WOL relay-sequenced DESYNC/observer/watchers/reconnect 未测**；仅 direct loopback LAN。无真实多人外部网络/重连/观察者。
+  - Save/load 仍 PARTIAL/non-bit-exact；D6 PARTIAL；D19 Hook2/3 OPEN；app::68 既有失败；D4 11 WAIVED；D1/D12 PARTIAL。以上均不得计入 D21 closing证据。
+- **结论**：§20 G0 调研/RFC/D21 已落盘（`specs/round64-ui-gameplay-commands-rfc.md` R64 原文+R78 §8 同步）；**相关 checksum/LAN/Bullet/Structured 证据大幅增强，但 UI 逻辑与联机复制实际完成度 = 0（无引擎复制命令/无单端/无两端探针），D21 保持 OPEN**；下一步必须先由评审选择 Path B/A/E 并按 RFC §8.2 Phase1–3实施，不在冻结阶段尝试大改 ABI/协议。
