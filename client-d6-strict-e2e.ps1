@@ -1,10 +1,11 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Round 66 (E closure; first written Round 65) D6 strict-integrity real-client
-  E2E on the frozen muted client (exe E): positive strict CoreCLR loads,
+  Round 71 (G validation; first written Round 65, extended R66/R71) D6
+  strict-integrity real-client E2E on the frozen muted client (exe G):
+  positive strict CoreCLR loads,
   fail-closed tamper/missing controls, legacy manifest compatibility, the
-  Round 66 explicit entry teardown lines, and foreground-change retry.
+  Round 66/71 explicit entry teardown lines, and foreground-change retry.
 
 .DESCRIPTION
   Every GUI launch is exactly `vera20k.exe -SPAWN -NOAUDIO` in its own private
@@ -56,7 +57,7 @@
                                   any DLL load.
 
 .EXAMPLE
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\client-d6-strict-e2e.ps1 -WorkDir I:\vera\artifacts\round66\d6-strict-E2\work -EvidenceDir I:\vera\artifacts\round66\d6-strict-E2 -ExePath I:\vera\Oreo\target\debug\vera20k.exe -ExpectedExeSha256 55faf7eaae3522ef99820451e71f84a264dfb0f4233022974c3d82c78b4d0afd
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\client-d6-strict-e2e.ps1 -WorkDir I:\vera\artifacts\round71\d6-strict-G\work -EvidenceDir I:\vera\artifacts\round71\d6-strict-G -ExePath I:\vera\Oreo\target\debug\vera20k.exe -ExpectedExeSha256 09d11c8d76189f1c4a0f3c9c957083a4f7627601605a6c05f8c6998ea6ea2f13
 #>
 [CmdletBinding()]
 param(
@@ -70,11 +71,11 @@ param(
     [int]$ExclusiveWaitSeconds = 150,
     [int]$ExclusiveQuietMs = 3000,
     [int]$ForegroundAttempts = 3,
-    # Round 66 exe E (R65 exe D was ee5a38aa…d664f2).
-    [string]$ExpectedExeSha256 = '55faf7eaae3522ef99820451e71f84a264dfb0f4233022974c3d82c78b4d0afd',
+    # Round 71 exe G (R66 exe E was 55faf7ea…d0afd; R65 exe D was ee5a38aa…d664f2).
+    [string]$ExpectedExeSha256 = '09d11c8d76189f1c4a0f3c9c957083a4f7627601605a6c05f8c6998ea6ea2f13',
     [string]$ExpectedBridgeSha256 = '885f740a3d9f11c9b3c5bd5b55c477979fee0a0a1d19e10b64fcd81c4c8780c8',
-    # Round 66 rebuilt CoreCLR UiOverlay pack/SDK/demo closure (R65 pack was e3ab5869…6dc18).
-    [string]$ExpectedUiOverlayPackSha256 = 'eb104cbf32cc152bc027372caea77959f3e0e898b37548080e834888d081e3e8',
+    # Round 71 final CoreCLR UiOverlay pack (R66 was eb104cbf…e3e8; R65 was e3ab5869…6dc18).
+    [string]$ExpectedUiOverlayPackSha256 = 'f60f02bb7c67ed5fff3a4dd3a9c79fc0c88a497ab40962f2b9b16fe0ba616d46',
     [string]$ExpectedObjectExtAdvancedPackSha256 = '0c7ce868dc2bba4362a7873fc2c3cf09654d08d9941b08bcce4cdfcca178b31b',
     [string[]]$Cases = @(),
     [switch]$SkipReplayVerify
@@ -84,14 +85,14 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 if ([string]::IsNullOrEmpty($RepoRoot)) { $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
 if ([string]::IsNullOrEmpty($ExePath)) { $ExePath = Join-Path $RepoRoot 'Oreo\target\debug\vera20k.exe' }
-if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\round66\d6-strict-E2\work' }
-if ([string]::IsNullOrEmpty($EvidenceDir)) { $EvidenceDir = Join-Path $RepoRoot 'artifacts\round66\d6-strict-E2' }
+if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\round71\d6-strict-G\work' }
+if ([string]::IsNullOrEmpty($EvidenceDir)) { $EvidenceDir = Join-Path $RepoRoot 'artifacts\round71\d6-strict-G' }
 if (-not [IO.Path]::IsPathRooted($WorkDir)) { $WorkDir = Join-Path (Get-Location).Path $WorkDir }
 if (-not [IO.Path]::IsPathRooted($EvidenceDir)) { $EvidenceDir = Join-Path (Get-Location).Path $EvidenceDir }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $EvidenceDir = [IO.Path]::GetFullPath($EvidenceDir)
 if ($Ticks -lt 61) { throw '-Ticks must be at least 61 so the overlay toggle and cleanup are inside the bounded match' }
-if ($Ticks -ne 180) { throw '-Ticks must stay 180 for this Round 66 evidence matrix' }
+if ($Ticks -ne 180) { throw '-Ticks must stay 180 for this Round 71 evidence matrix' }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $helperPath = Join-Path $RepoRoot 'client-ui-os-input-helper.ps1'
@@ -119,8 +120,8 @@ $specOverlay = @{
     Dll = 'OreoPack.CoreClr.UiOverlay.dll'
     Slot = 'ui-overlay'
     Mod = 'UiOverlay'
-    ManifestId = 'com.example.oreo-samples-ui-overlay-r66'
-    ManifestName = 'Oreo C# extension sample (Round 61 UI overlay, CoreCLR pack, R66 strict integrity and teardown validation)'
+    ManifestId = 'com.example.oreo-samples-ui-overlay-r71'
+    ManifestName = 'Oreo C# extension sample (Round 61 UI overlay, CoreCLR pack, R71 strict integrity and teardown validation)'
     ExpectedDllSha = $ExpectedUiOverlayPackSha256
     Components = @([ordered]@{ id = 'demo.ui.overlay'; version = '1.0.0'; schema = 1 })
     LoadedLine = 'loaded oreo-pack:OreoPack.CoreClr.UiOverlay 0.1.0 (abi 1.0, backend 2, components demo.ui.overlay@1.0.0#1)'
@@ -132,8 +133,8 @@ $specAdvanced = @{
     Dll = 'OreoPack.CoreClr.ObjectExtAdvanced.dll'
     Slot = 'objectext-advanced'
     Mod = 'ObjectExtAdvanced'
-    ManifestId = 'com.example.oreo-samples-objectext-advanced-r66'
-    ManifestName = 'Oreo C# extension sample (Round 64 ObjectExtAdvanced, CoreCLR pack, R66 strict integrity and teardown validation)'
+    ManifestId = 'com.example.oreo-samples-objectext-advanced-r71'
+    ManifestName = 'Oreo C# extension sample (Round 64 ObjectExtAdvanced, CoreCLR pack, R71 strict integrity and teardown validation)'
     ExpectedDllSha = $ExpectedObjectExtAdvancedPackSha256
     Components = @()
     LoadedLine = 'loaded oreo-pack:OreoPack.CoreClr.ObjectExtAdvanced 0.1.0 (abi 1.0, backend 2, components )'
@@ -735,7 +736,7 @@ function Assert-OverlayBehavior {
 
 # ---------------------------------------------------------------- main
 $finalSummary = [ordered]@{
-    round = 'Round 66'; task = 'R66 E closure: D6 opt-in strict integrity closure + explicit teardown logs on the real muted client (exe E, no source rebuild)'
+    round = 'Round 71'; task = 'R71 G validation: D6 opt-in strict integrity closure + explicit teardown logs on the real muted client (exe G, no source rebuild)'
     started = (Get-Date).ToString('o'); ticks = $Ticks; casesRequested = @(); cases = @(); replayVerify = [ordered]@{}; checks = @()
 }
 $exitCode = 0
@@ -797,7 +798,7 @@ try {
     $finalSummary['exePath'] = $ExePath; $finalSummary['exeBytes'] = $exeInfo.Length; $finalSummary['exeMtime'] = $exeInfo.LastWriteTime.ToString('o'); $finalSummary['exeSha256'] = $exeSha
     $finalSummary['helper'] = [ordered]@{ path = $helperPath; sha256 = (Get-FileSha256 $helperPath); importedApis = @($allImports); bannedApisChecked = $bannedApis; bannedFound = @(); usesSendInput = $false; usesSetForegroundWindow = $false }
     $script:cryptoText = $null
-    Write-Output '== R66 d6-strict-E2: D6 strict integrity closure + explicit teardown on the real muted client (exe E) =='
+    Write-Output '== R71 d6-strict-G: D6 strict integrity closure + explicit teardown on the real muted client (exe G) =='
     Write-Output ("client: {0} bytes={1} mtime={2} sha256={3}" -f $ExePath, $exeInfo.Length, $exeInfo.LastWriteTime.ToString('o'), $exeSha)
     Write-Output ("helper imports: {0}" -f ($allImports -join ', '))
     Write-Output ("canonical pins: bridge={0} uiOverlayPack={1} objectExtAdvancedPack={2}" -f $ExpectedBridgeSha256, $ExpectedUiOverlayPackSha256, $ExpectedObjectExtAdvancedPackSha256)
@@ -1148,7 +1149,7 @@ try {
     $finalSummary['strictObjectExtAdvancedFinalStateHash'] = $advancedStrictHash
     $finalSummary['workDir'] = $WorkDir
     Write-Output ''
-    Write-Output "RESULT: PASS D6 strict integrity real-client suite (R66 E closure; cases: $($Cases -join ', '))"
+    Write-Output "RESULT: PASS D6 strict integrity real-client suite (R71 G validation; cases: $($Cases -join ', '))"
 } catch {
     $exitCode = 1
     $finalSummary['ok'] = $false

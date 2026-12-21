@@ -58,3 +58,7 @@
 
 ## 8. Round69 补记：positive LAN desync 真机实测
 - M2 positive detection 已由 `lan-dual-r69` 在 exe F 上实现：test-only divergent pack + muted twin LAN 300帧 → diverge host0/guest1 双端真实 `ChecksumMismatch frame260`/blocking modal（controls clean equal）；见 round69 文档。WOL relay-sequenced/clean modal dismiss 仍余。
+
+
+## 9. Round71 后续（历史更新）
+- exe G（Oreo d5ecb42，仅 entry.rs D6 early-exit teardown）在 R71 final packs 上复验：natural r71-final-green PASS 34/34（merged 6557/11/605=7173，diff0）、D6 strict 8/8、G 真机 pixel/OS/TypedINI/ext/ClientProbe/save9/9/directed Bullet 108行 PASS；R67 checksum 行为保持。见 round71 文档。
