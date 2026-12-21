@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 复核 §19；UI 联机底线 §20；Round 62–65 综合复核 §21，2026-12-21 晚）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 §19；UI 联机 §20；Round 62–65 §21；Round 66 收尾复核 §22，2026-12-21 23:00）
+
+> **§22 最新追加（Round66 已结束，2026-12-21 23:00）：** exe E `55faf7ea…b4d0afd` 修复 Round65 暴露的 stock presentation-copy panic（`lighting.rs`/`overlays.rs` 改读 `PresentationFrame` 记录），并在 `entry.rs` normal exit 调 `shutdown_runtimes`；exe E 上 pixel、OS input 6/6+Enter-focus、authored-map control/mod（无 panic、Bullet 仍 0）、focused presentation 回归 PASS，fast-csharp fresh default 93.57s/AllPacks 144.91s。**状态口径不变：D21 OPEN、D6 PARTIAL、save/load PARTIAL、真实客户端 Bullet 未观测；exe E 尚未重跑 R64 自然全量/D6 strict 8-case/全部 packs 回归。** 详见 §22。
 
 > **§21 最新追加（2026-12-21 22:37）：** Round62–65 已把真实客户端 UI 从“有画面/OS 输入”推进到独立像素+真实 OS 鼠标/键盘/Enter-focus/CoreCLR/分辨率验证；TypedINI/ObjectEXT 显著扩面，D6 opt-in strict integrity 和 release 构建完成，Round64 自然全量 **6554 passed / 11 WAIVED / 605 ignored = 7170**、fast-loop fresh default 36.05s/AllPacks 92.99s。**但三个硬缺口仍未闭合**：①D21 UI→逻辑→联机（RFC/源码调研完成，未实现/未证明；且源码显示 LAN/WOL live checksum 未折入 native ext state_bytes）；②真实存档/读档仅分类不变量 PARTIAL，stock load 唤醒全部对象导致扩展 post-load 轨迹与 state hash 不一致；③真实客户端 ObjectExtAdvanced Bullet 仍未观测，Round66 正在处理 stock presentation panic/场景问题（未提交/未验收）。详见 §21。
 
@@ -501,3 +503,42 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 4. **解决存档语义偏差**：明确产品要求是“事件/账本/字节恢复”还是“后续轨迹等价”；对每 tick Hook 型扩展处理 steady-idle 唤醒差异（持久化 sleep/steady marks 或改变 Hook 调度/写明兼容语义），补 TypedINI/ObjectExt/Advanced post-load 与 control 对照；如暂不修，则在 API/发布文档明确禁止宣称 exact continuation。
 5. **D6 与 app 债收口**：决定 strict 是否默认、补用户可见 preflight/status、teardown shutdown 接入、基础 runtime closure；处理 full app:: 68 失败（区分 52 frozen fixture、10 Hills missing、其余）并形成正式 waiver/修复记录；禁止 sparse-checkout 等危险操作。
 6. **保持验证节奏**：exe 冻结后一次自然完整 `test-engine -Full`、`build-and-test`、`abi_gen --check`、fresh `fast-csharp` default/AllPacks；扩展 release 功能矩阵从 plain+TypedINI 到 UI/CoreCLR/OEXT/save 的至少核心项；继续独立 QA 与 canonical docs 更新（本 §21 已覆盖 R62–65，后续以新 exe/证据再更新）。
+
+---
+
+## 22. Round66 收尾复核（2026-12-21 23:00）
+
+> 注：§21 写作时 Round66 仍在运行（树上有未提交 4 文件）；现在 Round66 已提交并产出 exe E，以下为最新状态，§21 的“进行中”记录转为历史。
+
+### 22.1 Round66 已完成内容
+
+- **提交/生产二进制**：root `b1899a9` + docs `45dfef7`，Oreo `c869ece`；**exe E**：`Oreo\target\debug\vera20k.exe`，142,925,312B，mtime 2026-12-21T22:34:50.693，SHA-256 **`55faf7eaae3522ef99820451e71f84a264dfb0f4233022974c3d82c78b4d0afd`**（`cargo build --bin vera20k --offline` exit0 wall 519.9s）。工作树评审时 clean。
+- **修复 stock presentation-copy panic（根因级修复）**：
+  - `app/presentation/lighting.rs::phobos_deploying_anim_unit` 不再从 presentation copy 调 live `sim.entities().get(owner)`，改读 `PresentationFrame::object(owner)` 的 copied `category/deploy_anim`；`overlays.rs` 调用点同步传 frame/rules。
+  - 相邻同类潜在 bug：overlays NPatch control-ring gate 由 live `sim.is_object_cloaked(owner)` 改读 `frame.object(owner).cloak.state()!=0`。
+  - 回归：`curtain_tint_tests.rs` 更新并新增 detached `sim.presentation_copy` 回归（deploy tint 正常；ordinary/muzzle owned anim → None）；`overlays.rs` 新增 control-ring cloak gate frame-record 测试。focused test 最终正确 features 下 `phobos_only...deploy_anim_takes_its_tint_word` 1 passed/0 failed（0.02s），cloak gate 测试 1 passed。
+  - exe E 重跑 R65 attempt3 同一 authored map：**control exit0/900 帧无 panic（hash `2919939655383748917`）、mod exit0/900 帧无 panic（hash `9593675674709842403`，pack auto-loaded，ALPHA/ADV/ANIM 证据齐全）**；R65 的 stock panic 关闭。
+- **D6 app teardown**：`entry.rs::run_with` 在 `finish_run()` 结果保存后，若 `ext_native::hook_capability_mask()!=0` 调 `shutdown_runtimes()` 一次，随后输出 `VERA20k extension runtimes shut down: {n}`；真机 exe E authored-map 运行可见 control `n=0`、mod `n=1` 且 clean shutdown。仍为 **D6 PARTIAL**：early `event_loop.run_app Err`/panic unwind 不经过 teardown；strict 仍 opt-in、无用户可见状态 API、base runtime/hostfxr 不在哈希 closure。
+- **exe E 复验**：pixel PASS（指标同前）；OS input 6/6 + Enter-focus PASS；fast-csharp `-RequireFreshHost` on E **default 19/19 93.57s、AllPacks 42/42 144.91s FRESH PASS**（机器负载较 R64 D 时高，wall 变长但 host FRESH）；`abi_gen --check`/R64 baseline 的 ABI 未改。
+
+### 22.2 本轮没有关闭/不能过度声称的事项
+
+1. **真实客户端 ObjectExtAdvanced Bullet 仍未观测**：attempt3-E authored map 的 control/mod 虽已 exit0、无 panic、ANIM/ADV 正常，但 **BULLET 仍 0**；修复的是 presentation crash，不是证明真实客户端可开火/Bullet relay 生效。strict `-RequireAnimBullet` 默认仍失败于无 Bullet；elite 真机 Bullet 仍 PARTIAL，Bullet relay 仍只有真实引擎 29 tick/双后端证据。不能把“control/mod exit0 无 panic”写成真实客户端 Bullet 通过。
+2. **exe E 的验证还不完整**：
+   - 自然完整 `test-engine.ps1 -Full` 的最新权威仍是 **R64/exe D** 的 **6554 passed / 11 WAIVED failed / 605 ignored = 7170**（core 6549+integration5）；R66 **没有**在 E 上重跑自然全量、`build-and-test` 全量或 R64 基线中的全部 packs/typedini/ClientProbe/save 回归。
+   - D6 strict 完整 8-case 证据在 **exe D**（同源代码来源 + E 仅多 presentation/entry 改动）；R66 在 E 上首次重跑被**外部前景窗口变化守卫**挡住，属环境 guard，不是产品失败，但 E 上 8-case 仍未取得绿色证据；需静默环境重试或在明确差异范围内补 E 证据。
+   - R66 改动仅 Oreo app presentation/entry + tests，未改 Sim core/ABI；R64 core 全量在逻辑上仍可参考，但生产二进制已变为 E，最终发布前应有一次 E 的自然完整/核心回归或经过论证的最小命令集，不能沿用旧二进制的测试尾段声称 E 全量 PASS。
+3. **状态口径全部保持**：D21 OPEN；联机 checksum 未覆盖 native ext state 的源码风险仍待处理；save/load PARTIAL（stock load 唤醒全部对象使 TypedINI/OEXT post-load 轨迹/state hash 偏离）；真实客户端 Bullet 未观测；D6 PARTIAL；app:: 全量 **881 passed / 68 failed / 42 ignored** 仍未处理/未 WAIVED；D7/D8/D18 PARTIAL、D19 Hook2/3 OPEN、D4 11 WAIVED 不可新增。
+4. **构建/编译频率没有因 R66 改变**：R66 的 Rust presentation/entry 改动触发一次 519.9s exe E 重建；ext_native 仍约 514KB/11,852 行，production/tests 混放；R65 release 构建仍 852s/14m12s；fast-csharp fresh PASS 只能说明 C# 侧绕开 Rust 编译，不代表 Rust 侧编译成本已下降。
+
+### 22.3 评审结论
+
+Round66 是一个**质量正确的 hotfix/收尾轮**：修复了真实 stock presentation-copy bug（正确地从 PresentationFrame 读，而不是从 live store 读）、补上 normal exit runtime teardown 的真机证据，并保持 exe E 的 pixel/OS/fresh fast-loop 双通过。但它**没有改变项目的成熟度阶梯**：本地 UI/单机扩展原型仍强，D21 联机逻辑闭环/存档语义/真实客户端 Bullet/app 全量债仍未关闭。
+
+### 22.4 下一步优先级
+
+1. **先把 exe E 变成“全量证据闭合”的候选构建**：在安静桌面重跑 D6 strict 8-case（E）；重跑自然完整 `test-engine -Full`（或明确并证明仅 app 变更所需的最小集合）与 build-and-test/全 pack 回归；记录 E 的 canonical pack/hash；不要让最新生产二进制缺少对应的完整最终验证。
+2. **真实客户端 Bullet 的目标改为明确可触发路径**：当前 authored map 的人工 MTNK 不再被 visit/不会开火是引擎调度真实行为；需显式实际攻击命令/可复现战斗 fixture 或修复该调度问题，再验证 ObjectExtAdvanced Bullet；不要用降低断言或继续盲调 tick 掩盖。
+3. **下一阶段真正的功能风险仍是 D21 与联机 checksum**：先复核/修复 LAN/WOL checksum 未折入 ext_native state，再做通用复制命令 RFC 的最小实现、单端 T1、双端 T2/T3/T4、存读档/reconnect/observer/replay 矩阵；估计仍需多轮（详见本轮此前评估）。
+4. **存档语义、D6 收尾、app 68 失败**：决定 load 后轨迹语义（持久化 steady-idle/或声明不 exact），关闭 strict 默认/状态 API/early-Err teardown/closure，分类处理 68 失败；不要把它们留成“全量绿”的隐性前提。
+5. **文档/QA**：更新 canonical 顶部 R66/E 状态与最终验证表，避免 README/PROGRESS/DEVIATIONS 仍把 R64/D 当最新生产证据；独立 QA 复核 R66 上述边界与 E 验证缺口。
