@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "id": "com.example.oreo-samples-ui-overlay-states",
+  "name": "Oreo C# extension sample (Round 70 UI overlay states, CoreCLR backend)",
+  "version": "0.1.0",
+  "components": [
+    { "id": "demo.ui.states", "version": "1.0.0", "schema": 1 }
+  ],
+  "runtimes": {
+    "coreclr": {
+      "kind": "coreclr",
+      "packs": [
+        "Pack.CoreClr.UiOverlayStates/bin/Release/net10.0/OreoPack.CoreClr.UiOverlayStates.dll"
+      ],
+      "bridge": "bridge/oreo_coreclr_bridge.dll"
+    }
+  },
+  "trust": "trusted",
+  "permissions": []
+}

@@ -44,3 +44,8 @@
 
 ## 4. QA R69 独立签字（`artifacts/qa-r69/REPORT.md`）
 - **ACCEPT / SIGNOFF，无 Major**：独立重算 raw traces（controls 311/311 equal；diverge before/digests 261/261 equal、checksum 仅 frame0 equal/frames1..260 diff）、真实双方 `network_failure` mismatch frame260 mirrored values/frame250 raw values；归因仅 env conditional native Frames；divergent clients killed only by harness after grace，correctly not claimed clean exit/modal dismiss；mute scan 0 markers/argv -SPAWN -NOAUDIO -WIN；fixture test-only pack hash/size OK。Bullet：独立 decode attempt6 tick94 action1 Attack target entity id3 NAHAND/tick61 Select vs attempt7 action2 Move；raw gzip60+live48=108 Bullet lines exact totals 45/45/9/9/9 handles/12 lines each U,L,U,L,U,L,U,L,U,D,L,R/trails/zero faulted vs baseline 0；ANIM/ADV/ALPHA/SURVIVOR counts verified；captures reviewed engaged muzzle glow vs intact tank；both exit0/600 frames/audio0/hidden/foreground/cursor unchanged；软件 PostedMessage 自动 probe 非人工可见/hardware；single positive+matched baseline 非多 pack/统计矩阵。Minor：R68 顶部历史 banner（已加）、default-AI random-map boundary visible（已加）、FrameOnlyDiverge test-only outside matrices、WOL/clean-modal/HP/general excluded；canonical R69 top已更新。R69 PASS 归属 exe F/debug candidate directed probe；D21 OPEN、D6 PARTIAL、save PARTIAL、app68、D19/Hook2/3、D4 11 WAIVED unchanged。
+
+
+## 5. Round70 后续
+- `lan-dual-r70`：positive LAN mismatch 后真实定向 PostMessageW Escape 到双端 hidden HWND → clean dismiss/main-menu shell load/`spawn_result disconnected/exit13/frames260`/killedByHarness=[]/native unload+entry1/clean shutdown；见 `lan-dual-r70-2026-12-22.md` 与 round70 §1。**WOL relay/observer/reconnect 仍未证；只 Escape、main-menu 非 LAN lobby/quit0。**
+- `ui-edge-r70` UI 边界 PASS 12/12，D1/D12 仍 PARTIAL；见 round70 §2。
