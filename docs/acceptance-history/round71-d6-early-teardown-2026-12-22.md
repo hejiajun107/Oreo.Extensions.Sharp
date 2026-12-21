@@ -45,3 +45,8 @@
 
 ## 5. Round72 release刷新（历史更新）
 - R65 旧 release 已归档；新 release R72 `413f9860…9402` 由冻结 HEAD a388493/Oreo d5ecb42 构建（含 R66/R67/R71），release 上 TypedINI/pixel/OS/D6 strict8/8/directed Bullet108/save full9/9分类 全 PASS；见 round72 与 release-e2e-r72。Debug G 未改。
+
+
+## 6. Round73 G 补测（历史更新）
+- legacy×144 在 exe G 上复跑 PASS：games exit0 control hash10455157698139575519 replay b3f74078…、explicit/auto hash4759329946972034892 replay 02cba046…（与 R65 D 一致；extLines=4 因 additive entry teardown 行）；verify 6/6 ok=True exit0。
+- UI trace 双后端在 G 上 PASS exit0：NativeAOT/CoreCLR realInputToggles1/trace-level/final_state_hash1245166694513018886/replay-verify。见 round73-g-final-legacy-ui-trace 文档。
