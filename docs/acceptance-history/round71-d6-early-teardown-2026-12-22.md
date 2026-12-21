@@ -50,3 +50,7 @@
 ## 6. Round73 G 补测（历史更新）
 - legacy×144 在 exe G 上复跑 PASS：games exit0 control hash10455157698139575519 replay b3f74078…、explicit/auto hash4759329946972034892 replay 02cba046…（与 R65 D 一致；extLines=4 因 R66 native shutdown 行（regex 不计 R71 entry 行））；verify 6/6 ok=True exit0。
 - UI trace 双后端在 G 上 PASS exit0：NativeAOT/CoreCLR realInputToggles1/trace-level/final_state_hash1245166694513018886/replay-verify。后续 UI edge states 12/12 亦在 G 上复跑 PASS（lead-run，artifacts/round73/ui-edge-g；QA 未单独审该追加）。见 round73-g-final-legacy-ui-trace 文档。
+
+
+## 7. Round76 后续（历史更新）
+- ObjectExtStructured 真实客户端 E2E 在 G 与 release R72 上 PASS（control hash10455157698139575519 vs mod/mod2 5198962761967784482；byte-identical replay ccbd0eb4…；6/6 replay-verify；load/preflight/clean shutdown/audio0）；详见 objectext-structured-client-r76 与 round76 文档。无源码/pack/exe改动。
