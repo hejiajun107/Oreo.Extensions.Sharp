@@ -62,3 +62,7 @@
 
 ## 9. Round71 后续（历史更新）
 - exe G（Oreo d5ecb42，仅 entry.rs D6 early-exit teardown）在 R71 final packs 上复验：natural r71-final-green PASS 34/34（merged 6557/11/605=7173，diff0）、D6 strict 8/8、G 真机 pixel/OS/TypedINI/ext/ClientProbe/save9/9/directed Bullet 108行 PASS；R67 checksum 行为保持。见 round71 文档。
+
+
+## 10. Round74 active-cost benchmark（QA M1 指示性补充）
+- debug G / release R72 真实 muted twin LAN 300帧整进程计时，stock / small FrameOnlyDiverge / large ObjectExtAdvanced 各1 warmup+5 measured，36/36 valid。无可分辨 active-state 整进程开销：debug small−stock +0.85ms、large−stock +19.96ms(+64µs/frame，5/5正但小于噪声spread)；release small−stock −26.3ms、large−stock −26.0ms在噪声内（非加速结论）。whole-process含 startup/hook/serialization/SHA/render，非隔离SHA、非生产多pack；见 checksum-active-cost-r74/R74 证据。M1性能风险得到指示性边界，不提升任何口径。
