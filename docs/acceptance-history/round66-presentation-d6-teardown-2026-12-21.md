@@ -21,3 +21,10 @@
 
 ## 4. 口径
 - R66 修复 stock panic 与补 D6 teardown，不改变 D21 OPEN、save/load PARTIAL、D6 PARTIAL、真实客户端 Bullet 未观测；R65 其他证据仍有效。exe D 历史证据保留，最终生产 exe 更新为 E（若 R66 复验全部完成并提交）。
+
+
+## 5. 22:51–23:00 复验结果与口径
+- **Focused presentation 回归 PASS**：正确 features `test-focus,tests-app,tests-app-match,tests-app-presentation-instances,tests-app-presentation` 构建 exit0 wall177.8s；`phobos_only_the_units_deploy_anim_takes_its_tint_word ... ok`（1 passed/0 failed/0 ignored，1501 filtered，0.02s）；日志 `artifacts/round66/focused-presentation-tests2.log`。首次构建漏 `tests-app-presentation` 导致 0 matched 的 harness 记录保留；cloak gate 新测试此前已在测试 exe 直接运行 1 passed（`focused-cloak-run.log`）。
+- **fast-csharp `-RequireFreshHost` on exe E：PASS FRESH**：default 19/19 stages exit0 wall93.57s，AllPacks 42/42 exit0 wall144.91s（含 TypedIni/UiHeadless/QaF1/QaMinor/ObjExt/UiAbi probes；机器负载较 D 时高但 host FRESH）；日志 `artifacts/round66/fastloop/{default-r66,allpacks-r66}-console.log`。exe E sha 未变。
+- **D6 strict suite on E**：首次重跑在 control 阶段因外部前景窗口变化（`0xD0052 → 0x902B4`，脚本环境守卫）FAIL，未产生产品失败证据；按脚本 fail-closed 归档 `artifacts/round66/d6-strict-E`，计划下一次静默窗口重试。D6 strict 逻辑/8-case 证据已在同源代码的 exe D 上完整通过；exe E 增加的 entry teardown 真机行已由 authored-map control/mod 运行验证（n=0/1，clean shutdown），但 E 上完整 strict 8-case 尚未通过，口径保持 D6 PARTIAL。
+- **R66 最终口径**：presentation-copy crash 修复与 D6 entry teardown 有 exe E 真机/单测/check 证据；exe E 真机 pixel、OS input(6/6+Enter-focus)、authored-map control/mod 均 PASS；Bullet 仍 0；fastloop fresh 双 PASS；其余 packs/typedini/save 等全量 E2E 未全部在 E 重跑（D 上证据仍有效，exe E 仅 app presentation/entry 改动；不能宣称全部回归均在 E 重跑）。不升级任何既有 PARTIAL：D21 OPEN、D6 PARTIAL、save/load PARTIAL、真实客户端 Bullet 未观测。
