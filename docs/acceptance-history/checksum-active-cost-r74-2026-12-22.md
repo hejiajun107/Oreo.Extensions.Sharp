@@ -80,3 +80,9 @@ Positive = active slower. Values in ms per twin run; per-frame uses 311 checksum
 ## 8. Evidence index / lock
 
 `artifacts/perf-r74/`: `run-bench.ps1`, `summarize-r74.py`, `verify-lan.py`, `benchmark-meta.json`, `benchmark-console.log`, `raw-runs.jsonl` (36 compact records), `summary.json` (cell stats, paired deltas, noise booleans, checksum identities, warmups), `runs/<debug|release>/<stock|small|large>/<warmup|run01..run05>/` with `measurement.json`, `trace-evidence.json`, `launch`/spawn/raw logs/traces/replays. Preliminary harness-only `attempt1-runs-harness-frames-variable/` and `benchmark-console-attempt1-…log` / `benchmark-meta-attempt1.json` preserved and excluded. At close `Get-Process vera20k` empty; **launch lock FREE**. Only this tracked record and ignored artifacts were written; no commits.
+
+
+## QA R74 独立复核（`artifacts/qa-r74/REPORT.md`）
+- **ACCEPT as indicative whole-process benchmark; conservative wording accepted; no Major/overclaim.** QA 独立打开 72 raw `sync.jsonl`：每次 header+311 contiguous frames；host/guest before/digests/final checksum 每帧相等；72 clean shutdown；small/large 各24 peers loaded、stock 0；audio0/mismatch0；三 mode checksum identities unique/stable across peers/exes/repeats。
+- 独立重算：36/36 valid（1 warmup+5 measured per cell，6 warmups excluded；1 preliminary harness excluded retained）；debug small−stock +0.851ms(+2.74µs/frame)，debug large−stock +19.957ms(+64.17µs/frame；median < spreads 80.199/142.229/81.258ms；CPU mixed) → not clearly beyond noise；release small−stock −26.301ms、large−stock −25.961ms within noise（非 speed-up）。6 cell medians/min/max/spreads 与 docs 一致；balanced interleaved not randomized；n=5 single host。
+- Scope：whole-process includes startup/load/render/hooks/serialization/SHA/shutdown；非 isolated SHA、非 production multi-pack/long-match/WOL/high-FPS；R74 给出指示性边界不证明零成本；D21/D6/save/WOL/D19/D1D12/app68/D4 口径未变。
