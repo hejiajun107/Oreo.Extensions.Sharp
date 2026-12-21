@@ -41,3 +41,7 @@
 ## 4. 提交/口径
 - Oreo commit `d5ecb42`（entry.rs）已推 clean；root 待提交：round71 doc、testflow-r71 tracked、`client-d6-strict-e2e.ps1` R71 defaults、e2e-g-r71 doc（agent）、canonical R71 top、round66/67/69/70 addenda。
 - **口径**：D6 early event-loop Err/panic teardown 已实现+单测但真实故障注入未做；normal path teardown真机G 8/8保持；D6 仍 **PARTIAL**（status API/strict默认/base runtime/hot reload）；D21 OPEN；save/load PARTIAL；WOL relay/observer/reconnect未测；D19 Hook2/3 OPEN；D1/D12 PARTIAL；app::68既有失败；D4 11 WAIVED不可新增；release仍R65旧release；R69 ForceFire directed probe仅此配置。
+
+
+## 5. Round72 release刷新（历史更新）
+- R65 旧 release 已归档；新 release R72 `413f9860…9402` 由冻结 HEAD a388493/Oreo d5ecb42 构建（含 R66/R67/R71），release 上 TypedINI/pixel/OS/D6 strict8/8/directed Bullet108/save full9/9分类 全 PASS；见 round72 与 release-e2e-r72。Debug G 未改。
