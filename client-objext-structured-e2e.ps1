@@ -1,10 +1,10 @@
-#requires -Version 5.1
+﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-  Round 76 real-client ObjectExtStructured E2E: hidden muted -SPAWN skirmish in
+  Round 76/77 real-client ObjectExtStructured E2E: hidden muted -SPAWN skirmish in
   vera20k.exe with the canonical NativeAOT Pack.ObjectExtStructured (custom struct
-  flattening + sorted dictionaries [SaveField] sample), replay verification and
-  deterministic repeated mod-run comparison.
+  flattening + sorted dictionaries [SaveField] sample), replay verification,
+  deterministic repeated mod-run comparison and optional opt-in diagnostic trace.
 
 .DESCRIPTION
   Dedicated script (does not modify client-ext-e2e.ps1). It only writes below
@@ -21,28 +21,48 @@
   ra2-*.log.gz archives plus the live ra2.log, checks audio fail-closed markers on
   the complete text, and writes logs\ra2.aggregated.log.
 
-  What is asserted: canonical source DLL hash equals -ExpectedPackSha256 (default
-  the Round 71/76 canonical publish 944bed2c...4c06); manifest sha256 verified log
-  line; loaded oreo-pack line (backend 1, zero components); native extensions
-  preflight line 1 planned / 1 loaded / capabilities (active); no ERROR oreo_ext or
-  contained-callback-failure lines; clean shutdown; audio markers absent; control
-  vs mod final state hash differs; mod run 1 and run 2 final state hashes and all
-  sampled replay per-tick state hashes are identical (deterministic mod evolution);
-  all common sampled control-vs-mod replay state hashes differ; replay-verify:
-  control replay passes stock only, mod1/mod2 replays pass with the pack only and
-  reproduce the recorded final hash.
+  Round 77: StructuredStateExt.TraceEnabled now initializes from
+  OREO_OBJEXT_STRUCTURED_TRACE == "1" (default false; exact Round 64
+  ObjectExtAdvancedDemo static-initializer pattern; no such attribute as
+  [OreoExtensionInitializer] exists in this SDK). The canonical pack pin below is
+  the Round 77 publish bb14268b...5030 (supersedes R71/R76 944bed2c...4c06).
 
-  Honest scope: StructuredStateExt.TraceEnabled is false by default and the
-  canonical pack has no trace environment switch; this script does NOT rebuild or
-  modify the pack. Therefore it proves real-client load + deterministic state
-  evolution + replay, not a per-field structured-value log trace (per-field
-  coverage is the R64 352-check generated-runtime/direct-host harness). No Bullet
-  or Anim evidence is claimed from this pack; it is a single Techno extension.
+  Modes:
+   * default (no -TraceMode): OREO_OBJEXT_STRUCTURED_TRACE is explicitly cleared
+     for the GUI runs. This is the negative control proving the opt-in is inert:
+     control/mod1/mod2 must have zero STRUCT lines, final state hashes must equal
+     the pinned pre-R77 values (control 10455157698139575519, mod
+     5198962761967784482 for the default map at 180 ticks) and mod1/mod2 replays
+     stay identical.
+   * -TraceMode: OREO_OBJEXT_STRUCTURED_TRACE=1 is set for GUI runs only and is
+     cleared before CLI replay verification. Asserts deterministic `STRUCT put
+     handle=<h> ticks=0;...` and `STRUCT update handle=<h> ticks=<n>;...` lines with
+     real structured field text (Lane/Position/Loadout/Payload/dictionaries/
+     OreoRandom/flags/bytes/shorts/signed), per-handle ticks contiguous 1..N,
+     mod1 vs mod2 trace text byte-identical (trace-mod1.txt/trace-mod2.txt and
+     sha256), control (no pack) zero STRUCT lines, final state hashes still the
+     pinned pre-R77 values, and the same six replay-verify cases. Trace lines are
+     emitted through ctx.Log to the oreo_ext target ("INFO oreo_ext] STRUCT ...").
+
+  Common assertions in both modes: canonical source DLL hash equals
+  -ExpectedPackSha256; manifest sha256 verified line; loaded oreo-pack line
+  (backend 1, zero components); preflight 1 planned / 1 loaded / capabilities
+  (active); shutdown 1 runtime(s) unloaded; no ERROR oreo_ext or contained
+  callback failure; clean shutdown; audio markers absent; control vs mod final
+  state hash differs; mod1/mod2 final and sampled replay hashes identical; common
+  sampled control-vs-mod replay hashes differ; six --replay-verify cases (control
+  replay stock-only; mod1/mod2 replays with pack only, reproducing recorded hash).
+
+  Honest scope: the structured trace is the sample's own deterministic Describe()
+  formatting used as an opt-in diagnostic, not an independent byte oracle or an
+  exhaustive field-by-field real-client checker; default runs emit no per-field
+  logs. No save/load, CoreCLR, LAN/multi, Anim/Bullet or UI claim from this pack.
 
 .EXAMPLE
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -WorkDir I:\vera\artifacts\round76\structured-e2e\work-debug -Ticks 180
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -ExePath I:\vera\Oreo\target\release\vera20k.exe -WorkDir I:\vera\artifacts\round76\structured-e2e\work-release -Ticks 180
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -WorkDir I:\vera\artifacts\round77\structured-trace\debug-default
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -TraceMode -WorkDir I:\vera\artifacts\round77\structured-trace\debug-trace
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -ExePath I:\vera\Oreo\target\release\vera20k.exe -WorkDir I:\vera\artifacts\round77\structured-trace\release-default
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\client-objext-structured-e2e.ps1 -ExePath I:\vera\Oreo\target\release\vera20k.exe -TraceMode -WorkDir I:\vera\artifacts\round77\structured-trace\release-trace
 #>
 [CmdletBinding()]
 param(
@@ -54,14 +74,19 @@ param(
     [string]$Ra2Dir = 'I:\Oreo-CnCNet-V2-Fix2-Full-Win64\Oreo\Game\Data',
     [string]$ExePath = '',
     [int]$TimeoutSeconds = 180,
-    [string]$ExpectedPackSha256 = '944bed2c76777f4c9e960d666ec9ea6cd62ad06a1118a50a39b6ff3e56cc4c06'
+    [string]$ExpectedPackSha256 = 'bb14268b93dff74f76c27ceb3fc6d87faa107dfd8a07fbbc61833b08ac1d5030',
+    [switch]$TraceMode,
+    # Pins for the default generated map at 180 ticks (R64/R76 baseline; unchanged by R77 default-off
+    # initializer and by trace-only logging). Pass '' to disable when using a custom -Map/-Ticks.
+    [string]$ExpectedControlStateHash = '10455157698139575519',
+    [string]$ExpectedModStateHash = '5198962761967784482'
 )
 
 $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 if ([string]::IsNullOrEmpty($RepoRoot)) { $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
 if ([string]::IsNullOrEmpty($ExePath)) { $ExePath = Join-Path $RepoRoot 'Oreo\target\debug\vera20k.exe' }
-if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\round76\structured-e2e\work' }
+if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\round77\structured-trace\work' }
 if (-not [IO.Path]::IsPathRooted($WorkDir)) { $WorkDir = Join-Path (Get-Location).Path $WorkDir }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 if ($Ticks -lt 1) { throw '-Ticks must be positive' }
@@ -69,7 +94,7 @@ if ($TimeoutSeconds -lt 10) { throw '-TimeoutSeconds must be at least 10' }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $envNames = @('VERA20K_SPAWN_HIDDEN_WINDOW', 'VERA20K_SPAWN_LEAVE_AT_FRAME', 'OREO_NATIVE_EXTENSIONS',
-    'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE')
+    'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE', 'OREO_OBJEXT_STRUCTURED_TRACE')
 $savedEnv = @{}
 foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 
@@ -367,6 +392,13 @@ HouseAllyOne=0
     foreach ($name in @('OREO_NATIVE_EXTENSIONS', 'OREO_NATIVE_EXTENSIONS_MANIFEST', 'OREO_NATIVE_EXTENSIONS_MODS_DIR', 'OREO_EXT_BACKEND', 'OREO_OBJEXT_ADV_TRACE')) {
         [Environment]::SetEnvironmentVariable($name, $null, 'Process')
     }
+    if ($TraceMode) {
+        [Environment]::SetEnvironmentVariable('OREO_OBJEXT_STRUCTURED_TRACE', '1', 'Process')
+        Write-Output "trace mode: OREO_OBJEXT_STRUCTURED_TRACE=1 set for GUI runs only (opt-in diagnostic STRUCT put/update trace; cleared before CLI replay-verify)"
+    } else {
+        [Environment]::SetEnvironmentVariable('OREO_OBJEXT_STRUCTURED_TRACE', $null, 'Process')
+        Write-Output "default mode: OREO_OBJEXT_STRUCTURED_TRACE cleared for GUI runs (negative control: expect zero STRUCT lines, pre-R77 baseline state hashes)"
+    }
     Write-Output "--- real GUI client: -SPAWN (offline skirmish, hidden automated window, auto-leave at frame $Ticks) ---"
     $controlRun = Invoke-ClientGame $controlDir 'control'
     $control = Read-GameEvidence $controlDir 'control' $controlRun
@@ -392,6 +424,23 @@ HouseAllyOne=0
     }
     if ($control.Log -match 'oreo_ext|loaded oreo-pack|native extension manifest') { throw 'control log unexpectedly mentions extension loading' }
 
+    function Get-StructTraceLines([string]$Text) {
+        $found = New-Object System.Collections.Generic.List[string]
+        foreach ($line in ($Text -split "`r?`n")) {
+            $idx = $line.IndexOf('STRUCT ')
+            if ($idx -ge 0) { $found.Add($line.Substring($idx)) }
+        }
+        return $found
+    }
+    $controlStructLines = @(Get-StructTraceLines $control.Log)
+    $modStructLines = @(Get-StructTraceLines $mod.Log)
+    $mod2StructLines = @(Get-StructTraceLines $mod2.Log)
+    if ($controlStructLines.Count -ne 0) { throw "control run (no pack) unexpectedly emitted $($controlStructLines.Count) STRUCT trace line(s)" }
+    if (-not $TraceMode) {
+        if ($modStructLines.Count -ne 0 -or $mod2StructLines.Count -ne 0) { throw "negative control failed: STRUCT lines emitted without OREO_OBJEXT_STRUCTURED_TRACE=1 (mod=$($modStructLines.Count) mod2=$($mod2StructLines.Count)); opt-in is not inert" }
+        Write-Output "PASS negative control: zero STRUCT lines in control, mod1 and mod2 without OREO_OBJEXT_STRUCTURED_TRACE"
+    }
+
     # ---- mod pack load / manifest / preflight evidence (aggregated full log) ----
     $manifestNeedle = 'manifest sha256 verified for Mods\' + $spec.ModName + '\extensions\' + $spec.Dll + ': ' + $packSha
     $preflightPattern = 'native extensions preflight: 1 runtime\(s\) planned, 1 loaded, capabilities 0x[0-9a-f]+ \(active\)'
@@ -409,7 +458,9 @@ HouseAllyOne=0
     # ---- state hash / deterministic evolution ----
     if ($control.FinalStateHash -eq $mod.FinalStateHash) { throw "extension loaded but did not change the real simulation's final state hash ($($mod.FinalStateHash))" }
     if ($mod.FinalStateHash -ne $mod2.FinalStateHash) { throw "mod run1 final hash $($mod.FinalStateHash) != mod run2 final hash $($mod2.FinalStateHash); deterministic mod evolution not observed" }
-    Write-Output "PASS load+simulation effect: auto-discovered manifest verified, runtime active, final state hash changed (control=$($control.FinalStateHash) mod=$($mod.FinalStateHash) mod2=$($mod2.FinalStateHash))"
+    if (-not [string]::IsNullOrEmpty($ExpectedControlStateHash) -and $control.FinalStateHash -ne $ExpectedControlStateHash) { throw "control final state hash $($control.FinalStateHash) != pinned pre-R77 baseline $ExpectedControlStateHash" }
+    if (-not [string]::IsNullOrEmpty($ExpectedModStateHash) -and $mod.FinalStateHash -ne $ExpectedModStateHash) { throw "mod final state hash $($mod.FinalStateHash) != pinned pre-R77 baseline $ExpectedModStateHash (default behavior changed?)" }
+    Write-Output "PASS load+simulation effect: auto-discovered manifest verified, runtime active, final state hash changed and equals pinned pre-R77 baselines (control=$($control.FinalStateHash) mod=$($mod.FinalStateHash) mod2=$($mod2.FinalStateHash))"
 
     function Get-ReplayHashSamples($Evidence) {
         $obj = $Evidence.RawReplay | ConvertFrom-Json
@@ -444,6 +495,155 @@ HouseAllyOne=0
     if ($ctlVsModDiff.Count -lt 1) { throw 'control and mod replay sampled state hashes are identical although final hashes differ; structured state evolution evidence missing' }
     if ($modVsMod2Common -ne $modSamples.Count -or $modVsMod2Diff.Count -ne 0) { throw "mod run1 and run2 sampled replay state hashes differ or are incomplete (common=$modVsMod2Common diff=$($modVsMod2Diff.Count))" }
     Write-Output "PASS deterministic mod evolution: mod1 and mod2 sampled state hashes identical on $modVsMod2Common ticks; control vs mod differ on $($ctlVsModDiff.Count)/$ctlVsModCommon sampled ticks (first differing tick $($ctlVsModDiff[0]))"
+
+    # ---- Round 77: opt-in diagnostic STRUCT trace evidence (trace mode) / zero lines (default mode) ----
+    $structTraceEvidence = [ordered]@{
+        traceMode = [bool]$TraceMode
+        traceEnv = if ($TraceMode) { 'OREO_OBJEXT_STRUCTURED_TRACE=1 (GUI runs only; cleared before CLI replay-verify)' } else { 'cleared/unset (negative control)' }
+        controlStructLines = $controlStructLines.Count
+        mod1StructLines = $modStructLines.Count
+        mod2StructLines = $mod2StructLines.Count
+        mod1PutLines = 0
+        mod1UpdateLines = 0
+        mod2PutLines = 0
+        mod2UpdateLines = 0
+        putHandles = @()
+        handleUpdateCounts = [ordered]@{}
+        perHandleTicksContiguous = $false
+        mod1VsMod2TraceIdentical = $null
+        traceSha256Mod1 = ''
+        traceSha256Mod2 = ''
+        traceMod1Path = ''
+        traceMod2Path = ''
+        fieldEvidenceChecks = @()
+        structLineObserved = $false
+        realClientStructuredFieldTraceObserved = $false
+    }
+    if ($TraceMode) {
+        if ($modStructLines.Count -lt 1) { throw 'trace mode: mod1 emitted no STRUCT lines although OREO_OBJEXT_STRUCTURED_TRACE=1 was set' }
+        if ($mod2StructLines.Count -lt 1) { throw 'trace mode: mod2 emitted no STRUCT lines although OREO_OBJEXT_STRUCTURED_TRACE=1 was set' }
+        $putPattern = '^STRUCT put handle=(\d+) ticks=0;'
+        $updatePattern = '^STRUCT update handle=(\d+) ticks=(\d+);'
+        $putLines = @($modStructLines | Where-Object { $_ -match $putPattern })
+        $updateLines = @($modStructLines | Where-Object { $_ -match $updatePattern })
+        $otherStructLines = @($modStructLines | Where-Object { $_ -notmatch $putPattern -and $_ -notmatch $updatePattern })
+        if ($otherStructLines.Count -ne 0) { throw "trace mode: unexpected STRUCT line shape: $($otherStructLines[0])" }
+        if ($putLines.Count -lt 1) { throw 'trace mode: no STRUCT put handle=... ticks=0 lines observed' }
+        if ($updateLines.Count -lt 1) { throw 'trace mode: no STRUCT update handle=... lines observed' }
+        $putHandles = @(); $byHandle = @{}
+        foreach ($line in $putLines) {
+            $m = [regex]::Match($line, $putPattern); if (-not $m.Success) { throw "trace mode: malformed put line: $line" }
+            $h = $m.Groups[1].Value
+            if ($putHandles -notcontains $h) { $putHandles += $h }
+        }
+        foreach ($line in $updateLines) {
+            $m = [regex]::Match($line, $updatePattern); if (-not $m.Success) { throw "trace mode: malformed update line: $line" }
+            $h = $m.Groups[1].Value; $tk = [int]$m.Groups[2].Value
+            if (-not $byHandle.ContainsKey($h)) { $byHandle[$h] = New-Object System.Collections.Generic.List[int] }
+            $byHandle[$h].Add($tk)
+        }
+        $handleSummary = [ordered]@{}
+        $contiguous = $true
+        foreach ($h in ($byHandle.Keys | Sort-Object { [int]$_ })) {
+            $tickSeq = $byHandle[$h]
+            for ($i = 0; $i -lt $tickSeq.Count; $i++) { if ($tickSeq[$i] -ne ($i + 1)) { $contiguous = $false } }
+            $handleSummary[[string]$h] = [ordered]@{ updateLines = $tickSeq.Count; firstTick = $tickSeq[0]; lastTick = $tickSeq[$tickSeq.Count - 1]; contiguousFrom1 = $true }
+        }
+        if (-not $contiguous) { throw 'trace mode: per-handle STRUCT update ticks are not contiguous 1..N in emitted order' }
+        if ($putHandles.Count -lt 1) { throw 'trace mode: zero put handles' }
+        $updateHandles = @($byHandle.Keys)
+        $overlap = @($putHandles | Where-Object { $updateHandles -contains $_ })
+        if ($overlap.Count -lt 1) { throw 'trace mode: no handle has both STRUCT put and STRUCT update lines' }
+
+        # mod1 vs mod2 trace text must be byte-identical (deterministic handles/values).
+        $traceText1 = ($modStructLines -join "`n")
+        $traceText2 = ($mod2StructLines -join "`n")
+        $tracePath1 = Join-Path $WorkDir 'trace-mod1.txt'
+        $tracePath2 = Join-Path $WorkDir 'trace-mod2.txt'
+        Write-TextFile $tracePath1 $traceText1
+        Write-TextFile $tracePath2 $traceText2
+        $traceSha1 = (Get-FileHash -LiteralPath $tracePath1 -Algorithm SHA256).Hash.ToLowerInvariant()
+        $traceSha2 = (Get-FileHash -LiteralPath $tracePath2 -Algorithm SHA256).Hash.ToLowerInvariant()
+        if ($traceText1 -ne $traceText2 -or $traceSha1 -ne $traceSha2) { throw "trace mode: mod1 and mod2 STRUCT trace text differ (sha1=$traceSha1 sha2=$traceSha2 lines $($modStructLines.Count) vs $($mod2StructLines.Count))" }
+        $mod2PutLines = @($mod2StructLines | Where-Object { $_ -match $putPattern })
+        $mod2UpdateLines = @($mod2StructLines | Where-Object { $_ -match $updatePattern })
+
+        # Real structured field evidence from the sample's deterministic Describe() output.
+        $checks = New-Object System.Collections.Generic.List[string]
+        function Assert-TraceFragment([string]$Line, [string]$Fragment, [string]$What) {
+            if (-not $Line.Contains($Fragment)) { throw "trace field evidence missing ($What): expected fragment '$Fragment' in line: $($Line.Substring(0, [Math]::Min(240, $Line.Length)))" }
+            $script:__traceCheckCount++
+        }
+        $script:__traceCheckCount = 0
+        # Put line: values depend on handle (Position = 100+h,-50-h; Callsign put-h; Ammo 1000+h).
+        $put0 = $putLines[0]
+        $put0HandleMatch = [regex]::Match($put0, '^STRUCT put handle=(\d+) ticks=0;')
+        $h0 = [int]$put0HandleMatch.Groups[1].Value
+        Assert-TraceFragment $put0 ("STRUCT put handle=$h0 ticks=0;lane=1;pos=" + (100 + $h0) + "," + (-50 - $h0) + ";") 'Put Lane/Position'
+        Assert-TraceFragment $put0 ("loadout=lane=2,ammo=" + (1000 + $h0) + ",ready=1,anchor=7,8,opt=42,callsign=put-" + $h0 + ",checks=[-9223372036854775808,0,9223372036854775807],marks={a=1,b=2,c=3},mags=[1,2,3];") 'Put flattened UnitLoadout (nested GridPoint/enum/string/array/dictionary/List)'
+        Assert-TraceFragment $put0 'payload=flags=3,seed=' 'Put RichPayload flags/random'
+        Assert-TraceFragment $put0 ',drift=3FF8000000000000;' 'Put RichPayload double'
+        Assert-TraceFragment $put0 'counters={=0,Alpha=1,alpha=2,beta=-1,zeta=3,ä=9,😀=4};' 'Put string-keyed Counters sorted ordinal'
+        Assert-TraceFragment $put0 'labels={-2147483648=min,-1=neg,0=zero,7=seven,2147483647=max};' 'Put int-keyed Labels sorted numeric'
+        Assert-TraceFragment $put0 'stances={l=1,n=200,r=2};' 'Put enum-valued Stances'
+        Assert-TraceFragment $put0 'totals={-10=-9223372036854775808,0=0,10=9223372036854775807};' 'Put long-valued Totals'
+        Assert-TraceFragment $put0 'streams={a=0,b=18446744073709551615,c=42};' 'Put OreoRandom-state Streams'
+        Assert-TraceFragment $put0 'notes={empty=,nul=x\0y,quote=a"b\\c,unicode=漢字-üñíçødé};' 'Put string-valued Notes with NUL/quote/unicode'
+        Assert-TraceFragment $put0 'flags={no=0,unsure=1,yes=1};' 'Put bool-valued Flags'
+        Assert-TraceFragment $put0 'weights={-2=BFE0000000000000,1=0000000000000001,2=4004000000000000,3=7FEFFFFFFFFFFFFF,4=FFF8000000000000,5=FFF0000000000000,6=8000000000000000};' 'Put double-valued Weights bit patterns (incl NaN/Inf/-0.0)'
+        Assert-TraceFragment $put0 'bytes={ff=255,mid=128,zero=0};' 'Put byte-valued Bytes'
+        Assert-TraceFragment $put0 'shorts={-2=0,0=32768,2=65535};' 'Put ushort-valued Shorts'
+        Assert-TraceFragment $put0 'signed={max=32767,min=-32768,zero=0}' 'Put short-valued Signed'
+        $checks.Add('Put: Lane/Position/Loadout(flattened nested struct)/Payload/dictionaries (string,int keys; int,string,enum,long,OreoRandom,bool,double,byte,ushort,short values)')
+        # Tick 1 update line: handle-independent structured extremes (compare with R64 harness transcript).
+        $tick1Lines = @($updateLines | Where-Object { $_ -match ' ticks=1;lane=255;pos=-2147483648,2147483647;' })
+        if ($tick1Lines.Count -lt 1) { throw 'trace mode: no handle reached ticks=1 with expected structured extremes' }
+        $u1 = $tick1Lines[0]
+        Assert-TraceFragment $u1 'loadout=lane=254,ammo=65535,ready=0,anchor=-2147483648,2147483647,opt=-42,callsign=üñíçødé-漢字-😀,checks=[],marks={=0,a=1,m=13,z=26},mags=[65535,0,7];' 'Update tick1 flattened UnitLoadout extremes/unicode/empty array/nested map/list'
+        Assert-TraceFragment $u1 'payload=flags=2147483653,seed=16045690984503111693,drift=FFF0000000000000;' 'Update tick1 Payload flags/RNG state/negative-infinity bits'
+        Assert-TraceFragment $u1 'counters={=5,A=11,Z=99,a=1,a\0=1111,aa=111,é=6,漢字=9,😀=7,=8};' 'Update tick1 Counters ordinal ordering incl empty/case/NUL/emoji/private-use/CJK'
+        Assert-TraceFragment $u1 'labels={-2147483648=min,-2147483647=min+1,-1=neg,0=zero,1=one,2147483647=max};' 'Update tick1 Labels int extremes'
+        Assert-TraceFragment $u1 'stances={l=1,m=0,n=200,r=2};' 'Update tick1 undefined enum 200 and empty key'
+        Assert-TraceFragment $u1 'totals={-10=-9223372036854775808,0=0,10=9223372036854775807,123456789=123456789012345};' 'Update tick1 Totals long extremes'
+        Assert-TraceFragment $u1 'streams={0=0,a=1,m=18446744073709551615};' 'Update tick1 Streams OreoRandom 0/1/max'
+        Assert-TraceFragment $u1 'notes={empty=,long=' 'Update tick1 Notes 300-char value present'
+        Assert-TraceFragment $u1 'nul=x\0y,quote=a"b\\c,unicode=漢字-üñíçødé😀};' 'Update tick1 Notes NUL/quote/emoji unicode values'
+        Assert-TraceFragment $u1 'flags={no=0,yes=1};' 'Update tick1 Flags'
+        Assert-TraceFragment $u1 'weights={-2147483648=FFEFFFFFFFFFFFFF,-1=8000000000000000,0=0000000000000001,7=7FF0000000000000,8=FFF8000000000000,2147483647=7FEFFFFFFFFFFFFF};' 'Update tick1 Weights extremes/negative zero/positive infinity/NaN bits'
+        Assert-TraceFragment $u1 'bytes={a=0,b=1,c=255};' 'Update tick1 Bytes'
+        Assert-TraceFragment $u1 'shorts={-1=65535,0=65534,1=1};' 'Update tick1 Shorts'
+        Assert-TraceFragment $u1 'signed={a=1,b=-1}' 'Update tick1 Signed'
+        $checks.Add('Update tick1: flattened struct extremes/unicode/nullable -42/flags/RNG/NaN/Infinity/-0.0 and all 11 dictionaries with sorted keys')
+        # Tick 4 large reverse-inserted map evidence (some handle must reach tick4 within 180 ticks).
+        $tick4Lines = @($updateLines | Where-Object { $_ -match ' ticks=4;lane=1;pos=300,-300;' })
+        if ($tick4Lines.Count -lt 1) { throw 'trace mode: no handle reached ticks=4 with expected structured 300-entry map state' }
+        $u4 = $tick4Lines[0]
+        Assert-TraceFragment $u4 'counters={key-000=-150000,key-001=-142081,key-002=-134162,key-003=-126243,key-004=-118324,' 'Update tick4 300-entry Counters sorted ordinal (start)'
+        Assert-TraceFragment $u4 'key-299=' 'Update tick4 Counters key-299 present'
+        Assert-TraceFragment $u4 'labels={-5550=label-0,-5513=label-1,-5476=label-2,' 'Update tick4 300-entry Labels sorted numeric (start)'
+        Assert-TraceFragment $u4 '5513=label-299}' 'Update tick4 Labels key 5513=label-299'
+        Assert-TraceFragment $u4 'payload=flags=0,seed=0,drift=C0934A0000000000;' 'Update tick4 Payload drift -1234.5 bits'
+        $checks.Add('Update tick4: 300-entry reverse-inserted Counters/Labels/Totals ordered deterministically, payload drift bits')
+        $structTraceEvidence.mod1PutLines = $putLines.Count
+        $structTraceEvidence.mod1UpdateLines = $updateLines.Count
+        $structTraceEvidence.mod2PutLines = $mod2PutLines.Count
+        $structTraceEvidence.mod2UpdateLines = $mod2UpdateLines.Count
+        $structTraceEvidence.putHandles = @($putHandles | Sort-Object { [int]$_ })
+        $structTraceEvidence.handleUpdateCounts = $handleSummary
+        $structTraceEvidence.perHandleTicksContiguous = $true
+        $structTraceEvidence.mod1VsMod2TraceIdentical = $true
+        $structTraceEvidence.traceSha256Mod1 = $traceSha1
+        $structTraceEvidence.traceSha256Mod2 = $traceSha2
+        $structTraceEvidence.traceMod1Path = $tracePath1
+        $structTraceEvidence.traceMod2Path = $tracePath2
+        $structTraceEvidence.fieldEvidenceChecks = $checks
+        $structTraceEvidence.structLineObserved = $true
+        $structTraceEvidence.realClientStructuredFieldTraceObserved = $true
+        Write-Output "STRUCT trace evidence: mod1 put=$($putLines.Count) update=$($updateLines.Count); mod2 put=$($mod2PutLines.Count) update=$($mod2UpdateLines.Count); control=$($controlStructLines.Count); handles=$($putHandles.Count) put / $($byHandle.Count) update; per-handle update ticks contiguous 1..N; mod1==mod2 trace sha256=$traceSha1; fragments checked=$($script:__traceCheckCount)"
+        Write-Output "PASS opt-in STRUCT trace: deterministic real structured put/update lines on both mod runs, identical trace text mod1==mod2, control zero lines, newly pinned pack hash and pre-R77 baseline state hashes preserved"
+    } else {
+        Write-Output "PASS opt-in inert: default run emitted zero STRUCT lines in control/mod1/mod2; pre-R77 state hashes preserved"
+    }
 
     # ---- real client CLI: --replay-verify cross-checks ----
     Write-Output "--- real client CLI: --replay-verify cross-checks ---"
@@ -497,8 +697,11 @@ HouseAllyOne=0
         controlVsMod1DifferingHashTicks = @($ctlVsModDiff)
         mod1VsMod2CommonHashTicks = $modVsMod2Common
         mod1VsMod2DifferingHashTicks = @($modVsMod2Diff)
-        realClientStructuredFieldTraceObserved = $false
-        boundary = 'StructuredStateExt.TraceEnabled is false by default and the canonical pack has no trace env switch; pack not rebuilt/modified. Evidence proves real-client auto-discovery/load, deterministic state evolution (mod1==mod2 sampled state hashes; control!=mod) and replay, not per-field structured-value logs. Per-field coverage: R64 352-check generated-runtime/direct-host harness. This pack is a single Techno [OreoObjectExtension]; no Anim/Bullet claim.'
+        realClientStructuredFieldTraceObserved = [bool]$TraceMode
+        traceMode = [bool]$TraceMode
+        expectedControlStateHash = $ExpectedControlStateHash
+        expectedModStateHash = $ExpectedModStateHash
+        boundary = if ($TraceMode) { 'R77 opt-in diagnostic trace (OREO_OBJEXT_STRUCTURED_TRACE=1) only; sample TraceEnabled defaults false and is inert without the env var. Trace text is the sample own deterministic Describe() formatting, not an independent byte oracle or exhaustive field-by-field checker. No save/load/CoreCLR/LAN/Anim/Bullet claim; single Techno [OreoObjectExtension].' } else { 'R77 default (no OREO_OBJEXT_STRUCTURED_TRACE): zero STRUCT lines in control/mod1/mod2 (opt-in inert); state/replay hashes equal pinned pre-R77 baselines. Evidence proves real-client load + deterministic state evolution/replay; per-field logs require -TraceMode. Per-field correctness also remains the R64 352-check harness. Single Techno [OreoObjectExtension]; no Anim/Bullet claim.' }
     }
 
     $finalSummary['ok'] = $true
@@ -527,8 +730,10 @@ HouseAllyOne=0
     $finalSummary['logAggregation'] = 'live logs\ra2.log + chronological rotated logs\ra2-*.log.gz (GZipStream); full text also written to logs\ra2.aggregated.log; audio fail-closed markers checked on full aggregate'
     $finalSummary['replayVerify'] = $verifyResults
     $finalSummary['structured'] = $structuredEvidence
+    $finalSummary['trace'] = $structTraceEvidence
+    $finalSummary['traceMode'] = [bool]$TraceMode
     $finalSummary['workDir'] = $WorkDir
-    Write-Output "RESULT: PASS real client ObjectExtStructured E2E (pack=$Pack, ticks=$Ticks; canonicalPack=$packSha; modHashesEqual=$($mod.FinalStateHash -eq $mod2.FinalStateHash); controlVsModReplayHashDiffs=$($ctlVsModDiff.Count)/$ctlVsModCommon)"
+    Write-Output "RESULT: PASS real client ObjectExtStructured E2E (pack=$Pack, ticks=$Ticks; canonicalPack=$packSha; traceMode=$([bool]$TraceMode); structLines=$($modStructLines.Count); modHashesEqual=$($mod.FinalStateHash -eq $mod2.FinalStateHash); controlVsModReplayHashDiffs=$($ctlVsModDiff.Count)/$ctlVsModCommon)"
 } catch {
     $exitCode = 1
     $finalSummary['ok'] = $false

@@ -51,8 +51,11 @@ public sealed partial class StructuredStateExt
     [SaveField] public Dictionary<int, ushort> Shorts = new();
     [SaveField] public Dictionary<string, short> Signed = new();
 
-    /// <summary>Harness knob: when true every hook logs a deterministic state description through ctx.Log.</summary>
-    public static bool TraceEnabled;
+    /// <summary>Harness knob: when true every hook logs a deterministic state description through ctx.Log.
+    /// Round 77: the real-client E2E script opts in with OREO_OBJEXT_STRUCTURED_TRACE=1 for diagnostic
+    /// field traces; absent/false/other keeps TraceEnabled=false so default behavior is unchanged.
+    /// This mirrors the Round 64 ObjectExtAdvancedDemo default-off static initializer pattern.</summary>
+    public static bool TraceEnabled = Environment.GetEnvironmentVariable("OREO_OBJEXT_STRUCTURED_TRACE") == "1";
 
     public override void OnTechnoPut(ExtensionContext ctx)
     {
