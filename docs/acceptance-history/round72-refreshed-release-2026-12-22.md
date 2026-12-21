@@ -22,3 +22,7 @@
 
 ## 3. QA R72 独立签字（`artifacts/qa-r72/REPORT.md`）
 - **ACCEPT / SIGNOFF refreshed release R72 及其 bounded six-suite validation；无 Major/未披露夸大**。核验：HEAD root ad68176/Oreo d5ecb42 clean，exe G 未改；release R72 `413f9860…9402` 132,890,624B @02:15:20.860947，构建 exit0 487s 且重新编译 vera20k-core/vera20k；旧 R65 release 归档 hash 53ee9ff3… 与历史一致；R72 commits docs-only/no source-script-pack source changes。实测 release：TypedINI64values/180invalid/70lines；pixel61 PASS/0 FAIL（核心 hover3427/toggled34/ink/6→7，release 早帧 stock-only 动画差异在 panel 外，repeatability 整帧相同帧45/46/79/80，非整帧 PPM==debug）；OS6/6+CoreCLR replay+Enter-focus；D6 strict8/8 retries0 normal teardown count1/order（early Err/panic 仍 unit/source-only）；release directed Bullet 108行/9handles/update45 late45 detonate9 remove9/action1 Attack entity3/hash16009746150124920093/audio0/hidden；save full17 runs/9scenarios classified PASS，F1–F4 divergent，release F5 两例 leaveEdgeDiff=none（与 G recorded 采样竞争区分正确），save PARTIAL。Minors：release/d6/summary.json 保留泛化旧标签“Round71/G validation”而实际 pins 为 release R72（docs 已披露；非证据缺陷）；wall 更快仅描述非受控 benchmark；release 只覆盖六套件；D21/D6/save/D19/D1D12/app68/D4 口径未变。QA signoff accepted and state updated.
+
+
+## 4. Round75 release覆盖扩展（历史更新）
+- 在冻结 release R72 `413f9860…9402` 上追加 ext3/ClientProbe NativeAOT+CoreCLR/legacy×144 games+verify6/UI trace NativeAOT+CoreCLR/UI edge12-12/muted LAN stock + diverge-Escape 全 PASS（详见 round75、release-extra-r75、release-lan-r75）。仍未覆盖 Structured/Pack.All/full fastloop/WOL/observer/真实硬件/bit-exact save/新性能benchmark；源码/pack/exe未改。
