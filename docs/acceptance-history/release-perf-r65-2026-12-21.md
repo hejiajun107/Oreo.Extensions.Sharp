@@ -18,7 +18,7 @@
 
 ## 2. 固定输入、构建与机器
 
-- 运行起点记录：root HEAD `90e3bc5d4b5b8194c0dc76db6f0b59273368994c`、Oreo HEAD `3ae4cfdb0bc9520d64b0315741c9f020aaa05ee3`，`root-status-before.txt`/`oreo-status-before.txt` 均 0 字节（干净）。salvage 时复核 HEAD 未变、Oreo `git status` 干净；root 下其他 R65 agent 的未提交 docs/脚本不属本文件范围。本 salvage 只新增本文件和 ignored artifact `REPORT.md`，源码/既有脚本/其他 docs 均未触碰。
+- 运行起点记录：root HEAD `90e3bc5d4b5b8194c0dc76db6f0b59273368994c`、Oreo HEAD `3ae4cfdb0bc9520d64b0315741c9f020aaa05ee3`，`root-status-before.txt`/`oreo-status-before.txt` 均 0 字节（干净）。salvage 前段只读复核 HEAD 未变、Oreo `git status` 干净；root 下其他 R65 agent 的 docs/脚本不属本文件范围。本 salvage 只写本文件和 ignored artifact `REPORT.md`，源码/既有脚本/其他 docs 均未触碰，也未自行 stage/commit（运行期间 lead 将本文件初稿纳入其 R65 follow-up 提交）。
 - 工具链（`toolchain.txt`）：rustc 1.100.1、cargo 1.100.1、`stable-x86_64-pc-windows-msvc`（default）、host `x86_64-pc-windows-msvc`。
 - 机器（`machine.txt`，20:06 采样）：Intel Core i5-9600KF 6 核 6 线程 @3.70 GHz；RAM 31.91 GB（空闲 19.77 GB）；Windows 10 教育版 10.0.19045；显示适配器列出 NVIDIA GeForce RTX 2060 及 OrayIddDriver / GameViewer 虚拟显示适配器。真实客户端日志只证明 `GPU initialized: 2560x1440, format=Bgra8UnormSrgb`，未据此断言具体渲染适配器或独占机器。
 - 成功构建：`build-start.txt` 20:02:25.138；实际 cargo `start=2026-12-21T20:02:42.1752411+08:00`、`end=2026-12-21T20:16:54.3172680+08:00`、exit 0、wall_seconds 852.16、wall_hms 00:14:12.157。`build-release.log` 末段警告汇总 `vera20k-relay-protocol` 1、`vera20k-core` 37、`vera20k` 15 warnings；无编译 error，最后 `Finished release profile [optimized] target(s) in 14m 11s`。
@@ -109,11 +109,11 @@
 |---|---|---|
 | `perf-release/results/`（6） | release 180 r1–r3、600 r1–r3：6 PASS | 全部纳入 canonical release |
 | `perf/results/`（7） | 6 条 debug（180/600 r1–r3）PASS + 多出 1 条 `release-plain-180-r1` PASS（wall 7.584 s、hash `144049588925382650`、20:26:01–09） | 6 条 debug 纳入；该早期 release warm-up 是 PASS 但不纳入 canonical/中位数（release 由 release-only 整组重跑，r1=7.556 s）；原件保留于 `perf/results/release-plain-180-r1.json` 与 `perf/runs/release-plain-180-r1/` |
-| `perf-attempt0-bad-int-array-binding/`（7） | 1 PASS：`release-plain-180-r1`（ticks 180、wall 10.022 s、hash `144049588925382650`，20:19:46–57 早期单独运行）；6 FAIL：`release/debug-plain-180600-r1..r3`，JSON `ticks=180600`、exit 1、wall 0.101–1.098 s、无 spawn_result/replay/生命周期标记 | **整轮排除**。坏 tick 绑定将 180/600 展开为 180600（该目录名即记录此 harness 缺陷；当前 `run-matrix.ps1` 已用字符串 tick 列表及注释记录历史变量名问题）。6 条 FAIL 的归档 `runs/*/stderr.log` 与 `logs/ra2.log` 实含 `cannot start an external session or replay while another VERA20k instance is running`，即并发实例拒绝，不是产品崩溃 |
+| `perf-attempt0-bad-int-array-binding/`（7） | 1 PASS：`release-plain-180-r1`（ticks 180、wall 10.022 s、hash `144049588925382650`，20:19:46–57 早期单独运行）；6 FAIL：`release/debug-plain-180600-r1..r3`，JSON `ticks=180600`、exit 1、wall 0.101–1.098 s、无 spawn_result/replay/生命周期标记 | **整轮排除**。坏 tick 绑定将 180/600 展开为 180600（该目录名即记录此 harness 缺陷；当前 `run-matrix.ps1` 以 `[string]$TicksList` 接收并在注释记录 `$Which` 历史变量名坑）。6 条 FAIL 的归档 `runs/*/stderr.log` 与 `logs/ra2.log` 实含 `cannot start an external session or replay while another VERA20k instance is running`，即并发实例拒绝，不是产品崩溃 |
 | `perf-attempt1-concurrent-instance/`（12） | PASS 7：`release-plain-180-r1..r3`、`debug-plain-180-r1..r2`、`debug-plain-600-r2..r3`；FAIL 5：`debug-plain-180-r3`、`release-plain-600-r1..r3`、`debug-plain-600-r1`（exit 1、wall 0.114–0.892 s） | **整轮排除（含 7 条 PASS）**。归档日志中恰好上述 5 条 FAIL 含 `another VERA20k instance is running`；7 条 PASS 原始 stderr 无该拒绝但同属一次并发污染矩阵，故一并不用。`debug-600-r2/r3` 等 PASS 说明并非每条都撞上，但不做选择性采纳 |
 
 - 对账补充：attempt0/attempt1 的旧结果 JSON **没有** `singleInstanceCollision` 字段（0/7、0/12；当时 harness 版本较旧），因此碰撞事实取自归档原始 `stderr.log`/`ra2.log` 原文，而非摘要布尔值；干净矩阵由最终 harness 写出 `singleInstanceCollision=false`。旧 attempt JSON 的 `stderrPath/logPath` 指向当时的工作路径 `perf\runs\…`，该路径后来被干净矩阵复用覆盖；**排除证据应读各自归档副本 `perf-attempt*/runs/*/stderr.log`、`logs\ra2.log`、`results\*.json`**。
-- 最终 `scripts/run-matrix.ps1` 顶部注释记录两类 harness 历史坑：tick 列表现为字符串（对应 attempt0 坏 int 绑定），以及大小写不敏感的 `$Which` 被 foreach 覆盖（注释称 attempt 2 bug，现改名 `$TargetExes/$WhichList`）。归档目录只有 attempt0/attempt1；无独立落盘结果证明的中间脚本状态不另作运行结论。
+- 最终 `scripts/run-matrix.ps1` 的代码与注释记录 harness 历史坑：`$TicksList` 当前为 `[string]`（对应 attempt0 的坏 int 绑定）；顶部注释明确说大小写不敏感的 `$Which` 会被 foreach 覆盖（注释称 attempt 2 bug，现改名 `$TargetExes/$WhichList`）。归档目录只有 attempt0/attempt1；无独立落盘结果证明的中间脚本状态不另作运行结论。
 - release 纯运行冒烟证据也可由 canonical release 180/600 六次 PASS 直接支撑（180 hash `144049588925382650`、600 hash `13154934250802824957`）；attempt0 的早期 release PASS 只是旁证，不计入统计。
 
 ## 6. 诚实边界（不可外推）
@@ -122,7 +122,7 @@
 2. **场景覆盖窄**：仅 2560x1440、hidden window、offline `-SPAWN -NOAUDIO`、固定 1v1 冻结模板、180/600 ticks（frame_cost 从 frame30 采样 151/571 ticks）、无扩展的 plain 运行；最大单次 wall 约 15 s。**没有 FPS/呈现流畅度测量、没有完整 soak/长时压测、没有多人/网络、没有其他分辨率/地图/模式/硬件验证**；`present_p99_ms` 两者接近，更不应从内部 `frame_ms` 推导可见 FPS。结果 JSON 仅 fail-closed 验证 muted 标记，未做听感/内容验收。
 3. **release 覆盖有限**：release 二进制仅用于上述 plain 隐藏运行和 `typedini-release` 的 NativeAOT typedini 客户端探针；未用于其他扩展包、CoreCLR、UI/输入/对象扩展/存档等全量测试，不可宣称 release 整体功能等价或全量验收通过。
 4. **typedini 范围**：单 probe pack、单 map、180 ticks、hidden/muted；PS5.1 总 wall 30.56 s 来自 runner 记录未持久化字段（artifact 仅 start/mtime 与客户端内部 seconds）；失败 PS7 空环境尝试与成功运行不同 manifest，失败原件保留且不归咎产品。debug D 对比取既有 r64 final-client-D artifact，不是本轮重建。
-5. **文档 salvage**：原文未及生成，由只读 artifact 重建；没有本 agent 新跑的真机/构建测试，所有 PASS/数值/排除依据均来自上述冻结果文件。未改 Oreo/源码/其他 docs；未 commit；`artifacts/` 按 `.gitignore` ignored，本 docs 为新文件由 lead 统一提交。salvage 结束时桌面观察到另一 R65 agent 的 debug `vera20k.exe` 在运行；本 agent 未启动、操作或终止任何真实客户端/进程。
+5. **文档 salvage**：原文未及生成，由只读 artifact 重建；没有本 agent 新跑的真机/构建测试，所有 PASS/数值/排除依据均来自上述冻结果文件。未改 Oreo/源码/其他 docs；本 agent 未执行任何 git 写入/commit；`artifacts/` 按 `.gitignore` ignored，本 docs 为新 tracked 文档，由 lead 统一纳入提交。salvage 期间只读观察到另一 R65 agent 的 debug `vera20k.exe` 在运行（20:31、20:34 查看；20:40:35 只读复查已无 `vera20k` 进程）；本 agent 未启动、操作或终止任何真实客户端/进程。
 
 ## 7. 证据索引（均相对 `I:\vera\`）
 
