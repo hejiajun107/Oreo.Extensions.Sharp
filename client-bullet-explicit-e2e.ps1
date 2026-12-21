@@ -29,6 +29,8 @@ param(
     [int]$CycleSpacingMs = 1600,
     [int]$Cycles = 3,
     [switch]$AttackMove,
+    [switch]$ForceFire,
+    [switch]$NoPack,
     [switch]$NoCapture
 )
 $ErrorActionPreference = 'Stop'
@@ -82,12 +84,14 @@ $exeInfo = Get-Item -LiteralPath $ExePath
 $exeSha = (Get-FileHash -LiteralPath $ExePath -Algorithm SHA256).Hash.ToLowerInvariant()
 $mapSha = (Get-FileHash -LiteralPath $Map -Algorithm SHA256).Hash.ToLowerInvariant()
 $packSha = (Get-FileHash -LiteralPath $PackPath -Algorithm SHA256).Hash.ToLowerInvariant()
-Copy-Item -LiteralPath $PackPath -Destination (Join-Path $extDir 'OreoPack.ObjectExtAdvanced.dll') -Force
-$manifest = [ordered]@{
-    schema = 1; id = 'com.example.oreo-samples.objectextadvanced'; name = 'Oreo real-client E2E ObjectExtAdvanced pack'; version = '0.1.0'; components = @()
-    runtimes = @([ordered]@{ kind = 'nativeaot-pack'; path = 'OreoPack.ObjectExtAdvanced.dll'; components = @(); sha256 = $packSha }); trust = 'trusted'; permissions = @()
+if (-not $NoPack) {
+    Copy-Item -LiteralPath $PackPath -Destination (Join-Path $extDir 'OreoPack.ObjectExtAdvanced.dll') -Force
+    $manifest = [ordered]@{
+        schema = 1; id = 'com.example.oreo-samples.objectextadvanced'; name = 'Oreo real-client E2E ObjectExtAdvanced pack'; version = '0.1.0'; components = @()
+        runtimes = @([ordered]@{ kind = 'nativeaot-pack'; path = 'OreoPack.ObjectExtAdvanced.dll'; components = @(); sha256 = $packSha }); trust = 'trusted'; permissions = @()
+    }
+    Write-TextFile (Join-Path $extDir 'manifest.json') ($manifest | ConvertTo-Json -Depth 8)
 }
-Write-TextFile (Join-Path $extDir 'manifest.json') ($manifest | ConvertTo-Json -Depth 8)
 Write-TextFile (Join-Path $runDir 'config.toml') ("[paths]`r`nra2_dir = `"$($Ra2Dir.Replace('\', '\\'))`"`r`nsettings_dir = `".`"`r`n")
 # Round 68: stock VERA default has [VERA] RightClickOrders=false (right-click
 # unselects). Enable the documented option in this isolated work dir so the
@@ -132,7 +136,7 @@ function Add-Event([string]$Kind, $Data) { $script:events.Add([ordered]@{ t = (G
 $targetPoints = @()
 if ($Targets -ne '') { foreach ($tok in ($Targets -split ';')) { $xy = $tok.Trim() -split ','; if ($xy.Count -eq 2) { $targetPoints += ,@([int]$xy[0], [int]$xy[1]) } } } else { $targetPoints = @(,@($TargetX, $TargetY)) }
 $sw = [Diagnostics.Stopwatch]::StartNew()
-$result = [ordered]@{ started = (Get-Date).ToString('o'); workDir = $WorkDir; exePath = $ExePath; exeSha256 = $exeSha; exeBytes = $exeInfo.Length; exeMtime = $exeInfo.LastWriteTime.ToString('o'); packSha256 = $packSha; mapSha256 = $mapSha; ticks = $Ticks; mtnk = @($MtnkX, $MtnkY); target = @($TargetX, $TargetY); targets = $targetPoints; rightClickOrders = 'yes'; cycles = $Cycles; firstDelayMs = $FirstDelayMs; cycleSpacingMs = $CycleSpacingMs; events = $events }
+$result = [ordered]@{ started = (Get-Date).ToString('o'); workDir = $WorkDir; exePath = $ExePath; exeSha256 = $exeSha; exeBytes = $exeInfo.Length; exeMtime = $exeInfo.LastWriteTime.ToString('o'); packSha256 = $packSha; noPack = [bool]$NoPack; mapSha256 = $mapSha; ticks = $Ticks; mtnk = @($MtnkX, $MtnkY); target = @($TargetX, $TargetY); targets = $targetPoints; rightClickOrders = 'yes'; attackMove = [bool]$AttackMove; forceFire = [bool]$ForceFire; cycles = $Cycles; firstDelayMs = $FirstDelayMs; cycleSpacingMs = $CycleSpacingMs; events = $events }
 $proc = $null; $exitCode = $null; $exited = $false; $logPath = Join-Path $runDir 'logs\ra2.log'
 try {
     $env:VERA20K_SPAWN_HIDDEN_WINDOW = '1'
@@ -181,7 +185,11 @@ try {
         # the last admitted context order wins.
         foreach ($tp in $targetPoints) {
             $tx = [int]$tp[0]; $ty = [int]$tp[1]
-            if ($AttackMove) {
+            if ($ForceFire) {
+                # Round 68 follow-up: Ctrl only = ForceFire. Over a ground cell the
+                # context order path builds Command::ForceAttackCell (native Attack at cell).
+                $r = Send-VeraOsKeyMessage -Handle $h -VirtualKey 0x11 -Action Down; Add-Event 'key' $r; Start-Sleep -Milliseconds 80
+            } elseif ($AttackMove) {
                 # Round 68: Ctrl+Shift = Attack Move (retail modifier map); real posted key downs.
                 $r = Send-VeraOsKeyMessage -Handle $h -VirtualKey 0x11 -Action Down; Add-Event 'key' $r; Start-Sleep -Milliseconds 60
                 $r = Send-VeraOsKeyMessage -Handle $h -VirtualKey 0x10 -Action Down; Add-Event 'key' $r; Start-Sleep -Milliseconds 80
@@ -191,6 +199,8 @@ try {
             $r = Send-VeraOsMouseMessage -Handle $h -Action RightUp -X $tx -Y $ty -Buttons None; Add-Event 'post' $r; Start-Sleep -Milliseconds 220
             if ($AttackMove) {
                 $r = Send-VeraOsKeyMessage -Handle $h -VirtualKey 0x10 -Action Up; Add-Event 'key' $r; Start-Sleep -Milliseconds 60
+                $r = Send-VeraOsKeyMessage -Handle $h -VirtualKey 0x11 -Action Up; Add-Event 'key' $r; Start-Sleep -Milliseconds 80
+            } elseif ($ForceFire) {
                 $r = Send-VeraOsKeyMessage -Handle $h -VirtualKey 0x11 -Action Up; Add-Event 'key' $r; Start-Sleep -Milliseconds 80
             }
         }

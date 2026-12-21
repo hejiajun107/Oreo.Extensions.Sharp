@@ -54,3 +54,7 @@
 - QA r67 `artifacts/qa-r67/REPORT.md` ACCEPT exe F/debug scope（无确认 Major；M1 active cost/side-effect 已披露；M2 生产 wrapper/双进程实测缺口见下；M3/M4 已由 d1fcd55 修）。
 - **lan-dual-r68 严格静音真实双进程 loopback PASS**：stock 与 FrameOnly 各 host/guest exit0、191 rows 0..190、host==guest before/digests/checksum；stock vs FrameOnly before/digests 191/191 equal、checksum 191/191 different（first0 last190）→ native fold 在真实 LAN 生产 wrapper 生效且对称，stock checksum 不变。FrameOnly native loaded/shutdown 真机行齐全；`artifacts/lan-dual-r68/**`。未做 positive desync modal/WOL relay（见 round68 §2）。
 - bullet explicit OS attack 实验见 round68 §3：input→Select/Move/AttackMove→movement 真机证，Attack action1 未接纳/Bullet0，PARTIAL 不变。
+
+
+## 8. Round69 补记：positive LAN desync 真机实测
+- M2 positive detection 已由 `lan-dual-r69` 在 exe F 上实现：test-only divergent pack + muted twin LAN 300帧 → diverge host0/guest1 双端真实 `ChecksumMismatch frame260`/blocking modal（controls clean equal）；见 round69 文档。WOL relay-sequenced/clean modal dismiss 仍余。

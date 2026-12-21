@@ -21,3 +21,8 @@
 - Exe F `e0774b5c24e9958254332c92163f7cb10ef88006070499cb317ca5f9c846f967`（142,926,848B @23:43:16）未改；Oreo d04de77 clean。
 - Root 新增/更新 tracked：round68 本文件、bullet-e2e-r68、lan-dual-r68、bullet-e2e-r65 §9、client-bullet-explicit-e2e.ps1、R67 checksum docs addendum、canonical 顶部 R68 note。
 - 口径：D21 OPEN、D6 PARTIAL、save/load PARTIAL/non-bit-exact、真实客户端 Bullet 未观测、positive LAN desync/WOL relay 未证、app:: 68 既有/环境失败、D19 Hook2/3 OPEN、D4 11 WAIVED 不可新增。R66/R67 QA 对 debug candidate 的验证范围成立，不等于 release readiness。
+
+
+## 5. Round69 后续闭合（历史记录更新）
+- R68 §2 仅证 fold active/symmetric（stock vs FrameOnly）；**R69 `lan-dual-r69` 已用 test-only divergent fixture 实测 positive native-state-only LAN mismatch detection PASS**（controls equal clean；diverge mismatch frame260 both peers/modal）。WOL relay DESYNC/clean modal dismiss 仍未证。
+- R68 §3 真实客户端 Bullet 当时未观测（PARTIAL）；**R69 `bullet-e2e-r69` 已通过 Ctrl-only ForceFire + 右键目标确认真实客户端 action=1 Attack 与 BulletTrailExt 9 handles/lifecycle 108 行 PASS（baseline plain-right-click Move/Bullet0）**；R68 PARTIAL 结论为历史阶段，不再代表当前边界。
