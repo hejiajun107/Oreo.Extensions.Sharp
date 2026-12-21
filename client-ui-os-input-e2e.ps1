@@ -52,13 +52,19 @@
   leave, so the script stops only its own PID after observing that.  It is
   reported separately and is not part of the clean-exit PASS matrix.
 
-  Optional -IncludeEnterFocusProbe (Round 63) adds an EXPLORATORY, clean-exit
-  run reported under `exploratory`: a real OS pointer click first toggles
-  Toggle->Toggled and sets ext keyboard focus serial=3, then a real OS Enter
-  edge is posted.  Its effect (activates the focused Toggle vs. still shadowed
-  by in-game chat) is recorded from the client's own trace rather than
-  assumed; if stock chat intercepted Enter, Escape is sent only to close that
-  chat before the bounded leave.  It is not part of the six-case matrix.
+  Optional -IncludeEnterFocusProbe (Round 63; expectation updated Round 64)
+  adds an exploratory, clean-exit run reported under `exploratory`: a real OS
+  pointer click first toggles Toggle->Toggled and sets ext keyboard focus
+  serial=3, then a real OS Enter press/release is posted while that focus is
+  held.  Since Round 64, Enter with ext focus held and chat not editing must
+  be consumed by the overlay (`ui key key=Enter consumed=1 focus=3`,
+  `ui click serial=3 key=Enter`), activating the focused button a second time
+  (C# Toggled->Toggle clicks=2) with no in-game chat/IME opened, extension
+  focus still held, and the overlay applied back at 21 instances.  The probe
+  records the observed finding and FAILS honestly if Enter is still
+  intercepted by chat or does not activate the button; Escape is sent by the
+  harness only if stock chat did intercept Enter, so that run can still leave
+  cleanly.  It is not part of the six-case matrix.
 
   The script writes only below -WorkDir / -EvidenceDir.  It never edits sources,
   never commits and is Windows PowerShell 5.1 compatible.
@@ -302,7 +308,7 @@ $script:RunDir = Join-Path $WorkDir 'runs'
 function Initialize-PlayerDir([string]$Dir, [string]$VeraIni) {
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     Write-TextFile (Join-Path $Dir 'config.toml') $script:configText
-    if ([string]::IsNullOrEmpty($VeraIni)) { $VeraIni = "[Intro]`r`nPlay=no`r`n" }
+    if ([string]::IsNullOrEmpty($VeraIni)) { $VeraIni = "[Intro]`r`nPlay=no`r`n[VERA]`r`nGameResolution=2560x1440`r`n" }
     Write-TextFile (Join-Path $Dir 'VERA.INI') $VeraIni
     Write-TextFile (Join-Path $Dir 'spawn.ini') $script:spawnIni
     Copy-Item -LiteralPath $script:mapSource -Destination (Join-Path $Dir 'spawnmap.map') -Force
@@ -972,11 +978,11 @@ try {
         $null = Write-CaseTranscript 'enter-shadow' $rr $ev @{ assertion = $entry.detail; pack = $pack; trace = $entry.trace }
     } catch { $failures++; $entry.error = $_.Exception.Message; Write-Output "FAIL enter-shadow: $($entry.error)"; $extra = @{ error = $entry.error }; if ($null -ne $rr) { $extra['events'] = $rr.Run['events'] }; $null = Write-CaseTranscript 'enter-shadow' $rr $null $extra }
 
-    # ============================================================ exploratory: real Enter with ext focus from a pointer click (Round 63)
+    # ============================================================ exploratory: real Enter with ext focus from a pointer click (Round 63; Round 64 expects activation)
     if ($IncludeEnterFocusProbe) {
         $entry = [ordered]@{ id = 'enter-focus-probe'; kind = 'exploratory-enter-with-pointer-focus'; cleanExit = $false; ok = $false }
         $finalSummary.exploratory += $entry
-        $rr = $null; $pack = $null
+        $rr = $null; $pack = $null; $ev = $null
         try {
             $dir = Join-Path $WorkDir 'enter-focus-probe'; Initialize-PlayerDir $dir
             $pack = Install-NativeAotPack $dir
@@ -998,7 +1004,19 @@ try {
                 Add-VeraEvent $ctx 'observe' @{ beforeEnter = $true; extFocus = @(Select-Trace $beforeUi $script:rxFocus); extInput = @(Select-Trace $beforeUi $script:rxUiInput); csharpToggles = @(Select-Trace @(Get-CsharpTargetLines $beforeText) $script:rxToggle); imeTargets = @([regex]::Matches($beforeText, 'IME target [^\r\n]+') | ForEach-Object { $_.Value.Trim() }) }
                 # 2) Real OS Enter press/release while ext keyboard focus serial=3 is held.
                 Send-VeraKeyEdge $ctx -VirtualKey 0x0D -ScanCode 0x1C -HoldMs 30
-                Start-Sleep -Milliseconds 1100
+                # Round 64: the overlay should consume Enter and activate the focused
+                # Toggle a second time (C# Toggled->Toggle clicks=2), then repaint the
+                # overlaid picture back at 21 instances.  Wait for those trace lines
+                # without throwing: a still-shadowed build is recorded honestly and
+                # the harness sends Escape only to close the chat it opened, so that
+                # run can still leave cleanly; the assertion below then fails.
+                $g = Wait-VeraLogRegex -Path $log -Pattern 'from=Toggled to=Toggle clicks=2 generation=1' -Count 1 -TimeoutMs 1800; Add-VeraGate $ctx 'enter-activates-toggle-2' $g
+                if ($g.found) {
+                    $g2 = Wait-VeraLogRegex -Path $log -Pattern '^ui overlay applied gen=1 applied=1 nodes=3 runs=4 instances=21 frame=2560x1440$' -Count 2 -TimeoutMs 2500; Add-VeraGate $ctx 'applied-back-21-after-enter' $g2
+                } else {
+                    Add-VeraGate $ctx 'applied-back-21-after-enter' ([pscustomobject]@{ found = $false; count = 0; elapsedMs = 0; hits = @() })
+                }
+                Start-Sleep -Milliseconds 160
                 $afterText = [string](Read-VeraOsSharedText -Path $log)
                 $afterUi = @(Get-TargetLines $afterText 'oreo_ext_ui')
                 $afterCsharp = @(Get-CsharpTargetLines $afterText)
@@ -1025,6 +1043,7 @@ try {
             Assert-True ($ev.Rust -contains 'ui focus serial=3') 'enter-focus: missing ui focus serial=3'
             $toggles = @($ev.Csharp | Where-Object { $_ -match $rxToggle })
             Assert-True ($toggles.Count -ge 1 -and $toggles[0] -match '^\[UI-OVERLAY\] toggle node=overlay\.toggle from=Toggle to=Toggled clicks=1 generation=1 frame=\d+$') "enter-focus: first pointer click did not produce the expected Toggle->Toggled clicks=1 line: $($toggles -join ' | ')"
+            $stateLines = @($ev.Csharp | Where-Object { $_ -match $rxState })
             $enterKeyLines = @($ev.Rust | Where-Object { $_ -match '^ui key .*key=Enter' })
             $enterClickLines = @($ev.Rust | Where-Object { $_ -match '^ui click .*key=Enter' })
             $imeTargets = @([regex]::Matches($ev.Log, 'IME target [^\r\n]+') | ForEach-Object { $_.Value.Trim() } | Select-Object -Unique)
@@ -1032,41 +1051,74 @@ try {
             $secondToggle = @($toggles | Where-Object { $_ -match 'from=Toggled to=Toggle clicks=2 generation=1' })
             $applied = @($ev.Rust | Where-Object { $_ -match $rxApplied })
             $cleared = @($ev.Rust | Where-Object { $_ -match $rxCleared })
+            $focusNone = @($ev.Rust | Where-Object { $_ -match '^ui focus serial=none$' })
             $finding = 'other'
             if ($secondToggle.Count -ge 1 -and -not $chatIntercept) { $finding = 'enter-activates-focused-toggle' }
             elseif ($chatIntercept -and $enterKeyLines.Count -eq 0 -and $enterClickLines.Count -eq 0 -and $secondToggle.Count -eq 0) { $finding = 'enter-still-shadowed-by-chat' }
-            $entry.ok = $true; $entry.cleanExit = $true; $entry.finding = $finding
+            $entry.cleanExit = $true; $entry.finding = $finding
             $entry.observed = [ordered]@{
                 pointerClickToggle = $toggles[0]
                 csharpToggles = @($toggles)
                 extEnterKeyLines = @($enterKeyLines)
                 extEnterClickLines = @($enterClickLines)
                 extFocusLines = @($ev.Rust | Where-Object { $_ -match '^ui focus ' })
+                extFocusCleared = @($focusNone)
                 extInputLines = @($ev.Rust | Where-Object { $_ -match $rxUiInput })
                 imeTargets = @($imeTargets)
                 chatInterceptAfterEnter = $chatIntercept
                 extApplied = @($applied)
                 extCleared = @($cleared)
+                csharpStates = @($stateLines)
                 escapeSentByHarnessToCloseChat = $chatIntercept
+                expectedFinding = 'enter-activates-focused-toggle'
             }
-            switch ($finding) {
-                'enter-activates-focused-toggle' {
-                    $entry.detail = 'real OS pointer click at (96,125) -> hover/press/focus serial=3/click x=96 y=125 -> C# Toggle->Toggled clicks=1 -> applied instances=22; then real OS Enter (WM_KEYDOWN/WM_KEYUP VK_RETURN, scancode 0x1C) with ext focus serial=3 was consumed by the overlay: ext trace shows the Enter key/click lines recorded above and C# toggled back Toggled->Toggle clicks=2; no in-game chat IME target was opened; clean bounded exit frame 180. Enter activates the focused overlay Toggle when pointer focus established ext keyboard mode.'
+            # Round 64: this opt-in probe now expects the real OS Enter to activate
+            # the focused overlay button.  A build that still routes Enter to chat
+            # first (or any mixed trace) is reported as a failure, not a PASS.
+            if ($finding -ne 'enter-activates-focused-toggle') {
+                $entry.ok = $false
+                if ($finding -eq 'enter-still-shadowed-by-chat') {
+                    $entry.detail = 'real OS pointer click at (96,125) established ext focus serial=3 and toggled Toggle->Toggled clicks=1; then real OS Enter with ext focus serial=3 was still intercepted by stock in-game chat before ext_ui: log IME target Some(InGameChat), zero ui key/ui click key=Enter lines, no second C# toggle; harness sent real Escape only to close that chat; clean bounded exit. Expected: overlay consumes Enter and activates the focused Toggle.'
+                    throw 'enter-focus: Enter is still shadowed by in-game chat (expected the overlay to consume real OS Enter and activate the focused Toggle; finding=enter-still-shadowed-by-chat)'
                 }
-                'enter-still-shadowed-by-chat' {
-                    $entry.detail = 'real OS pointer click at (96,125) -> hover/press/focus serial=3/click -> C# Toggle->Toggled clicks=1 -> applied instances=22; then real OS Enter with ext focus serial=3 was intercepted by stock in-game chat before ext_ui: log IME target Some(InGameChat), zero ui key/ui click key=Enter lines, no second C# toggle; harness sent real Escape only to close that chat (IME target None); clean bounded exit frame 180. Enter keyboard activation of the focused overlay Toggle is NOT reachable through the stock offline skirmish input path even with ext focus serial=3; it remains shadowed by chat.'
-                }
-                default {
-                    $entry.detail = 'real OS pointer click baseline Toggle->Toggled clicks=1 established; real OS Enter then produced an unclassified/mixed trace (see observed extEnterKeyLines/extEnterClickLines/csharpToggles/imeTargets); bounded run exited cleanly.'
-                }
+                $entry.detail = 'real OS pointer click baseline Toggle->Toggled clicks=1 established; real OS Enter then produced an unclassified/mixed trace (see observed extEnterKeyLines/extEnterClickLines/csharpToggles/imeTargets); bounded run exited cleanly.'
+                throw "enter-focus: unclassified Enter trace (finding=$finding; expected enter-activates-focused-toggle)"
             }
-            $entry.run = [ordered]@{ pid = $run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; finalStateHash = $ev.FinalStateHash; replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; logBytes = $ev.LogBytes; window = $w; foregroundBefore = $run['foregroundBefore']; foregroundAfter = $run['foregroundAfter']; foregroundUnchanged = $run['foregroundUnchanged']; events = $run['events']; extApplied = @($applied); extCleared = @($cleared); extInput = @($ev.Rust | Where-Object { $_ -match $rxUiInput }); csharpStates = @($ev.Csharp | Where-Object { $_ -match $rxState }); toggles = @($toggles) }
+            Assert-True (-not $chatIntercept) 'enter-focus: real OS Enter opened in-game chat (IME target Some(InGameChat)); expected none'
+            Assert-True (-not ($imeTargets -contains 'IME target Some(InGameChat)')) "enter-focus: IME target InGameChat present: $($imeTargets -join ', ')"
+            Assert-True ($enterKeyLines.Count -eq 1 -and $enterKeyLines[0] -eq 'ui key key=Enter consumed=1 focus=3') "enter-focus: expected exactly one overlay Enter key line 'ui key key=Enter consumed=1 focus=3'; got $($enterKeyLines.Count): $($enterKeyLines -join ' | ')"
+            Assert-True ($enterClickLines.Count -eq 1 -and $enterClickLines[0] -eq 'ui click serial=3 key=Enter') "enter-focus: expected exactly one overlay Enter click line 'ui click serial=3 key=Enter'; got $($enterClickLines.Count): $($enterClickLines -join ' | ')"
+            Assert-True ($toggles.Count -eq 2) "enter-focus: expected exactly two C# toggle lines (pointer click then Enter activation); got $($toggles.Count): $($toggles -join ' | ')"
+            Assert-True ($secondToggle.Count -eq 1 -and $secondToggle[0] -match '^\[UI-OVERLAY\] toggle node=overlay\.toggle from=Toggled to=Toggle clicks=2 generation=1 frame=\d+$') "enter-focus: Enter did not produce the expected second C# activation Toggled->Toggle clicks=2 generation=1: $($toggles -join ' | ')"
+            Assert-True ($focusNone.Count -eq 0) "enter-focus: extension focus was unexpectedly cleared before bounded leave: $($focusNone -join ' | ')"
+            # The sample logs its `state` line at pump/registration, not after
+            # each OnClick; the second activation is proven by the C# `toggle`
+            # line (Toggled->Toggle clicks=2) and the applied-back-21 picture,
+            # not by inventing a final-state log line the sample never emits.
+            # Parse the initial state with the shared `$rxState` grammar instead
+            # of assuming field order in a substring: the line reads
+            # `... generation=1 ... active=1 ... toggle=Toggle clicks=0 frame=1`
+            # (generation precedes toggle/clicks; no generation follows clicks).
+            # Round 64 exe D first run self-failure: a substring check expected
+            # `toggle=Toggle clicks=0 generation=1`; this grammar-based check is
+            # the corrected assertion.
+            $initialState = if ($stateLines.Count -ge 1) { [regex]::Match([string]$stateLines[0], $rxState) } else { $null }
+            Assert-True ($null -ne $initialState -and $initialState.Success -and $initialState.Groups['gen'].Value -eq '1' -and $initialState.Groups['active'].Value -eq '1' -and $initialState.Groups['toggle'].Value -eq 'Toggle' -and $initialState.Groups['clicks'].Value -eq '0' -and $initialState.Groups['frame'].Value -match '^\d+$') "enter-focus: missing initial C# state line parsed by rxState (expected generation=1 active=1 toggle=Toggle clicks=0 frame=<n>): $($stateLines -join ' | ')"
+            $applied22 = @($applied | Where-Object { $_ -eq 'ui overlay applied gen=1 applied=1 nodes=3 runs=4 instances=22 frame=2560x1440' })
+            Assert-True ($applied22.Count -eq 1) "enter-focus: expected exactly one applied instances=22 line after the pointer toggle; got $($applied22.Count): $($applied -join ' | ')"
+            Assert-True ($applied.Count -ge 3 -and $applied[-1] -eq 'ui overlay applied gen=1 applied=1 nodes=3 runs=4 instances=21 frame=2560x1440') "enter-focus: overlay did not apply back to instances=21 after Enter activation; applied lines: $($applied -join ' | ')"
+            $drawnLines = @($ev.Rust | Where-Object { $_ -match '^ui overlay drawn ' })
+            Assert-True ($drawnLines.Count -ge 2 -and $drawnLines[-1] -eq 'ui overlay drawn runs=4 instances=21') "enter-focus: expected the last drawn overlay picture after Enter to be runs=4 instances=21; drawn lines: $($drawnLines -join ' | ')"
+            Assert-True ($cleared.Count -eq 1 -and $cleared[0] -eq 'ui overlay cleared gen=2 reason=inactive nodes=0') "enter-focus: expected only the final bounded-leave clear gen=2 inactive nodes=0; got: $($cleared -join ' | ')"
+            $entry.ok = $true
+            $entry.detail = 'real OS pointer click at (96,125) -> hover/press/focus serial=3/click x=96 y=125 -> C# Toggle->Toggled clicks=1 -> applied gen=1 instances=22; then real OS Enter (WM_KEYDOWN/WM_KEYUP VK_RETURN 0x0D, scancode 0x1C) with ext keyboard focus serial=3 held was consumed by the overlay: ui key key=Enter consumed=1 focus=3 and ui click serial=3 key=Enter, C# activated the focused Toggle a second time Toggled->Toggle clicks=2 generation=1, overlay applied back at gen=1 instances=21 and drawn instances=21 again; no in-game chat opened (no IME target InGameChat; IME targets observed: see observed.imeTargets), extension focus never cleared before the bounded-leave clear, clean exit frame 180. Enter activates the focused overlay Toggle when extension keyboard focus is held and chat is not editing; the harness sent no Escape after Enter.'
+            $entry.run = [ordered]@{ pid = $run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; finalStateHash = $ev.FinalStateHash; replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; logBytes = $ev.LogBytes; window = $w; foregroundBefore = $run['foregroundBefore']; foregroundAfter = $run['foregroundAfter']; foregroundUnchanged = $run['foregroundUnchanged']; events = $run['events']; extApplied = @($applied); extCleared = @($cleared); extInput = @($ev.Rust | Where-Object { $_ -match $rxUiInput }); csharpStates = @($stateLines); toggles = @($toggles) }
             $entry.trace = [ordered]@{ csharpSha256 = (Get-TextSha256 ($ev.Csharp -join "`n")); rustSha256 = (Get-TextSha256 ($ev.Rust -join "`n")); csharpLines = $ev.Csharp.Count; rustLines = $ev.Rust.Count }
-            Write-Output "EXPLORATORY enter-focus-probe: finding=$finding; clean exit=$($ev.ExitCode) frames=$([int]$ev.Result.frames); toggles=$($toggles.Count); extEnterKeys=$($enterKeyLines.Count); extEnterClicks=$($enterClickLines.Count); chatIntercept=$chatIntercept"
+            Write-Output "EXPLORATORY enter-focus-probe: PASS finding=$finding; clean exit=$($ev.ExitCode) frames=$([int]$ev.Result.frames); toggles=$($toggles.Count); extEnterKeys=$($enterKeyLines.Count); extEnterClicks=$($enterClickLines.Count); chatIntercept=$chatIntercept; appliedLast=$($applied[-1])"
             foreach ($ln in $ev.Csharp) { Write-Output ("  CSHARP " + $ln) }
             foreach ($ln in $ev.Rust) { Write-Output ("  RUST   " + $ln) }
             $null = Write-CaseTranscript 'enter-focus-probe' $rr $ev @{ exploratory = $entry; pack = $pack; trace = $entry.trace }
-        } catch { $failures++; $entry.error = $_.Exception.Message; $entry.ok = $false; Write-Output "FAIL enter-focus-probe: $($entry.error)"; $extra = @{ error = $entry.error }; if ($null -ne $rr) { $extra['events'] = $rr.Run['events'] }; $null = Write-CaseTranscript 'enter-focus-probe' $rr $null $extra }
+        } catch { $failures++; $entry.error = $_.Exception.Message; $entry.ok = $false; Write-Output "FAIL enter-focus-probe: $($entry.error)"; $extra = @{ error = $entry.error; expectedFinding = 'enter-activates-focused-toggle'; finding = $entry.finding; observed = $entry.observed }; if ($null -ne $rr) { $extra['events'] = $rr.Run['events'] }; $null = Write-CaseTranscript 'enter-focus-probe' $rr $ev $extra }
     }
 
     # ============================================================ case: coreclr-ui

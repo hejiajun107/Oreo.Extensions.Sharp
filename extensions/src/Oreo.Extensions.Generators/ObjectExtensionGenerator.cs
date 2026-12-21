@@ -30,7 +30,7 @@ public sealed partial class OreoExtensionGenerator
     private static readonly DiagnosticDescriptor ObjectExtensionUnsupportedField = new(
         "OREO006",
         "Unsupported [SaveField] type on object extension",
-        "Object extension '{0}' [SaveField] '{1}' has unsupported type '{2}'; supported types are bool/byte/sbyte/short/ushort/int/uint/long/ulong/float/double/string, OreoRandom, enums (including [Flags]), nullable primitives/enums/OreoRandom, and one-dimensional arrays or List<T> of scalars/enums/OreoRandom/string. Nested collections, multidimensional/jagged arrays, dictionaries, nullable collections and custom structs are not supported.",
+        "Object extension '{0}' [SaveField] '{1}' has unsupported type '{2}'; supported types are bool/byte/sbyte/short/ushort/int/uint/long/ulong/float/double/string, OreoRandom, enums (including [Flags]), nullable primitives/enums/OreoRandom, one-dimensional arrays or List<T> of scalars/enums/OreoRandom/string, Dictionary<string,T>/Dictionary<int,T> of those values, and custom structs whose public mutable instance fields use supported shapes. Nested collections, multidimensional/jagged arrays, nullable collections/dictionaries/custom structs, collections/dictionaries of structs, generic/ref-like structs and BCL structs (e.g. DateTime/Guid/decimal) are not supported.",
         "Oreo.Extensions",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -39,6 +39,26 @@ public sealed partial class OreoExtensionGenerator
         "OREO011",
         "Invalid [SaveField] declaration on object extension",
         "Object extension '{0}' [SaveField] '{1}' cannot be serialized: {2}",
+        "Oreo.Extensions",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    // Round 64: precise diagnostics for the two new structured shapes. Both
+    // are generation-time errors (the class is also left out of the pack
+    // registration, exactly like OREO006), so nothing is silently skipped or
+    // partially serialized at runtime.
+    private static readonly DiagnosticDescriptor ObjectExtensionUnsupportedStruct = new(
+        "OREO012",
+        "Unsupported custom struct in [SaveField]",
+        "Object extension '{0}' [SaveField] '{1}' uses struct '{2}' which cannot be flattened: {3}. Only non-generic, non-ref-like, non-BCL structs with public mutable instance fields of supported [SaveField] shapes are supported; see OREO006 for the full list.",
+        "Oreo.Extensions",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor ObjectExtensionUnsupportedDictionary = new(
+        "OREO013",
+        "Unsupported dictionary in [SaveField]",
+        "Object extension '{0}' [SaveField] '{1}' uses dictionary '{2}' which is not supported: {3}. Only Dictionary<string,T> and Dictionary<int,T> with T a supported scalar/enum/OreoRandom/string value are supported.",
         "Oreo.Extensions",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -165,10 +185,9 @@ public sealed partial class OreoExtensionGenerator
                     "readonly/const fields cannot be restored by the generated ReadFields; remove readonly/const or drop [SaveField]"));
                 continue;
             }
-            if (!TryEmitObjectSaveField(field, out var fieldWrite, out var fieldRead))
+            if (!TryEmitObjectSaveField(field, out var fieldWrite, out var fieldRead, out var fieldError))
             {
-                context.ReportDiagnostic(Diagnostic.Create(ObjectExtensionUnsupportedField,
-                    field.Locations.FirstOrDefault(), type.Name, field.Name, field.Type.ToDisplayString()));
+                ReportObjectFieldError(context, type.Name, field, fieldError);
                 continue;
             }
             writeLines.AddRange(fieldWrite);
@@ -202,28 +221,44 @@ public sealed partial class OreoExtensionGenerator
     }
 
     // ------------------------------------------------------------------
-    // Round 62: [SaveField] codec for [OreoObjectExtension] classes.
+    // [SaveField] codec for [OreoObjectExtension] classes.
     //
-    // Old field shapes emit byte-for-byte the same BinaryWriter/BinaryReader
-    // calls as before (writer.Write(this.X) / this.X = reader.ReadX()), so
-    // existing scalar/string/OreoRandom state and the OEXT trailer version are
-    // unchanged. New shapes are emitted inline on top of the same little-endian
-    // BinaryWriter primitives plus the bounded helpers in
+    // Round 55 shapes emit byte-for-byte the same BinaryWriter/BinaryReader
+    // statements as before. Round 62 added, inline on top of the same
+    // little-endian BinaryWriter primitives plus bounded helpers in
     // OreoObjectFieldCodec:
     //   * enums/[Flags]: underlying integral value at its natural width;
     //   * Nullable<T> of a primitive/enum/OreoRandom: presence byte + value;
     //   * T[] / List<T> of primitive/enum/OreoRandom/string: int32 count
     //     (-1 = null) + elements in index order; string elements use the
     //     bounded 7-bit-prefixed strict UTF-8 helper.
-    // Unsupported shapes (nested collections, multidimensional/jagged arrays,
-    // dictionaries, nullable collections, custom structs other than
-    // OreoRandom) fail at generation time with OREO006; oversized collections
-    // fail closed on save and malformed/truncated input fails closed on load.
+    // Round 64 adds (the text emitted for every R62 shape at top level is
+    // unchanged, so existing generated accessors stay byte-identical):
+    //   * Dictionary<string,T> / Dictionary<int,T> where T is a supported
+    //     single value (primitive/enum/OreoRandom/string): int32 entry count
+    //     (-1 = null) + key/value pairs sorted by key (StringComparer.Ordinal
+    //     for string keys, numeric order for int keys). Decode requires
+    //     strictly increasing keys and rejects duplicates/unsorted input.
+    //   * Custom structs (non-enum, non-generic, non-ref-like, non-corelib)
+    //     used directly as a field or nested in another flattened struct:
+    //     fields are flattened in declaration order with no per-struct
+    //     envelope; every public mutable instance field is emitted with the
+    //     same rules as a top-level field, recursively.
+    // Unsupported shapes (nested collections/arrays/dictionaries, nullable
+    // collections/dictionaries/structs, collections/dictionaries of structs,
+    // malformed structs, BCL structs, unsupported dictionary keys/values)
+    // fail at generation time with OREO006/OREO012/OREO013; oversized
+    // collections/dictionaries/strings fail closed on save and
+    // malformed/truncated/unsorted input fails closed on load.
     // ------------------------------------------------------------------
     private const string FieldIndent1 = "        ";
     private const string FieldIndent2 = FieldIndent1 + "    ";
     private const string FieldIndent3 = FieldIndent2 + "    ";
     private const string FieldIndent4 = FieldIndent3 + "    ";
+
+    // Must stay in sync with OreoObjectFieldCodec.MaxStructNestingDepth; the
+    // analyzer project does not reference the SDK assembly.
+    private const int MaxFlattenedStructDepth = 16;
 
     private enum SaveValueKind
     {
@@ -239,6 +274,47 @@ public sealed partial class OreoExtensionGenerator
         public string WriteType = "";
         public string ReadMethod = "";
         public string CastType = "";
+    }
+
+    /// <summary>
+    /// Why a [SaveField] could not be emitted. Empty <see cref="Kind"/> is a
+    /// plain unsupported type (OREO006); "struct" maps to OREO012 and
+    /// "dictionary" to OREO013 so authors get the precise offending type and
+    /// reason.
+    /// </summary>
+    private sealed class FieldEmitError
+    {
+        public string Kind = "";
+        public string TypeName = "";
+        public string Reason = "";
+
+        public static FieldEmitError Unsupported() => new FieldEmitError();
+
+        public static FieldEmitError Struct(string typeName, string reason) =>
+            new FieldEmitError { Kind = "struct", TypeName = typeName, Reason = reason };
+
+        public static FieldEmitError Dictionary(string typeName, string reason) =>
+            new FieldEmitError { Kind = "dictionary", TypeName = typeName, Reason = reason };
+    }
+
+    private static void ReportObjectFieldError(SourceProductionContext context, string extensionName, IFieldSymbol field, FieldEmitError? error)
+    {
+        var location = field.Locations.FirstOrDefault();
+        if (error != null && error.Kind == "struct")
+        {
+            context.ReportDiagnostic(Diagnostic.Create(ObjectExtensionUnsupportedStruct, location,
+                extensionName, field.Name, error.TypeName, error.Reason));
+        }
+        else if (error != null && error.Kind == "dictionary")
+        {
+            context.ReportDiagnostic(Diagnostic.Create(ObjectExtensionUnsupportedDictionary, location,
+                extensionName, field.Name, error.TypeName, error.Reason));
+        }
+        else
+        {
+            context.ReportDiagnostic(Diagnostic.Create(ObjectExtensionUnsupportedField, location,
+                extensionName, field.Name, field.Type.ToDisplayString()));
+        }
     }
 
     /// <summary>
@@ -356,40 +432,236 @@ public sealed partial class OreoExtensionGenerator
         return SaveValueReadExpression(codec, "reader");
     }
 
+    private static bool IsDictionaryType(ITypeSymbol type) =>
+        type is INamedTypeSymbol named && named.IsGenericType && named.TypeArguments.Length == 2
+        && named.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>";
+
     /// <summary>
-    /// Emits the full WriteFields/ReadFields statement lines (already indented
-    /// for the generated method body) for one [SaveField] member. Returns
-    /// false for unsupported shapes so the caller reports OREO006.
+    /// True for a struct the Round 64 generator attempts to flatten: any
+    /// non-enum, non-primitive struct that is not OreoRandom and does not come
+    /// from the core library. BCL structs (DateTime, Guid, decimal, TimeSpan,
+    /// ValueTuple, ...) therefore keep reporting OREO006 as before. Shape
+    /// problems (private/readonly fields, generics, ref-like, cycles, depth)
+    /// are diagnosed as OREO012 while emitting.
     /// </summary>
-    private static bool TryEmitObjectSaveField(IFieldSymbol field, out List<string> writeLines, out List<string> readLines)
+    private static bool IsFlattenableStructType(ITypeSymbol type)
+    {
+        if (type is not INamedTypeSymbol named)
+            return false;
+        if (named.TypeKind != TypeKind.Struct || named.SpecialType != SpecialType.None)
+            return false;
+        if (named.ToDisplayString() == "Oreo.Extensions.OreoRandom")
+            return false;
+        var assembly = named.ContainingAssembly;
+        if (assembly == null)
+            return false;
+        var systemObject = assembly.GetTypeByMetadataName("System.Object");
+        return systemObject == null;
+    }
+
+    /// <summary>
+    /// Classifies a type that is not accepted as a direct scalar value in a
+    /// composite position (collection element, dictionary value). Dictionaries
+    /// and structs get their specific diagnostics; everything else stays
+    /// OREO006.
+    /// </summary>
+    private static FieldEmitError ClassifyUnsupportedComposite(ITypeSymbol type, string rolePlural)
+    {
+        if (IsDictionaryType(type))
+        {
+            return FieldEmitError.Dictionary(type.ToDisplayString(),
+                "dictionaries are not supported as " + rolePlural + "; only as direct [SaveField] values or fields of a flattened struct");
+        }
+        if (IsFlattenableStructType(type))
+        {
+            return FieldEmitError.Struct(type.ToDisplayString(),
+                "structs are not supported as " + rolePlural + "; only scalar/enum/OreoRandom/string values are supported");
+        }
+        return FieldEmitError.Unsupported();
+    }
+
+    /// <summary>
+    /// Emits the full WriteFields/ReadFields statement lines for one
+    /// [SaveField] member. Returns false with a diagnostic classification in
+    /// <paramref name="error"/> for unsupported shapes; no lines are used by
+    /// the caller in that case.
+    /// </summary>
+    private static bool TryEmitObjectSaveField(IFieldSymbol field, out List<string> writeLines, out List<string> readLines, out FieldEmitError? error)
     {
         writeLines = new List<string>();
         readLines = new List<string>();
-        var type = field.Type;
-        var target = "this." + field.Name;
-        var name = field.Name;
+        return TryEmitTypedValue(field.Type, "this." + field.Name, field.Name, FieldIndent1, 0, writeLines, readLines, out error);
+    }
+
+    /// <summary>Orders flattened struct fields deterministically: source declaration order (file path ordinal, then span start) or metadata order.</summary>
+    private static List<IFieldSymbol> OrderFlattenedStructFields(List<IFieldSymbol> fields)
+    {
+        if (fields.Count <= 1)
+            return fields;
+        var locations = new Location?[fields.Count];
+        for (var i = 0; i < fields.Count; i++)
+        {
+            locations[i] = fields[i].Locations.FirstOrDefault(location => location.IsInSource);
+            if (locations[i] == null)
+                return fields;
+        }
+        var order = new List<(int Index, string File, int Start)>(fields.Count);
+        for (var i = 0; i < fields.Count; i++)
+        {
+            var location = locations[i]!;
+            order.Add((i, location.SourceTree?.FilePath ?? "", location.SourceSpan.Start));
+        }
+        order.Sort((left, right) =>
+        {
+            var byFile = string.CompareOrdinal(left.File, right.File);
+            if (byFile != 0) return byFile;
+            var byStart = left.Start.CompareTo(right.Start);
+            return byStart != 0 ? byStart : left.Index.CompareTo(right.Index);
+        });
+        var result = new List<IFieldSymbol>(fields.Count);
+        foreach (var item in order)
+            result.Add(fields[item.Index]);
+        return result;
+    }
+
+    /// <summary>
+    /// Flattens one custom struct field in declaration order without any
+    /// envelope. Each child is emitted at the same indentation as the struct
+    /// field itself; nullable/collection/dictionary children open their own
+    /// brace scope, so their fixed local names never collide across siblings.
+    /// </summary>
+    private static bool TryEmitFlattenedStruct(INamedTypeSymbol structType, string target, string path, string indent, int structDepth,
+        List<string> writeLines, List<string> readLines, out FieldEmitError? error)
+    {
+        error = null;
+        var display = structType.ToDisplayString();
+        if (structType.IsRefLikeType)
+        {
+            error = FieldEmitError.Struct(display, "ref-like (ref struct) types cannot be saved fields");
+            return false;
+        }
+        if (structType.IsGenericType)
+        {
+            error = FieldEmitError.Struct(display, "generic structs are not supported; declare a non-generic struct");
+            return false;
+        }
+        if (structDepth + 1 > MaxFlattenedStructDepth)
+        {
+            error = FieldEmitError.Struct(display, "struct nesting exceeds the supported limit of " + MaxFlattenedStructDepth + " levels");
+            return false;
+        }
+        var instanceFields = new List<IFieldSymbol>();
+        foreach (var member in structType.GetMembers())
+        {
+            if (member is IFieldSymbol candidate && !candidate.IsStatic && !candidate.IsConst)
+                instanceFields.Add(candidate);
+        }
+        foreach (var member in instanceFields)
+        {
+            if (member.IsImplicitlyDeclared)
+            {
+                error = FieldEmitError.Struct(display, "contains compiler-generated field '" + member.Name
+                    + "' (auto-properties, events and other synthesized fields are not flattened; declare public fields)");
+                return false;
+            }
+            if (member.DeclaredAccessibility != Accessibility.Public)
+            {
+                error = FieldEmitError.Struct(display, "field '" + member.Name
+                    + "' is not public; only public mutable instance fields can be flattened");
+                return false;
+            }
+            if (member.IsReadOnly)
+            {
+                error = FieldEmitError.Struct(display, "field '" + member.Name
+                    + "' is readonly; only mutable public instance fields can be flattened");
+                return false;
+            }
+            if (member.IsFixedSizeBuffer || member.RefKind != RefKind.None)
+            {
+                error = FieldEmitError.Struct(display, "field '" + member.Name
+                    + "' is a fixed-size buffer or ref field, which is not supported");
+                return false;
+            }
+        }
+        if (instanceFields.Count == 0)
+        {
+            error = FieldEmitError.Struct(display, "it has no public mutable instance fields to flatten");
+            return false;
+        }
+        var ordered = OrderFlattenedStructFields(instanceFields);
+        foreach (var member in ordered)
+        {
+            var childTarget = target + "." + member.Name;
+            var childPath = path + "." + member.Name;
+            if (!TryEmitTypedValue(member.Type, childTarget, childPath, indent, structDepth + 1, writeLines, readLines, out var childError))
+            {
+                string reason;
+                if (childError == null || (childError.Kind != "struct" && childError.Kind != "dictionary"))
+                {
+                    reason = "field '" + member.Name + "' has unsupported type '" + member.Type.ToDisplayString() + "'";
+                }
+                else
+                {
+                    reason = "field '" + member.Name + "' uses " + childError.Kind + " '" + childError.TypeName + "': " + childError.Reason;
+                }
+                error = FieldEmitError.Struct(display, reason);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Emits one value shape at <paramref name="target"/> / <paramref name="path"/>
+    /// using <paramref name="indent"/> as the base indentation. Handles
+    /// nullable values, one-dimensional arrays/List&lt;T&gt;, dictionaries,
+    /// flattened custom structs and single scalar/string/enum/OreoRandom
+    /// values.
+    /// </summary>
+    private static bool TryEmitTypedValue(ITypeSymbol type, string target, string path, string indent, int structDepth,
+        List<string> writeLines, List<string> readLines, out FieldEmitError? error)
+    {
+        error = null;
+        var i1 = indent + "    ";
+        var i2 = i1 + "    ";
+        var i3 = i2 + "    ";
+        var i4 = i3 + "    ";
 
         // Nullable<T> of a primitive, enum or OreoRandom: presence byte + value.
         if (type is INamedTypeSymbol nullable && nullable.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
         {
             var inner = nullable.TypeArguments[0];
             if (!inner.IsValueType || inner.TypeKind == TypeKind.Enum && inner.SpecialType != SpecialType.None)
+            {
+                error = FieldEmitError.Unsupported();
                 return false;
+            }
             if (!TryGetSaveValueCodec(inner, out var innerCodec) || innerCodec.Kind == SaveValueKind.String)
+            {
+                if (IsFlattenableStructType(inner))
+                {
+                    error = FieldEmitError.Struct(inner.ToDisplayString(),
+                        "nullable custom structs are not supported; flattening requires a non-nullable direct struct field");
+                }
+                else
+                {
+                    error = FieldEmitError.Unsupported();
+                }
                 return false;
-            writeLines.Add(FieldIndent1 + "{");
-            writeLines.Add(FieldIndent2 + "var __nullable = " + target + ";");
-            writeLines.Add(FieldIndent2 + "writer.Write(__nullable.HasValue ? (byte)1 : (byte)0);");
-            writeLines.Add(FieldIndent2 + "if (__nullable.HasValue)");
-            writeLines.Add(SaveValueWriteLine(innerCodec, "__nullable.Value", FieldIndent3));
-            writeLines.Add(FieldIndent1 + "}");
-            readLines.Add(FieldIndent1 + "{");
-            readLines.Add(FieldIndent2 + "var __present = global::Oreo.Extensions.OreoObjectFieldCodec.ReadPresence(reader, \"" + name + "\");");
-            readLines.Add(FieldIndent2 + "if (__present)");
-            readLines.Add(FieldIndent3 + target + " = " + SaveValueReadExpression(innerCodec, "reader") + ";");
-            readLines.Add(FieldIndent2 + "else");
-            readLines.Add(FieldIndent3 + target + " = null;");
-            readLines.Add(FieldIndent1 + "}");
+            }
+            writeLines.Add(indent + "{");
+            writeLines.Add(i1 + "var __nullable = " + target + ";");
+            writeLines.Add(i1 + "writer.Write(__nullable.HasValue ? (byte)1 : (byte)0);");
+            writeLines.Add(i1 + "if (__nullable.HasValue)");
+            writeLines.Add(SaveValueWriteLine(innerCodec, "__nullable.Value", i2));
+            writeLines.Add(indent + "}");
+            readLines.Add(indent + "{");
+            readLines.Add(i1 + "var __present = global::Oreo.Extensions.OreoObjectFieldCodec.ReadPresence(reader, \"" + path + "\");");
+            readLines.Add(i1 + "if (__present)");
+            readLines.Add(i2 + target + " = " + SaveValueReadExpression(innerCodec, "reader") + ";");
+            readLines.Add(i1 + "else");
+            readLines.Add(i2 + target + " = null;");
+            readLines.Add(indent + "}");
             return true;
         }
 
@@ -399,7 +671,10 @@ public sealed partial class OreoExtensionGenerator
         if (type is IArrayTypeSymbol arrayType)
         {
             if (arrayType.Rank != 1)
+            {
+                error = FieldEmitError.Unsupported();
                 return false;
+            }
             elementType = arrayType.ElementType;
         }
         else if (type is INamedTypeSymbol named && named.IsGenericType && named.TypeArguments.Length == 1
@@ -411,44 +686,140 @@ public sealed partial class OreoExtensionGenerator
         if (elementType != null)
         {
             if (!elementType.IsValueType && elementType.SpecialType != SpecialType.System_String)
+            {
+                error = ClassifyUnsupportedComposite(elementType, "collection elements");
                 return false;
+            }
             if (!TryGetSaveValueCodec(elementType, out var elementCodec))
+            {
+                error = ClassifyUnsupportedComposite(elementType, "collection elements");
                 return false;
+            }
             var countMember = isList ? "Count" : "Length";
             var elementTypeName = elementType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-            writeLines.Add(FieldIndent1 + "{");
-            writeLines.Add(FieldIndent2 + "var __collection = " + target + ";");
-            writeLines.Add(FieldIndent2 + "global::Oreo.Extensions.OreoObjectFieldCodec.WriteCollectionCount(writer, __collection == null ? -1 : __collection." + countMember + ", \"" + name + "\");");
-            writeLines.Add(FieldIndent2 + "if (__collection != null)");
-            writeLines.Add(FieldIndent2 + "{");
-            writeLines.Add(FieldIndent3 + "for (int __i = 0; __i < __collection." + countMember + "; __i++)");
-            writeLines.Add(SaveCollectionElementWrite(elementCodec, "__collection[__i]", name, FieldIndent4));
-            writeLines.Add(FieldIndent2 + "}");
-            writeLines.Add(FieldIndent1 + "}");
-            readLines.Add(FieldIndent1 + "{");
-            readLines.Add(FieldIndent2 + "var __count = global::Oreo.Extensions.OreoObjectFieldCodec.ReadCollectionCount(reader, \"" + name + "\");");
-            readLines.Add(FieldIndent2 + "if (__count < 0)");
-            readLines.Add(FieldIndent3 + target + " = null!;");
-            readLines.Add(FieldIndent2 + "else");
-            readLines.Add(FieldIndent2 + "{");
-            readLines.Add(FieldIndent3 + "var __values = new " + elementTypeName + "[__count];");
-            readLines.Add(FieldIndent3 + "for (int __i = 0; __i < __count; __i++)");
-            readLines.Add(FieldIndent4 + "__values[__i] = " + SaveCollectionElementRead(elementCodec, name) + ";");
+            writeLines.Add(indent + "{");
+            writeLines.Add(i1 + "var __collection = " + target + ";");
+            writeLines.Add(i1 + "global::Oreo.Extensions.OreoObjectFieldCodec.WriteCollectionCount(writer, __collection == null ? -1 : __collection." + countMember + ", \"" + path + "\");");
+            writeLines.Add(i1 + "if (__collection != null)");
+            writeLines.Add(i1 + "{");
+            writeLines.Add(i2 + "for (int __i = 0; __i < __collection." + countMember + "; __i++)");
+            writeLines.Add(SaveCollectionElementWrite(elementCodec, "__collection[__i]", path, i3));
+            writeLines.Add(i1 + "}");
+            writeLines.Add(indent + "}");
+            readLines.Add(indent + "{");
+            readLines.Add(i1 + "var __count = global::Oreo.Extensions.OreoObjectFieldCodec.ReadCollectionCount(reader, \"" + path + "\");");
+            readLines.Add(i1 + "if (__count < 0)");
+            readLines.Add(i2 + target + " = null!;");
+            readLines.Add(i1 + "else");
+            readLines.Add(i1 + "{");
+            readLines.Add(i2 + "var __values = new " + elementTypeName + "[__count];");
+            readLines.Add(i2 + "for (int __i = 0; __i < __count; __i++)");
+            readLines.Add(i3 + "__values[__i] = " + SaveCollectionElementRead(elementCodec, path) + ";");
             if (isList)
-                readLines.Add(FieldIndent3 + target + " = new global::System.Collections.Generic.List<" + elementTypeName + ">(__values);");
+                readLines.Add(i2 + target + " = new global::System.Collections.Generic.List<" + elementTypeName + ">(__values);");
             else
-                readLines.Add(FieldIndent3 + target + " = __values;");
-            readLines.Add(FieldIndent2 + "}");
-            readLines.Add(FieldIndent1 + "}");
+                readLines.Add(i2 + target + " = __values;");
+            readLines.Add(i1 + "}");
+            readLines.Add(indent + "}");
             return true;
         }
+
+        // Round 64: Dictionary<string,T> / Dictionary<int,T>, sorted by key.
+        if (IsDictionaryType(type) && type is INamedTypeSymbol dictionaryType)
+        {
+            var keyType = dictionaryType.TypeArguments[0];
+            var valueType = dictionaryType.TypeArguments[1];
+            var dictDisplay = type.ToDisplayString();
+            var isStringKey = keyType.SpecialType == SpecialType.System_String;
+            var isIntKey = keyType.SpecialType == SpecialType.System_Int32;
+            if (!isStringKey && !isIntKey)
+            {
+                error = FieldEmitError.Dictionary(dictDisplay,
+                    "key type '" + keyType.ToDisplayString() + "' is not supported; the key must be string or int");
+                return false;
+            }
+            if (!TryGetSaveValueCodec(valueType, out var valueCodec))
+            {
+                var composite = ClassifyUnsupportedComposite(valueType, "dictionary values");
+                var detail = composite.Kind == ""
+                    ? "value type '" + valueType.ToDisplayString() + "' is not supported; values must be scalar/enum/OreoRandom/string"
+                    : "value type '" + valueType.ToDisplayString() + "': " + composite.Reason;
+                error = FieldEmitError.Dictionary(dictDisplay, detail);
+                return false;
+            }
+            var keyKeyword = isStringKey ? "string" : "int";
+            var valueTypeName = valueType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+            var dictTypeName = "global::System.Collections.Generic.Dictionary<" + keyKeyword + ", " + valueTypeName + ">";
+
+            writeLines.Add(indent + "{");
+            writeLines.Add(i1 + "var __dict = " + target + ";");
+            writeLines.Add(i1 + "global::Oreo.Extensions.OreoObjectFieldCodec.WriteCollectionCount(writer, __dict == null ? -1 : __dict.Count, \"" + path + "\");");
+            writeLines.Add(i1 + "if (__dict != null)");
+            writeLines.Add(i1 + "{");
+            writeLines.Add(i2 + "var __keys = new " + keyKeyword + "[__dict.Count];");
+            writeLines.Add(i2 + "var __keyIndex = 0;");
+            writeLines.Add(i2 + "foreach (var __eachKey in __dict.Keys)");
+            writeLines.Add(i3 + "__keys[__keyIndex++] = __eachKey;");
+            if (isStringKey)
+                writeLines.Add(i2 + "global::System.Array.Sort(__keys, global::System.StringComparer.Ordinal);");
+            else
+                writeLines.Add(i2 + "global::System.Array.Sort(__keys);");
+            writeLines.Add(i2 + "for (int __i = 0; __i < __keys.Length; __i++)");
+            writeLines.Add(i2 + "{");
+            writeLines.Add(i3 + "var __key = __keys[__i];");
+            if (isStringKey)
+                writeLines.Add(i3 + "global::Oreo.Extensions.OreoObjectFieldCodec.WriteCollectionString(writer, __key, \"" + path + "\", __i);");
+            else
+                writeLines.Add(i3 + "writer.Write(__key);");
+            if (valueCodec.Kind == SaveValueKind.String)
+                writeLines.Add(i3 + "global::Oreo.Extensions.OreoObjectFieldCodec.WriteCollectionString(writer, __dict[__key], \"" + path + "\", __i);");
+            else
+                writeLines.Add(SaveValueWriteLine(valueCodec, "__dict[__key]", i3));
+            writeLines.Add(i2 + "}");
+            writeLines.Add(i1 + "}");
+            writeLines.Add(indent + "}");
+
+            readLines.Add(indent + "{");
+            readLines.Add(i1 + "var __count = global::Oreo.Extensions.OreoObjectFieldCodec.ReadCollectionCount(reader, \"" + path + "\");");
+            readLines.Add(i1 + "if (__count < 0)");
+            readLines.Add(i2 + target + " = null!;");
+            readLines.Add(i1 + "else");
+            readLines.Add(i1 + "{");
+            readLines.Add(i2 + "var __dict = new " + dictTypeName + "(__count);");
+            readLines.Add(i2 + (isStringKey ? "string? __prevKey = null;" : "int? __prevKey = null;"));
+            readLines.Add(i2 + "for (int __i = 0; __i < __count; __i++)");
+            readLines.Add(i2 + "{");
+            if (isStringKey)
+                readLines.Add(i3 + "var __key = global::Oreo.Extensions.OreoObjectFieldCodec.ReadCollectionString(reader, \"" + path + "\", __i);");
+            else
+                readLines.Add(i3 + "var __key = reader.ReadInt32();");
+            readLines.Add(i3 + "global::Oreo.Extensions.OreoObjectFieldCodec.ValidateDictionaryKeyOrder(\"" + path + "\", __i, __prevKey, __key);");
+            if (valueCodec.Kind == SaveValueKind.String)
+                readLines.Add(i3 + "var __value = global::Oreo.Extensions.OreoObjectFieldCodec.ReadCollectionString(reader, \"" + path + "\", __i);");
+            else
+                readLines.Add(i3 + "var __value = " + SaveValueReadExpression(valueCodec, "reader") + ";");
+            readLines.Add(i3 + "__dict.Add(__key, __value);");
+            readLines.Add(i3 + "__prevKey = __key;");
+            readLines.Add(i2 + "}");
+            readLines.Add(i2 + target + " = __dict;");
+            readLines.Add(i1 + "}");
+            readLines.Add(indent + "}");
+            return true;
+        }
+
+        // Round 64: custom struct flattened in declaration order.
+        if (IsFlattenableStructType(type) && type is INamedTypeSymbol structType)
+            return TryEmitFlattenedStruct(structType, target, path, indent, structDepth, writeLines, readLines, out error);
 
         // Single scalar/string/enum/OreoRandom value: identical statements to
         // the Round 55 generator for the old shapes.
         if (!TryGetSaveValueCodec(type, out var codec))
+        {
+            error = FieldEmitError.Unsupported();
             return false;
-        writeLines.Add(SaveValueWriteLine(codec, target, FieldIndent1));
-        readLines.Add(FieldIndent1 + target + " = " + SaveValueReadExpression(codec, "reader") + ";");
+        }
+        writeLines.Add(SaveValueWriteLine(codec, target, indent));
+        readLines.Add(indent + target + " = " + SaveValueReadExpression(codec, "reader") + ";");
         return true;
     }
 
@@ -513,7 +884,7 @@ public sealed partial class OreoExtensionGenerator
                     // registering an extension with an unsupported field type.
                     var unsupported = type.GetMembers().OfType<IFieldSymbol>()
                         .Where(f => !f.IsStatic && f.GetAttributes().Any(a => SymbolEqualityComparer.Default.Equals(a.AttributeClass, saveAttr)))
-                        .Any(f => f.IsReadOnly || f.IsConst || !TryEmitObjectSaveField(f, out _, out _));
+                    .Any(f => f.IsReadOnly || f.IsConst || !TryEmitObjectSaveField(f, out _, out _, out _));
                     if (unsupported)
                         continue;
                 }

@@ -93,3 +93,39 @@ public sealed partial class ProbeAdvancedExt
     [OreoIni("ConstTags", Default = new[] { "red", "blue" })] public string[] ConstTags { get; init; } = new string[0];
     [OreoIni("ConstEmpty", Default = new int[0])] public int[] ConstEmpty { get; init; } = new int[0];
 }
+
+/// <summary>
+/// Round 64 probe-only extension for QA F4: array-literal Defaults at the
+/// MaxCollectionItems=64 boundary and string[] literal items that must match
+/// the raw-string default grammar (canonical trimmed items; internal spaces,
+/// case and UTF-8 preserved). The invalid counterparts (65 literal elements,
+/// empty/whitespace-only/untrimmed/comma literal items) are compile-time
+/// OREO009 diagnostics covered by the negative generator project, so they
+/// cannot exist in this compiled probe.
+/// </summary>
+[OreoTypeExtension(Owner = ObjectCategory.Techno)]
+public sealed partial class ProbeLiteralDefaultsExt
+{
+    [OreoIni("ConstMaxInts", Default = new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64 })]
+    public int[] ConstMaxInts { get; init; } = new int[0];
+
+    [OreoIni("ConstMaxTags", Default = new[] { "t01", "t02", "t03", "t04", "t05", "t06", "t07", "t08", "t09", "t10", "t11", "t12", "t13", "t14", "t15", "t16", "t17", "t18", "t19", "t20", "t21", "t22", "t23", "t24", "t25", "t26", "t27", "t28", "t29", "t30", "t31", "t32", "t33", "t34", "t35", "t36", "t37", "t38", "t39", "t40", "t41", "t42", "t43", "t44", "t45", "t46", "t47", "t48", "t49", "t50", "t51", "t52", "t53", "t54", "t55", "t56", "t57", "t58", "t59", "t60", "t61", "t62", "t63", "t64" })]
+    public string[] ConstMaxTags { get; init; } = new string[0];
+
+    // Same 64 items as ConstMaxTags written as a raw-string default: the
+    // generator splits on ',' and trims each item, so both defaults must
+    // produce identical arrays at runtime.
+    [OreoIni("RawMaxTags", Default = "t01, t02, t03, t04, t05, t06, t07, t08, t09, t10, t11, t12, t13, t14, t15, t16, t17, t18, t19, t20, t21, t22, t23, t24, t25, t26, t27, t28, t29, t30, t31, t32, t33, t34, t35, t36, t37, t38, t39, t40, t41, t42, t43, t44, t45, t46, t47, t48, t49, t50, t51, t52, t53, t54, t55, t56, t57, t58, t59, t60, t61, t62, t63, t64")]
+    public string[] RawMaxTags { get; init; } = new string[0];
+
+    [OreoIni("ConstMixedTags", Default = new[] { "red blue", "Δ", "MiXeD" })]
+    public string[] ConstMixedTags { get; init; } = new string[0];
+
+    // Raw-string default whose items carry surrounding whitespace: split(',')
+    // + Trim() yields exactly the same canonical items as ConstMixedTags.
+    [OreoIni("RawMixedTags", Default = " red blue , Δ , MiXeD ")]
+    public string[] RawMixedTags { get; init; } = new string[0];
+
+    [OreoIni("ConstSingleTag", Default = new[] { "solo" })] public string[] ConstSingleTag { get; init; } = new string[0];
+    [OreoIni("ConstEmptyTags", Default = new string[0])] public string[] ConstEmptyTags { get; init; } = new string[0];
+}

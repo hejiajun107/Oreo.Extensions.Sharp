@@ -30,7 +30,12 @@ param(
 # Round 63 keeps the same flow and adds the two env-gated real-engine
 # ObjectExtAdvanced sections (NativeAOT writes parity/state baselines; CoreCLR
 # compares its per-tick bundle and final state byte-for-byte against them).
-# Audit files are written under artifacts/testflow-r63/engine-runs/<RunId>/ by default.
+# Round 64 keeps the same single-build flow and the same 34 sections. The three
+# new D6 manifest-integrity tests are ordinary core tests (they run inside the
+# Pack.All filter and the full suite); the existing env-gated NativeAOT chain
+# section (OREO_EXT_TEST_CHAIN_NATIVE) now also asserts one-way runtime shutdown.
+# No new section or environment variable is needed for Round 64.
+# Audit files are written under artifacts/testflow-r64/engine-runs/<RunId>/ by default.
 # The full suite output is also copied to artifacts/engine-full-test.log for
 # compatibility with earlier rounds.
 #
@@ -48,7 +53,7 @@ $KnownBaselineFailures = 11
 $RustMinStack = '16777216'
 $env:RUST_MIN_STACK = $RustMinStack
 
-if ([string]::IsNullOrWhiteSpace($AuditDir)) { $AuditDir = Join-Path $artifacts 'testflow-r63\engine-runs' }
+if ([string]::IsNullOrWhiteSpace($AuditDir)) { $AuditDir = Join-Path $artifacts 'testflow-r64\engine-runs' }
 elseif (-not [System.IO.Path]::IsPathRooted($AuditDir)) { $AuditDir = Join-Path $root $AuditDir }
 if ([string]::IsNullOrWhiteSpace($RunId)) { $RunId = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + $PID }
 $runDir = Join-Path $AuditDir $RunId
@@ -59,7 +64,7 @@ $script:Clock = [System.Diagnostics.Stopwatch]::StartNew()
 $script:SectionResults = New-Object System.Collections.Generic.List[object]
 $script:Audit = [ordered]@{
     script               = 'test-engine.ps1'
-    round                = 63
+    round                = 64
     runId                = $RunId
     fullRequested        = [bool]$Full
     auditDir             = $runDir
@@ -173,7 +178,7 @@ function Write-RunArtifacts {
     $jsonPath = Join-Path $runDir 'run.json'
     try { ($script:Audit | ConvertTo-Json -Depth 10) | Set-Content -LiteralPath $jsonPath -Encoding UTF8 } catch { Write-Host ("[audit] WARNING could not write run.json: " + $_.Exception.Message) }
     $lines = New-Object System.Collections.Generic.List[string]
-    $lines.Add('test-engine.ps1 (Round 63 direct-binary flow; Round 62 single-build design) - audit summary')
+    $lines.Add('test-engine.ps1 (Round 64 direct-binary flow; Round 62 single-build design) - audit summary')
     $lines.Add(("run id   : {0}" -f $RunId))
     $lines.Add(("started  : {0}" -f $script:Audit.started))
     $lines.Add(("finished : {0}" -f $script:Audit.finished))
@@ -338,7 +343,7 @@ try {
     $script:Audit.treeStart = Get-TreeStamp
     try { $script:Audit.cargoVersion = ((@(& cargo --version 2>$null)) -join ' ').Trim() } catch { }
     try { $script:Audit.rustcVersion = ((@(& rustc --version 2>$null)) -join ' ').Trim() } catch { }
-    Write-Host ("=== test-engine.ps1 (Round 63 direct-binary flow) run {0} ===" -f $RunId)
+    Write-Host ("=== test-engine.ps1 (Round 64 direct-binary flow) run {0} ===" -f $RunId)
     Write-Host ("[audit] dir: {0}" -f $runDir)
     Write-Host ("[tool] {0} / {1}; RUST_MIN_STACK={2}; Full={3}" -f $script:Audit.cargoVersion, $script:Audit.rustcVersion, $RustMinStack, [bool]$Full)
     if ($script:Audit.treeStart.oreoStatus) { Write-Host ("[tree] Oreo is dirty at run start (snapshot still valid if it stays unchanged during the run):`n{0}" -f $script:Audit.treeStart.oreoStatus) }
@@ -478,13 +483,16 @@ try {
     # classes across real Techno/Anim/Bullet objects). NativeAOT writes the
     # per-tick [u64 len][state] parity bundle and final canonical OEXT state;
     # CoreCLR must match both byte-for-byte. Each backend runs in its own
-    # process (the runtime store is process-global).
+    # process (the runtime store is process-global). Round 64 keeps the same
+    # two sections/tests, but section 39b must compare against the R64-rebuilt
+    # CoreCLR/SDK/generator closure (artifacts\objext-r64\coreclr, staged by
+    # artifacts\objext-r64\stage-coreclr.ps1); the R63 stage is historical.
     $objextAdvNative = Join-Path $root 'extensions\samples\Pack.ObjectExtAdvanced\bin\Release\net10.0\win-x64\publish\OreoPack.ObjectExtAdvanced.dll'
-    $objextAdvManifest = Join-Path $artifacts 'objext-real-r63\coreclr\manifest.json'
+    $objextAdvManifest = Join-Path $artifacts 'objext-r64\coreclr\manifest.json'
     foreach ($required in @($objextAdvNative, $objextAdvManifest)) {
-        if (-not (Test-Path -LiteralPath $required)) { throw ("missing Round 63 ObjectExtAdvanced artifact {0}; publish Pack.ObjectExtAdvanced / stage artifacts\objext-real-r63\coreclr first" -f $required) }
+        if (-not (Test-Path -LiteralPath $required)) { throw ("missing ObjectExtAdvanced real-engine artifact {0}; publish Pack.ObjectExtAdvanced (NativeAOT) and stage artifacts\objext-r64\coreclr first" -f $required) }
     }
-    $objextAdvDir = Join-Path $artifacts 'testflow-r63\objext-advanced'
+    $objextAdvDir = Join-Path $artifacts 'testflow-r64\objext-advanced'
     New-Item -ItemType Directory -Force -Path $objextAdvDir | Out-Null
     $objextAdvParityFile = Join-Path $objextAdvDir 'parity-native.bin'
     $objextAdvStateFile = Join-Path $objextAdvDir 'state-native.bin'

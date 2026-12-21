@@ -28,6 +28,13 @@
   Usage:
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\typed-ini-client-probe.ps1
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\typed-ini-client-probe.ps1 -Build
+  Round 64: the default -WorkDir is artifacts\typedini-r64\work-client. The
+  -ExpectedExeSha256 default below is the historical Round 62 pin; pass the
+  final reviewed Round 64 exe sha256 explicitly (for example
+  -ExpectedExeSha256 <sha256>) so a stale exe fails closed. The probe pack was
+  rebuilt for Round 64 from the updated SDK/generator; its register/value
+  contract (16 properties, 64 value assertions, 70 normalized lines) is
+  unchanged.
 #>
 [CmdletBinding()]
 param(
@@ -44,7 +51,7 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 if ([string]::IsNullOrEmpty($RepoRoot)) { $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
 if ([string]::IsNullOrEmpty($ExePath)) { $ExePath = Join-Path $RepoRoot 'Oreo\target\debug\vera20k.exe' }
-if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\typedini-expand-r62\work-client' }
+if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\typedini-r64\work-client' }
 if (-not [IO.Path]::IsPathRooted($WorkDir)) { $WorkDir = Join-Path (Get-Location).Path $WorkDir }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 if ($Ticks -lt 180) { throw '-Ticks must be at least 180 so the frame 180 summary is emitted' }

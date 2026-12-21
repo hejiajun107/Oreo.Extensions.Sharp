@@ -36,8 +36,8 @@ public sealed partial class AlphaThrowingExt
     public static bool ThrowOnConvert;
     /// <summary>When true OnOwnerChanged throws after incrementing OwnerChanges.</summary>
     public static bool ThrowOnOwnerChanged;
-    /// <summary>When true non-throwing update completions log through ctx.Log.</summary>
-    public static bool TraceEnabled;
+    /// <summary>When true non-throwing update completions log through ctx.Log. Round 64: opt-in OREO_OBJEXT_ADV_TRACE=1; default off.</summary>
+    public static bool TraceEnabled = Environment.GetEnvironmentVariable("OREO_OBJEXT_ADV_TRACE") == "1";
 
     public static void ResetKnobs()
     {

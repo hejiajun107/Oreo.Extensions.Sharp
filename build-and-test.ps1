@@ -53,7 +53,7 @@ foreach ($action in $apiSchema.actions) {
         throw "API schema action $id ($($action.name)) is not mirrored by OreoAction in generated Raw/Abi.g.cs"
     }
 }
-foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt', 'Pack.TypedIni', 'Pack.TypedIniClientProbe', 'Pack.ClientProbe', 'Pack.UiOverlay') {
+foreach ($p in 'Pack.All', 'Pack.Damage', 'Pack.Projectile', 'Pack.ActionProbe', 'Pack.FrameOnly', 'Pack.Scripts', 'Pack.TechnoOnly', 'Pack.TypeBindingOnly', 'Pack.ChainA', 'Pack.ChainB', 'Pack.Round47', 'Pack.TypedMatrix', 'Pack.ScriptsCategories', 'Pack.E2EProbe', 'Pack.ObjectExt', 'Pack.TypedIni', 'Pack.TypedIniClientProbe', 'Pack.ClientProbe', 'Pack.UiOverlay', 'Pack.ObjectExtStructured', 'Pack.ObjectExtAdvanced') {
     $proj = Join-Path $root "extensions\samples\$p"
     Push-Location $proj
     dotnet publish -c Release -r win-x64 --nologo
@@ -258,6 +258,9 @@ if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ClientProbe build failed' }
 $packCoreClrUiOverlayProj = Join-Path $root 'extensions\samples\Pack.CoreClr.UiOverlay\Pack.CoreClr.UiOverlay.csproj'
 dotnet build $packCoreClrUiOverlayProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.UiOverlay build failed' }
+$packCoreClrObjectExtStructuredProj = Join-Path $root 'extensions\samples\Pack.CoreClr.ObjectExtStructured\Pack.CoreClr.ObjectExtStructured.csproj'
+dotnet build $packCoreClrObjectExtStructuredProj -c Release --nologo | Out-Host
+if ($LASTEXITCODE -ne 0) { throw 'Pack.CoreClr.ObjectExtStructured build failed' }
 $hostProj = Join-Path $root 'extensions\samples\CoreClrHost\CoreClrHost.csproj'
 dotnet build $hostProj -c Release --nologo | Out-Host
 if ($LASTEXITCODE -ne 0) { throw 'CoreClrHost build failed' }

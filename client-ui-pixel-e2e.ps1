@@ -62,8 +62,8 @@ param(
     [string]$ExePath = '',
     [string]$Ra2Dir = 'I:\Oreo-CnCNet-V2-Fix2-Full-Win64\Oreo\Game\Data',
     [string]$PackDll = '',
-    [string]$ExpectedPackSha256 = 'd9e72c4c13f0e5db46c10d72c1855a31cdb56cc168e1b503a2c693e688667faf',
-    [string]$ExpectedExeSha256 = '1832bd136614b61c0423da7ad8127e99d3f4f959c6b8b1e1b9180a8c68444a5c',
+    [string]$ExpectedPackSha256 = '2fd2611d3ce843707187e8fe4b03af47542a0a0d742cf97a96ecd0aff6151aed',
+    [string]$ExpectedExeSha256 = 'ee5a38aaa6e39decc12a0e86d22d632b5d67c73b4b4dd73578e95f9450d664f2',
     [int]$Ticks = 180,
     [int[]]$StaticFrames = @(20, 21, 22, 79, 80),
     [int[]]$InputFrames = @(20, 21, 45, 46, 79, 80),
@@ -495,7 +495,7 @@ function Assert-AuxTrace($Evidence, [string]$Kind) {
 function Initialize-PlayerDir([string]$Dir) {
     New-Item -ItemType Directory -Force -Path $Dir | Out-Null
     Write-TextFile (Join-Path $Dir 'config.toml') $configText
-    Write-TextFile (Join-Path $Dir 'VERA.INI') "[Intro]`r`nPlay=no`r`n"
+    Write-TextFile (Join-Path $Dir 'VERA.INI') "[Intro]`r`nPlay=no`r`n[VERA]`r`nGameResolution=2560x1440`r`n"
     Write-TextFile (Join-Path $Dir 'spawn.ini') $spawnIni
     Copy-Item -LiteralPath $mapSource -Destination (Join-Path $Dir 'spawnmap.map') -Force
 }

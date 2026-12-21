@@ -29,8 +29,8 @@ public sealed partial class BulletTrailExt
     public static bool ThrowOnDetonate;
     /// <summary>Harness knob: throw from OnBulletRemove after mutating state.</summary>
     public static bool ThrowOnRemove;
-    /// <summary>Harness knob: log updates/detonation/removal through ctx.Log.</summary>
-    public static bool TraceEnabled;
+    /// <summary>Harness knob: log updates/detonation/removal through ctx.Log. Round 64: opt-in OREO_OBJEXT_ADV_TRACE=1; default off.</summary>
+    public static bool TraceEnabled = Environment.GetEnvironmentVariable("OREO_OBJEXT_ADV_TRACE") == "1";
 
     public static void ResetKnobs()
     {

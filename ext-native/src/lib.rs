@@ -36,6 +36,7 @@
 
 use std::ffi::{c_char, c_void, CStr, CString};
 use std::path::Path;
+use std::cell::Cell;
 
 
 
@@ -193,6 +194,10 @@ pub struct LoadedRuntime {
     dispatch: DispatchFn,
     save_state: SaveStateFn,
     load_state: LoadStateFn,
+    /// Round 64 (D6): `oreo_ext_shutdown` is invoked at most once — either by
+    /// an explicit [`LoadedRuntime::shutdown`] call or by `Drop` (whichever
+    /// comes first), while the dynamic library is still mapped.
+    shutdown_called: Cell<bool>,
 }
 
 unsafe impl Send for LoadedRuntime {}
@@ -338,6 +343,7 @@ impl LoadedRuntime {
             dispatch,
             save_state,
             load_state,
+            shutdown_called: Cell::new(false),
         })
     }
 
@@ -380,6 +386,7 @@ impl LoadedRuntime {
     }
 
     pub fn shutdown(&self) -> i32 {
+        self.shutdown_called.set(true);
         unsafe { (self.shutdown)() }
     }
 
@@ -415,6 +422,20 @@ impl LoadedRuntime {
     /// Keeps the dynamic library alive; expose it for callers that need it.
     pub fn library(&self) -> &DynamicLibrary {
         &self.lib
+    }
+}
+
+/// Round 64 (D6): a runtime dropped without an explicit
+/// [`LoadedRuntime::shutdown`] call still receives its `oreo_ext_shutdown`
+/// export once before the library is released. An explicit call is never
+/// repeated by `Drop` (older runtimes may not be idempotent). Failures are
+/// ignored here because `Drop` cannot report a status; callers that care use
+/// the explicit method.
+impl Drop for LoadedRuntime {
+    fn drop(&mut self) {
+        if !self.shutdown_called.replace(true) {
+            let _ = unsafe { (self.shutdown)() };
+        }
     }
 }
 

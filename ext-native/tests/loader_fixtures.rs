@@ -66,11 +66,6 @@ pub extern "C" fn oreo_ext_initialize(
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn oreo_ext_shutdown() -> i32 {
-    0
-}
-
-#[unsafe(no_mangle)]
 pub extern "C" fn oreo_ext_dispatch(_call: *mut c_void) -> i32 {
     0
 }
@@ -82,6 +77,15 @@ pub extern "C" fn oreo_ext_save_state(_writer: *mut c_void) -> i32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn oreo_ext_load_state(_data: *const u8, _len: usize) -> i32 {
+    0
+}
+"#;
+
+/// Default shutdown export shared by the ordinary fixtures. The shutdown
+/// lifecycle test supplies its own `oreo_ext_shutdown` instead.
+const DEFAULT_SHUTDOWN: &str = r#"
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_shutdown() -> i32 {
     0
 }
 "#;
@@ -108,6 +112,10 @@ impl Drop for Fixture {
 }
 
 fn build_fixture(crate_name: &str, body: &str) -> Fixture {
+    build_fixture_with_shutdown(crate_name, body, true)
+}
+
+fn build_fixture_with_shutdown(crate_name: &str, body: &str, default_shutdown: bool) -> Fixture {
     let dir = std::env::temp_dir().join(format!(
         "oreo-ext-native-loader-{}-{crate_name}",
         std::process::id()
@@ -117,7 +125,12 @@ fn build_fixture(crate_name: &str, body: &str) -> Fixture {
     std::fs::create_dir_all(&dir).expect("create fixture directory");
     let source = dir.join(format!("{crate_name}.rs"));
     let library = dir.join(format!("{crate_name}{DLL_SUFFIX}"));
-    std::fs::write(&source, format!("{COMMON}\n{body}\n")).expect("write fixture source");
+    let source_text = if default_shutdown {
+        format!("{COMMON}\n{DEFAULT_SHUTDOWN}\n{body}\n")
+    } else {
+        format!("{COMMON}\n{body}\n")
+    };
+    std::fs::write(&source, source_text).expect("write fixture source");
     // Honor the toolchain cargo selected for this build; fall back to PATH.
     let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
     let output = Command::new(&rustc)
@@ -384,6 +397,97 @@ pub extern "C" fn oreo_ext_last_error() -> *const c_char {
     let mut host = OreoHostApi::new();
     assert_eq!(runtime.initialize(&mut host), 0);
     assert_eq!(runtime.shutdown(), 0);
+}
+
+/// Round 64 (D6): `Drop for LoadedRuntime` forwards the optional
+/// `oreo_ext_shutdown` export exactly once while the library is still mapped;
+/// an explicit `shutdown()` call is not repeated by the later drop. The
+/// fixture appends one byte to a marker file each time its shutdown export
+/// runs, so both paths are observable across the FFI boundary.
+#[test]
+fn drop_invokes_shutdown_once_and_explicit_shutdown_is_not_repeated() {
+    let marker = std::env::temp_dir().join(format!(
+        "oreo-ext-native-shutdown-marker-{}.txt",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_file(&marker);
+    let marker_literal = format!("{:?}", marker.to_string_lossy());
+    let body = [
+        r#"use std::io::Write;
+const SHUTDOWN_MARKER: &str = "#,
+        marker_literal.as_str(),
+        r#";
+static ID: &[u8] = b"fixture.shutdown\0";
+static VERSION: &[u8] = b"1.0.0\0";
+static DESCRIPTOR: Static<OreoRuntimeDescriptor> = Static(OreoRuntimeDescriptor {
+    abi_major: 1,
+    abi_minor: 0,
+    backend_kind: 2,
+    component_count: 0,
+    runtime_id: ID.as_ptr() as *const c_char,
+    runtime_version: VERSION.as_ptr() as *const c_char,
+    components: std::ptr::null(),
+    capabilities: 0x2,
+});
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_describe() -> *const OreoRuntimeDescriptor {
+    std::ptr::addr_of!(DESCRIPTOR.0)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_shutdown() -> i32 {
+    let mut file = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(SHUTDOWN_MARKER)
+        .expect("open shutdown marker");
+    file.write_all(b"x").expect("append shutdown marker");
+    0
+}
+"#,
+    ]
+    .concat();
+    let fixture = build_fixture_with_shutdown("oreo_fixture_shutdown_once", &body, false);
+
+    // Implicit Drop path: the runtime was never explicitly shut down.
+    let runtime = match unsafe { LoadedRuntime::load(fixture.library()) } {
+        Ok(runtime) => runtime,
+        Err(error) => panic!("shutdown fixture failed to load: {error}"),
+    };
+    drop(runtime);
+    let calls_after_implicit_drop = std::fs::read_to_string(&marker)
+        .expect("Drop must invoke oreo_ext_shutdown and write the marker")
+        .len();
+    assert_eq!(
+        calls_after_implicit_drop, 1,
+        "Drop invokes oreo_ext_shutdown exactly once"
+    );
+
+    // Explicit path: shutdown() runs the export once; the later Drop must not
+    // invoke it a second time.
+    std::fs::remove_file(&marker).expect("reset shutdown marker");
+    let runtime = match unsafe { LoadedRuntime::load(fixture.library()) } {
+        Ok(runtime) => runtime,
+        Err(error) => panic!("shutdown fixture reload failed: {error}"),
+    };
+    assert_eq!(runtime.shutdown(), 0);
+    assert_eq!(
+        std::fs::read_to_string(&marker)
+            .expect("explicit shutdown marker")
+            .len(),
+        1,
+        "explicit shutdown invokes oreo_ext_shutdown once"
+    );
+    drop(runtime);
+    assert_eq!(
+        std::fs::read_to_string(&marker)
+            .expect("marker after explicit shutdown + Drop")
+            .len(),
+        1,
+        "Drop must not repeat an explicit shutdown"
+    );
+    let _ = std::fs::remove_file(&marker);
 }
 
 /// Minor m2: the fixture directory (source, DLL and any PDB) is removed when

@@ -196,6 +196,13 @@ internal static unsafe class Program
         };
         _hostPtr = &host;
         _ctx = new ExtensionContext(_hostPtr);
+        // Round 64: explicit revalidation is safe before any registration: it
+        // only advances the managed counters and touches no descriptor/cache.
+        var preRegisterEpoch = OreoTypeExtensionRegistry.Epoch;
+        var preRegisterScenario = OreoTypeExtensionRegistry.ScenarioEpoch;
+        OreoTypeExtensionRegistry.RevalidateAll();
+        Equal(preRegisterEpoch + 1, OreoTypeExtensionRegistry.Epoch, "RevalidateAll before registration bumps Epoch once");
+        Equal(preRegisterScenario, OreoTypeExtensionRegistry.ScenarioEpoch, "RevalidateAll before registration leaves ScenarioEpoch unchanged");
         OreoTypeExtensionRegistry.Register<MyTechnoTypeExt>(
             ObjectCategory.Techno, "TypedIniDemo.MyTechnoTypeExt", "1.0.0", 1,
             new[] { "AuraCooldown", "AuraMask", "AuraMode", "AuraRange", "AuraScale", "AuraSeed", "AuraWeight", "Enabled", "Tag" });
@@ -210,6 +217,9 @@ internal static unsafe class Program
                 "OptionalD", "OptionalDefault", "OptionalF", "OptionalFlags", "OptionalFlagsDefault",
                 "OptionalL", "OptionalMode", "OptionalModeDefault", "OptionalU", "OptionalUL", "Tags", "TagsDefault",
             });
+        OreoTypeExtensionRegistry.Register<ProbeLiteralDefaultsExt>(
+            ObjectCategory.Techno, "TypedIniProbe.ProbeLiteralDefaultsExt", "1.0.0", 1,
+            new[] { "ConstEmptyTags", "ConstMaxInts", "ConstMaxTags", "ConstMixedTags", "ConstSingleTag", "RawMaxTags", "RawMixedTags" });
 
         Check("descriptor metadata is generated and registered", () =>
         {
@@ -912,6 +922,178 @@ internal static unsafe class Program
             var third = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash);
             Assert(!ReferenceEquals(second, third), "newer scenario re-reads again");
             Equal(99, third.AuraRange, "newer scenario reads the current value");
+        });
+
+        // ------------------------------------------------------------------
+        // Round 64: QA F4 array-literal default bounds/canonical items and
+        // explicit lazy revalidation (RevalidateAll) / per-type rules change.
+        // ------------------------------------------------------------------
+
+        Check("array-literal defaults enforce the 64-item bound and canonical trimmed string items", () =>
+        {
+            var hash = Hash("LITERAL-DEFAULTS");
+            var cfg = _ctx.TypeExt<ProbeLiteralDefaultsExt>(ObjectCategory.Techno, hash);
+            Equal(64, cfg.ConstMaxInts.Length, "ConstMaxInts 64-item literal default length");
+            Equal(string.Join(",", Enumerable.Range(1, 64)), JoinInts(cfg.ConstMaxInts), "ConstMaxInts literal values");
+            Equal(64, cfg.ConstMaxTags.Length, "ConstMaxTags 64-item literal default length");
+            Equal(string.Join("|", Enumerable.Range(1, 64).Select(i => "t" + i.ToString("00"))), JoinStrings(cfg.ConstMaxTags), "ConstMaxTags literal values");
+            Equal(64, cfg.RawMaxTags.Length, "RawMaxTags raw-string default length");
+            Equal(JoinStrings(cfg.ConstMaxTags), JoinStrings(cfg.RawMaxTags), "64-item literal and raw-string defaults are identical");
+            Equal("red blue|Δ|MiXeD", JoinStrings(cfg.ConstMixedTags), "ConstMixedTags keeps internal spaces, UTF-8 and case");
+            Equal(JoinStrings(cfg.ConstMixedTags), JoinStrings(cfg.RawMixedTags), "mixed literal default equals raw-string default after trimming");
+            Equal("solo", JoinStrings(cfg.ConstSingleTag), "ConstSingleTag single-item literal default");
+            Equal(0, cfg.ConstEmptyTags.Length, "ConstEmptyTags empty literal default");
+            var descriptor = OreoTypeExtensionRegistry.Describe<ProbeLiteralDefaultsExt>();
+            Assert(descriptor != null, "literal-defaults descriptor registered");
+            Equal(7, descriptor!.Keys.Count, "literal-defaults descriptor key count");
+
+            // Literal defaults are emitted as fresh arrays per instance: mutating
+            // one instance's arrays must not corrupt later instances or defaults.
+            cfg.ConstMaxInts[0] = 999;
+            cfg.ConstMaxTags[0] = "mutated";
+            cfg.ConstMixedTags[0] = "mutated";
+            var second = _ctx.TypeExt<ProbeLiteralDefaultsExt>(ObjectCategory.Techno, Hash("LITERAL-DEFAULTS-2"));
+            Assert(!ReferenceEquals(cfg, second), "distinct hashes get distinct literal-default instances");
+            Equal(1, second.ConstMaxInts[0], "later instance still gets pristine 64-item int literal default");
+            Equal("t01", second.ConstMaxTags[0], "later instance still gets pristine 64-item string literal default");
+            Equal("red blue", second.ConstMixedTags[0], "later instance still gets pristine mixed literal default");
+            Equal(64, second.RawMaxTags.Length, "later instance still gets pristine 64-item raw-string default");
+
+            // Authored values still override the literal defaults (trimming
+            // applies to authored text, not to the already-canonical default).
+            var authored = Hash("LITERAL-DEFAULTS-AUTHORED");
+            Set(authored, "ConstMaxInts", " 5 , 6 ");
+            Set(authored, "ConstMaxTags", " x , y ");
+            Set(authored, "ConstMixedTags", " alpha , beta gamma ");
+            var over = _ctx.TypeExt<ProbeLiteralDefaultsExt>(ObjectCategory.Techno, authored);
+            Equal("5,6", JoinInts(over.ConstMaxInts), "authored value overrides 64-item int literal default");
+            Equal("x|y", JoinStrings(over.ConstMaxTags), "authored value overrides 64-item string literal default");
+            Equal("alpha|beta gamma", JoinStrings(over.ConstMixedTags), "authored value overrides mixed literal default");
+        });
+
+        Check("explicit RevalidateAll re-reads raw values lazily and preserves identity when unchanged", () =>
+        {
+            var hash = Hash("REVALIDATE-EXPLICIT");
+            Set(hash, "AuraRange", "31");
+            Set(hash, "Enabled", "no");
+            Set(hash, "Tag", "reval-one");
+            var scenarioBefore = OreoTypeExtensionRegistry.ScenarioEpoch;
+            var managedBefore = OreoTypeExtensionRegistry.Epoch;
+            var descriptorBefore = OreoTypeExtensionRegistry.Describe<MyTechnoTypeExt>();
+            var first = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash);
+            Equal(31, first.AuraRange, "initial AuraRange");
+            Equal("reval-one", first.Tag, "initial Tag");
+
+            // Explicit revalidation with an identical raw transcript: the next
+            // read re-reads every key from the Host but returns the same instance.
+            var before = _callCount;
+            OreoTypeExtensionRegistry.RevalidateAll();
+            Equal(managedBefore + 1, OreoTypeExtensionRegistry.Epoch, "RevalidateAll bumps managed Epoch once");
+            Equal(scenarioBefore, OreoTypeExtensionRegistry.ScenarioEpoch, "RevalidateAll does not move ScenarioEpoch");
+            Assert(ReferenceEquals(descriptorBefore, OreoTypeExtensionRegistry.Describe<MyTechnoTypeExt>()), "descriptor retained across RevalidateAll");
+            var again = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash);
+            Assert(ReferenceEquals(first, again), "identical raw values across RevalidateAll preserve the cached instance");
+            Equal(12, _callCount - before, "RevalidateAll revalidation reads all nine keys (three present x2 + six missing x1)");
+            before = _callCount;
+            Assert(ReferenceEquals(first, _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash)), "revalidated instance is cached for the current generation");
+            Equal(0, _callCount - before, "cache hit after RevalidateAll performs no host callback");
+
+            // Changed raw values on the next explicit revalidation replace the instance.
+            Set(hash, "Tag", "reval-two");
+            before = _callCount;
+            OreoTypeExtensionRegistry.RevalidateAll();
+            Equal(managedBefore + 2, OreoTypeExtensionRegistry.Epoch, "second RevalidateAll bumps managed Epoch once");
+            var changed = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash);
+            Assert(!ReferenceEquals(first, changed), "changed raw value replaces the instance on RevalidateAll");
+            Equal(31, changed.AuraRange, "unchanged AuraRange re-parsed");
+            Equal("reval-two", changed.Tag, "changed Tag re-parsed");
+            Equal(12, _callCount - before, "changed revalidation still reads all nine keys");
+            Equal("reval-one", first.Tag, "old instance keeps its values after RevalidateAll");
+
+            // Repeated RevalidateAll calls before a read coalesce into one re-read.
+            before = _callCount;
+            OreoTypeExtensionRegistry.RevalidateAll();
+            OreoTypeExtensionRegistry.RevalidateAll();
+            Equal(managedBefore + 4, OreoTypeExtensionRegistry.Epoch, "each RevalidateAll call bumps managed Epoch");
+            var coalesced = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash);
+            Assert(ReferenceEquals(changed, coalesced), "coalesced revalidations with unchanged raw values keep identity");
+            Equal(12, _callCount - before, "two pending RevalidateAll generations cause one re-read");
+
+            // A parse failure after RevalidateAll drops the stale entry and is not
+            // cached; fixing the value recovers in the same generation.
+            Set(hash, "AuraRange", "999");
+            OreoTypeExtensionRegistry.RevalidateAll();
+            var ex = Throws<OreoTypeExtensionException>(
+                () => _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash),
+                "invalid changed value after RevalidateAll");
+            Equal("value 999 is outside the allowed range [0, 100] (inclusive)", ex.Reason, "range reason after RevalidateAll");
+            Set(hash, "AuraRange", "32");
+            var fixedCfg = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, hash);
+            Assert(!ReferenceEquals(changed, fixedCfg), "fixed value after failed RevalidateAll creates a new instance");
+            Equal(32, fixedCfg.AuraRange, "fixed AuraRange");
+            Equal("reval-two", fixedCfg.Tag, "Tag retained after recovery");
+        });
+
+        Check("rules-change revalidation is per type: only types whose raw transcript changed are rebuilt", () =>
+        {
+            var keepHash = Hash("RULES-KEEP");
+            var changeHash = Hash("RULES-CHANGE");
+            Set(keepHash, "AuraRange", "41");
+            Set(keepHash, "Tag", "keep");
+            Set(changeHash, "Flags", "ground");
+            Set(changeHash, "Levels", "1,2");
+            var epochBefore = OreoTypeExtensionRegistry.ScenarioEpoch;
+            var keep = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, keepHash);
+            var change = _ctx.TypeExt<ProbeAdvancedExt>(ObjectCategory.Techno, changeHash);
+            Equal(AuraFlags.Ground, change.Flags, "initial advanced Flags");
+            Equal("1,2", JoinInts(change.Levels), "initial advanced Levels");
+
+            // New scenario epoch (fresh match) with changed rules for one type
+            // only: the unchanged type keeps its instance after re-reading, the
+            // changed type gets a new instance with the new rules.
+            Set(changeHash, "Flags", "heavy");
+            Set(changeHash, "Levels", "7");
+            var before = _callCount;
+            OreoTypeExtensionRegistry.OnScenarioEpoch(epochBefore + 1);
+            var keepAfterEpoch = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, keepHash);
+            Assert(ReferenceEquals(keep, keepAfterEpoch), "unchanged type keeps instance across fresh rules epoch");
+            Equal(11, _callCount - before, "unchanged type still re-reads all nine raw keys once (two present x2 + seven missing x1)");
+            var changeAfterEpoch = _ctx.TypeExt<ProbeAdvancedExt>(ObjectCategory.Techno, changeHash);
+            Assert(!ReferenceEquals(change, changeAfterEpoch), "changed type gets a new instance on fresh rules epoch");
+            Equal(AuraFlags.Heavy, changeAfterEpoch.Flags, "changed Flags re-read for new rules");
+            Equal("7", JoinInts(changeAfterEpoch.Levels), "changed Levels re-read for new rules");
+            Equal(AuraFlags.Ground, change.Flags, "old advanced instance keeps its values");
+            Assert(_callCount - before > 12, "changed type re-read its raw keys too");
+
+            // Explicit RevalidateAll is also per type: a changed type is rebuilt,
+            // an unchanged type keeps identity even when read after the changed one.
+            Set(keepHash, "AuraRange", "42");
+            var epochNow = OreoTypeExtensionRegistry.Epoch;
+            OreoTypeExtensionRegistry.RevalidateAll();
+            Equal(epochNow + 1, OreoTypeExtensionRegistry.Epoch, "RevalidateAll bumps managed Epoch");
+            var changeAfterRevalidate = _ctx.TypeExt<ProbeAdvancedExt>(ObjectCategory.Techno, changeHash);
+            Assert(ReferenceEquals(changeAfterEpoch, changeAfterRevalidate), "unchanged type keeps identity across RevalidateAll");
+            var keepAfterRevalidate = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, keepHash);
+            Assert(!ReferenceEquals(keep, keepAfterRevalidate), "changed type is rebuilt after RevalidateAll");
+            Equal(42, keepAfterRevalidate.AuraRange, "changed AuraRange visible after RevalidateAll");
+            Equal("keep", keepAfterRevalidate.Tag, "unchanged Tag retained");
+
+            // A parse failure in one type after RevalidateAll does not poison
+            // another type's cached identity; fixing the bad value recovers.
+            Set(changeHash, "Flags", "plasma");
+            OreoTypeExtensionRegistry.RevalidateAll();
+            var ex = Throws<OreoTypeExtensionException>(
+                () => _ctx.TypeExt<ProbeAdvancedExt>(ObjectCategory.Techno, changeHash),
+                "invalid Flags after RevalidateAll");
+            Equal("expected one or more defined AuraFlags flag names separated by ',' or '|' (case-insensitive; 'plasma' is not a defined AuraFlags member)", ex.Reason, "flags reason after RevalidateAll");
+            var keepDuringFailure = _ctx.TypeExt<MyTechnoTypeExt>(ObjectCategory.Techno, keepHash);
+            Assert(ReferenceEquals(keepAfterRevalidate, keepDuringFailure), "unrelated type keeps identity while another type fails revalidation");
+            Set(changeHash, "Flags", "air");
+            var recovered = _ctx.TypeExt<ProbeAdvancedExt>(ObjectCategory.Techno, changeHash);
+            Assert(!ReferenceEquals(changeAfterRevalidate, recovered), "fixed type after failed revalidation creates a new instance");
+            Equal(AuraFlags.Air, recovered.Flags, "fixed Flags re-read");
+            Equal("7", JoinInts(recovered.Levels), "unchanged Levels retained after recovery");
+            Assert(OreoTypeExtensionRegistry.Describe<MyTechnoTypeExt>() != null && OreoTypeExtensionRegistry.Describe<ProbeAdvancedExt>() != null, "descriptors retained across per-type revalidation");
         });
 
         Check("Clear drops descriptors and caches; re-register re-reads from the current host", () =>

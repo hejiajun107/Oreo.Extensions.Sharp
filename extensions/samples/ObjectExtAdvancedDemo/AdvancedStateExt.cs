@@ -50,8 +50,9 @@ public sealed partial class AdvancedStateExt
     [SaveField] public byte[] Blob = Array.Empty<byte>();
     [SaveField] public OreoRandom[] Streams = Array.Empty<OreoRandom>();
 
-    /// <summary>Harness knob: when true every update logs a deterministic state description through ctx.Log.</summary>
-    public static bool TraceEnabled;
+    /// <summary>Harness knob: when true every update logs a deterministic state description through ctx.Log.
+    /// Round 64: the real-client E2E script opts in with OREO_OBJEXT_ADV_TRACE=1; default stays off.</summary>
+    public static bool TraceEnabled = Environment.GetEnvironmentVariable("OREO_OBJEXT_ADV_TRACE") == "1";
 
     public override void OnTechnoPut(ExtensionContext ctx)
     {

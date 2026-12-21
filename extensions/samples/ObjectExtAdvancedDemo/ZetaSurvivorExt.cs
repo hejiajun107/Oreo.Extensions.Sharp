@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Oreo.Extensions;
 
@@ -17,8 +18,8 @@ public sealed partial class ZetaSurvivorExt
     [SaveField] public long Removals;
     [SaveField] public List<long> SeenHandles = new();
 
-    /// <summary>Harness knob: log every update through ctx.Log.</summary>
-    public static bool TraceEnabled;
+    /// <summary>Harness knob: log every update through ctx.Log. Round 64: opt-in OREO_OBJEXT_ADV_TRACE=1; default off.</summary>
+    public static bool TraceEnabled = Environment.GetEnvironmentVariable("OREO_OBJEXT_ADV_TRACE") == "1";
 
     public override void OnTechnoPut(ExtensionContext ctx)
     {

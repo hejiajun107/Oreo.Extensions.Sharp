@@ -35,6 +35,22 @@ namespace Oreo.Extensions;
 /// 7-bit length convention as <see cref="BinaryWriter.Write(string)"/>), but
 /// bounded and strictly validated; null string elements are rejected on
 /// save.</description></item>
+/// <item><description>Round 64: <c>Dictionary&lt;string, T&gt;</c> /
+/// <c>Dictionary&lt;int, T&gt;</c> where <c>T</c> is a scalar, enum,
+/// <c>OreoRandom</c> or string: the same 32-bit count (<c>-1</c> = null,
+/// <c>0</c> = empty) followed by key/value pairs sorted by key. String keys
+/// are ordinal-sorted and encoded with the bounded 7-bit-prefixed strict
+/// UTF-8 convention; <c>int</c> keys are little-endian and numerically
+/// sorted. Load requires strictly increasing keys, so duplicate, unsorted or
+/// re-ordered entries are malformed.</description></item>
+/// <item><description>Round 64: custom (non-enum, non-core-library) structs
+/// used directly as a <c>[SaveField]</c> or as a field of another flattened
+/// struct are flattened in declaration order with no envelope: each public
+/// mutable instance field is written/read with the same shape rules as a
+/// top-level field, recursively. Structs with non-public/readonly fields,
+/// auto-properties, generics, ref-like layout or unsupported field types are
+/// rejected by the generator. At most
+/// <see cref="MaxStructNestingDepth"/> nested struct levels are allowed.</description></item>
 /// </list>
 /// </para>
 /// <para>
@@ -57,7 +73,57 @@ public static class OreoObjectFieldCodec
     /// <summary>Maximum UTF-8 byte length accepted for one string element of a collection field.</summary>
     public const int MaxStringBytes = 1_048_576;
 
+    /// <summary>
+    /// Round 64: maximum number of nested custom struct levels flattened for
+    /// one <c>[SaveField]</c> (a top-level struct field is level 1). Deeper
+    /// declarations are rejected by the generator. The runtime codec itself
+    /// needs no depth state: generated accessors emit straight-line field
+    /// code and the bound keeps generated code size predictable.
+    /// </summary>
+    public const int MaxStructNestingDepth = 16;
+
+    /// <summary>
+    /// Round 64: maximum entries accepted in one saved dictionary field; the
+    /// same bound as <see cref="MaxCollectionCount"/> and validated by the
+    /// same count helpers on save and load.
+    /// </summary>
+    public const int MaxDictionaryCount = MaxCollectionCount;
+
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>
+    /// Round 64: validates canonical order while decoding a string-keyed
+    /// dictionary field. Save sorts keys with <see cref="StringComparer.Ordinal"/>,
+    /// so a decoded duplicate or decreasing key (or a null key when a previous
+    /// key exists) is malformed rather than silently overwritten. The
+    /// generated loader maps <see cref="InvalidDataException"/> to
+    /// VersionMismatch and the host's staging parse leaves live entries
+    /// untouched.
+    /// </summary>
+    public static void ValidateDictionaryKeyOrder(string field, int index, string? previous, string key)
+    {
+        if (previous != null && StringComparer.Ordinal.Compare(previous, key) >= 0)
+        {
+            throw new InvalidDataException(
+                "dictionary entries for object extension field '" + field + "' are not in strictly increasing key order at entry "
+                + index + "; duplicate or unsorted string keys are malformed");
+        }
+    }
+
+    /// <summary>
+    /// Round 64: validates canonical order while decoding an <c>int</c>-keyed
+    /// dictionary field. Save sorts keys numerically; a decoded duplicate or
+    /// decreasing key is malformed.
+    /// </summary>
+    public static void ValidateDictionaryKeyOrder(string field, int index, int? previous, int key)
+    {
+        if (previous.HasValue && key <= previous.Value)
+        {
+            throw new InvalidDataException(
+                "dictionary entries for object extension field '" + field + "' are not in strictly increasing key order at entry "
+                + index + "; duplicate or unsorted int keys are malformed");
+        }
+    }
 
     /// <summary>
     /// Reads the one-byte nullable presence tag. Only 0 (null) and 1 (present)

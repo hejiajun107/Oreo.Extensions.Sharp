@@ -26,8 +26,8 @@ public sealed partial class AnimPulseExt
     public static ulong ThrowHandle;
     /// <summary>Harness knob: throw from OnAnimRemove after mutating state.</summary>
     public static bool ThrowOnRemove;
-    /// <summary>Harness knob: log every update/removal through ctx.Log.</summary>
-    public static bool TraceEnabled;
+    /// <summary>Harness knob: log every update/removal through ctx.Log. Round 64: opt-in OREO_OBJEXT_ADV_TRACE=1; default off.</summary>
+    public static bool TraceEnabled = Environment.GetEnvironmentVariable("OREO_OBJEXT_ADV_TRACE") == "1";
 
     public static void ResetKnobs()
     {

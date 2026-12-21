@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 最新复核见文末 §19）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 复核 §19；UI 联机底线 §20，2026-12-21）
+
+> **§20 最新追加（2026-12-21，方法于 16:15 更正）：** 会影响游戏逻辑/共享确定性状态的 C# UI 操作，**必须先调研 Oreo 实际联机命令流并验证跨端一致性**；评审只提出风险、调研问题和验收标准，**不预设“必须使用某种 replicated command 接口/不能从 OnClick 调本地世界”的实现裁决**。现有真实客户端 UI 像素/OS 输入/本地 C# Toggle 闭环不等于“UI 逻辑操作 + 网络同步”闭环。详见 §20，尤其 §20.5 的方法更正和源码调研事实。
 
 > **Round 61 最新复核提示（2026-12-20 21:xx）：** §18 的 Round60 复核为上一快照。Round61 又完成了真实客户端 C# UI 的 trace-level 绘制/输入接线 E2E（`-SPAWN -NOAUDIO`，点击切换 C# 按钮并重新 draw）、R60 Pump F1–F4 修复、generated loader 事务回滚、snapshot admission 先验后装、`fast-csharp.ps1` 无 cargo 快速循环、ABI 1.x 冻结政策与账本更正。**最新判断、证据边界、残余风险与下一步见 §19。**
 
@@ -350,3 +352,74 @@ Round 42–46 把此前的关键语义争议和易用性问题实际落地了，
 4. **冻结 ABI 1.x 并落地 C# fast loop**：UI B1 后暂停新增 Host API，除非明确需求；提供预编译 Rust 宿主 + `dotnet` only 快速脚本，避免 C# 迭代每次 cargo；继续把 monolithic tests 从 ext_native.rs 分拆并记录 Rust/C# 编译计时。
 5. **按实际 mod 需求扩展 MVP 边界**：对象扩展的集合/结构体、异常隔离、多 pack、性能；typed INI 的集合/struct/flags、rules epoch/hot reload 与真实客户端逐值探针；不要把当前标量+Techno 证据外推为全类别/全类型完成。
 6. **保持独立 QA**：本轮已再次证明其价值（识破占位 overlay/隐藏 git 资产、抓到音频未静音、OEXT 回滚/enum/host guard 等）；下一步 UI 真实画面/输入和事务回滚必须继续由独立 QA 验证。
+
+---
+
+## 20. UI 逻辑操作与联机同步：待调研风险与验收问题（2026-12-21 追加；16:15 方法更正）
+
+> **方法更正：** 本节最初把“必须提交可复制玩家命令、不能由 OnClick 直接改本地世界”写成了实现裁决；该措辞**不是源码调研后的设计结论**，已由 §20.5 更正。§20.2 保留为**需要实现方调研/回答的约束问题**，不是评审替实现方选方案。评审该做的是要求调研实际源码/联机模式并给出可验证设计，而不是先定 API。
+
+### 20.1 结论：本地 UI 闭环已通，不等于“UI→逻辑→联机”闭环
+
+- **已证（本地/单客户端）**：C# 在真实 `vera20k.exe` 内通过 VUI1→真实 `Gui`/`HudPaint`/wgpu draw pass 绘制（Round62/63 独立 swapchain PPM：panel 26,784/26,784 px 变化、panel 外 0；hover/Toggled 字形差异）；真实 Win32 `PostMessageW` 鼠标 hover/press/focus/click 经真实 app input→`ExtUiHost`→mailbox→`UiBridge.Dispatch`→`UiNode.OnClick`；`UiOverlayDemo.OnClick` 只切换本地按钮标签并重新提交/绘制，实测点击前后 simulation hash 不变；CoreCLR UI、1600×900、pause/Resume 等也有证据。
+- **未证（逻辑/联机）**：
+  - 当前 UI sample `UiOverlayDemo` 是纯本地展示组件（无 world read/write、无 `[SaveField]`、不改变 simulation hash），未验证“点击→改变游戏世界→UI 再按权威状态刷新”；
+  - C# `OnClick` 可以调用本地 typed action/`House.AddMoney` 等，但这些写入进入的是**本机** 1C 队列；Round59 只证明过离线真实客户端 FrameEnd `AddMoney` 本机会在下一帧 settle；没有证据证明 UI click 产生的扩展动作会广播并被其他联机端在同一 tick 执行；
+  - 真实客户端测试全是隐藏窗口、离线 `-SPAWN -NOAUDIO`、1 人类+1 AI，没有真实多人/网络对局或双端同局验证；扩展层的“同 mod/同 Backend/同 manifest/schema/rules/state hash 校验”是一致性前提/政策，**不是自动复制 UI 动作的机制**。
+- **因此当前准确评价**：单客户端 `绘制→点击→C#本地展示操作→重绘` 成立；`点击→游戏逻辑操作→网络复制→各端一致→UI刷新` 尚未成立、未验收。对会改变权威状态的 UI 操作，网络同步不是后期润色，而是功能定义的一部分。
+
+### 20.2 调研问题与验收约束（非实现裁决；具体机制待实现方调研）
+
+1. **两类操作严格分离**
+   - `LocalPresentationOnly`：面板开关、hover/pressed、tooltip、本地偏好、纯显示文字等，只改本地 `UiNode`/C# 展示状态；不进 `Simulation`/snapshot/state hash/replay；不要求网络复制。
+   - `GameplayCommand`：会影响 credits、实体、指令、天气/规则、RNG 流等权威模拟状态的 UI 点击，必须提交“玩家意图/命令”，不能直接改本地世界。
+2. **`OnClick` 不得直接做权威写入**
+   - 不允许 `OnClick → context.Houses[..].AddMoney/typed Action` 这种仅本地入队当成已实现联机操作；该路径最多用于单机测试或作为确定性 sim Hook 内反应，不是 UI 逻辑操作入口。
+   - `OnClick` 内只构造/提交 `ReplicatedPlayerCommand`（名称待定），由 Host/引擎统一校验、复制、排序、执行。
+3. **走 Oreo 既有联机命令流**
+   - 命令必须接入 Oreo `net/command_exchange`/lockstep 的确定性输入序列（或与之等价的权威命令交换机制）；所有玩家按相同 `(command tick, player order, sequence)` 执行，不接受“本地 UI 立即执行+事后补同步”。
+   - 扩展命令若是游戏原生命令之外的通用能力，应是引擎侧**通用 extension command 通道**（schema 化命令 ID/参数/版本，Host 负责网络分发），而不是每个 mod 自建复制协议；需要 ABI/协议设计时按冻结评审单独升版，不可偷偷塞进 144B HostApi。
+4. **权限、去重、顺序与失效**
+   - 只允许本地玩家对自己的 house/对象发合法命令；伪造其他 house/对象/非法命令在所有端一致拒绝。
+   - 命令带稳定 sequence/idempotency key，重复点击/重复包/过期包不能执行两次；UI 在 pending 期间应禁用或幂等。
+   - 命令参数只能是所有端可确定的稳定 ID/枚举/数值；禁止本地 `DateTime`/`Random`/`Guid`/裸 UI serial/本地内存句柄/本机路径等入命令；扩展 RNG 只能在所有端共同执行的确定性 sim Hook 中推进。
+   - 多玩家同 tick 操作按锁步顺序确定；不得由本机 `OnClick` 时间或 UI 回调顺序决定权威结果。
+5. **乐观反馈必须是纯展示**
+   - 点击后可本地显示 pending/已提交/等待确认等展示态，但不能把本地权威 credits/对象/规则先改掉；权威 UI 从同步后的 simulation 状态/确定性事件刷新。
+   - 失败/拒绝/超时只回滚本地展示 pending，不留下已影响 simulation 的残留。
+6. **生命周期与网络状态一致**
+   - pause/menu/chat/焦点状态、replay/observer（本地 overlay 可看但不可提交逻辑命令）、加载/存档恢复/重开、断线/重连/房间关闭等必须明确允许或禁止 UI 命令；清空未发送与未确认 pending；恢复/回放按记录命令流重建 state/hash。
+   - `MatchState.ext_ui` 展示状态不进入 simulation；UI 节点 serial、焦点、本地 Toggle 等不得跨端直接复制；远端 UI 由各自的 C# 表现层根据权威状态/事件更新。
+7. **身份/版本前提**
+   - 沿用同 mod/同 Backend/同 manifest/组件版本/schema/rules/hash 的联机政策；扩展命令 schema 版本必须进入房间/回放身份校验。manifest/SHA 校验只是前提，不代替命令复制与状态一致性验证。
+
+### 20.3 必须补的验收测试（不能以单机/hidden AI 代替）
+
+1. **单端逻辑探针**：`OnClick → ReplicatedCommand → 同端正常 tick 执行`：例如按钮提交合法加钱/训练/单位命令，断言权威 credits/对象/状态 hash 改变、下一帧 C# 按权威状态刷新 UI（pending→confirmed）；replay-verify 在匹配 pack 下逐位复现，不匹配 pack 拒绝。禁止用“只改本地 label”的样例充当此验收。
+2. **双客户端/loopback 同局联机测试**（真实引擎 net/command_exchange 或受支持的本地双端 harness，保持静音、不发送外部桌面输入）：
+   - 客户端 A 点击按钮提交命令，B 不点击；A/B 必须在同一 tick、同一顺序执行一次，credits/实体/扩展状态/最终 state hash 一致；B 端 UI 根据同步后的权威状态刷新（而不是依赖复制 A 的 UiNode/Toggle 本地状态）。
+   - A、B 同 tick 同时提交不同/相同命令、连续快速点击、重复/重放包、伪造错误 house/对象、过期/非法参数、pause/observer/replay 期间点击：所有端接受/拒绝顺序一致，无重复执行或 desync。
+   - 保存/读档/重连或新局（同 seed）后 pending/sequence/epoch 清理正确，replay 验证一致。
+3. **负向对照**：故意绕过命令流让本地 UI 直接 `AddMoney` 的 build 应在双端联机测试中被抓到（hash 分叉/desync），证明测试不是“只断言本地日志/本地 credits”；不能在网络测试中只检查发起端成功。
+4. 现有真实客户端 UI 像素/OS 输入/本地 Toggle/CoreCLR 测试保留，但归类为本地表现层；单机 UI 逻辑操作只有上述 1 通过才算单机闭环，双端 2 通过才算联机闭环。
+
+### 20.4 状态处理与优先级
+
+- 建议在 `DEVIATIONS.md` 新增独立偏差/要求条目（例如 **D21：UI gameplay commands must be network-replicated**）：影响任何会改变逻辑的 C# UI 功能；当前状态可先标 `OPEN/PARTIAL`（本地展示 UI 已证、replicated UI command 未实现/未验证），并同步到 `specs/ui-integration.md`、`specs/oreo-csharp-extension-layer.md`、`specs/api/README.md` 与联机/验收文档。
+- **发货门槛**：在 Replicated UI Command 通道 + 双端联机证据完成前，任何“按钮点击执行真实逻辑操作并同步”的 C# UI 功能只能算实验性/单机，不得作为已完成的 mod 能力或写入宣传/验收结论。Round64 及之后应把其列为 P0，而不是“视时间”。
+- **评审判断**：这不是实现细节，而是扩展 UI 架构能否成立的边界条件。当前证据只证明本地展示闭环；联机逻辑闭环仍缺核心基础设施与验证，必须在设计/实现阶段优先补齐。
+
+### 20.5 评审方法更正与初步源码调研（2026-12-21 16:15）
+
+- **先承认方法问题**：用户追问“你有调研源码还是自己下结论、评审是不是不该自己决定实现”。原 §20.2/20.4 中“必须提交可复制的玩家命令/不能由 OnClick 直接改本地世界/必须走某 command API”的表述，是评审基于通用 RTS/锁步原则和既有 API 文档的推断与越界设计裁决，**当时没有逐行核对 Oreo 联机命令实现**。评审应要求实现团队调研源码、列出各联机模式的实际路径与方案比较、做可复现实验；评审负责提出风险/验收不变量，不替实现选内部协议。
+- **初步源码事实（2026-12-21 只读调研，仍需实现方确认/扩展）**：
+  1. Oreo 联机不是简单“每端独立跑本地命令”。`net/command_exchange.rs` 明确以 `CommandExchange` 处理 `FRAMEINFO/FRAMESYNC` 命令包、peer progress/frontier、可靠发送/重传；`net/live_commands.rs` 区分 LAN（protocol-2 `Queue_AI`/OutList/DoList 路径）与 relay-ordered 在线局（`sequenced` 共享 timeline、relay 记录/离开/断流处理）；`net/lockstep.rs` 管理 frame 前进策略。
+  2. `sim/world/command_schedule.rs` 明确 `issue_local_commands` 用于新鲜本地输入，准备 command/owner/执行 tick 并放入本地命令阶段；`CommandEnvelope` 的 `SynchronizedRecord` 承载同步命令记录，外层 owner/tick 是传输元数据、真实权限/时序由内部 header 校验；`queue_command` 文档只接受“已准入的 synchronized/deferred command 或本地 frame-ingress”，不做排序/重定时/去重/输入延迟。`sim/world/network_commands.rs` 与 `master_frame.rs` 在重复的 multi-player frame tail 做 `Queue_AI` 校验、exchange、等待、同步 dispatch，再有 replay/命令准入/容量/输入延迟等约束。
+  3. 当前 native 扩展 host `Oreo/src/sim/ext_native.rs` 自行维护 `SafeCommand` 1C 队列（`safe_push_command`/`drain_safe_commands`，例如 Heal/Remove/Modify/Action 等）；在该文件中未检索到 `issue_local_commands`、`network_commands`、`CommandExchange` 或 synchronized 命令路径。**这使“扩展安全队列的本地动作不等于已进入联机命令流”的担忧有源码依据**，但“UI 点击→扩展动作是否/如何被复制”仍需完整追踪并运行双端实验确认；不能只由 grep 当作最终结论。
+  4. 标准本地玩家输入有 `issue_local_commands`（如 `app/input/context_order/orders.rs`），扩展层当前是否应该/可以复用该入口、或新增何种特殊入口，涉及 `CommandRecord` 编码/容量、OutList/DoList 时序、输入延迟/rollback、LAN/WOL/sequenced 差异、replay、observer/共享控制、扩展命令 schema 与 ABI，不能由评审一句“提交 replicated command”带过。
+- **需要实现方先交付的调研/设计（不是评审代写）**：
+  1. 画清现有 Oreo 标准玩家输入从 UI/app→Simulation 命令队列→OutList/DoList→`CommandExchange`/live_commands→各端同步 dispatch→Checksum/replay 的准确流程，并列出 LAN、WOL relay-sequenced、单机、replay/observer 的差异；标出扩展 1C `SafeCommand` 与标准命令的边界/是否真的仅本地。
+  2. 对比至少两条可选路径并给源码证据/风险/成本：复用现有 command record/网络入口 vs 增加通用扩展命令/事件复制通道 vs 将逻辑操作限制为同步状态/确定性 sim 事件驱动 vs 只允许本地表现层操作（不承诺影响世界）。选择应由实现团队基于实际源码与需求提出 RFC/ADR，评审审其正确性和验收，而非预先规定。
+  3. RFC 必须覆盖：命令/动作的授权与 house 归属、排序/tick/输入延迟、容量/同步阻塞、重复/失效/恶意输入、扩展版本/schema 身份、replay/存档/重连/观测者、错误/降级、ABI/协议变更需求；并说明 UI 本地 pending 如何与权威状态分离。
+- **评审保留的验收问题（不是实现规定）**：单端点击触发的逻辑操作必须经真实路径验证；双端/loopback 联机下由一端点击触发的游戏逻辑效果必须在所有应执行端一致生效，最终 state hash/关键状态/replay 一致，远端表现层按权威状态更新；重复/同时/非法/过期/暂停/observer/重打等有确定结果；若某条路径选为“仅本地表现/不允许影响共享逻辑”，必须由设计明确并在 API 层阻止或文档/测试可证，不能一方面写共享状态/hash、另一方面只在本机执行。
+- **状态与优先级**：将“UI 逻辑操作的联机调研/设计”列为下一轮 P0 设计输入，先交源码调研/RFC/最小双端探针，再决定实现任务；不应把某一机制写死为已定方案。原 §20.2 中“硬性设计不变量”应读作待验证的风险检查表；§20.4 的“发货门槛”保留为**在证明跨端一致前不得宣称联机逻辑闭环/不得把单机 UI 逻辑操作作为 completed mod capability**，但具体实现路线待调研。

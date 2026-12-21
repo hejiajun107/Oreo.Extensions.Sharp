@@ -430,6 +430,29 @@ public sealed partial class OreoExtensionGenerator
         return true;
     }
 
+    /// <summary>
+    /// Round 64 (QA F4): compile-time grammar for one element of a
+    /// <c>string[]</c> array-literal <c>Default</c> (<c>new[] { "a", "b" }</c>).
+    /// Runtime authored values and raw-string defaults split the raw text on
+    /// ',' and <c>Trim()</c> every item; a literal default is emitted verbatim,
+    /// so each literal item must already be the canonical item that grammar
+    /// produces: non-empty, free of leading/trailing whitespace (internal
+    /// whitespace, case and UTF-8 are preserved) and without a comma (which
+    /// would split the item when authored or written as a raw-string default).
+    /// Returns null when the item is valid, otherwise a diagnostic fragment.
+    /// </summary>
+    private static string? ValidateLiteralStringArrayItem(string item)
+    {
+        if (item.Length == 0) return "is empty";
+        var trimmed = item.Trim();
+        if (trimmed.Length == 0) return "is whitespace-only";
+        if (!string.Equals(item, trimmed, StringComparison.Ordinal))
+            return "has leading or trailing whitespace (items are trimmed; write the already-trimmed value)";
+        if (item.IndexOf(',') >= 0)
+            return "contains a comma (string[] defaults are comma-separated lists; split it into separate items)";
+        return null;
+    }
+
     private static bool TryParseStringList(string raw, out string[] values, out string error)
     {
         values = Array.Empty<string>();
@@ -965,12 +988,23 @@ public sealed partial class OreoExtensionGenerator
                     // Round 62: C# also permits a one-dimensional array constant
                     // for the object-typed Default named argument, e.g.
                     // Default = new[] { 1, 2 } or new[] { "a", "b" }.
+                    // Round 64 (QA F4): array-literal defaults are held to the same
+                    // bounds and canonical item grammar as authored values and
+                    // raw-string defaults: at most MaxCollectionItems elements, and
+                    // every string[] item must already be a non-empty, trimmed
+                    // string without a comma (exactly what a raw-string default
+                    // yields after split(',') + Trim()). Empty, whitespace-only,
+                    // untrimmed and comma-containing literal items are rejected at
+                    // compile time (OREO009) instead of being emitted verbatim as
+                    // defaults that diverge from the raw-string grammar.
                     var elements = defaultConstant.Values;
                     if (isInts)
                     {
                         var elementType = (defaultConstant.Type as IArrayTypeSymbol)?.ElementType.SpecialType;
                         if (elementType != SpecialType.System_Int32)
                             return OptionInvalid("Default", "array Default for an int[] member must be an Int32[] constant (for example new[] { 1, 2 })");
+                        if (elements.Length > MaxCollectionItems)
+                            return OptionInvalid("Default", $"array Default for an int[] member must contain at most {MaxCollectionItems} elements, got {elements.Length}");
                         var parsed = new int[elements.Length];
                         for (var i = 0; i < elements.Length; i++)
                         {
@@ -987,11 +1021,16 @@ public sealed partial class OreoExtensionGenerator
                         var elementType = (defaultConstant.Type as IArrayTypeSymbol)?.ElementType.SpecialType;
                         if (elementType != SpecialType.System_String)
                             return OptionInvalid("Default", "array Default for a string[] member must be a String[] constant (for example new[] { \"a\", \"b\" })");
+                        if (elements.Length > MaxCollectionItems)
+                            return OptionInvalid("Default", $"array Default for a string[] member must contain at most {MaxCollectionItems} elements, got {elements.Length}");
                         var parsed = new string[elements.Length];
                         for (var i = 0; i < elements.Length; i++)
                         {
-                            if (elements[i].Kind != TypedConstantKind.Primitive || !(elements[i].Value is string item) || item.Length == 0)
-                                return OptionInvalid("Default", $"array Default for a string[] member must contain only non-empty string constants; element {i + 1} is invalid");
+                            if (elements[i].Kind != TypedConstantKind.Primitive || !(elements[i].Value is string item))
+                                return OptionInvalid("Default", $"array Default for a string[] member must contain only string constants; element {i + 1} is not a string");
+                            var itemError = ValidateLiteralStringArrayItem(item);
+                            if (itemError != null)
+                                return OptionInvalid("Default", $"array Default for a string[] member must contain only non-empty, trimmed string constants without commas; element {i + 1} {itemError}");
                             parsed[i] = item;
                         }
                         defaultLiteral = parsed.Length == 0
