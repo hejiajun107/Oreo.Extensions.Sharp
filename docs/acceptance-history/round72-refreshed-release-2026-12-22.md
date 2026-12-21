@@ -15,6 +15,6 @@
 | OS input | 0 / 68.5s | **PASS** 6/6 clean + CoreCLR replay + Enter-focus exploratory ok；pack c76466c1/f60f02bb + bridge885f740a |
 | D6 strict | 0 / 133.6s | **PASS 8/8** ok=true cases8 retries0，18 PASS/0 FAIL；strict closure 当前 final packs（CoreCLR f60f02bb、Advanced0c7ce868 等）；normal teardown lines保持 |
 | directed Bullet ForceFire | 0 / 19.7s（client PID100396 14.3s） | **PASS** exit0 audio0；bullets **108**（update45/late45/detonate9/remove9）、9 handles、action=1 Attack Entity3、final hash `16009746150124920093`；pack9bcffaf5/map101bbd2c |
-| save/load full | 0 / 214.9s | **PASS** 17/17 launches exit0，9/9 scenarios classified invariants PASS；F1–F6 边界同前（F5 tick180 leaveEdgeDiff 记录；non-bit-exact）→ save 仍 **PARTIAL** |
+| save/load full | 0 / 214.9s | **PASS** 17/17 launches exit0，9/9 scenarios classified invariants PASS；F1–F6 边界同前（non-bit-exact；release 上 F5 ClientProbe observed179/179 strictCommon177、TypedIni observed179/179 strictCommon178，两边 leaveEdgeDiff=none——G 的 TypedIni tick180 recorded 为采样竞争未在 release 重现；边界不变）→ save 仍 **PARTIAL** |
 - Release 全部套件比 debug G 更快（D6 133.6 vs148.6s、save214.9 vs233.1s、pixel59.2 vs65.7s），最终模拟状态/replay 分类一致。
 - **未在 release 跑**：ext ObjectExt/Round47/TypedIni direct E2E、ClientProbe CoreCLR、Structured pack、Pack.All、legacy×144、UI edge R70 sample、702…等；仅上述 6 套件。WOL/observer/reconnect 未测；D21/D6/save/D19/D1D12/app::68/D4 口径不变。QA R72 audit requested separately（若 QA 有 Major 另行修正）。
