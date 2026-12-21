@@ -1,9 +1,10 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-  Round 65 D6 strict-integrity real-client E2E on the frozen muted client
-  (exe D): positive strict CoreCLR loads, fail-closed tamper/missing controls,
-  and legacy manifest compatibility.
+  Round 66 (E closure; first written Round 65) D6 strict-integrity real-client
+  E2E on the frozen muted client (exe E): positive strict CoreCLR loads,
+  fail-closed tamper/missing controls, legacy manifest compatibility, the
+  Round 66 explicit entry teardown lines, and foreground-change retry.
 
 .DESCRIPTION
   Every GUI launch is exactly `vera20k.exe -SPAWN -NOAUDIO` in its own private
@@ -55,7 +56,7 @@
                                   any DLL load.
 
 .EXAMPLE
-  powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\client-d6-strict-e2e.ps1 -WorkDir I:\vera\artifacts\d6-strict-client-r65\work -EvidenceDir I:\vera\artifacts\d6-strict-client-r65
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File I:\vera\client-d6-strict-e2e.ps1 -WorkDir I:\vera\artifacts\round66\d6-strict-E2\work -EvidenceDir I:\vera\artifacts\round66\d6-strict-E2 -ExePath I:\vera\Oreo\target\debug\vera20k.exe -ExpectedExeSha256 55faf7eaae3522ef99820451e71f84a264dfb0f4233022974c3d82c78b4d0afd
 #>
 [CmdletBinding()]
 param(
@@ -68,9 +69,12 @@ param(
     [int]$StartupTimeoutSeconds = 100,
     [int]$ExclusiveWaitSeconds = 150,
     [int]$ExclusiveQuietMs = 3000,
-    [string]$ExpectedExeSha256 = 'ee5a38aaa6e39decc12a0e86d22d632b5d67c73b4b4dd73578e95f9450d664f2',
+    [int]$ForegroundAttempts = 3,
+    # Round 66 exe E (R65 exe D was ee5a38aa…d664f2).
+    [string]$ExpectedExeSha256 = '55faf7eaae3522ef99820451e71f84a264dfb0f4233022974c3d82c78b4d0afd',
     [string]$ExpectedBridgeSha256 = '885f740a3d9f11c9b3c5bd5b55c477979fee0a0a1d19e10b64fcd81c4c8780c8',
-    [string]$ExpectedUiOverlayPackSha256 = 'e3ab58697bbcb0c64fb999f6ae21603b905231045b8e7ed868df1ac082e6dc18',
+    # Round 66 rebuilt CoreCLR UiOverlay pack/SDK/demo closure (R65 pack was e3ab5869…6dc18).
+    [string]$ExpectedUiOverlayPackSha256 = 'eb104cbf32cc152bc027372caea77959f3e0e898b37548080e834888d081e3e8',
     [string]$ExpectedObjectExtAdvancedPackSha256 = '0c7ce868dc2bba4362a7873fc2c3cf09654d08d9941b08bcce4cdfcca178b31b',
     [string[]]$Cases = @(),
     [switch]$SkipReplayVerify
@@ -80,14 +84,14 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 if ([string]::IsNullOrEmpty($RepoRoot)) { $RepoRoot = Split-Path -Parent $MyInvocation.MyCommand.Path }
 if ([string]::IsNullOrEmpty($ExePath)) { $ExePath = Join-Path $RepoRoot 'Oreo\target\debug\vera20k.exe' }
-if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\d6-strict-client-r65\work' }
-if ([string]::IsNullOrEmpty($EvidenceDir)) { $EvidenceDir = Join-Path $RepoRoot 'artifacts\d6-strict-client-r65' }
+if ([string]::IsNullOrEmpty($WorkDir)) { $WorkDir = Join-Path $RepoRoot 'artifacts\round66\d6-strict-E2\work' }
+if ([string]::IsNullOrEmpty($EvidenceDir)) { $EvidenceDir = Join-Path $RepoRoot 'artifacts\round66\d6-strict-E2' }
 if (-not [IO.Path]::IsPathRooted($WorkDir)) { $WorkDir = Join-Path (Get-Location).Path $WorkDir }
 if (-not [IO.Path]::IsPathRooted($EvidenceDir)) { $EvidenceDir = Join-Path (Get-Location).Path $EvidenceDir }
 $WorkDir = [IO.Path]::GetFullPath($WorkDir)
 $EvidenceDir = [IO.Path]::GetFullPath($EvidenceDir)
 if ($Ticks -lt 61) { throw '-Ticks must be at least 61 so the overlay toggle and cleanup are inside the bounded match' }
-if ($Ticks -ne 180) { throw '-Ticks must stay 180 for this Round 65 evidence matrix' }
+if ($Ticks -ne 180) { throw '-Ticks must stay 180 for this Round 66 evidence matrix' }
 
 $utf8 = New-Object System.Text.UTF8Encoding($false)
 $helperPath = Join-Path $RepoRoot 'client-ui-os-input-helper.ps1'
@@ -115,8 +119,8 @@ $specOverlay = @{
     Dll = 'OreoPack.CoreClr.UiOverlay.dll'
     Slot = 'ui-overlay'
     Mod = 'UiOverlay'
-    ManifestId = 'com.example.oreo-samples-ui-overlay-r65'
-    ManifestName = 'Oreo C# extension sample (Round 61 UI overlay, CoreCLR pack, R65 strict integrity validation)'
+    ManifestId = 'com.example.oreo-samples-ui-overlay-r66'
+    ManifestName = 'Oreo C# extension sample (Round 61 UI overlay, CoreCLR pack, R66 strict integrity and teardown validation)'
     ExpectedDllSha = $ExpectedUiOverlayPackSha256
     Components = @([ordered]@{ id = 'demo.ui.overlay'; version = '1.0.0'; schema = 1 })
     LoadedLine = 'loaded oreo-pack:OreoPack.CoreClr.UiOverlay 0.1.0 (abi 1.0, backend 2, components demo.ui.overlay@1.0.0#1)'
@@ -128,8 +132,8 @@ $specAdvanced = @{
     Dll = 'OreoPack.CoreClr.ObjectExtAdvanced.dll'
     Slot = 'objectext-advanced'
     Mod = 'ObjectExtAdvanced'
-    ManifestId = 'com.example.oreo-samples-objectext-advanced-r65'
-    ManifestName = 'Oreo C# extension sample (Round 64 ObjectExtAdvanced, CoreCLR pack, R65 strict integrity validation)'
+    ManifestId = 'com.example.oreo-samples-objectext-advanced-r66'
+    ManifestName = 'Oreo C# extension sample (Round 64 ObjectExtAdvanced, CoreCLR pack, R66 strict integrity and teardown validation)'
     ExpectedDllSha = $ExpectedObjectExtAdvancedPackSha256
     Components = @()
     LoadedLine = 'loaded oreo-pack:OreoPack.CoreClr.ObjectExtAdvanced 0.1.0 (abi 1.0, backend 2, components )'
@@ -389,6 +393,58 @@ function Invoke-ClientRun {
     return [pscustomobject]@{ Run = $run; Stdout = $stdout; Stderr = $stderr; Failure = $failure }
 }
 
+# Round 66: the implicit foreground-unchanged guard is valuable (it proves the
+# hidden PostMessageW input did not need foreground activation), but an
+# unrelated external window may take the foreground while our hidden client
+# runs.  That invalidates only the foreground evidence, not the run itself.
+# Retry on a fresh quiet window when -- and only when -- the foreground handle
+# changed; any process/audio/parse assertion failure propagates immediately.
+function Invoke-ClientRunWithForegroundRetry {
+    param([string]$Label, [string]$Dir, [bool]$Trace = $false, [bool]$AdvTrace = $false, [scriptblock]$Injector = $null, [int]$MaxAttempts = 3)
+    if ($MaxAttempts -lt 1) { $MaxAttempts = 1 }
+    if ($null -eq $script:ForegroundRetryNotes) { $script:ForegroundRetryNotes = New-Object System.Collections.ArrayList }
+    $last = $null
+    for ($attempt = 1; $attempt -le $MaxAttempts; $attempt++) {
+        if ($attempt -gt 1) {
+            Write-Output "[$Label] foreground handle changed externally on attempt $($attempt - 1) ($($last.Run.foregroundBefore) -> $($last.Run.foregroundAfter)); waiting for a stable foreground window before attempt $attempt/$MaxAttempts"
+            Clear-AllNamedEnv
+            # Wait until the foreground HWND has been stable for 1.2s (at most 20s).
+            $waitSw = [Diagnostics.Stopwatch]::StartNew()
+            $prevFg = (Get-VeraOsPointerState).foregroundHandle
+            $stableSince = Get-Date
+            while ($waitSw.Elapsed.TotalSeconds -lt 20) {
+                Start-Sleep -Milliseconds 150
+                $curFg = (Get-VeraOsPointerState).foregroundHandle
+                if ($curFg -ne $prevFg) { $prevFg = $curFg; $stableSince = Get-Date }
+                elseif (((Get-Date) - $stableSince).TotalMilliseconds -ge 1200) { break }
+            }
+        }
+        $rr = Invoke-ClientRun -Label $Label -Dir $Dir -Trace $Trace -AdvTrace $AdvTrace -Injector $Injector
+        $last = $rr
+        if ($rr.Run.foregroundUnchanged) {
+            if ($attempt -gt 1) {
+                $rr.Run['foregroundRetryAttempt'] = $attempt
+                [void]$script:ForegroundRetryNotes.Add([ordered]@{ case = $Label; attempts = $attempt; invalidAttempts = ($attempt - 1); note = 'earlier attempt(s) discarded only because the foreground HWND changed externally; the final attempt has foreground unchanged' })
+            }
+            return $rr
+        }
+        # Archive the foreground-invalid attempt for disclosure, then clear only
+        # this case's transient outputs before retrying.  Mods staging stays put.
+        $archiveDir = Join-Path $WorkDir 'foreground-retries'
+        New-Item -ItemType Directory -Force -Path $archiveDir | Out-Null
+        $srcLog = Join-Path $Dir 'logs\ra2.log'
+        if (Test-Path -LiteralPath $srcLog) { Copy-Item -LiteralPath $srcLog -Destination (Join-Path $archiveDir ($Label + '.attempt' + $attempt + '.ra2.log')) -Force }
+        [void]$script:ForegroundRetryNotes.Add([ordered]@{ case = $Label; attempt = $attempt; valid = $false; foregroundBefore = $rr.Run.foregroundBefore; foregroundAfter = $rr.Run.foregroundAfter; note = 'foreground HWND changed externally during hidden run; attempt discarded and retried' })
+        if ($attempt -lt $MaxAttempts) {
+            foreach ($transient in @('logs', 'replays', 'spawn_result.json')) {
+                $tp = Join-Path $Dir $transient
+                if (Test-Path -LiteralPath $tp) { Remove-Item -LiteralPath $tp -Recurse -Force }
+            }
+        }
+    }
+    return $last
+}
+
 function Read-RunEvidence {
     param([string]$Label, [string]$Dir, $RunResult)
     $run = $RunResult.Run
@@ -429,12 +485,28 @@ function Read-RunEvidence {
     $norm = [regex]::Replace($replayRaw, '"(initial_hash|state_hash)"\s*:\s*\d+', '"$1":0')
     $extLines = @(Get-ExtLines $raw)
     $uiLines = @(Get-UiLines $raw)
+    # Round 66 (D6): entry.rs always logs the explicit extension teardown count
+    # exactly once just before the clean-shutdown line.  Stock/negative runs
+    # report 0 (shutdown_runtimes is not invoked when the hook capability mask
+    # is zero); runs with a loaded runtime report the number unloaded.
+    $entryShutdownMatches = @([regex]::Matches($raw, '(?m)INFO\s+vera20k::entry\]\s+VERA20k extension runtimes shut down:\s+(\d+)\s*$'))
+    Assert-True ($entryShutdownMatches.Count -eq 1) "[$Label] expected exactly one 'VERA20k extension runtimes shut down: N' entry line, got $($entryShutdownMatches.Count)"
+    $entryShutdownCount = [int]$entryShutdownMatches[0].Groups[1].Value
+    $entryShutdownLine = 'VERA20k extension runtimes shut down: ' + $entryShutdownCount
+    $entryShutdownIdx = $raw.LastIndexOf('VERA20k extension runtimes shut down:')
+    $cleanIdx = $raw.LastIndexOf('VERA20k shut down cleanly')
+    $entryShutdownBeforeClean = ($entryShutdownIdx -ge 0 -and $cleanIdx -gt $entryShutdownIdx)
+    Assert-True ($entryShutdownBeforeClean) "[$Label] entry shutdown line is not logged before 'VERA20k shut down cleanly'"
+    $run['entryShutdownCount'] = $entryShutdownCount
+    $run['entryShutdownLine'] = $entryShutdownLine
+    $run['entryShutdownBeforeClean'] = $entryShutdownBeforeClean
     return [pscustomobject]@{
         Label = $Label; Raw = $raw; Combined = $combined; Result = $spawnResult; ExitCode = $run.exitCode; Run = $run
         LogPath = [IO.Path]::GetFullPath((Join-Path $Dir 'logs\ra2.log')); LogBytes = ([IO.FileInfo](Join-Path $Dir 'logs\ra2.log')).Length
         ReplayPath = $replay.FullName; ReplayName = $replay.Name; ReplayBytes = $replay.Length; ReplaySha256 = Get-FileSha256 $replay.FullName
         NormalizedReplaySha256 = Get-TextSha256 $norm; FinalStateHash = [string]$ending.Groups[1].Value; LastTick = $lastTick
         ExtLines = $extLines; UiLines = $uiLines
+        EntryShutdownCount = $entryShutdownCount; EntryShutdownLine = $entryShutdownLine; EntryShutdownBeforeClean = $entryShutdownBeforeClean
     }
 }
 
@@ -446,10 +518,11 @@ function Get-LoaderFacts($Evidence) {
         failedLines = @($ext | Where-Object { $_ -match '^manifest sha256 failed for ' })
         loadedLines = @($ext | Where-Object { $_ -match '^loaded oreo-pack:' })
         preflightLines = @($ext | Where-Object { $_ -match '^native extensions preflight: ' })
+        shutdownLines = @($ext | Where-Object { $_ -match '^native extensions shutdown: ' })
         layoutLines = @($ext | Where-Object { $_ -match '^coreclr layout=' })
         summaryLines = @($ext | Where-Object { $_ -match '^manifest hashes verified for ' })
         manifestErrors = @($ext | Where-Object { $_ -match '^native extension manifest .* failed: |^integrity strict:|^manifest hashes incomplete' })
-        errorLines = @($ext | Where-Object { $_ -match '^manifest sha256 mismatch for |^manifest sha256 failed for |^native extension manifest .* failed: |^integrity strict:|^manifest hashes incomplete|^load .* failed|^initialize .* failed|^FrameEnd dispatch .* failed|^manifest components mismatch' })
+        errorLines = @($ext | Where-Object { $_ -match '^manifest sha256 mismatch for |^manifest sha256 failed for |^native extension manifest .* failed: |^integrity strict:|^manifest hashes incomplete|^load .* failed|^initialize .* failed|^FrameEnd dispatch .* failed|^manifest components mismatch|^shutdown_runtimes refused' })
         csharpOverlayLines = @($ext | Where-Object { $_ -match '^\[UI-OVERLAY\]' })
         csharpAdvancedLines = @($ext | Where-Object { $_ -match '^(?:ANIM|ADV|ALPHA|SURVIVOR|BULLET|DETONATE|REMOVE)\b|^\[OreoObjectExtension\] ' })
     }
@@ -603,6 +676,10 @@ function Write-Manifest($Install, $Doc) {
 function Assert-StrictPositive {
     param([string]$Label, $Evidence, $Facts, $Install, $Closure, [bool]$Strict)
     Assert-True ($Facts.errorLines.Count -eq 0) "[$Label] unexpected ERROR oreo_ext line: $($Facts.errorLines -join ' | ')"
+    # Round 66 explicit teardown: exactly one loaded runtime is unloaded at exit.
+    Assert-True ($Evidence.Run.entryShutdownCount -eq 1) "[$Label] entry teardown count $($Evidence.Run.entryShutdownCount) != 1 for a run with one loaded runtime"
+    Assert-True ($Facts.shutdownLines.Count -eq 1) "[$Label] expected exactly one oreo_ext shutdown line, got $($Facts.shutdownLines.Count): $($Facts.shutdownLines -join ' | ')"
+    Assert-True ($Facts.shutdownLines[0] -eq 'native extensions shutdown: 1 runtime(s) unloaded') "[$Label] unexpected oreo_ext shutdown line: $($Facts.shutdownLines[0])"
     Assert-True ($Facts.loadedLines.Count -eq 1) "[$Label] expected exactly 1 loaded oreo-pack line, got $($Facts.loadedLines.Count)"
     Assert-True ($Facts.loadedLines[0] -eq $Install.Spec.LoadedLine) "[$Label] loaded line mismatch: $($Facts.loadedLines[0])"
     $expectedVerified = @($Closure | ForEach-Object { 'manifest sha256 verified for ' + $Install.Prefix + $_.display + ': ' + $_.sha256 })
@@ -658,10 +735,11 @@ function Assert-OverlayBehavior {
 
 # ---------------------------------------------------------------- main
 $finalSummary = [ordered]@{
-    round = 'Round 65'; task = 'D6 R64 opt-in strict integrity closure on the real muted client (exe D, no source rebuild)'
+    round = 'Round 66'; task = 'R66 E closure: D6 opt-in strict integrity closure + explicit teardown logs on the real muted client (exe E, no source rebuild)'
     started = (Get-Date).ToString('o'); ticks = $Ticks; casesRequested = @(); cases = @(); replayVerify = [ordered]@{}; checks = @()
 }
 $exitCode = 0
+$script:ForegroundRetryNotes = New-Object System.Collections.ArrayList
 $allCases = @('control', 'strict-overlay', 'strict-objectext-advanced', 'legacy-overlay', 'strict-tamper-runtimeconfig', 'strict-tamper-dependency', 'strict-missing-hash', 'strict-missing-dependency')
 if ($Cases.Count -eq 0) { $Cases = $allCases }
 foreach ($c in $Cases) { if ($allCases -notcontains $c) { throw "unknown case '$c' (known: $($allCases -join ', '))" } }
@@ -706,7 +784,7 @@ try {
     $Ra2Dir = (Resolve-Path -LiteralPath $Ra2Dir).Path
     $exeInfo = Get-Item -LiteralPath $ExePath
     $exeSha = Get-FileSha256 $ExePath
-    if ($exeSha -ne $ExpectedExeSha256) { throw "exe SHA-256 $exeSha differs from pinned final exe D $ExpectedExeSha256; refusing to run" }
+    if ($exeSha -ne $ExpectedExeSha256) { throw "exe SHA-256 $exeSha differs from pinned final exe $ExpectedExeSha256; refusing to run" }
     # Static audit of the helper's P/Invoke imports: only targeted window-message
     # and read-only query APIs may be imported; no CUA/global input anywhere.
     $helperText = [IO.File]::ReadAllText($helperPath)
@@ -719,7 +797,7 @@ try {
     $finalSummary['exePath'] = $ExePath; $finalSummary['exeBytes'] = $exeInfo.Length; $finalSummary['exeMtime'] = $exeInfo.LastWriteTime.ToString('o'); $finalSummary['exeSha256'] = $exeSha
     $finalSummary['helper'] = [ordered]@{ path = $helperPath; sha256 = (Get-FileSha256 $helperPath); importedApis = @($allImports); bannedApisChecked = $bannedApis; bannedFound = @(); usesSendInput = $false; usesSetForegroundWindow = $false }
     $script:cryptoText = $null
-    Write-Output '== R65 d6-strict-client-r65: D6 strict integrity closure on the real muted client (exe D) =='
+    Write-Output '== R66 d6-strict-E2: D6 strict integrity closure + explicit teardown on the real muted client (exe E) =='
     Write-Output ("client: {0} bytes={1} mtime={2} sha256={3}" -f $ExePath, $exeInfo.Length, $exeInfo.LastWriteTime.ToString('o'), $exeSha)
     Write-Output ("helper imports: {0}" -f ($allImports -join ', '))
     Write-Output ("canonical pins: bridge={0} uiOverlayPack={1} objectExtAdvancedPack={2}" -f $ExpectedBridgeSha256, $ExpectedUiOverlayPackSha256, $ExpectedObjectExtAdvancedPackSha256)
@@ -765,11 +843,13 @@ try {
 
         if ($case -eq 'control') {
             $entry.kind = 'stock-control'
-            $rr = Invoke-ClientRun -Label 'control' -Dir $dir -Trace $false
+            $rr = Invoke-ClientRunWithForegroundRetry -Label 'control' -Dir $dir -Trace $false -MaxAttempts $ForegroundAttempts
             $ev = Read-RunEvidence -Label 'control' -Dir $dir -RunResult $rr
             $facts = Get-LoaderFacts $ev
             Assert-True ($ev.ExtLines.Count -eq 0) "control log unexpectedly mentions oreo_ext: $($ev.ExtLines -join ' | ')"
             Assert-True ($ev.UiLines.Count -eq 0) 'control log unexpectedly mentions oreo_ext_ui'
+            Assert-True ($rr.Run.entryShutdownCount -eq 0) "control entry teardown count $($rr.Run.entryShutdownCount) != 0 for stock run"
+            Assert-True ($facts.shutdownLines.Count -eq 0) "control log unexpectedly has oreo_ext shutdown line(s): $($facts.shutdownLines -join ' | ')"
             if ($ev.Raw -match '\[UI-OVERLAY\]|\[CLIENT-PROBE\]') { throw 'control log unexpectedly contains managed overlay/probe lines' }
             $controlHash = $ev.FinalStateHash
             $controlNorm = $ev.NormalizedReplaySha256
@@ -778,7 +858,7 @@ try {
             $entry.logBytes = $ev.LogBytes
             $entry.replaySha256 = $ev.ReplaySha256; $entry.normalizedReplaySha256 = $ev.NormalizedReplaySha256
             $entry.run = [ordered]@{ pid = $rr.Run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; seconds = $rr.Run.elapsedSeconds; logBytes = $ev.LogBytes; finalStateHash = $controlHash; replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; oreoExtLines = 0; uiLines = 0; foregroundUnchanged = $rr.Run.foregroundUnchanged; windowHidden = $(if ($null -ne $rr.Run['windowAtInput']) { -not $rr.Run['windowAtInput'].visible } else { $false }) }
-            Write-Output "PASS control: stock client exit=0 frames=$($ev.Result.frames) final_state_hash=$controlHash log_bytes=$($ev.LogBytes) no oreo_ext lines; muted clean"
+            Write-Output "PASS control: stock client exit=0 frames=$($ev.Result.frames) final_state_hash=$controlHash log_bytes=$($ev.LogBytes) no oreo_ext lines; entry_shutdown=[$($rr.Run.entryShutdownLine)] oreo_ext_shutdown_lines=0; muted clean"
         }
         elseif ($case -eq 'strict-overlay' -or $case -eq 'legacy-overlay') {
             $strict = ($case -eq 'strict-overlay')
@@ -825,7 +905,7 @@ try {
                 [void](Wait-LogGate $ctx 'key-escape-clears-focus' '^ui key key=Escape consumed=1 focus=none$' 1 8000)
                 Start-Sleep -Milliseconds 180
             }
-            $rr = Invoke-ClientRun -Label $case -Dir $dir -Trace $true -Injector $injector
+            $rr = Invoke-ClientRunWithForegroundRetry -Label $case -Dir $dir -Trace $true -Injector $injector -MaxAttempts $ForegroundAttempts
             $ev = Read-RunEvidence -Label $case -Dir $dir -RunResult $rr
             $facts = Get-LoaderFacts $ev
             Assert-StrictPositive -Label $case -Evidence $ev -Facts $facts -Install $inst -Closure $expectHashes -Strict $strict
@@ -837,7 +917,7 @@ try {
             $entry.behavior = [ordered]@{ register = $behavior.registerLines; toggle = $behavior.toggleLines; extApplied = $behavior.extApplied; extDrawn = $behavior.extDrawn; extCleared = $behavior.extCleared; rustLineCount = $behavior.rustLines.Count; csharpLineCount = $behavior.csharpLines.Count; rusticSha256 = $behavior.rustSha256; csharpSha256 = $behavior.csharpSha256 }
             $entry.run = [ordered]@{ pid = $rr.Run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; seconds = $rr.Run.elapsedSeconds; logBytes = $ev.LogBytes; finalStateHash = $ev.FinalStateHash; replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; windowHidden = (-not $rr.Run['windowAtInput'].visible); foregroundUnchanged = $rr.Run.foregroundUnchanged; pumpDiagnostic = $rr.Run['pumpDiagnostic']; events = $rr.Run.events }
             if ($strict) { $overlayStrictHash = $ev.FinalStateHash } else { Assert-True ($ev.FinalStateHash -eq $overlayStrictHash) "[$case] legacy run final hash $($ev.FinalStateHash) differs from strict overlay run $overlayStrictHash" }
-            Write-Output "PASS $case load: strict=$strict verified=$($facts.verifiedLines.Count) summary=[$($facts.summaryLines[0])] loaded=[$($facts.loadedLines[0])]"
+            Write-Output "PASS $case load: strict=$strict verified=$($facts.verifiedLines.Count) summary=[$($facts.summaryLines[0])] loaded=[$($facts.loadedLines[0])] entry_shutdown=[$($rr.Run.entryShutdownLine)] oreo_ext_shutdown=[$($facts.shutdownLines[0])]"
             Write-Output "PASS $case overlay behavior: C# Toggle->Toggled -> applied/drawn instances=22 -> Tab/Escape consumed -> cleared inactive; final_state_hash=$($ev.FinalStateHash) (control=$controlHash)"
             foreach ($ln in $behavior.csharpLines) { Write-Output ("  CSHARP " + $ln) }
             if (-not $SkipReplayVerify) {
@@ -863,7 +943,7 @@ try {
             foreach ($a in $closure) { Write-Output ("  closure {0}  {1}  {2}" -f $a.sha256, $a.bytes, $a.display) }
             # The sample's verbose ANIM/ADV/ALPHA/SURVIVOR trace is opt-in behind
             # OREO_OBJEXT_ADV_TRACE=1 (same knob the R64 advanced E2E uses).
-            $rr = Invoke-ClientRun -Label $case -Dir $dir -Trace $false -AdvTrace $true
+            $rr = Invoke-ClientRunWithForegroundRetry -Label $case -Dir $dir -Trace $false -AdvTrace $true -MaxAttempts $ForegroundAttempts
             $ev = Read-RunEvidence -Label $case -Dir $dir -RunResult $rr
             $facts = Get-LoaderFacts $ev
             Assert-StrictPositive -Label $case -Evidence $ev -Facts $facts -Install $inst -Closure $closure -Strict $true
@@ -888,7 +968,7 @@ try {
             $entry.loader = [ordered]@{ verifiedLines = @($facts.verifiedLines); summaryLines = @($facts.summaryLines); loadedLines = @($facts.loadedLines); preflightLines = @($facts.preflightLines); layoutLines = @($facts.layoutLines); errorLines = @($facts.errorLines) }
             $entry.behavior = [ordered]@{ containedAlphaExceptionLines = $containedAlpha.Count; verboseTraceEnv = 'OREO_OBJEXT_ADV_TRACE=1'; verboseTraceLines = [ordered]@{ animUpdate = $anim.Count; advUpdate = $adv.Count; alphaOk = $alpha.Count; survivor = $survivor.Count }; samples = @($containedAlpha | Select-Object -First 3); animSample = $anim[0]; advSample = $adv[0]; alphaSample = $alpha[0]; survivorSample = $survivor[0]; csharpAdvancedLineCount = $facts.csharpAdvancedLines.Count; rotatedLogSegmentsRead = @(Get-ChildItem -LiteralPath (Join-Path $dir 'logs') -Filter '*.gz' -File | ForEach-Object { $_.Name }) }
             $entry.run = [ordered]@{ pid = $rr.Run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; seconds = $rr.Run.elapsedSeconds; logBytes = $ev.LogBytes; finalStateHash = $ev.FinalStateHash; replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; windowHidden = $(if ($null -ne $rr.Run['windowAtInput']) { -not $rr.Run['windowAtInput'].visible } else { $true }); foregroundUnchanged = $rr.Run.foregroundUnchanged; events = $rr.Run.events }
-            Write-Output "PASS $case load: strict=True verified=$($facts.verifiedLines.Count) summary=[$($facts.summaryLines[0])] loaded=[$($facts.loadedLines[0])] preflight=[$($facts.preflightLines[0])]"
+            Write-Output "PASS $case load: strict=True verified=$($facts.verifiedLines.Count) summary=[$($facts.summaryLines[0])] loaded=[$($facts.loadedLines[0])] preflight=[$($facts.preflightLines[0])] entry_shutdown=[$($rr.Run.entryShutdownLine)] oreo_ext_shutdown=[$($facts.shutdownLines[0])]"
             Write-Output "PASS $case C# behavior: ANIM update=$($anim.Count) ADV update=$($adv.Count) ALPHA ok=$($alpha.Count) SURVIVOR=$($survivor.Count) contained AlphaThrowingExt exception callbacks=$($containedAlpha.Count) (OREO_OBJEXT_ADV_TRACE=1; rotated log segments included); final_state_hash=$($ev.FinalStateHash) (control=$controlHash)"
             Write-Output ("  sample " + $anim[0]); Write-Output ("  sample " + $adv[0]); Write-Output ("  sample " + $alpha[0]); Write-Output ("  sample " + $survivor[0])
             foreach ($cl in @($containedAlpha | Select-Object -First 3)) { Write-Output ("  CSHARP " + $cl) }
@@ -924,7 +1004,7 @@ try {
             $entry.tamper = [ordered]@{ path = $targetRel; expectedSha256 = $expectedSha; tamperedSha256 = $tamperedSha; changedBytes = (([IO.FileInfo]$targetFull).Length - $closure[$index].bytes); mismatchAtVerifiedCount = $index }
             $entry.closure = @($closure | ForEach-Object { [ordered]@{ path = $_.path; display = $_.display; sha256 = $_.sha256 } })
             Write-Output ("manifest: {0} sha256={1} policy=strict; tampered {2}: expected={3} actual={4} (closure index {5})" -f $inst.ManifestPath, $manifestSha, $targetRel, $expectedSha, $tamperedSha, $index)
-            $rr = Invoke-ClientRun -Label $case -Dir $dir -Trace $true
+            $rr = Invoke-ClientRunWithForegroundRetry -Label $case -Dir $dir -Trace $true -MaxAttempts $ForegroundAttempts
             $ev = Read-RunEvidence -Label $case -Dir $dir -RunResult $rr
             $facts = Get-LoaderFacts $ev
             Assert-True ($facts.loadedLines.Count -eq 0) "[$case] a runtime was reported loaded despite the tamper: $($facts.loadedLines -join ' | ')"
@@ -942,6 +1022,8 @@ try {
             Assert-True ($facts.csharpOverlayLines.Count -eq 0) "[$case] C# [UI-OVERLAY] lines executed despite tamper: $($facts.csharpOverlayLines -join ' | ')"
             Assert-True ($facts.csharpAdvancedLines.Count -eq 0) "[$case] managed callback lines executed despite tamper"
             Assert-True ($ev.UiLines.Count -eq 0) "[$case] oreo_ext_ui overlay lines present despite tamper: $($ev.UiLines -join ' | ')"
+            Assert-True ($rr.Run.entryShutdownCount -eq 0) "[$case] entry teardown count $($rr.Run.entryShutdownCount) != 0 for a skipped runtime"
+            Assert-True ($facts.shutdownLines.Count -eq 0) "[$case] unexpected oreo_ext shutdown line for a skipped runtime: $($facts.shutdownLines -join ' | ')"
             # Runtime was planned (so the extension session identity enters the
             # startup hash) but skipped before any DLL load.  Prove the simulation
             # itself is stock by comparing the normalized replay (state hashes
@@ -955,7 +1037,7 @@ try {
             $entry.loader = [ordered]@{ verifiedLines = @($facts.verifiedLines); mismatchLines = @($facts.mismatchLines); summaryLines = @($facts.summaryLines); loadedLines = @($facts.loadedLines); preflightLines = @($facts.preflightLines); layoutLines = @($facts.layoutLines); errorLines = @($facts.errorLines); csharpOverlayLines = @($facts.csharpOverlayLines); oreoExtUiLines = @($ev.UiLines) }
             $entry.run = [ordered]@{ pid = $rr.Run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; seconds = $rr.Run.elapsedSeconds; logBytes = $ev.LogBytes; finalStateHash = $ev.FinalStateHash; normalizedReplayMatchesControl = ($ev.NormalizedReplaySha256 -eq $controlNorm); stockControlFinalStateHash = $controlHash; rawFinalHashEqualsControl = ($ev.FinalStateHash -eq $controlHash); note = 'planned-but-skipped extension identity enters the replay startup hash; normalized replay is byte-identical to the stock control and the raw final hash is identical across both tampered variants'; replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; windowHidden = $(if ($null -ne $rr.Run['windowAtInput']) { -not $rr.Run['windowAtInput'].visible } else { $true }); foregroundUnchanged = $rr.Run.foregroundUnchanged; events = $rr.Run.events }
             Write-Output "PASS $case fail-closed: verified=$($facts.verifiedLines.Count) then ERROR [$($facts.mismatchLines[0])]"
-            Write-Output "PASS $case no runtime load: loadedLines=0 csharpOverlayLines=0 oreo_ext_ui=0 preflight=[$($facts.preflightLines[0])] normalized_replay=$($ev.NormalizedReplaySha256) (byte-identical to stock control beyond state hashes); final_state_hash=$($ev.FinalStateHash) (planned-but-skipped startup identity; stock control hash=$controlHash); client exit=0 frames=$($ev.Result.frames) muted clean"
+            Write-Output "PASS $case no runtime load: loadedLines=0 csharpOverlayLines=0 oreo_ext_ui=0 preflight=[$($facts.preflightLines[0])] entry_shutdown=[$($rr.Run.entryShutdownLine)] oreo_ext_shutdown_lines=0 normalized_replay=$($ev.NormalizedReplaySha256) (byte-identical to stock control beyond state hashes); final_state_hash=$($ev.FinalStateHash) (planned-but-skipped startup identity; stock control hash=$controlHash); client exit=0 frames=$($ev.Result.frames) muted clean"
             $entry.ok = $true
         }
         elseif ($case -eq 'strict-missing-hash' -or $case -eq 'strict-missing-dependency') {
@@ -987,7 +1069,7 @@ try {
             $entry.manifestSha256 = $manifestSha; $entry.manifestPath = $inst.ManifestPath; $entry.integrity = 'strict'
             $entry.closure = @($closure | ForEach-Object { [ordered]@{ path = $_.path; display = $_.display; sha256 = $_.sha256 } })
             Write-Output ("manifest: {0} sha256={1} policy=strict; mutation={2} ({3})" -f $inst.ManifestPath, $manifestSha, $entry.mutation.kind, $removedRel)
-            $rr = Invoke-ClientRun -Label $case -Dir $dir -Trace $true
+            $rr = Invoke-ClientRunWithForegroundRetry -Label $case -Dir $dir -Trace $true -MaxAttempts $ForegroundAttempts
             $ev = Read-RunEvidence -Label $case -Dir $dir -RunResult $rr
             $facts = Get-LoaderFacts $ev
             Assert-True ($facts.loadedLines.Count -eq 0) "[$case] a runtime was reported loaded despite the invalid strict manifest: $($facts.loadedLines -join ' | ')"
@@ -1015,6 +1097,8 @@ try {
             Assert-True ($facts.csharpOverlayLines.Count -eq 0) "[$case] C# [UI-OVERLAY] lines executed despite invalid strict manifest"
             Assert-True ($facts.csharpAdvancedLines.Count -eq 0) "[$case] managed callback lines executed despite invalid strict manifest"
             Assert-True ($ev.UiLines.Count -eq 0) "[$case] oreo_ext_ui overlay lines present despite invalid strict manifest"
+            Assert-True ($rr.Run.entryShutdownCount -eq 0) "[$case] entry teardown count $($rr.Run.entryShutdownCount) != 0 for a rejected manifest"
+            Assert-True ($facts.shutdownLines.Count -eq 0) "[$case] unexpected oreo_ext shutdown line for a rejected manifest: $($facts.shutdownLines -join ' | ')"
             Assert-True ($ev.ExtLines.Count -eq $facts.manifestErrors.Count) "[$case] expected only the manifest error lines from oreo_ext, got $($ev.ExtLines.Count): $($ev.ExtLines -join ' | ')"
             Assert-True ($ev.FinalStateHash -eq $controlHash) "[$case] rejected-manifest run final hash $($ev.FinalStateHash) differs from stock control $controlHash"
             Assert-True ($ev.NormalizedReplaySha256 -eq $controlNorm) "[$case] rejected-manifest normalized replay $($ev.NormalizedReplaySha256) differs from stock control $controlNorm"
@@ -1022,8 +1106,16 @@ try {
             $entry.loader = [ordered]@{ verifiedLines = @(); manifestErrors = @($facts.manifestErrors); summaryLines = @(); loadedLines = @(); preflightLines = @(); layoutLines = @(); errorLines = @($facts.errorLines); csharpOverlayLines = @(); oreoExtUiLines = @() }
             $entry.run = [ordered]@{ pid = $rr.Run.pid; exitCode = $ev.ExitCode; frames = [int]$ev.Result.frames; seconds = $rr.Run.elapsedSeconds; logBytes = $ev.LogBytes; finalStateHash = $ev.FinalStateHash; matchesControl = ($ev.FinalStateHash -eq $controlHash); normalizedReplayMatchesControl = ($ev.NormalizedReplaySha256 -eq $controlNorm); replaySha256 = $ev.ReplaySha256; normalizedReplaySha256 = $ev.NormalizedReplaySha256; windowHidden = $(if ($null -ne $rr.Run['windowAtInput']) { -not $rr.Run['windowAtInput'].visible } else { $true }); foregroundUnchanged = $rr.Run.foregroundUnchanged; events = $rr.Run.events }
             Write-Output "PASS $case fail-closed at manifest preflight: ERROR [$err]"
-            Write-Output "PASS $case no DLL load/verification: verified=0 layoutLines=0 preflightLines=0 loadedLines=0 csharpOverlayLines=0 oreo_ext_ui=0 final_state_hash=$($ev.FinalStateHash) == control; client exit=0 frames=$($ev.Result.frames) muted clean"
+            Write-Output "PASS $case no DLL load/verification: verified=0 layoutLines=0 preflightLines=0 loadedLines=0 csharpOverlayLines=0 oreo_ext_ui=0 entry_shutdown=[$($rr.Run.entryShutdownLine)] oreo_ext_shutdown_lines=0 final_state_hash=$($ev.FinalStateHash) == control; client exit=0 frames=$($ev.Result.frames) muted clean"
             $entry.ok = $true
+        }
+
+        if ($entry.ok) {
+            $entry.run['entryShutdownCount'] = $ev.Run.entryShutdownCount
+            $entry.run['entryShutdownLine'] = $ev.Run.entryShutdownLine
+            $entry.run['entryShutdownBeforeClean'] = $ev.Run.entryShutdownBeforeClean
+            $entry.run['loaderShutdownLines'] = @($facts.shutdownLines)
+            if ($null -ne $rr.Run['foregroundRetryAttempt']) { $entry.run['foregroundRetryAttempt'] = $rr.Run['foregroundRetryAttempt'] }
         }
 
         # Copy this case's client logs next to the report.
@@ -1056,7 +1148,7 @@ try {
     $finalSummary['strictObjectExtAdvancedFinalStateHash'] = $advancedStrictHash
     $finalSummary['workDir'] = $WorkDir
     Write-Output ''
-    Write-Output "RESULT: PASS d6-strict-client-r65 real muted client strict integrity closure validation (cases: $($Cases -join ', '))"
+    Write-Output "RESULT: PASS D6 strict integrity real-client suite (R66 E closure; cases: $($Cases -join ', '))"
 } catch {
     $exitCode = 1
     $finalSummary['ok'] = $false
@@ -1070,6 +1162,7 @@ try {
     }
     try {
         New-Item -ItemType Directory -Force -Path $WorkDir | Out-Null
+        $finalSummary['foregroundRetries'] = @($script:ForegroundRetryNotes)
         Write-TextFile (Join-Path $WorkDir 'summary.json') (($finalSummary | ConvertTo-Json -Depth 16) + "`n")
         Write-TextFile (Join-Path $EvidenceDir 'summary.json') (($finalSummary | ConvertTo-Json -Depth 16) + "`n")
     } catch { }
