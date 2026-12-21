@@ -96,3 +96,12 @@
   - **WOL relay-sequenced DESYNC/observer/watchers/reconnect 未测**；仅 direct loopback LAN。无真实多人外部网络/重连/观察者。
   - Save/load 仍 PARTIAL/non-bit-exact；D6 PARTIAL；D19 Hook2/3 OPEN；app::68 既有失败；D4 11 WAIVED；D1/D12 PARTIAL。以上均不得计入 D21 closing证据。
 - **结论**：§20 G0 调研/RFC/D21 已落盘（`specs/round64-ui-gameplay-commands-rfc.md` R64 原文+R78 §8 同步）；**相关 checksum/LAN/Bullet/Structured 证据大幅增强，但 UI 逻辑与联机复制实际完成度 = 0（无引擎复制命令/无单端/无两端探针），D21 保持 OPEN**；下一步必须先由评审选择 Path B/A/E 并按 RFC §8.2 Phase1–3实施，不在冻结阶段尝试大改 ABI/协议。
+
+
+## 8. 07:40 最终封板审计（2026-12-22 07:45 +08）
+- Root 在本轮最终 docs commit 前为 `e1f7007`，Oreo `d5ecb42`；两仓 `git status -sb` clean，与 origin 同步；`git diff --check`（root/Oreo）无输出；无 vera20k/cargo/rustc/dotnet/python 残留进程。
+- 最终二进制盘上复核与 §7.1 相同：debug G `09d11c8d…f2f13` 142,935,552B @01:43:57.2046；release R72 `413f9860…9402` 132,890,624B @02:15:20.8609；native Structured `bb14268b…5030` 1,433,600B @03:28:54；CoreCLR Structured `a1e1bf3c…eb49` 21,504B @03:43:25；bridge `885f740a…0c8` 199,168B @18:57:02。Oreo/src 最新 `entry.rs` 01:23:51 早于两 exe；G 之后无 Oreo/src 改动；R77/R79 只改 sample + publish，R80/R82 仅脚本/文档。
+- `python tools\abi_gen\abi_gen.py --check` → `generated C#/Rust ABI files match schema; append-only lock OK`，exit0。
+- 最终验证数据沿用本总览按轮次记录（未在本轮重跑重型 gate，避免冻结后改产物）：最新自然 `test-engine -Full` 为 R71 `r71-final-green`（root `54f8b26`/Oreo `d04de77`+entry.rs precommit；34/34，pack.All52/52，39a/39b parity同前，core 6552/11/605=7168，合并 **6557/11/605=7173**，raw baseline exit101仅11 WAIVED、失败名单diff0；entry tests 4/4 separate）；最新 fastloop fresh G default19/19 48.31s、AllPacks42/42 129.93s；R67 checksum/R71 G/R72 release/R77/R79/R80/R82 各真机和 harness 结果见各节；**R77/R79 新 pack 之后未重跑全量 build-and-test/test-engine/fastloop**，此边界明确保留。ABI/入口/既有测试均未在 R83+ 改动。
+- Git 收尾：Oreo 无未提交/未推送；root 本轮仅 docs（final canonical block、RFC/各 spec 最终状态、本总览§8、state），`git add -A; commit; push origin main` 后确认 clean/up-to-date；最终 commit SHA 见交付回复/`git log -1`。
+- **D21/§20 最终结论不变**：本地展示已证（LocalPresentationOnly）；逻辑/联机复制实际完成度 = **0**（无 generic replicated UI gameplay command、无 HostUI submit API、无单端 T1/双端 T2/T3–T8）；相关 checksum 覆盖、真实双进程 LAN 分歧检测/Escape、directed ForceFire 真机 Bullet、Structured outcome/trace/strict 均已证但不是 D21 closing证据。D21 OPEN、D6 PARTIAL、save/load PARTIAL/non-bit-exact、WOL/observer/reconnect未测、D19 Hook2/3 OPEN、D1/D12 PARTIAL、app::68既有失败、D4 11 WAIVED不可新增。最终报告按此口径交付。

@@ -289,3 +289,7 @@ This section records later work so §7.3/§5 do not read as the whole current st
 4. Existing limitations remain explicit: D6 PARTIAL, save/load PARTIAL/non-bit-exact, D19 Hook2/3 OPEN, D1/D12 PARTIAL, app:: 68 pre-existing/env failures, D4 11 WAIVED baseline; none should be folded into a D21 closure claim.
 
 **One-line status:** related multiplayer-state detection and extension-Hook real-client evidence are substantially stronger (R67–R77), but C# UI/gameplay logic command replication (D21) remains **OPEN and unimplemented** pending review choice and a future engine-command implementation wave.
+
+
+## 9. Final night status — 2026-12-22 07:45
+R64–R82 night complete; D21 remains **OPEN and unimplemented** exactly as §8 states. No replicated extension gameplay command, no ABI/schema/opcode change, no T1–T8 execution, no WOL relay/observer/reconnect evidence. Related R67/R69/R70/R75 evidence (native-state live checksum coverage; real muted twin-loopback mismatch + Escape clean dismissal; real-client directed ForceFire Bullet; release validation; R74 indicative cost; R76/R77/R79/R80/R82 Structured outcome/trace/strict closure) is documented in `docs/acceptance-history/round66-80-night-roundup-2026-12-22.md` and round docs; none of it is UI-click→replicated gameplay command evidence. Local C# UI remains LocalPresentationOnly. Next: review must choose Path B vs A/E; Phase1–3 of §8.2 remain future work.
