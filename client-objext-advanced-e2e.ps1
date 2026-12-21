@@ -46,7 +46,12 @@ param(
     [string]$Ra2Dir = 'I:\Oreo-CnCNet-V2-Fix2-Full-Win64\Oreo\Game\Data',
     [string]$ExePath = '',
     [int]$TimeoutSeconds = 240,
-    [bool]$RequireAnimBullet = $true
+    [bool]$RequireAnimBullet = $true,
+    # Round 65 (bullet-e2e-r65), opt-in spawn.ini passthrough for authored test maps:
+    # -NoBases writes "Bases=no"; -UnitCount N (N >= 0) writes "UnitCount=N".
+    # Both are omitted by default, so the default spawn.ini is unchanged.
+    [switch]$NoBases,
+    [int]$UnitCount = -1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -260,6 +265,9 @@ try {
     }
     foreach ($owned in @($mapGenDir, $cliDir, $runDir)) { New-Item -ItemType Directory -Force -Path $owned | Out-Null }
 
+    $spawnExtra = ''
+    if ($NoBases) { $spawnExtra += "Bases=no`r`n" }
+    if ($UnitCount -ge 0) { $spawnExtra += "UnitCount=$UnitCount`r`n" }
     $spawnIni = @"
 [Settings]
 Name=OreoClientE2E
@@ -274,7 +282,7 @@ SpecialHouseIsAlly=No
 Credits=5000
 Superweapons=No
 AlliesAllowed=Yes
-[HouseHandicaps]
+$($spawnExtra)[HouseHandicaps]
 Multi2=0
 [HouseCountries]
 Multi2=8
