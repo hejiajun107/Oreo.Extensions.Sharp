@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§22；Round67–82 夜跑复核 §23；评审指导/止损与 D21 最小闭环 §24，2026-12-22 11:15）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§24；Round83 D21 窄 MVP 方向复核 §25，2026-12-22 20:50）
+
+> **§25 最新方向复核（Round83，2026-12-22 20:30–20:50）：方向已校正。** 团队按 §24 停止外围、以 D21 为唯一主线：**ADR-001 Path B 窄 MVP 批准；Gate1 Rust 0x37/24B 有界 `GrantCredits` 命令 + 20 tests + 自然全量 34/34（core 6573/11/605 + integration5 = 6578/11/605=7194）；Gate2 optional additive 32B `OreoUiCommandApi` + SDK/test-only UiGrantDemo（HostApi 144B 未改）；exe H 上 T1 28/28、T2 真实 direct-LAN UI-click 复制 38/38、T4 本地 bypass 被 checksum 抓出 30/30、T3 rapid/both/cap 通过；QA R83 ACCEPT；D21 OPEN→PARTIAL（仅窄首切片）。** 现在处于预期的正确轨道；接下来重点不是铺新功能，而是修复窄 MVP 内的 cap/dedupe owner-keying、tentative-cap async UX、Gate2 guard/ABI 评审、真实 wire/暂停/observer 负测与 WOL，再证明第二动作/schema 演化。详见 §25。
 
 > **§24 最新指导：** 外围加固与证据已足够强，主线 D21（C# UI 点击→权威逻辑→联机复制）仍未开工。**下一轮应停止继续铺 UI edge/trace/docs 等外围项目，只以 D21 为唯一主线**：先由 RFC 评审在一页 ADR 中选定路线（按当前自有 mod 需求，倾向 **Path B 引擎拥有的通用扩展玩法命令，但只做一个窄 MVP**；若只需既有 native 命令则直接走 Path A/E 并如实限制能力）；随后严格按 **Rust-only 命令 record/授权/排序/去重/DoList dispatch + 进程内单端/双端测试 → additive ABI/SDK + UI 单端 T1 → LAN 双端 T2/T3/T4 → WOL/replay/save 矩阵** 的闸门推进。D21 没有单端 T1 与双端 T2 证据之前，不得再把相关检测/既有 ForceFire 记作主线进展。详见 §24。
 
@@ -682,3 +684,64 @@ Round66 是一个**质量正确的 hotfix/收尾轮**：修复了真实 stock pr
 4. **与 D21 无关的遗留项另批处理**：save/load bit-exact 语义、D6 默认 strict/status API/base runtime closure、app::68 既有失败、D19 Hook2/3、D1/D12 DPI/visible/manual 等单独排期；它们不阻塞 D21 第 1–3 闸，也不应再抢占 D21 主线。
 5. **证据纪律**：每次只增加与当前闸门直接相关的测试；R67 checksum、R69/R70 LAN mismatch/Escape、R69 directed Bullet、R76–R82 Structured 真机/trace/strict 保留为已验证基础，但不得重复计作 D21 进度；CI/QA 仍独立，防夸大。
 6. **成功标准（本次指导）**：下次评审时能看到 (a) ADR 已批准并明确限制/范围；(b) 第1闸 Rust 命令核心与伪造/重复/越权/容量测试可复跑；(c) 至少 T1 单端真实客户端 muted 证据，最好 T2 LAN 双端闭环第一例；否则不应再报告“又完成一轮加固”，而应直接指出 D21 未开工。
+
+---
+
+## 25. Round83 方向复核：D21 窄 MVP 首次闭环（2026-12-22 20:50）
+
+### 25.1 方向判断
+
+**是的，现在明显在往预期方向发展，而且正好落实了 §24 的指导：停止外围打磨，以 D21 为唯一主线，先 ADR 窄 MVP，再 Gate1 Rust 核心 → Gate2 optional additive API/SDK/test-only pack → T1 单端 → T2 LAN 双端 → T3 并发/快速/容量 → T4 负向 bypass。**
+
+这不再是“又一轮加固”：**第一次有真实 C# UI 点击 → 引擎拥有的复制命令 → LAN 两端同序执行 → 两端权威 credits/UI 读回 → replay 一致/缺 pack 拒绝**的闭环证据，D21 从 `OPEN` 升为 **`PARTIAL`（仅窄首切片）**。方向评分应为明显正确；现在的任务是把窄 MVP 的残余压实、不要回到铺外围，也不要过早宣称完整/生产。
+
+### 25.2 实际交付与证据
+
+- **Gate0**：`specs/adr-001-d21-ui-gameplay-command-mvp.md` 批准 Path B 窄 MVP，选择单动作 `GrantCredits`，限定范围/非目标/验收闸门。
+- **Gate1（Rust 引擎核心）** Oreo `6ba9f5d`：
+  - opcode **0x37**、24B `UiCommandRecord`、schema1/action1 `GrantCredits`；
+  - amount 1..=500、per-source cap 1000、issuer-only（从 authenticated command header 解析 owner，不信任 body target）、checked i32 add、64-window dedupe、state serialized、replay v7 + migration digest `0xA0506ED1`；
+  - 20/20 `ext_commands` focused tests；自然 `test-engine -Full` `r83-final-green` 34/34 PASS，core **6573 passed / 11 WAIVED / 605 ignored = 7189** + integration5 → **6578 / 11 / 605 = 7194**；11 WAIVED 名单与历史 diff 0；39a/39b parity 不变。
+- **Gate2（optional additive 绑定）** Oreo `f9c77c6` / root `ced7b15`：
+  - 冻结 **`OreoHostApi` 144B 未改/断言保持**；
+  - 独立 optional 32B `OreoUiCommandApi` + 16B receipt，`oreo_ext_bind_ui_commands` optional export；SDK typed `ExtensionContext.UiCommands.TryGrantCredits(...)`；新 test-only `UiGrantDemo`/`Pack.UiGrantDemo`；canonical UiOverlay/旧 packs 未改；
+  - 最终 debug 候选 **exe H `de46ac7f11669ed50a7867b1bb2bea52b954c32782746e549efdaaa42f86d039`**（143,000,576B @19:45:48，由 clean f9c77c6 构建 764.4s）；test pack `871f5ad6…` 1,417,728B。
+- **真实 muted hidden 客户端证据（exe H，QA R83 ACCEPT）**：
+  - **T1 PASS 28/28**：真实 PostMessageW 点击 frame30 → C# accepted/queued seq1 → Rust 引擎记录 frame30 applied source0 owner0 +100，credits **5000→5100** → 下一 C# frame31 读回权威 5100、receipt0、pending0；replay v7 带 pack `--replay-verify` exit0 复现 hash `4510768363934989659`，缺/错 pack 拒绝；无本地乐观写。
+  - **T2 PASS 38/38（首个真实 LAN UI-click 逻辑复制）**：仅 host 点击 frame45；host/guest 在 **frame55 两端独立 applied 同一 source1/owner1/seq1 +100**，credits **10000→10100**；guest 点击次数 0、但自身 C# frame56 读回 10100；双端 sync 331/331 equal；两 raw replay 均含 0x37 且 ending `8764390895154480009` 相同。
+  - **T4 PASS 30/30（负向）**：host `OREO_D21_BYPASS=1` 让 OnClick 本地 `AddMoney`（writes4/failed0），guest 正常；两边 zero `[UI-CMD]`，host credits10100 vs guest10000；双端真实 checksum mismatch frame260（mirrored `0x4baf9052`/`0xedef9052`）、定向 Escape → 自然 disconnected/13/frames260 clean；replay endings 不同。证明 R67 checksum 可作为本地绕过负向检测。
+  - **T3-rapid PASS 41/41**：3 次真实快速点击 seq1..3 → 两端 frames55/60/65 各 applied 一次 +100，最终 +300。
+  - **T3-both PASS 35/35**：host source1 + guest source0 各点一次 → 两端在相同 observed frame55 同序 `[source0, source1]` applied +200；注意 observed timing/order 不是对所有拓扑的保证。
+  - **T3-cap PASS 42/42（labeled rerun）**：host 12 次快速点击全部 tentative `status0 accepted/queued seq1..12`；两端恰好 seq1..10 applied +1000（10000→11000），seq11/12 在 dispatch 时 `refused cap_reached`；无超 cap/无 mismatch；**pending 仅靠 timeout frame162 清除，提交时不返回 typed Limit**。
+  - **exe H 回归**：pixel、OS 6/6+Enter+CoreCLR、TypedINI 64 values、ext3、ClientProbe 双后端、D6 strict 8/8、save/load 9/9 分类（bytes +26B、旧 G/R72 saved/restored/final hash 相同，F1–F6 非 bit-exact 仍 PARTIAL）、directed Bullet108 均 PASS；replay v7/新 snapshot digest 属预期。
+  - **release R83**：从冻结 f9c77c6 构建（505.2s）`Oreo\target\release\vera20k.exe` 133,054,976B @20:35:53 SHA `8ae7b4f0a47067f564098f674e7d97f5803bcd00a1801c6f3d2a14b0b9b464e7`；lead-run 记录 T1/T2/T3/T4 在 release 亦 labeled PASS（同 debug H hashes），完整 release 回归/独立 QA 状态以 `release-R83-e2e`/`qa-r83-release` 为准（评审时 `artifacts/qa-r83-release/REPORT.md` 20:44 刚生成，工作树仍有在写文档/进程，需待其封板）。
+- **独立 QA R83**：`artifacts/qa-r83/REPORT.md` ACCEPT 全部窄 MVP 证据；无剩余 Major 产品/验证失败；推荐 D21→PARTIAL（不是 full/closed）。run1 的 T3-cap parser FAIL 与 T4 parser FAIL 已保留并修正为 labeled run2；没有隐藏。
+
+### 25.3 现在必须保持的评审边界与残余（窄 MVP 内优先）
+
+1. **D21 只是 PARTIAL 窄首切片，不是完整在线/生产闭环**
+   - 仅一个 action（GrantCredits 示例 amount100）、一个 test namespace/pack、NativeAOT/backend1、生成地图/debug H（及 lead-run release R83）；没有通用自定义 handler/多动作/多 pack/完整 UI 动作。
+   - CoreCLR bridge 未转发新 `OreoUiCommandApi` → CoreCLR pack 返回 Disabled；不能说双后端 UI 逻辑命令已通。
+   - 32B/16B optional bind ABI 仍是实验性、非 release-frozen；缺独立 ABI/schema addendum 评审；无 dedicated Gate2 bind/submit guard 负向单测（旧 VUI1 mailbox guard 测试不算）。
+2. **Cap/dedupe key 的权限语义风险（最优先修）**
+   - cap/dedupe 按 authenticated wire **source byte** 计，不是 resolved House/owner；正常拓扑一 source↔一 owner 已证；但 shared control/custom grant 下多个 source 可映射同一 House，各自可 grant 1000 → 单 House 可能超过预期 1000 cap。需要 owner-keyed cap/dedupe（或明确禁止/文档约束 + 配置），并补 multi-source→same-house 测试。
+   - cap/dedupe 状态已序列化，但未单独折入 R67 live checksum；credits 分叉可被检测，仅 dedupe/history 差异可能不被检测，需评估或文档化。
+3. **Submit 语义/UX 的 tentative-cap 问题**
+   - 提交 precheck 不计已排队未 applied 的 0x37，因此连续点击可全部 status0 accepted/queued，但后续 dispatch-time cap_refused；pending 仅 timeout（frame162）清除。要在 API/UX 明确 `Accepted ≠ Executed`，并提供 async receipt/结果查询或把 in-flight 计入 precheck，避免 UI 长时间显示 pending 后才静默超时；建议下一小步修。
+4. **T3 真实 wire/生命周期负向仍不完整**
+   - 真实线上注入 forged source/house/token/namespace、duplicate/replayed/stale/out-of-window packet、malformed wire、late expiry、dispatch 时 OutList 满等仅在 Gate1 单元/进程内测试，未真机注入；pause/menu/chat/modal/observer/replay-playback 时点击 in-flight 未真机验证；T5 save/load pending队列/去重/epoch、T6 schema mismatch/relay gate、T7 backpressure 未做。
+5. **WOL relay/observer/reconnect 仍未测**
+   - 仅 direct-loopback LAN real twin；WOL relay-sequenced/observer/watcher/reconnect/T5–T7 未部署/未验证；LAN 结果不能外推 WOL。R83 replay 仅 v7，v6 被新 build 拒绝；完整旧 save migrate() 真机未验；新旧 peer 混用靠 build digest 拒绝，relay schema gate 未实机。
+6. **既有未关闭项不变**
+   - D6 PARTIAL（status/preflight、strict default、base runtime closure、hot reload、真实 early-exit 注入）；save/load PARTIAL/non-bit-exact；D19 Hook2/3 OPEN；D1/D12 PARTIAL；app::68 既有/环境失败；D4 11 WAIVED 不可新增。
+
+### 25.4 下一步指导（保持正确轨道，不回头铺外围）
+
+1. **先把窄 MVP 自身打牢，不要马上加很多 action/UI 功能**：优先修 owner-keyed cap/dedupe + multi-source 同 House 测试；改善 tentative-cap submit/in-flight 语义与 pending timeout UX；补 Gate2 guard 负向单测；完成 optional bind ABI/schema addendum 评审（或明确 experimental/NativeAOT-only 边界）。
+2. **再做真实的 T3 生命周期/负向**：用已有 twin LAN harness 注入 forged/duplicate/stale/expired/malformed wire、pause/chat/modal/observer/replay-playback click、dispatch 时容量满；需要真实 wire 注入器就做 test-only hook，不能用单元测试替代真机证据。
+3. **WOL relay-sequenced/observer/reconnect/T5–T7**：部署/运行 relay 环境，验证 schema gate、DESYNC/clean lobby/observer/watcher/reconnect、save/load pending队列/去重/epoch；这是 D21 从 PARTIAL 往 full online 的必要闸门，不能跳过。
+4. ** generality 的下一步只加“第二个动作/schema 版本”**：在第一个动作残余修完后，再加一个有代表性的第二动作或 schema v2，验证重复/容量/未知 schema/旧 peer 拒绝和扩展性；不要直接做“任意 handler/脚本命令”。
+5. **发布收口**：等 release R83 的 QA/完整回归封板，确认 debug H/release R83 的 canonical packs/ABI/schema/replay v7 文档/旧 pack兼容；旧 G/R72 产物/证据转历史；更新 README/PROGRESS/DEVIATIONS D21 状态为 PARTIAL+Narrow 准确描述。
+6. **继续冻结外围**：D6 状态 UI、Structured trace、额外 UI edge、文档美化、性能微基等不抢主线；只有在窄 MVP 残余/真实矩阵需要时插队。D21 完成度主指标从此变为：T1–T4 已证（第一动作）+ T3 真实负向/生命周期 + WOL/T5–T7 + 第二动作/schema 演化。
+
+**一句话：方向对了，而且这次不是“又一次加固”，是 D21 真正从 0→1；下一阶段应保持 D21 主线，先修 cap/dedupe owner 语义、tentative submit UX、Gate2 guard/ABI，再补真实 wire/生命周期与 WOL，之后再谈第二个动作和完整在线交付。**
