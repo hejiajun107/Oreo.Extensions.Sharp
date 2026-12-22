@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§24；Round83 D21 窄 MVP 方向复核 §25，2026-12-22 20:50）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§25；Round84 D21 窄 MVP 收口复核 §26，2026-12-22 22:40）
+
+> **§26 最新复核（Round84，2026-12-22 22:30）：** §25 指出的优先项已落地并真机复验：Oreo `12450d5` 将 GrantCredits cap 改为 **owner House keyed**（multi-source 同 House 共享 1000）、增加 local-only in-flight 预检使 rapid-cap 点击 11/12 返回 typed `Limit`（不再 dispatch 后才拒绝），补 3 个 owner 单测与 3 个 Gate2 guard/ledger 负向单测；debug **exe I `81a542b1…b9e896c`**、release **R84 `dc95d44b…6346df`** 上 T1/T2/T4/T3-rapid/both/cap 全 PASS，QA R84 ACCEPT。**目标判断：窄 MVP 的“闭环验证目标”已达成/可交付；D21 完整在线交付目标未达成，仍 PARTIAL（单 action/单 test pack/NativeAOT-only/LAN direct-loopback，无 WOL/observer/reconnect/真实 wire 注入/已冻结 ABI）。** 后续重点与残余见 §26。
 
 > **§25 最新方向复核（Round83，2026-12-22 20:30–20:50）：方向已校正。** 团队按 §24 停止外围、以 D21 为唯一主线：**ADR-001 Path B 窄 MVP 批准；Gate1 Rust 0x37/24B 有界 `GrantCredits` 命令 + 20 tests + 自然全量 34/34（core 6573/11/605 + integration5 = 6578/11/605=7194）；Gate2 optional additive 32B `OreoUiCommandApi` + SDK/test-only UiGrantDemo（HostApi 144B 未改）；exe H 上 T1 28/28、T2 真实 direct-LAN UI-click 复制 38/38、T4 本地 bypass 被 checksum 抓出 30/30、T3 rapid/both/cap 通过；QA R83 ACCEPT；D21 OPEN→PARTIAL（仅窄首切片）。** 现在处于预期的正确轨道；接下来重点不是铺新功能，而是修复窄 MVP 内的 cap/dedupe owner-keying、tentative-cap async UX、Gate2 guard/ABI 评审、真实 wire/暂停/observer 负测与 WOL，再证明第二动作/schema 演化。详见 §25。
 
@@ -745,3 +747,62 @@ Round66 是一个**质量正确的 hotfix/收尾轮**：修复了真实 stock pr
 6. **继续冻结外围**：D6 状态 UI、Structured trace、额外 UI edge、文档美化、性能微基等不抢主线；只有在窄 MVP 残余/真实矩阵需要时插队。D21 完成度主指标从此变为：T1–T4 已证（第一动作）+ T3 真实负向/生命周期 + WOL/T5–T7 + 第二动作/schema 演化。
 
 **一句话：方向对了，而且这次不是“又一次加固”，是 D21 真正从 0→1；下一阶段应保持 D21 主线，先修 cap/dedupe owner 语义、tentative submit UX、Gate2 guard/ABI，再补真实 wire/生命周期与 WOL，之后再谈第二个动作和完整在线交付。**
+
+---
+
+## 26. Round84 收口复核：目标是否完成与后续工作（2026-12-22 22:40）
+
+### 26.1 目标完成度判断（分两层）
+
+- **窄 MVP/闭环验证目标：已达成并可交付。** Round83 打通 D21 真实链路（C# UI 点击 → 引擎 0x37 复制命令 → LAN 两端权威 credits/UI 读回 → replay/负向检测），Round84 又修掉 §25 提出的两个最紧残余：owner-keyed cap、in-flight typed Limit 提交语义，并补 dedicated Gate2 guard 负向测试。独立 QA R83/R84 ACCEPT。D21 不再是 OPEN/0，而是 **PARTIAL（窄首切片）**。
+- **D21 完整在线/生产交付目标：未完成。** 当前仅一个 `GrantCredits` 测试动作、单 namespace/test-only pack、NativeAOT-only、生成地图与 direct-loopback LAN；缺 CoreCLR forwarding、冻结/评审通过的提交 ABI、真实 wire 负向/生命周期、WOL relay-sequenced/observer/reconnect、T5–T7、第二动作/schema 演化与完整 release/全量门禁。D6 PARTIAL、save/load PARTIAL/non-bit-exact、D19 Hook2/3 OPEN、D1/D12 PARTIAL、app::68 既有失败、D4 11 WAIVED 也仍未关闭。**不能把 Round83/84 的窄 MVP PASS 写成“完整目标完成/可发布联机框架”。**
+
+### 26.2 Round84 已兑现的 §25 优先项
+
+- **Owner-keyed cap/dedupe cap key**（Oreo `12450d5`，3 files +783/−23；无 HostApi/C#/pack/snapshot digest 变化，digest仍 0xA0506ED1）：
+  - `ExtensionCommandState.granted` 保持字段/类型不变，但 key 改为 resolved owner House index（i8，越界 typed `OwnerIndexOutOfRange`）；两个 wire source 控制同一 House 共享 1000 cap；`seen`/`next_issue` 仍按 source+sequence（per-source 唯一/去重）。
+  - 新 owner 测试：两 source→同 House 共享 cap 等 3 个测试；`ext_commands` **23/23**（20 原 +3 owner-key）。
+- **Local-only in-flight 预检 + typed Limit**：
+  - thread-local `INFLIGHT_UI_GRANTS`（不序列化/不共享/不进 checksum），仅在 OutList 成功 admission 后记录；apply/refuse/duplicate/stale 与 world late_entry 退休、age900/world 身份 prune、bind/shutdown/drop/首 tick 重置；
+  - 提交预检 = committed(owner)+pending(owner)+inflight(owner)+request；超 cap → typed **`Limit` status=6 seq=0**；硬 dispatch cap 仍权威，Accepted 仍 tentative。
+  - 真实 rapid-cap：debug I 与 release R84 上 12 次 rapid clicks：前 10 次 status0 seq1..10 applied 两端 +1000（10000→11000），clicks11/12 **typed Limit status6 seq0**（callback_limit accepted10/limit2/dispatchRefusal0），pending 在权威读回后下一帧清（debug86/release91）→ §25.3 tentative-cap UX 已真机修复。
+- **Gate2 独立负向单测/ledger**：`ext_native` UI专项 **3/3**（null out/outside FrameEnd/null或foreign ctx/wrong namespace/schema/action/amount/flags/cap Limit、rapid-cap ledger 退休、expiry/reset）；ext_commands 23/23；targeted migration **4/4**；check exit0。
+- **最终构建/真机**：
+  - debug **exe I `81a542b13b0d9d08f5a93fd96a3deb0e31360567eccb1c9565e7b0624b9e896c`**，143,016,448B @22:01:30，构建 wall782s；
+  - release **R84 `dc95d44b2b882583194dcd950778f9f84d651068867804466d25c3f9796346df`**，133,049,344B @22:13:34，build wall511.6s；
+  - 两二进制上 T1 28/28、T2 38/38、T4 30/30、T3-rapid41/41、T3-both35/35、T3-cap42/42 全 labeled PASS；T1 final hash4510768363934989659 不变；T3-both observed order/timing 在 debug/release 不同（同二进制两端一致；recorded not assumed）。
+  - Release R84 回归：TypedINI、pixel61-0、OS6-6+Enter、D6 strict8-8、save full9-9 分类 PASS（F1–F6 save仍 PARTIAL）；ext3/ClientProbe2/Bullet 未在 R84 release 重跑（H/R83 已过，R84 源码只涉 D21 ext_commands/ext_native/bridge? R84 root 说明未重跑，不宣称 R84 全部重跑）。
+  - QA R84 `artifacts/qa-r84/REPORT.md` **ACCEPT scoped fix，无 Major**；D21 保持 **PARTIAL narrow first slice**。
+
+### 26.3 仍存风险/未完成（后续清单，按优先级）
+
+1. **真实 wire/生命周期负向与 T5–T7（最优先下一闸）**
+   - 真实网络注入 forged source/house/token/namespace/malformed/duplicate/replayed/stale/out-of-window/late-expiry record，dispatch 时 OutList 满/T7 backpressure；当前多为 Gate1 单元/进程内测试。
+   - pause/menu/chat/modal/observer/replay-playback 时 UI 点击/in-flight；T5 save/load pending 队列/去重/epoch、T6 schema version mismatch/relay gate、T8 全回归。
+   - T3 的 rapid/both/cap 已真机，但不能称 T3 全矩阵；真实 forged/dup/stale/late 注入仍未做。
+2. **WOL relay-sequenced / observer / watcher / reconnect 未部署/未测**
+   - 仅 muted direct-loopback LAN；WOL relay schema gate、DESYNC/clean lobby return、observer/watcher/reconnect 全未验，不能以 LAN 外推 WOL。
+3. **Gate2 提交接口/ABI/schema 未冻结评审**
+   - 32B `OreoUiCommandApi` +16B receipt + optional export、SDK `TryGrantCredits` 仍 experimental NativeAOT-only；需正式 additive ABI/schema addendum 评审（或明确 experimental scope）；CoreCLR bridge 未转发→返回 Disabled（若要跨后端需实现+测试）；managed SDK table 字段负向/C# callback_limit receipt 语义未独立单测。
+4. **R84 残余技术语义**
+   - cap/dedupe 未折入 R67 live checksum（credits 分歧可抓，仅 dedupe/history 差异可能不被抓）；header 其他 flags 未归属。
+   - in-flight ledger 是 thread-local，假设同 sim 线程/同 world；其他线程/多 world/过期只会低估预检（硬 cap 仍权威）；`OwnerIndexOutOfRange` 是 typed 拒绝但 owner mapping/shared topology 还需测试。
+   - R83 实验 save 在非 identity shared/custom 拓扑下 source-keyed granted 旧值可能按 owner index 重解释；正常 identity 拓扑有效，不称通用 save migration 兼容；full old-save 真机 migrate 未验（3 个旧 migration fixture failures 为既有基线）。
+   - 无多动作/多 pack；下一 generality 步骤应为“第二动作或 schema v2”，验证未知 schema/旧 peer拒绝/容量/重复；不要直接任意 handler。
+5. **最终门禁/发布**
+   - R84 未重跑自然完整 `test-engine -Full`（R83 f9c77c6 为 34/34，core 6573/11/605 + integration5 = 6578/11/605=7194）；R84 新增 owner/guard tests 后应至少跑完整自然全量并确认计数（预计 +6：23 vs20 ext_commands +3 guard? 待实测）。
+   - release R84 未重跑 ext3/ClientProbe2/Bullet/全部 fastloop/最新 Pack.All；H/R84 canonical packs 需 pin；新旧 R83 save 迁移策略需明确；旧 G/R72/R83 证据转历史。
+6. **其他未关闭项不变**
+   - D6 PARTIAL（strict opt-in、no status/preflight API、base runtime closure、hot reload、real early-exit fault injection）、save/load PARTIAL/non-bit-exact（F1–F6）、D19 Hook2/3 OPEN、D1/D12 PARTIAL、app::68 既有/环境失败、D4 11 WAIVED 不可新增。
+
+### 26.4 建议的下一步（继续 D21 主线，先完成“真机负向+WOL”再谈扩张）
+
+1. **R85 最小目标：真实 wire/lifecycle 负向 + T5/T6/T7**
+   - 用现有 muted twin LAN harness 注入 forged/duplicate/stale/out-of-window/malformed/expired record、capacity/OutList-full、pause/menu/chat/modal/observer/replay-playback click；验证所有端一致拒绝/不重复/不越权/不超 cap，pending/去重/epoch 清理与 save/load（T5）、schema mismatch（T6）、背压（T7）。
+   - 修复中发现的问题保持窄范围；不要同时加多动作。
+2. **WOL relay-sequenced 验证**：部署/运行 relay 环境，扩展 twin harness 测 schema gate、DESYNC/Escape lobby return、observer/watcher/reconnect；如环境不可得，明确标记 BLOCKER，不拿 LAN 结果关闭。
+3. **冻结 Gate2 ABI 或明确实验边界**：写 ADR/schema addendum，范围/version/limit/receipt 语义/向后兼容/CoreCLR forwarding 决策；补 managed SDK guard 负向单测；若要 support CoreCLR，转发 32B API 并双后端 T1/T2 复验；否则明确 NativeAOT-only。
+4. **第二动作/schema v2 与容量/未知/旧 peer 测试**：只选一个代表动作（非任意 handler），验证命令扩展性、schema version 拒绝、多动作白名单/多 pack/限额；保持 HostApi 144B 不改与 additive 评审。
+5. **最终收口**：R84/R85 树自然完整 `test-engine -Full`、final release 全量矩阵（ext3/ClientProbe2/Bullet/UI/OS/TypedINI/D6/save 分类/full fastloop/Pack.All）、canonical hashes/pins、旧 evidence 归档；把 D21 从 PARTIAL 升级仅限已证范围，完整 online 另列剩余（WOL/observer/reconnect/T5–T7/ABI/第二动作）。
+
+**一句话：Round84 已把 Round83 窄 MVP 的 owner cap、typed Limit 和 Gate2 guard 三项优先残余做实，且 debug/release 双端/真机/QA 通过。对于“最小闭环是否跑通”的目标，已经完成；对于“D21 完整在线交付/生产框架”的目标，仍未完成——下一阶段应沿主线补真实 wire/生命周期负向、T5–T7、WOL/observer/reconnect、冻结 ABI/明确 CoreCLR 边界与第二动作，而不是回到外围加固。**
