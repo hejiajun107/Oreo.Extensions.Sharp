@@ -5,11 +5,26 @@
     <LangVersion>latest</LangVersion>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <IsRoslynComponent>true</IsRoslynComponent>
-    <IncludeBuildOutput>true</IncludeBuildOutput>
     <ImplicitUsings>disable</ImplicitUsings>
+    <!-- NuGet preview package: the generator ships only as a Roslyn analyzer. -->
+    <PackageId>Oreo.Extensions.Generators</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Authors>Oreo.Extensions.Sharp contributors</Authors>
+    <Description>Roslyn source generator/analyzer for Oreo C# extension runtime packs (NativeAOT and CoreCLR).</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/hejiajun107/Oreo.Extensions.Sharp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>oreo;csharp;extensions;roslyn;source-generator;nativeaot;coreclr</PackageTags>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeSymbols>false</IncludeSymbols>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <IsPackable>true</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.11.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.11.0" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="$(OutputPath)$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 </Project>

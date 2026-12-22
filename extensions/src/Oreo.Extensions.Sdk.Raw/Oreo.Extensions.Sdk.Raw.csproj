@@ -7,6 +7,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Oreo.Extensions.Sdk.Raw</AssemblyName>
     <RootNamespace>Oreo.Extensions</RootNamespace>
+    <!-- Raw bindings are bundled into the Oreo.Extensions.Sdk runtime package. -->
+    <IsPackable>false</IsPackable>
     <!-- Round 52: raw cross-language ABI layer. Raw/Abi.g.cs is generated from
          specs/abi/native-abi.v1.json by tools/abi_gen/abi_gen.py; DO NOT add
          hand-written ABI structs/constants here. -->

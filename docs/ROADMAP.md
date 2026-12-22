@@ -1,0 +1,75 @@
+# Roadmap
+
+This roadmap follows [RFC 0001](rfcs/0001-generic-extension-bindings.md) and is
+driven by two demanding consumers: the Mars UI suite and a Kratos-style
+`AttachEffect` extension. Dates are intentionally omitted; each slice is
+finished when it builds, is tested and unblocks its consumer.
+
+## Now — public foundation
+
+- [x] Public GitHub repository and MIT license for project code.
+- [x] Public README, contributing, security and code-of-conduct documents.
+- [x] Public architecture RFC and roadmap.
+- [ ] Preview NuGet packages built from source and verified from a clean
+      `PackageReference` consumer (no project references, no private paths).
+- [ ] Public CI: managed build + pack + sample builds; bridge unit tests.
+- [ ] Separate curated public history/seed if maintainers decide internal
+      development ledgers should not remain in repository history.
+
+## Slice 1 — configuration + read-only data for extensions
+
+- [ ] C1: official functional INI reader from final merged rules with
+      missing-vs-empty distinction, typed validation and reload/epoch rules.
+- [ ] General object/type model backed by one declared schema: type IDs, final
+      rules and ART metadata strings/values.
+- [ ] Passenger/transport read-only model: roster, count, capacity,
+      `SizeLimit`, remaining space and `CanEnter` relation.
+- [ ] Generated C# proxies + Rust glue + ABI/layout tests where mechanical.
+- [ ] Consumer proof: Mars strict settings loader and read-only feature data
+      work without private engine access.
+
+## Slice 2 — local presentation enablement
+
+- [ ] Local selection enumeration/observation and retain/cancel-selection
+      operations for own objects.
+- [ ] General image/asset access and drawing primitives (solid, bitmap/texture,
+      text) with missing-asset fallback.
+- [ ] Per-object brightness/tint contribution and redraw request hooks.
+- [ ] Consumer proof: Mars `UnitFilterBar` and `SelectionHighlight` render and
+      interact as real extension packs without engine changes.
+
+## Slice 3 — input + authoritative commands
+
+- [ ] Raw pointer/keyboard gesture stream with capture/cancel semantics.
+- [ ] General authoritative command submission for stock player commands
+      (including transport boarding) with receipts, ordering, dedupe,
+      capacity/backpressure, replay/save and replication.
+- [ ] Consumer proof: Mars `BatchBoarding` submits real commands in muted twin
+      LAN and replay/save runs.
+
+## Slice 4 — simulation extension runtime (AttachEffect)
+
+- [ ] General simulation extension modules and deterministic phase callbacks.
+- [ ] Persistent namespaced extension state in simulation hash/save/replay.
+- [ ] Generic simulation event fan-in.
+- [ ] Generic calculation stage contribution/interception pipeline.
+- [ ] Animation/asset lifecycle hooks needed by attached effects.
+- [ ] Consumer proof: Kratos-style `AttachEffect` implemented without Oreo
+      feature-specific changes, NativeAOT + CoreCLR, twin LAN/save/replay.
+
+## Ongoing engineering
+
+- ABI/version compatibility, internal ABI lock and compatibility matrix.
+- Clean NuGet release process (package IDs, versioning, symbols, publishing
+  credentials and feed decisions).
+- Public CI that does not depend on retail game assets or a private engine
+  worktree; real-runtime validation remains a separate release gate.
+- Documentation, samples and migration notes for extension authors.
+
+## Explicitly out of scope for the extension platform
+
+- Direct arbitrary mutation of authoritative simulation fields or private
+  engine memory from UI/extension code.
+- Feature-named engine APIs for one extension (e.g. batch-boarding-specific or
+  AttachEffect-specific host functions).
+- Distribution of retail game assets or engine binaries through this repository.

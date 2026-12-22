@@ -7,8 +7,30 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Oreo.Extensions.Sdk</AssemblyName>
     <RootNamespace>Oreo.Extensions</RootNamespace>
+    <!-- NuGet preview package metadata. The Raw bindings assembly is bundled
+         into this runtime package so consumers reference only the SDK (the
+         generator is the separate analyzer package). -->
+    <PackageId>Oreo.Extensions.Sdk</PackageId>
+    <Version>0.1.0-preview.1</Version>
+    <Authors>Oreo.Extensions.Sharp contributors</Authors>
+    <Description>Managed C# extension SDK for Oreo: typed object/type extensions, UI framework and NativeAOT/CoreCLR pack support.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/hejiajun107/Oreo.Extensions.Sharp</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>oreo;csharp;extensions;sdk;nativeaot;coreclr</PackageTags>
+    <IncludeSymbols>false</IncludeSymbols>
+    <IsPackable>true</IsPackable>
+    <!-- Raw is bundled as lib/net10.0/Oreo.Extensions.Sdk.Raw.dll above;
+         suppress the project-to-project package dependency. -->
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Oreo.Extensions.Sdk.Raw\Oreo.Extensions.Sdk.Raw.csproj" />
   </ItemGroup>
+  <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">
+    <ItemGroup>
+      <BuildOutputInPackage Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.ReferenceSourceTarget)' == 'ProjectReference'" />
+    </ItemGroup>
+  </Target>
 </Project>

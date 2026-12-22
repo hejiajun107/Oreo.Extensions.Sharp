@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  managed-sdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build SDK, raw ABI, generators
+        run: |
+          dotnet build extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release
+          dotnet build extensions/src/Oreo.Extensions.Generators/Oreo.Extensions.Generators.csproj -c Release
+      - name: Build pure-managed sample component
+        run: dotnet build extensions/samples/UiOverlayDemo/UiOverlayDemo.csproj -c Release
+      - name: Pack preview NuGet packages
+        run: |
+          dotnet pack extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release -o artifacts/packages
+          dotnet pack extensions/src/Oreo.Extensions.Generators/Oreo.Extensions.Generators.csproj -c Release -o artifacts/packages
+      - name: Verify package layout
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import glob, zipfile
+          sdk = glob.glob('artifacts/packages/Oreo.Extensions.Sdk.*.nupkg')[0]
+          gen = glob.glob('artifacts/packages/Oreo.Extensions.Generators.*.nupkg')[0]
+          with zipfile.ZipFile(sdk) as z:
+              names = set(z.namelist())
+              assert 'lib/net10.0/Oreo.Extensions.Sdk.dll' in names, names
+              assert 'lib/net10.0/Oreo.Extensions.Sdk.Raw.dll' in names, names
+              nuspec = next(n for n in names if n.endswith('.nuspec'))
+              assert '<dependencies>' not in z.read(nuspec).decode('utf-8-sig')
+          with zipfile.ZipFile(gen) as z:
+              names = set(z.namelist())
+              assert 'analyzers/dotnet/cs/Oreo.Extensions.Generators.dll' in names, names
+          print('preview package layout OK')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-nupkgs
+          path: artifacts/packages/*.nupkg
+
+  coreclr-bridge:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build and test CoreCLR bridge
+        run: |
+          cargo test --manifest-path ext-coreclr-bridge/Cargo.toml
+          cargo build --release --manifest-path ext-coreclr-bridge/Cargo.toml

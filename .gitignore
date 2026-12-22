@@ -25,3 +25,15 @@
 *.log
 Thumbs.db
 .DS_Store
+
+# Internal development ledgers, review snapshots, audit evidence and
+# machine-specific acceptance harnesses. Kept locally for maintainers;
+# not part of the public SDK repository.
+/PROGRESS.md
+/DEVIATIONS.md
+/NIGHTLY-ACCEPTANCE.md
+/oreo-csharp-extensibility-feasibility.md
+/*.ps1
+/docs/acceptance-history/
+/specs/*.md
+/specs/api/README.md
