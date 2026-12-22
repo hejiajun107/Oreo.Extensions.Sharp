@@ -1,4 +1,8 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；Round 61 §19；UI 联机 §20；Round 62–65 §21；Round 66 收尾复核 §22，2026-12-21 23:00）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§22；Round67–82 夜跑复核 §23；评审指导/止损与 D21 最小闭环 §24，2026-12-22 11:15）
+
+> **§24 最新指导：** 外围加固与证据已足够强，主线 D21（C# UI 点击→权威逻辑→联机复制）仍未开工。**下一轮应停止继续铺 UI edge/trace/docs 等外围项目，只以 D21 为唯一主线**：先由 RFC 评审在一页 ADR 中选定路线（按当前自有 mod 需求，倾向 **Path B 引擎拥有的通用扩展玩法命令，但只做一个窄 MVP**；若只需既有 native 命令则直接走 Path A/E 并如实限制能力）；随后严格按 **Rust-only 命令 record/授权/排序/去重/DoList dispatch + 进程内单端/双端测试 → additive ABI/SDK + UI 单端 T1 → LAN 双端 T2/T3/T4 → WOL/replay/save 矩阵** 的闸门推进。D21 没有单端 T1 与双端 T2 证据之前，不得再把相关检测/既有 ForceFire 记作主线进展。详见 §24。
+
+> **§23 最新追加（Round67–82 夜跑结束、07:45 封板）：** 最终 debug 候选 exe G `09d11c8d…` / refreshed release R72 `413f9860…`；**live LAN/WOL checksum 已折入 native ext state_bytes 并在真实双进程 muted direct-loopback LAN 上证明 native-state-only mismatch frame260 + Escape clean disconnect**；**directed ForceFire 真实客户端 ObjectExtAdvanced Bullet PASS**（9 handles/108 行，既有原生攻击命令→扩展 Hook）；UI edge 12/12、D6 strict 8/8+G/R72、Structured NativeAOT/CoreCLR 真实客户端+可选 trace+CoreCLR strict closure 12/12、release 多套件通过；自然全量 **6557 passed / 11 WAIVED / 605 ignored = 7173**（R71）+独立 QA。**但 D21（C# UI→generic replicated gameplay command）仍未实现/未证、T1–T8 未执行；save/load PARTIAL、D6 PARTIAL、WOL relay-sequenced/observer/reconnect未测、D19 Hook2/3 OPEN、app::68 既有失败；R77/R79 新 pack 后未重跑全量 build-and-test/test-engine/fastloop。** 详见 §23。
 
 > **§22 最新追加（Round66 已结束，2026-12-21 23:00）：** exe E `55faf7ea…b4d0afd` 修复 Round65 暴露的 stock presentation-copy panic（`lighting.rs`/`overlays.rs` 改读 `PresentationFrame` 记录），并在 `entry.rs` normal exit 调 `shutdown_runtimes`；exe E 上 pixel、OS input 6/6+Enter-focus、authored-map control/mod（无 panic、Bullet 仍 0）、focused presentation 回归 PASS，fast-csharp fresh default 93.57s/AllPacks 144.91s。**状态口径不变：D21 OPEN、D6 PARTIAL、save/load PARTIAL、真实客户端 Bullet 未观测；exe E 尚未重跑 R64 自然全量/D6 strict 8-case/全部 packs 回归。** 详见 §22。
 
@@ -542,3 +546,139 @@ Round66 是一个**质量正确的 hotfix/收尾轮**：修复了真实 stock pr
 3. **下一阶段真正的功能风险仍是 D21 与联机 checksum**：先复核/修复 LAN/WOL checksum 未折入 ext_native state，再做通用复制命令 RFC 的最小实现、单端 T1、双端 T2/T3/T4、存读档/reconnect/observer/replay 矩阵；估计仍需多轮（详见本轮此前评估）。
 4. **存档语义、D6 收尾、app 68 失败**：决定 load 后轨迹语义（持久化 steady-idle/或声明不 exact），关闭 strict 默认/状态 API/early-Err teardown/closure，分类处理 68 失败；不要把它们留成“全量绿”的隐性前提。
 5. **文档/QA**：更新 canonical 顶部 R66/E 状态与最终验证表，避免 README/PROGRESS/DEVIATIONS 仍把 R64/D 当最新生产证据；独立 QA 复核 R66 上述边界与 E 验证缺口。
+
+---
+
+## 23. Round 67–82 夜间迭代复核（2026-12-22 09:08）
+
+### 23.1 总体判断
+
+**这一夜是高质量、带独立 QA 的“加固+封板”迭代：直接回应了 §21/§22 的多项高优先遗留——live LAN/WOL checksum 纳入 native ext state、真实双端 native-state-only 分歧检测并 clean Escape/disconnect、真实客户端 directed ForceFire Bullet、UI edge 12 例、D6 early-err teardown、新 release R72 与宽覆盖、Structured NativeAOT/CoreCLR 真机/trace/strict closure；最终 G/R72 干净冻结、ABI check PASS、无残留进程。**
+
+但必须同样清楚：**用户最关心的“C# UI 点击 → 执行共享逻辑 → 联机复制 → 各端一致/UI 更新”这个 D21 闭环仍完全未实现（实际完成度=0，OPEN）；这一夜做的是联机状态分歧检测、既有原生命令路径的 Bullet 验证、以及单机/结构化扩展真机化，不是命令复制。** save/load 仍 non-bit-exact PARTIAL、D6 仍 PARTIAL、WOL relay-sequenced/observer/reconnect 未测、D19 Hook2/3 OPEN、app::68 既有失败；最新 Structured pack 之后未重跑全量门禁。
+
+成熟度仍为：**本地展示/单机扩展、检测与有界真实客户端真机证据已很强；完整联机 mod 框架/发布就绪仍差 D21 命令复制 + 若干语义/覆盖/债务收口。**
+
+### 23.2 已取得的关键进展与真机证据
+
+1. **最终产物/冻结**
+   - Debug 候选 **exe G**：`09d11c8d76189f1c4a0f3c9c957083a4f7627601605a6c05f8c6998ea6ea2f13`，142,935,552B，mtime 2026-12-22T01:43:57.2046；release 刷新 **R72**：`413f9860b426dc46fe2c17a9e79bb3efc231f3a6d4981b1ec21962bf3de09402`，132,890,624B，02:15:20.8609（由冻结源构建，wall 487s）。
+   - Oreo `d5ecb42` clean，root 最终 docs commit `76a663a`/`e1f7007` clean/同步；Oreo/src 最新编辑早于 G/R72；ABI `abi_gen --check` PASS；09:08 评审时无残留 cargo/rustc/dotnet/vera20k 进程。
+   - 最新 Structured native `bb14268b…5030`、CoreCLR `a1e1bf3c…eb49`、bridge `885f740a…0c8`；共享 SDK/Generators Release bin 因 publish 重建为非固定 hash（源码未改，已入账）。
+
+2. **联机 checksum 已纳入 native ext state（R67，修复 §21 源码缺口）**
+   - Oreo `d04de77`：`sim/multiplayer_checksum.rs` 将 `ext_native::state_bytes()` 以 `Some(bytes)` 的域分离 SHA256（8 LE words）折入 live LAN/WOL checksum；`None` 时 stock exact 不变；3 个新单测，checksum module 10/10。
+   - 自然 `r67-final-green` / `r71-final-green`：34/34 sections，Pack.All 52/52，core **6552 passed / 11 WAIVED failed / 605 ignored = 7168** + integration 5 → **6557 passed / 11 WAIVED failed / 605 ignored = 7173**；11 失败名单与历史 diff 0；`fastloop -RequireFreshHost` on G default **19/19 48.31s**、AllPacks **42/42 129.93s** FRESH PASS。
+   - **限制**：release R72 未跑完整 test-engine/Pack.All/full fastloop；WOL relay-sequenced DESYNC/observer/reconnect 未测；校验覆盖的是 native ext state 变化检测，不是 UI 命令复制。R74 指示性整进程 twin LAN 测量：debug G small +0.85ms / large(~11KB) +19.96ms(~+64µs/frame)，小于 wall spread；release 噪声内；非隔离 SHA、非生产多 pack benchmark gate。
+
+3. **真实双进程 muted direct-loopback LAN：native-state-only mismatch + clean Escape/disconnect（R68–R70/R72/R75）**
+   - test-only `FrameOnlyDiverge` 制造仅 native ext state 分歧；真实双进程 host0/guest1 在 **frame260** 真实 `ChecksumMismatch`（校验值不同），controls 相等；不是伪造日志。
+   - 通过各自 hidden HWND 定向 `PostMessageW` Escape：两进程自然 `result=disconnected, exit_code=13, frames=260`、`killedByHarness=[]`，返回 main-menu shell clean shutdown/unload，无 panic/audio；不是 harness kill。
+   - R72 release/R75 重复通过；限制：direct `-SPAWN` 返回 main-menu shell（不是 LAN lobby/quit0）；**WOL relay-sequenced DESYNC、observer/watchers、reconnect 未测**；仅 LAN direct loopback，无真实外部网络/硬件多人。
+
+4. **真实客户端 directed ForceFire：ObjectExtAdvanced Bullet PASS（R69/R71/R75，闭合 §21 真机 Bullet 缺口）**
+   - 真实 hidden muted 客户端经真实 OS 输入（PostMessageW）选择 MTNK、Ctrl-only、右键目标；replay 记录 `MegaMission opcode 0x04 action=1 Attack target Entity id3 NAHAND`；ObjectExtAdvanced 回调收到真实 Bullet 生命周期 **9 handles / 108 行**（update45/late45/detonate9/remove9），matched baseline Move/Bullet0；G、release R72 均通过，QA R69 ACCEPT。
+   - **边界**：这是**既有原生玩家 ForceFire 命令 → 引擎攻击 → 扩展 Hook 反应**，证明真实客户端 Bullet relay 可用；不是 C# UI OnClick 提交的命令；默认随机图/AI 仍不保证自动开火（directed authored-map probe 替代随机场景）；不泛化所有玩法/AI 路径。
+
+5. **UI 边界与输入覆盖扩展（R70/R73/R75）**
+   - UI edge **12/12**（G/release R72）：disabled（可 hover 但 click/focus 被抑制、无 C# click、清 ext focus）、hidden（无 ext hover/press/focus/click、点击穿透 stock）、right/middle/wheel（无额外 ext input；stock passthrough 有空 `Select` residual）、dblclick（message-level 两快速点击=两次 toggle；literal `WM_LBUTTONDBLCLK` 无额外 click/crash）、keyboard（Tab/Shift+Tab/Enter/Escape、跳过 disabled/hidden、无 chat IME 抢占）、1280×720/1920×1080/1440×900（1:1 frame-pixel 命中）、CoreCLR 子集、Zoom200 config-boundary negative。
+   - 限制：无 disabled 视觉像素、无硬件双击（仅 message-level）、无 desktop DPI/per-monitor scale/fullscreen/letterbox/true zoomed UI/人工可见窗口/FPS/soak；Zoom200 仅证明 windowed GameResolution 几何用 100% Window，非 zoomed-UI 测试。D1/D12 仍 PARTIAL。
+
+6. **D6 early teardown + strict closure 扩展（R71/R72/R75/R82）**
+   - Oreo `d5ecb42`：`entry.rs` 在 `event_loop.run_app` Err 和 panic unwind 时 best-effort 调 `shutdown_runtimes()`（mask-gated，保留原 error/panic），normal path 重构共享 helper；entry 单测 4/4；G 正常路径 D6 strict 8/8。
+   - R82 CoreCLR Structured strict closure 真机：debug G + release R72 **12/12 PASS**，7 artifacts 按 engine 顺序 verified（bridge/pack/runtimeconfig/deps/Demo/Sdk.Raw/Sdk），trace378、mod hash `5198962761967784482`、replay strict 通过；tamper Demo/runtimeconfig、missing hash/dependency fail-open 0 loaded、no C#/STRUCT、normalized==control；raw planned-but-skipped identity 如实记录；QA R82 ACCEPT。
+   - **D6 仍 PARTIAL**：strict opt-in only（默认未 strict）；无用户可见 status/preflight API；base runtime/hostfxr/shared framework/PDB 不在 closure；hot reload/卸载语义未做；真实 winit early Err/panic 故障注入未做（仅 entry 单测/源码）；legacy manifest 仍只 hash bridge+packs；strict 只保证 fail-open 不加载，不是用户门禁。
+
+7. **release R72 与 Structured 真机扩展（R72/R75/R76/R77/R79/R80/R82）**
+   - release R72（487s，132.9MB）上真实 muted 通过：TypedINI 64 values、pixel、OS 6/6+Enter、D6 strict 8/8、directed Bullet108、save 9/9 分类不变量（见 §21.3 PARTIAL）、ext ObjectExt/Round47/TypedIni、ClientProbe NativeAOT+CoreCLR、legacy×144、UI trace/trace+edge12、LAN diverge/Escape；Structured Native/CoreCLR 后续也在 R72 跑通。
+   - ObjectExtStructured：NativeAOT/CoreCLR 真实客户端 outcome/replay 一致（control `10455157698139575519` / mod `5198962761967784482`）；R77 opt-in `OREO_OBJEXT_STRUCTURED_TRACE=1` 得 378 行/34 字段组（4 put+374 update，handles 358/359/360/381），default env 0 行且 hashes/replays 不变；R79 generated-runtime harness 双后端 352/352；R80 CoreCLR 24/24（含 Native 回归）trace 文本/哈希与 NativeAOT 一致；R82 strict 12/12。
+   - **限制**：trace 是 sample 诊断格式，非独立 byte oracle/exhaustive real-client checker（真值仍 R64 harness）；Structured 真机无 save/load/LAN/Anim/Bullet/UI；release R72 未跑 Pack.All/full fastloop/WOL/真实硬件/可见窗口/bit-exact save/新控制 benchmark；release 在 R77/R79 后未重新构建（pack 可加载）。
+
+### 23.3 仍未关闭与交付风险
+
+1. **D21 OPEN，C# UI gameplay command 复制实现=0（最高优先）**
+   - 没有任何 engine-owned generic replicated extension gameplay command；无新 opcode/HostApi/schema/SDK submit API；冻结 HostApi 144B 未改；RFC §8 仅同步证据。
+   - T1 单端 UI-click→权威逻辑、T2 双端 A点击B执行、T3 forge/duplicate/expiry/capacity、T4 本地 AddMoney bypass 负向、T5 save/reconnect、T6 schema identity、T7 backpressure、T8 回归矩阵均未执行。R69/R70/R75 LAN mismatch 是检测；R69 Bullet 是既有原生 ForceFire 命令→扩展 Hook；本地 UI toggle 仍是 LocalPresentationOnly，不写权威 sim。
+   - 白天需评审 Path B/A/E（RFC Path B 通用扩展命令 vs 复用 native 命令等）；未批准前不要大改冻结 ABI/协议；实现后仍需多轮（按此前估算 D21 约 3–6 轮）。
+
+2. **save/load 仍 PARTIAL/non-bit-exact（未在本夜改变）**
+   - R64/R67/R71/R72/R75 的分类不变量 PASS（restored tick/credits/houses/entities/ext bytes/rollback）不等于保存后轨迹等价；stock normalization/全对象唤醒仍导致 TypedINI/ObjectExt/Advanced post-load credits/ext-size/state-hash 偏离。产品需决定接受此语义（文档/API 明示）或投入 engine 持久化 sleep/steady/timers/确定性唤醒合同并重跑矩阵。
+
+3. **WOL relay-sequenced / observer / watchers / reconnect 未测**
+   - 只有真实 muted direct-loopback LAN；WOL relay executable未部署/未测 relay-sequenced DESYNC、observer/watcher、重连/大厅回归；R70 Escape 只回 main-menu shell exit13 disconnected，不是 LAN lobby/quit0。
+
+4. **D6 仍 PARTIAL**
+   - 见 §23.2-6：strict opt-in、无状态/preflight UI API、默认不 strict、base runtime/PDB 不入 closure、无热重载/真实 early failure 注入。
+
+5. **新 pack 后全量门禁未重跑/构建副作用**
+   - R71 的 full test-engine/fastloop/自然回归基于 R71 canonical packs；R77/R79 改了 Structured 源/重建 native+CoreCLR Structured bin 与共享 SDK/Generators Release bin（非固定 hash），之后 **未重跑 build-and-test/test-engine/fastloop**；新 Structured 由 R77/R79/R80/R82 单独真机/harness验证，但最终发布前需重新冻结/pin 并跑一次全量门禁，不能用 R71 全量替代最终所有 pack。
+   - release R72 覆盖已宽但未跑 Pack.All/full fastloop/WOL/真实硬件/bit-exact save；R72 在 R77/R79 之后未重建，虽然可加载新 pack，但 canonical pack vs release pin 需最终统一。
+
+6. **既有残余仍存**
+   - D1/D12 PARTIAL（无 disabled 像素、硬件双击、DPI/per-monitor、fullscreen/letterbox、真实 zoomed-UI、人工可见窗口/FPS/soak）；D7/D8/D18 PARTIAL；D19 Hook2/3 OPEN；app:: 全量 **881 passed / 68 failed / 42 ignored**（52 frozen-save fixture、10 Hills.mmx 缺失、其余环境/夹具）仍未处理/未 WAIVED；D4 11 WAIVED 不可新增。
+   - `ext_native.rs` 仍约 514KB/11,852 行；R66/R67/R71 仍在夜间多次重建 debug exe（E→F→G）并做 release R72；最终冻结后无新 Rust；C# fastloop 有效但 Rust/AI/final 全量构建成本未根本下降。R67 checksum folding 每次 active state 序列化/SHA 开销未成为 gate；R74 仅指示性。
+
+### 23.4 评审下一步建议
+
+1. **优先做 D21 设计裁决与最小实现**：评审 Path B/A/E；若 B，先 Rust-only generic replicated extension command（record/schema/version/extension_id_hash/command_id/sequence/whitelist/authorization/admission/DoList dispatch）+单端 T1，再 LAN 双端 T2/T3/T4，最后 WOL relay-sequenced/observer/reconnect、save/load/replay/schema mismatch 矩阵。**D21 仍 OPEN 前不要把 R69 Bullet/LAN mismatch/UI pixels 当作 UI 逻辑联机闭环证据。**
+2. **D6/发布收口**：决策 strict 是否默认（先迁移 canonical/test manifests），加用户可见 preflight/status/required-extension 启动门禁，明确 base runtime/PDB closure/信任说明、hot reload 不做语义、true early-exit injection；在最终 pack 冻结后重跑全套 `build-and-test`、自然 `test-engine -Full`、fresh fastloop、release 核心/扩展矩阵并重新 pin。
+3. **save/load 语义决定**：接受 non-bit-exact 并 API/发布明示，或修 engine steady/sleep/timers 确定性恢复；在决定前保持 PARTIAL，不宣传 bit-exact。
+4. **WOL/observer/reconnect 与真实网络**：部署 relay/构建环境，扩展 LAN harness 到 relay-sequenced positive DESYNC、lobby clean return、observer/watcher 与重连；补真实硬件/可见窗口/DPI/letterbox 验收。
+5. **债务清理**：app:: 68 triage/waiver；共享 SDK/Generators bin 非确定性固定输出；`ext_native.rs` slice3/test 拆分；release R72 之后新 Structured pack 全量门禁重跑；继续独立 QA 与 canonical ledger 单一最新口径。
+
+**夜跑一句话：R67–R82 把“检测/真机加固/结构化扩展/Release/封板”做得非常扎实，解决了联机 checksum 遗漏与真实客户端 Bullet 两大缺口；但真正的 UI 逻辑命令联机闭环（D21）还没有开始实现，仍是下一阶段的首要工程与评审事项。**
+
+---
+
+## 24. 评审指导：停止外围打磨，以 D21 最小闭环为唯一主线（2026-12-22）
+
+### 24.1 对“原地打转/卡住”的评审判断
+
+- **外围质量/覆盖有大进展，D21 主线没有进展。** R64–R82 解决了非常多可靠性与工程债（真实 UI 像素/OS 输入/多分辨率/Enter、checksum 扩展状态覆盖、LAN 分歧检测与 clean Escape、directed ForceFire Bullet、D6 strict/teardown、Structured Native/CoreCLR/trace、release R72、QA 封板），这是实打实的进步；
+- 但从用户最终目标看，**R66–R82 共 17 个记录轮、D21 完成度仍是 0**：没有 generic replicated extension gameplay command、没有单端 T1/双端 T2/T3–T8、HostApi/schema/opcode 未动。所谓“D21 相关”的 checksum/LAN mismatch/directed Bullet/UI pixel 都是检测、本地展示或既有原生命令反应，不是 UI 逻辑命令复制。用户的“卡住”感是准确的，不应再用加固成果掩盖主线停滞。
+- 原因不是信息不足：RFC 已完成源码调研、方案比较和 T1–T8 验收；R67/R69/R70 还搭建出了可复用的 checksum、双端 loopback、真机 muted 脚本底座。**真正缺的是评审决策与实现开工**，不是再多一轮 UI edge/trace/发布验证。评审（我）此前只强调“先调研不预设”，没有要求调研收敛为批准/拒绝的决定，导致 RFC 变成长时间 OPEN 的滑动文档，这一点应修正。
+
+### 24.2 路线选择指导（评审意见，不是冻结 API）
+
+基于 RFC `specs/round64-ui-gameplay-commands-rfc.md`（尤其 §0、§4–§8）及当前自有 mod 需求：
+
+1. **先按“UI 点击需要触发什么”做范围判断（一天内定案）**：
+   - 若近期 UI 只会触发 **已有原生命令**（移动/攻击/建造/训练/既有能力等）：选 **Path A/E**（UI 只提交有 codec 的原生命令 + 扩展在确定性 Hook 中反应），最快；但必须明确限制聊天/任意 AddMoney/自定义动作，不能对外宣称通用 UI 逻辑命令。
+   - 若确实需要 **自定义 mod 逻辑动作**（如按钮执行自定义加减资源、特殊效果、非原生命令能力）：选 **Path B 的窄 MVP**——engine-owned、schema-versioned 的通用扩展玩法命令记录，走既有 native command/OutList→DoList/transport 管线；**不选独立旁路 Path C**（会复制排序/延迟/事务/replay/反作弊，风险最大），deterministic sim hooks/Path E 只作为自动反应补充，不是玩家点击意图的同步通道。
+2. **评审倾向推荐：Path B 窄 MVP**，因为你的 UI 逻辑目标包含任意自定义操作，Path A/E 无法表达；但 Path B **不要照搬 RFC 整张大表一次做完**，只先支持一个有真实需求的白名单动作与一个明确参数集，验证完整生命周期后再扩。
+
+### 24.3 最小垂直切片：按闸门推进，不再无限 OPEN
+
+**第 0 闸（ADR，先做，不能再拖）**
+- 一页决策记录：选 B（窄 MVP）或 A/E；明确第一个动作（建议一个低风险、可逆、数值型动作，如带限额的 extension action/加钱或行动点，禁止任意指针/任意 opcode）；明确 scope/非目标（本阶段不做 WOL reconnect/observer、不做热重载、不扩 UI B1）。
+- 评审/tech lead 在 **同一个工作日内批准或拒绝**；拒绝 B 就立即采用 A/E 并关闭 B 的通用性承诺，不允许继续“OPEN 等以后”。
+
+**第 1 闸：Rust-only 命令核心 + 进程内/纯测试（先不碰公共 ABI、不改 canonical UI sample）**
+- 新引擎拥有的命令 record（保留 opcode/namespace、extension id/schema/version、command id、sequence、sender house、tick/参数编码），桥接或直接接入既有的 native command admission→OutList→LAN/WOL transport→DoList dispatch；遵守既有 owner/execute tick/输入延迟/容量规则；不能静态调用本地 `SafeCommand` 绕过联机队列。
+- 白名单解码/执行：未知/非法/foreign house/非法参数/过期/重复 sequence 一致拒绝；有界容量/背压、错误返回 typed status；不在未授权路径上执行。
+- 加负向/单元测试：伪造、未知 action/schema、重复/乱序/过期、容量满、错误 house、命令只执行一次；**不需要 UI/ABI 也先证明引擎命令内核正确**。
+- 复用 R67 checksum：确保此类命令对权威状态或扩展状态的修改进入 R67 覆盖范围；negative local bypass 由 checksum/状态不一致抓出。
+
+**第 2 闸：additive 提交 API/ABI 评审 + SDK typed 入口 + 单端 T1**
+- 第 1 闸通过后才评审提交接口（例如独立 optional versioned `OreoUiCommandApi`/additive export 或经批准的 HostApi append；**不得未经评审直接改冻结 144B HostApi**）；SDK 提供 typed `SubmitGameplayCommand(...)` guard，拒绝旧 host/未知 schema/超限；普通 `House.AddMoney`/TryAction 仍不冒充联机提交。
+- 新 test-only sample（不改变 `UiOverlayDemo` 的 LocalPresentationOnly 语义）：按钮 OnClick 只提交命令并显示 pending；下一权威 tick 后根据真实 `House.Credits`/对象/extension state 刷新 confirmed；禁止本地先改权威值再传播。
+- **T1 通过标准**：单个真实客户端 muted hidden `-SPAWN -NOAUDIO` 中点击→命令→正常 tick 执行→权威状态/hash 改变（与 baseline 不同）→下一帧 C# 读到权威值并更新 UI；replay-verify 匹配 pack 复现，缺/错 pack 拒绝。仅本地 AddMoney 的旧探针不算 T1。
+
+**第 3 闸：双端 LAN direct-loopback T2/T3/T4（首个真正的联机逻辑闭环证据）**
+- 复用现有 muted twin LAN harness：A 的真实 UI 点击提交命令、B 不点；A/B 两端同 tick/顺序执行恰好一次，credits/实体/extension state/final hash 与 checksum 一致；B 的本地 C#/UI 从自己的权威状态刷新（不传 A 的 UiNode/Toggle）。
+- T3 矩阵：A/B 同 tick 同/不同命令、快速连点、重复/重传包、伪造 house/对象/capability、非法/超限参数、过期记录、pause/chat/observer/replay 时点击——一端拒绝则所有端一致拒绝/不改变状态；指针/焦点/本地 UI 状态不允许绕过命令层。
+- T4 负向对照：一个故意绕过命令、OnClick 直接本地 `AddMoney` 的 pack 变体，必须在双端网络测试中被 checksum/状态/hash 检测为分歧（或 SDK/引擎直接拒绝）；证明测试不是只断言发起端日志。
+- 只有 T2/T3/T4 全部有真机原始日志/hash/独立 QA 接受后，D21 才可从 OPEN 升为 PARTIAL/相应闭合。
+
+**第 4 闸（后续，不阻塞首个闭环）：WOL relay-sequenced/replay/save-load/reconnect/observer/T5–T8**
+- WOL relay-sequenced 的 schema gate、DESYNC 正/负、Escape/lobby return、observer/watcher/reconnect；save/load pending/已执行队列/去重状态/epoch 清理；T6 schema/version identity、T7 容量/背压、T8 UI/旧回归与 ABI check 不变。
+- 若需要网关/relay 环境，明确环境和负责人；不能用 LAN 结果外推 WOL。
+
+### 24.4 下一轮工作纪律（防再次空转）
+
+1. **唯一主线是 D21**（按第 0→1→2→3 闸）。下一记录轮/夜间冲刺的主线验收只看“ADR 已批准 + 第1闸 Rust 核/测试 + 是否推进 T1/T2”；没有这些，不管 UI edge/QA/docs 多绿都视为偏离主线。
+2. **冻结外围新增**：在 T1/T2 未出现前，暂停新增 UI 边界、Structured trace 变体、D6 状态 UI、发布包装/文档美化、性能微基准；只允许两类插队任务：真正阻塞 D21 的构建/环境 bug，或会导致数据丢失/崩溃的严重缺陷。
+3. **一个 decision owner + 时间盒**：RFC 评审须在 **4 小时内**给出 A/B/E 结论和首动作白名单；第 1 闸 Rust 内核时间盒建议 1 个夜间窗口；若在第 1 闸发现 Path B 不可行（如 command codec/容量/relay schema 的硬阻塞），立即评审回退到 Path A/E 并缩小承诺，不允许第 2 天继续以“再调研”名义维持 OPEN。
+4. **与 D21 无关的遗留项另批处理**：save/load bit-exact 语义、D6 默认 strict/status API/base runtime closure、app::68 既有失败、D19 Hook2/3、D1/D12 DPI/visible/manual 等单独排期；它们不阻塞 D21 第 1–3 闸，也不应再抢占 D21 主线。
+5. **证据纪律**：每次只增加与当前闸门直接相关的测试；R67 checksum、R69/R70 LAN mismatch/Escape、R69 directed Bullet、R76–R82 Structured 真机/trace/strict 保留为已验证基础，但不得重复计作 D21 进度；CI/QA 仍独立，防夸大。
+6. **成功标准（本次指导）**：下次评审时能看到 (a) ADR 已批准并明确限制/范围；(b) 第1闸 Rust 命令核心与伪造/重复/越权/容量测试可复跑；(c) 至少 T1 单端真实客户端 muted 证据，最好 T2 LAN 双端闭环第一例；否则不应再报告“又完成一轮加固”，而应直接指出 D21 未开工。
