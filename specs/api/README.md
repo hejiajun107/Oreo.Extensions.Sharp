@@ -262,3 +262,7 @@ The layout is mirrored by the engine (`Oreo/src/sim/ext_native.rs`), the SDK (`e
 
 ### Final night status — 2026-12-22 07:45
 Frozen `OreoHostApi` (144 bytes) unchanged; ABI check PASS at freeze; no submit/command API added for UI gameplay replication. D21 OPEN. R67/R69/R70/R75/R76–R82 evidence is checksum/LAN/Bullet/Structured-related, not a replicated UI gameplay command channel. See RFC §8/§9 and night roundup.
+
+
+### R83 D21 PARTIAL — experimental additive optional bind (2026-12-22 20:30)
+Frozen `OreoHostApi` remains 144B unchanged; ABI check PASS. R83 adds a separate optional pack bind export `oreo_ext_bind_ui_commands(const OreoUiCommandApi*)` (32B table +16B receipt, NativeAOT generator; experimental MVP, NOT frozen release ABI; CoreCLR bridge not forwarded; no dedicated guard negative unit test). SDK adds `ExtensionContext.UiCommands.TryGrantCredits`; test-only UiGrantDemo/Pack.UiGrantDemo. Real D21 narrow evidence T1 28/28/T2 38/38/T4 30/30/T3-rapid41/41/T3-both35/35/T3-cap42/42; QA R83 ACCEPT; D21=PARTIAL narrow first slice only. See ADR-001 §7/§11–12 and round83 report.

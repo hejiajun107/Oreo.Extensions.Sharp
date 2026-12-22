@@ -240,3 +240,7 @@ foreach ($uiArtifact in @('ui-headless-normal.ppm', 'ui-headless-clicked.ppm', '
 
 ### Final night status — 2026-12-22 07:45
 LocalPresentationOnly verdict stands; D21 stays OPEN. R67 native-state checksum fold, R69/R70/R75 real muted twin-loopback mismatch/Escape evidence, R69/R71/R75 directed ForceFire Bullet, R70/R75 UI edge states, R76–R82 Structured real-client/strict work are related evidence only—not UI-click→replicated gameplay logic. No new HostApi/SDK submit API/command record/opcode. T1–T8 remain unexecuted; see RFC §8/§9 and night roundup.
+
+
+### R83 D21 PARTIAL — first narrow real UI-originated replicated command (2026-12-22 20:30)
+LocalPresentationOnly remains true for canonical UiOverlayDemo/pixel/toggle evidence. New test-only UiGrantDemo (not canonical) proves a narrow different path: real UI click→SDK TryGrantCredits→engine-owned replicated command opcode0x37→both LAN peers apply crediting→own C# UI reads authoritative House.Credits. T1 28/28, T2 38/38, T4 30/30, T3-rapid41/41, T3-both35/35, T3-cap42/42; QA R83 ACCEPT; D21=PARTIAL narrow first slice only (debug H, NativeAOT test pack, one bounded GrantCredits action). Not full/closed: no general mod actions, WOL/observer/reconnect, frozen release ABI/CoreCLR forwarding, real forged/duplicate/stale wire injection, or pause/observer click matrix. See ADR-001, RFC §10, round83 report.

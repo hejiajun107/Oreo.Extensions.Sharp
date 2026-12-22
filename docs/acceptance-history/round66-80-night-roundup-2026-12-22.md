@@ -105,3 +105,7 @@
 - 最终验证数据沿用本总览按轮次记录（未在本轮重跑重型 gate，避免冻结后改产物）：最新自然 `test-engine -Full` 为 R71 `r71-final-green`（root `54f8b26`/Oreo `d04de77`+entry.rs precommit；34/34，pack.All52/52，39a/39b parity同前，core 6552/11/605=7168，合并 **6557/11/605=7173**，raw baseline exit101仅11 WAIVED、失败名单diff0；entry tests 4/4 separate）；最新 fastloop fresh G default19/19 48.31s、AllPacks42/42 129.93s；R67 checksum/R71 G/R72 release/R77/R79/R80/R82 各真机和 harness 结果见各节；**R77/R79 新 pack 之后未重跑全量 build-and-test/test-engine/fastloop**，此边界明确保留。ABI/入口/既有测试均未在 R83+ 改动。
 - Git 收尾：Oreo 无未提交/未推送；root 本轮仅 docs（final canonical block、RFC/各 spec 最终状态、本总览§8、state），`git add -A; commit; push origin main` 后确认 clean/up-to-date；最终 commit SHA 见交付回复/`git log -1`。
 - **D21/§20 最终结论不变**：本地展示已证（LocalPresentationOnly）；逻辑/联机复制实际完成度 = **0**（无 generic replicated UI gameplay command、无 HostUI submit API、无单端 T1/双端 T2/T3–T8）；相关 checksum 覆盖、真实双进程 LAN 分歧检测/Escape、directed ForceFire 真机 Bullet、Structured outcome/trace/strict 均已证但不是 D21 closing证据。D21 OPEN、D6 PARTIAL、save/load PARTIAL/non-bit-exact、WOL/observer/reconnect未测、D19 Hook2/3 OPEN、D1/D12 PARTIAL、app::68既有失败、D4 11 WAIVED不可新增。最终报告按此口径交付。
+
+
+## 9. R83（2026-12-22 18:11→）D21 窄 MVP：首次真实 UI-click→复制命令→双端权威状态/UI
+- 见 `round83-d21-narrow-mvp-report-2026-12-22.md`、`testflow-r83-2026-12-22.md`、`e2e-H-r83-2026-12-22.md`、ADR-001、RFC §10、QA r83。D21 从 OPEN→**PARTIAL**（仅窄首切片）；新 debug exe H de46ac7f… 分别替代G作为最终候选；release R83单独记录。T1/T2/T4/T3-rapid/T3-both/T3-cap labeled real PASS；Gate1 20 tests + natural6573/11/605=7189→merged6578/11/605=7194；residuals见ADR §11/12与round83报告。

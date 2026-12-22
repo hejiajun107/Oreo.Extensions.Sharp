@@ -1015,3 +1015,7 @@ SessionCommands → AdmitCommands → Triggers → Shroud → Lighting
 
 ### Final night status — 2026-12-22 07:45
 C# Host world writes remain local 1C, not replicated UI commands; D21 OPEN. R67 checksum native-state coverage and R69/R75 directed ForceFire real-client Bullet prove live state divergence detection and extension-hook reaction under native input—not a generic submitted gameplay command or UI logic replication. R71 entry teardown unit tests 4/4 and normal-path D6 strict 8/8 are recorded; D6 PARTIAL, save PARTIAL, WOL untested, D19 Hook2/3 OPEN, D1/D12 PARTIAL, app::68 existing failures, D4 11 WAIVED unchanged. See RFC §8/§9 and round66-80-night-roundup.
+
+
+### R83 D21 PARTIAL — narrow replicated extension gameplay command proof (2026-12-22 20:30)
+Old Host world writes remain local 1C and are not replicated. R83 adds additive optional experimental NativeAOT bind table/API and engine-owned opcode0x37 bounded GrantCredits (namespace demo.d21.ui-credits): real UI click only submits tentative intent; FrameEnd read-only queues; post-dispatch drains to native OutList; both LAN peers apply deterministically; C# confirms via authoritative readback. T1/T2/T4/T3-rapid/T3-both/T3-cap labeled real evidence PASS; QA R83 ACCEPT; D21=PARTIAL narrow first slice, not full online/mod framework. Residuals: source-byte cap/dedupe under custom shared control, no checksum fold of dedupe/cap, CoreCLR bridge not forwarded, WOL/T5–T7/observer/reconnect/real wire injection/pause-click/frozen ABI review outstanding. See ADR-001 §11–12, RFC §10, round83 report.
