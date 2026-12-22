@@ -669,6 +669,12 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         sb.AppendLine("        private static IOreoExtensionComponent[]? _components;");
         sb.AppendLine("        private static OreoHostApi* _host;");
+        // D21 Gate 2: optional engine-owned UI gameplay command table. Null
+        // for a legacy host/bridge that never calls oreo_ext_bind_ui_commands.
+        sb.AppendLine("        private static OreoUiCommandApi* _uiApi;");
+        // The context handed to components in OnRegister; the bind export
+        // arrives only after initialize returns, so keep it to attach later.
+        sb.AppendLine("        private static ExtensionContext? _componentCtx;");
         sb.AppendLine("        private static readonly IOreoExtensionComponent[] _noComponents = Array.Empty<IOreoExtensionComponent>();");
         if (autoHost)
             sb.AppendLine("        private static ExtensionContext? _autoCtx;");
@@ -811,6 +817,7 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            try");
         sb.AppendLine("            {");
         sb.AppendLine("                _host = host;");
+        sb.AppendLine("                _uiApi = null;");
         if (hasObjectExtensions)
         {
             sb.AppendLine("                if (_objectHost == null)");
@@ -863,11 +870,39 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         }
         sb.AppendLine("                    _components = new IOreoExtensionComponent[] { " + string.Join(", ", types.Select(t => "new " + t + "()")) + " };");
         sb.AppendLine("                    var ctx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
+        sb.AppendLine("                    _componentCtx = ctx;");
         sb.AppendLine("                    foreach (var c in _components)");
         sb.AppendLine("                    {");
         sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnRegister(ctx);");
         sb.AppendLine("                    }");
         sb.AppendLine("                }");
+        sb.AppendLine("                return 0;");
+        sb.AppendLine("            }");
+        sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");
+        sb.AppendLine("        }");
+        sb.AppendLine();
+
+        // D21 Gate 2: optional additive runtime export in the ENGINE -> PACK
+        // direction. The engine resolves it only after successful initialize;
+        // legacy engines never call it and legacy packs simply lack it. The
+        // frozen Host API, descriptor, tuple/hook ABI and existing UI guards
+        // are untouched. Return 0 only when the table is valid and attached.
+        sb.AppendLine("        [UnmanagedCallersOnly(EntryPoint = \"oreo_ext_bind_ui_commands\", CallConvs = new Type[] { typeof(CallConvCdecl) })]");
+        sb.AppendLine("        public static int OreoExtBindUiCommands(OreoUiCommandApi* api)");
+        sb.AppendLine("        {");
+        sb.AppendLine("            try");
+        sb.AppendLine("            {");
+        sb.AppendLine("                if (api == null) return (int)OreoStatus.Disabled;");
+        sb.AppendLine("                if (api->AbiVersion != OreoUiCommandAbi.ApiVersion || api->StructSize < OreoUiCommandAbi.ApiStructSize) return (int)OreoStatus.VersionMismatch;");
+        sb.AppendLine("                if ((api->Capabilities & OreoUiCommandAbi.CapabilityGrantCredits) == 0UL) return (int)OreoStatus.Unsupported;");
+        sb.AppendLine("                if (api->Ctx == IntPtr.Zero || api->Submit == null) return (int)OreoStatus.Disabled;");
+        sb.AppendLine("                OreoUiCommandAbi.VerifyLayout();");
+        sb.AppendLine("                _uiApi = api;");
+        sb.AppendLine("                _componentCtx?.AttachUiCommands(api);");
+        if (autoHost)
+            sb.AppendLine("                _autoCtx?.AttachUiCommands(api);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                _objectCtx?.AttachUiCommands(api);");
         sb.AppendLine("                return 0;");
         sb.AppendLine("            }");
         sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");
@@ -884,6 +919,21 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                    foreach (var c in _components)");
         sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnDestroy();");
         sb.AppendLine("                }");
+        // D21 Gate 2: drop the optional table binding before the engine tears
+        // down its NativeState. Managed components may still hold a context;
+        // later UiCommands calls must observe Disabled, never a stale pointer.
+        sb.AppendLine("                _uiApi = null;");
+        sb.AppendLine("                _componentCtx?.AttachUiCommands(null);");
+        sb.AppendLine("                _componentCtx = null;");
+        if (autoHost)
+        {
+            sb.AppendLine("                _autoCtx?.AttachUiCommands(null);");
+            sb.AppendLine("                _autoCtx = null;");
+        }
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("                _objectCtx?.AttachUiCommands(null);");
+        }
         sb.AppendLine("                _components = null;");
         if (hasTypeExtensions)
         {
@@ -1414,6 +1464,10 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("        public static int LoadState(long data, long len) => ((delegate* unmanaged[Cdecl]<byte*, nuint, int>)&OreoRuntimeExports.OreoExtLoadState)((byte*)data, (nuint)len);");
         sb.AppendLine("        public static int AcceptsSubject(uint hookId, ulong typeNameHash) => ((delegate* unmanaged[Cdecl]<uint, ulong, int>)&OreoRuntimeExports.OreoExtAcceptsSubject)(hookId, typeNameHash);");
         sb.AppendLine("        public static int OnScenarioEpoch(ulong epoch) => ((delegate* unmanaged[Cdecl]<ulong, int>)&OreoRuntimeExports.OreoExtOnScenarioEpoch)(epoch);");
+        // D21 Gate 2: managed entry point for the optional CoreCLR bridge
+        // forwarder. A bridge that does not call it simply leaves the engine's
+        // bind unresolved and UI gameplay commands Disabled for that runtime.
+        sb.AppendLine("        public static int BindUiCommands(long api) => ((delegate* unmanaged[Cdecl]<OreoUiCommandApi*, int>)&OreoRuntimeExports.OreoExtBindUiCommands)((OreoUiCommandApi*)api);");
         sb.AppendLine("    }");
         sb.AppendLine("}");
     }
