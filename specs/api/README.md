@@ -266,3 +266,7 @@ Frozen `OreoHostApi` (144 bytes) unchanged; ABI check PASS at freeze; no submit/
 
 ### R83 D21 PARTIAL — experimental additive optional bind (2026-12-22 20:30)
 Frozen `OreoHostApi` remains 144B unchanged; ABI check PASS. R83 adds a separate optional pack bind export `oreo_ext_bind_ui_commands(const OreoUiCommandApi*)` (32B table +16B receipt, NativeAOT generator; experimental MVP, NOT frozen release ABI; CoreCLR bridge not forwarded; no dedicated guard negative unit test). SDK adds `ExtensionContext.UiCommands.TryGrantCredits`; test-only UiGrantDemo/Pack.UiGrantDemo. Real D21 narrow evidence T1 28/28/T2 38/38/T4 30/30/T3-rapid41/41/T3-both35/35/T3-cap42/42; QA R83 ACCEPT; D21=PARTIAL narrow first slice only. See ADR-001 §7/§11–12 and round83 report.
+
+
+### R84 §25 follow-up — no ABI/C#/pack change (2026-12-22 22:30)
+Oreo12450d5 changes engine cap keying + local in-flight precheck only; frozen HostApi144B and experimental optional32B/16B bind unchanged; snapshot digest0xA0506ED1 unchanged; pack871f5ad6 unchanged. Real debug I/release R84 T1/T2/T4/T3 all PASS; T3-cap callback_limit typed Limit10 accepted/2 callbackLimit/0 dispatch refusal. QA r84 ACCEPT; D21 PARTIAL narrow. SDK table-field negative tests/C# callback_limit receipt UI remain not independently tested; ABI still experimental NativeAOT-only/CoreCLR not forwarded.

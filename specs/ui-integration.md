@@ -244,3 +244,7 @@ LocalPresentationOnly verdict stands; D21 stays OPEN. R67 native-state checksum 
 
 ### R83 D21 PARTIAL — first narrow real UI-originated replicated command (2026-12-22 20:30)
 LocalPresentationOnly remains true for canonical UiOverlayDemo/pixel/toggle evidence. New test-only UiGrantDemo (not canonical) proves a narrow different path: real UI click→SDK TryGrantCredits→engine-owned replicated command opcode0x37→both LAN peers apply crediting→own C# UI reads authoritative House.Credits. T1 28/28, T2 38/38, T4 30/30, T3-rapid41/41, T3-both35/35, T3-cap42/42; QA R83 ACCEPT; D21=PARTIAL narrow first slice only (debug H, NativeAOT test pack, one bounded GrantCredits action). Not full/closed: no general mod actions, WOL/observer/reconnect, frozen release ABI/CoreCLR forwarding, real forged/duplicate/stale wire injection, or pause/observer click matrix. See ADR-001, RFC §10, round83 report.
+
+
+### R84 §25 follow-up — owner-keyed cap + local in-flight typed Limit (2026-12-22 22:30)
+Narrow D21 MVP hardened: GrantCredits cap keyed by resolved owner House index (two sources same House share 1000); local-only in-flight ledger yields submit-time typed LIMIT status6 seq0 on rapid cap (debug I/release R84 T3-cap callback_limit accepted10/callbackLimit2/dispatch0), pending clears on authoritative readback next frame not timeout. T1/T2/T4/T3 all labeled PASS on both binaries; QA r84 ACCEPT; D21 still PARTIAL narrow only. See ADR §13, RFC §11, round84 report. Remaining §25 gaps: real wire/lifecycle negatives, WOL/T5–T7, second action/schema, frozen ABI/CoreCLR.
