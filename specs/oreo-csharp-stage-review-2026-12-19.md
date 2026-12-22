@@ -1,4 +1,6 @@
-# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§25；Round84 D21 窄 MVP 收口复核 §26，2026-12-22 22:40）
+# Oreo C# 扩展层 — 阶段评审（2026-12-19 基线；§19–§25；Round84 D21 窄 MVP 收口复核 §26，2026-12-22 22:40；§27 SDK NuGet 发布与仓库开源评审，2026-12-23 00:07）
+
+> **§27 新增评审议题（2026-12-23 00:07，用户提出；待决）：SDK 发布成 NuGet 与仓库开源纳入评审。** 这是独立于 D21 主线（§24–§26）的发布/交付轨道，当前没有已发布 NuGet 包、已选许可证或已开源决定。要求先评审包形态、版本兼容与发布权限，再评审开源范围、许可证、历史清理与干净机器 CI；Mars 独立仓库是第一个计划中的纯 `PackageReference` 外部消费者（当前仅骨架，未构建）。待决项、现状基线与验收出口见 §27；不改变 D21 `PARTIAL` 窄 MVP 或任何既有门禁结论。
 
 > **§26 最新复核（Round84，2026-12-22 22:30）：** §25 指出的优先项已落地并真机复验：Oreo `12450d5` 将 GrantCredits cap 改为 **owner House keyed**（multi-source 同 House 共享 1000）、增加 local-only in-flight 预检使 rapid-cap 点击 11/12 返回 typed `Limit`（不再 dispatch 后才拒绝），补 3 个 owner 单测与 3 个 Gate2 guard/ledger 负向单测；debug **exe I `81a542b1…b9e896c`**、release **R84 `dc95d44b…6346df`** 上 T1/T2/T4/T3-rapid/both/cap 全 PASS，QA R84 ACCEPT。**目标判断：窄 MVP 的“闭环验证目标”已达成/可交付；D21 完整在线交付目标未达成，仍 PARTIAL（单 action/单 test pack/NativeAOT-only/LAN direct-loopback，无 WOL/observer/reconnect/真实 wire 注入/已冻结 ABI）。** 后续重点与残余见 §26。
 
@@ -806,3 +808,45 @@ Round66 是一个**质量正确的 hotfix/收尾轮**：修复了真实 stock pr
 5. **最终收口**：R84/R85 树自然完整 `test-engine -Full`、final release 全量矩阵（ext3/ClientProbe2/Bullet/UI/OS/TypedINI/D6/save 分类/full fastloop/Pack.All）、canonical hashes/pins、旧 evidence 归档；把 D21 从 PARTIAL 升级仅限已证范围，完整 online 另列剩余（WOL/observer/reconnect/T5–T7/ABI/第二动作）。
 
 **一句话：Round84 已把 Round83 窄 MVP 的 owner cap、typed Limit 和 Gate2 guard 三项优先残余做实，且 debug/release 双端/真机/QA 通过。对于“最小闭环是否跑通”的目标，已经完成；对于“D21 完整在线交付/生产框架”的目标，仍未完成——下一阶段应沿主线补真实 wire/生命周期负向、T5–T7、WOL/observer/reconnect、冻结 ABI/明确 CoreCLR 边界与第二动作，而不是回到外围加固。**
+
+---
+
+## 27. SDK 发布形态评审：NuGet 发布与仓库开源（2026-12-23 00:07，用户提出；待决）
+
+### 27.1 来源、定位与现状基线
+
+- **来源**：用户明确要求在 SDK 评审中考虑“发布成 NuGet”和“仓库开源”。本节是评审议题登记，不是实现结论、排期承诺或发布公告。
+- **定位**：属于独立于 D21 主线（§24–§26）的 SDK 发布/交付轨道；与 D21 窄 MVP、D6 加载器完整性、D17 命名决策等既有账本不互相替代。具体许可证、包 ID、版本号、发布源和开源时间表均待评审决定，本节不预设裁决。
+- **现状基线（评审输入，不代表已经具备发布条件）**：
+  1. **SDK 在主仓内，不是独立包**：`Oreo.Extensions.Sdk`、`Oreo.Extensions.Sdk.Raw`、`Oreo.Extensions.Generators` 三个工程位于 `Oreo.Extensions.Sharp` 主仓 `extensions/src/`；当前工程文件没有 `PackageId`、`Version`、`GeneratePackageOnBuild` 等发包配置，也没有已发布 `.nupkg` 的证据。Raw 由 SDK 传递依赖、生成器作为 Analyzer 打包的形态目前是消费者预期，尚不是已验证的包行为。
+  2. **开源前置条件未整理**：主仓根目录当前没有 `LICENSE`；现有构建/验收脚本大量依赖 Windows 本机环境、真实客户端资产、私有路径和 Oreo 引擎工作树。主仓公开可见不等于这些内容可以原样公开或能在公开干净机器上直接跑。
+  3. **首个外部消费者已出现**：Mars 已迁到独立仓库 `Oreo.Extensions.Mars`（与 Oreo 引擎仓、`Oreo.Extensions.Sharp` 主仓分开），Git 已初始化；骨架含本体 `Mars`、NativeAOT 薄壳 `Pack.Mars.NativeAot`、CoreCLR 薄壳 `Pack.Mars.CoreClr`、两个后端 manifest 与 CoreCLR bridge 占位。三个工程只通过 `PackageReference` 消费预期的 `Oreo.Extensions.Sdk` 与 `Oreo.Extensions.Generators`（生成器带 `OutputItemType="Analyzer"`、`ReferenceOutputAssembly="false"`、`PrivateAssets="all"`），版本在 `Directory.Build.props` 以占位值 `0.1.0-preview.1` 集中声明；仓库内唯一 `ProjectReference` 是薄壳 → 本体。当前尚未 restore、构建或运行，占位包尚不存在。
+
+### 27.2 NuGet 打包与发布：必须评审决定的事项
+
+| 编号 | 待决问题 | 评审关注点 / 需要的证据 |
+|---|---|---|
+| N1 | **发几个包、叫什么** | 方案 A：一个 `Oreo.Extensions.Sdk` 包，生成器作为 Analyzer 随包附带、Raw 为内部传递依赖；方案 B：`Oreo.Extensions.Sdk` 运行时包 + `Oreo.Extensions.Generators` Analyzer 包。确定正式 `PackageId`、与仓库/程序集/命名空间 `Oreo*` 命名的对应关系。Mars 骨架暂按方案 B 写了两个预期包 ID；评审定案后同步 Mars（若选 A 则删除显式 Generators 引用）。三个编译工程不必等于三个包或三个仓库。 |
+| N2 | **包里放什么、不放什么** | 运行时 DLL、Raw DLL、Analyzer DLL 在 `.nupkg` 中的资产位置与传递规则；样例、测试、验收日志、内部脚本、构建产物、仓库文档不得误入运行时包。生成器只能起编译期作用，不得把 Microsoft.CodeAnalysis 等编译期依赖带入消费方运行时；确认 `PrivateAssets="all"` 不会让 Analyzer 流向下游，也不会阻断 Mars 本体和 pack 自身使用生成器。用 `dotnet pack` 产出做内容清单审查。 |
+| N3 | **版本号与兼容性契约** | SemVer 规则：SDK 包版本、引擎 Host ABI 版本、生成器输出/manifest schema、pack 目标引擎版本之间的映射；迭代期可使用预发布版本。ABI 追加与 API 破坏性变更分别对应什么版本级别；是否需要 API 兼容基线/包验证、最低 .NET SDK/TFM 支持（当前工程目标 `net10.0`）。消费者（Mars）只钉 SDK 包版本时，如何知道它与哪个引擎/ABI 兼容。 |
+| N4 | **双后端与干净消费方编译** | 纯 NuGet 消费方在不访问 Oreo/主仓源码的前提下，能编译使用组件特性的本体并产出 NativeAOT 与 CoreCLR pack；验证生成器在 `dotnet build`/`dotnet publish` 中确实运行，AOT/trimming 无新增阻塞警告。CoreCLR 仍需原生 `oreo_coreclr_bridge.dll`，明确它由扩展层发行物/引擎侧提供还是另行分发，并与 D10 的 Windows x64 范围一致。 |
+| N5 | **发布流水线与权限** | 包从哪个受评审的 commit/tag 构建、谁有权发布、凭据如何保管（受信任发布/短期凭据，不把 API key 写进仓库或日志）；先投内部/预发布源还是直接公开源、如何撤回/标记弃用、是否发布符号包/SourceLink、是否签名、如何核对包内文件与源码版本。公开 CI 发布应只在 tag/评审门禁后发生。 |
+
+### 27.3 仓库开源：必须评审决定的事项
+
+| 编号 | 待决问题 | 评审关注点 / 需要的证据 |
+|---|---|---|
+| O1 | **开源范围** | 公开整个 `Oreo.Extensions.Sharp` 主仓，还是整理出对外 SDK 仓/只公开部分？SDK、生成器、Raw 与样例、验收脚本、内部文档、桥接分别怎么处理；“公开仓库”与“公开发布 NuGet”可以是不同闸门，不要求同一天。Oreo 引擎仓与 Mars 独立仓不在本文开源范围裁决内。 |
+| O2 | **许可证与合规** | 主仓当前无根 `LICENSE`；评审选定许可证及版权/NOTICE、第三方依赖与样例素材的合规边界。确认只公开有权许可的代码/文档，不包含零售游戏资产、逆向提取物、私有路径/凭据、内部日志或第三方受限内容。Mars 作为独立下游仓时也应明确它对 SDK 的许可证兼容性预期。 |
+| O3 | **公开哪些历史** | 私有历史中包含内部路径、验收流水和工作过程；评审采用整理后的公开初始提交/受控历史，还是公开全部历史。需要扫描 secrets、私有环境信息、大型/临时产物与不适宜公开的内部记录。开源前的每次公开种子应可重复审计。 |
+| O4 | **公开 CI 能否离开当前机器** | 主仓现有脚本依赖 Windows、本机资产目录、真实客户端/Oreo 引擎工作树；公开仓至少应有一条干净克隆上的独立 CI：restore → build → 单元/契约测试 → pack → 包消费构建，不依赖零售资产、个人机器路径或游戏客户端。CoreCLR bridge 的 Windows x64 范围如保留，公开 CI 范围应如实说明，不能把本机验收脚本等同于公开 CI。 |
+| O5 | **对外文档与协作入口** | 公开 README 以安装/包引用/最小示例/API 概览/版本兼容/贡献方式/问题反馈为主；内部 `PROGRESS`、`DEVIATIONS`、阶段评审大账本与真机验收流水不应直接充当对外文档。确定安全漏洞私下报告渠道、变更日志/版本标签与贡献者许可要求（如需要）。 |
+
+### 27.4 验收出口（建议按闸门推进，当前均未开始）
+
+1. **R1 决策记录**：形成受评审的发布/开源决定，至少明确 N1 包拓扑与正式 ID、N2 包内容清单、N3 版本兼容政策、N5 发布主体/源、O1 开源范围、O2 许可证、O3 历史策略。未定项保持 `待决`，不靠默认值静默生效。
+2. **R2 真实包产物**：从受评审 commit/tag 执行打包，检查 `.nupkg` 内容与 Analyzer 生效方式；包内不依赖 Oreo/主仓源码路径；预发布源可安装、哈希/来源可追溯。
+3. **R3 干净外部消费者验收（核心证据）**：在只拿到 Mars 仓库与 NuGet 源凭据的干净环境，把 `OreoExtensionsPackageVersion` 改为实际发布版本，仅靠 `PackageReference` restore 并构建 Mars 本体 + NativeAOT/CoreCLR 两个薄壳，再用引擎加载验证。若仍需访问主仓源码、submodule 或手拷未打包依赖，则不能算包发布闭环。
+4. **R4 开源就绪**：许可证/NOTICE 落地、公开树与历史清理审计完成、对外文档成形、干净克隆公开 CI 变绿；达到后再决定变更仓库可见性与发布公开包。开源状态与 NuGet 发布状态分别记录，不用其一替代另一。
+
+**一句话：SDK 评审新增“发布成 NuGet、仓库开源”这一独立交付议题；先定包形态/版本契约/发布权限，再定开源范围/许可证/历史与干净 CI，最终以 Mars 只靠 `PackageReference` 就能完成双后端 pack 的外部门禁验收。当前状态是待决、未发包、未开源、未验证，不改变 D21 及其它既有结论。**
