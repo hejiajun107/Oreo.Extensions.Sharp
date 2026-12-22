@@ -299,6 +299,87 @@ public readonly struct Techno : IEquatable<Techno>
     /// <summary>FNV-1a 64-bit hash of the interned type name (property 26).</summary>
     public ulong TypeNameHash => unchecked((ulong)Get(OreoProperty.TypeNameHash, "Techno.TypeNameHash"));
 
+    /// <summary>
+    /// Read-only generic host property <c>Experience</c> (property 15): the
+    /// object's veterancy value in percent (100 is veteran, 200 is elite).
+    /// </summary>
+    public long Experience => Get(OreoProperty.Experience, "Techno.Experience");
+
+    /// <summary>
+    /// Read-only generic host property <c>Storage</c> (property 17): the
+    /// miner's hold, or a slave's cargo, in bales.
+    /// </summary>
+    public long Storage => Get(OreoProperty.Storage, "Techno.Storage");
+
+    /// <summary>
+    /// Read-only generic host property <c>Transport</c> (property 18): the raw
+    /// carrier relation, 0 when this object is not inside a transport, or the
+    /// inside-transport subject id (the transport or garrisoned building). The
+    /// value is a raw subject id, not a bound <see cref="Techno"/>.
+    /// </summary>
+    public long TransportSubject => Get(OreoProperty.Transport, "Techno.TransportSubject");
+
+    /// <summary>
+    /// Read-only generic host property <c>PassengerCount</c> (property 19): the
+    /// loaded cargo count plus any building's garrison occupants.
+    /// </summary>
+    public long PassengerCount => Get(OreoProperty.PassengerCount, "Techno.PassengerCount");
+
+    /// <summary>
+    /// Read-only generic host property <c>TransportSpaceLeft</c> (property 20):
+    /// <c>Passengers=</c> less the loaded cargo's total <c>Size=</c>, or a
+    /// garrison's <c>MaxNumberOccupants=</c> less its occupants; never negative.
+    /// </summary>
+    public long TransportSpaceLeft => Get(OreoProperty.TransportSpaceLeft, "Techno.TransportSpaceLeft");
+
+    /// <summary>
+    /// Read-only generic host property <c>DisguiseType</c> (property 23) as an
+    /// unsigned raw value, 0 when undisguised. The host returns the disguised
+    /// type's packed type reference (the same encoding family as
+    /// <see cref="TypeReference"/>), not property 26's FNV-1a name hash.
+    /// </summary>
+    public ulong DisguiseTypeReference => unchecked((ulong)Get(OreoProperty.DisguiseType, "Techno.DisguiseTypeReference"));
+
+    /// <summary>
+    /// Read-only generic host property <c>DisguiseOwner</c> (property 24): the
+    /// house the current disguise belongs to. Undisguised (a zero reference)
+    /// decodes like <see cref="Owner"/>.
+    /// </summary>
+    public House DisguiseOwner => House.FromPackedReference(Context, Get(OreoProperty.DisguiseOwner, "Techno.DisguiseOwner"));
+
+    /// <summary>
+    /// Read-only generic host property <c>Facing</c> (property 27): the body
+    /// facing byte (0..255, as map facings store it).
+    /// </summary>
+    public long Facing => Get(OreoProperty.Facing, "Techno.Facing");
+
+    /// <summary>
+    /// Read-only generic host property <c>TurretFacing</c> (property 28): the
+    /// turret facing byte (0..255); a building reports its body facing. 0 when
+    /// the object has no turret or turret facing.
+    /// </summary>
+    public long TurretFacing => Get(OreoProperty.TurretFacing, "Techno.TurretFacing");
+
+    /// <summary>
+    /// Read-only generic host property <c>Armor</c> (property 29): the type's
+    /// bound armor index (not <see cref="OreoProperty.ArmorMultiplier"/>).
+    /// </summary>
+    public int ArmorType => checked((int)Get(OreoProperty.Armor, "Techno.ArmorType"));
+
+    /// <summary>
+    /// Read-only generic host property <c>DoorOpen</c> (property 36): true
+    /// while the object's door is not closed (a <c>WeaponsFactory=</c> or
+    /// <c>Gate=</c> building, or a vehicle with <c>Passengers=</c>); false for
+    /// an object without a door.
+    /// </summary>
+    public bool DoorOpen => Get(OreoProperty.DoorOpen, "Techno.DoorOpen") != 0;
+
+    /// <summary>
+    /// Read-only generic host property <c>Animating</c> (property 37): true for
+    /// a building whose working body animation is active; false otherwise.
+    /// </summary>
+    public bool Animating => Get(OreoProperty.Animating, "Techno.Animating") != 0;
+
     public MapCell Cell => MapCell.FromReference(Get(OreoProperty.Cell, "Techno.Cell"));
 
     public House Owner

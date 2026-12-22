@@ -345,6 +345,66 @@
           "name": "WeaponRangeExtra",
           "type": "int",
           "expr": "43"
+        },
+        {
+          "name": "Experience",
+          "type": "int",
+          "expr": "15"
+        },
+        {
+          "name": "Storage",
+          "type": "int",
+          "expr": "17"
+        },
+        {
+          "name": "Transport",
+          "type": "int",
+          "expr": "18"
+        },
+        {
+          "name": "PassengerCount",
+          "type": "int",
+          "expr": "19"
+        },
+        {
+          "name": "TransportSpaceLeft",
+          "type": "int",
+          "expr": "20"
+        },
+        {
+          "name": "DisguiseType",
+          "type": "int",
+          "expr": "23"
+        },
+        {
+          "name": "DisguiseOwner",
+          "type": "int",
+          "expr": "24"
+        },
+        {
+          "name": "Facing",
+          "type": "int",
+          "expr": "27"
+        },
+        {
+          "name": "TurretFacing",
+          "type": "int",
+          "expr": "28"
+        },
+        {
+          "name": "Armor",
+          "type": "int",
+          "expr": "29"
+        },
+        {
+          "name": "DoorOpen",
+          "type": "int",
+          "expr": "36"
+        },
+        {
+          "name": "Animating",
+          "type": "int",
+          "expr": "37"
         }
       ]
     },

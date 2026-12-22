@@ -25,6 +25,12 @@ finished when it builds, is tested and unblocks its consumer.
 
 - [ ] C1: official functional INI reader from final merged rules with
       missing-vs-empty distinction, typed validation and reload/epoch rules.
+- [x] First generated/declared read-only object-property slice: SDK `Techno`
+      now exposes Experience, Storage, TransportSubject, PassengerCount,
+      TransportSpaceLeft, DisguiseTypeReference, DisguiseOwner, Facing,
+      TurretFacing, ArmorType, DoorOpen and Animating; Host `Get` reuses the
+      existing ext_modules `Reader` (focused Rust contract test passes;
+      non-OK Reader statuses remain host status 4).
 - [ ] General object/type model backed by one declared schema: type IDs, final
       rules and ART metadata strings/values.
 - [ ] Passenger/transport read-only model: roster, count, capacity,

@@ -86,6 +86,18 @@ public static class OreoProperty
     public const int ROFMultiplier = 41;
     public const int WeaponRangeMultiplier = 42;
     public const int WeaponRangeExtra = 43;
+    public const int Experience = 15;
+    public const int Storage = 17;
+    public const int Transport = 18;
+    public const int PassengerCount = 19;
+    public const int TransportSpaceLeft = 20;
+    public const int DisguiseType = 23;
+    public const int DisguiseOwner = 24;
+    public const int Facing = 27;
+    public const int TurretFacing = 28;
+    public const int Armor = 29;
+    public const int DoorOpen = 36;
+    public const int Animating = 37;
 }
 
 public static class OreoAction
