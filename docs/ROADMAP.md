@@ -10,9 +10,14 @@ finished when it builds, is tested and unblocks its consumer.
 - [x] Public GitHub repository and MIT license for project code.
 - [x] Public README, contributing, security and code-of-conduct documents.
 - [x] Public architecture RFC and roadmap.
+- [x] Preview GitHub release `v0.1.0-preview.1` with SDK and Generators
+      `.nupkg` assets.
 - [ ] Preview NuGet packages built from source and verified from a clean
       `PackageReference` consumer (no project references, no private paths).
-- [ ] Public CI: managed build + pack + sample builds; bridge unit tests.
+      *Verified locally from an isolated cache; public package feed still
+      pending.*
+- [x] Public CI: managed build + pack + package-layout checks; bridge unit
+      tests/build on GitHub Actions.
 - [ ] Separate curated public history/seed if maintainers decide internal
       development ledgers should not remain in repository history.
 
@@ -49,6 +54,11 @@ finished when it builds, is tested and unblocks its consumer.
 
 ## Slice 4 — simulation extension runtime (AttachEffect)
 
+- [x] First compile-verified tracer (`extensions/samples/AttachEffectDemo`)
+      composing per-object state, damage notification, timed firepower
+      modifier and attached animation from existing public primitives.
+- [ ] Runtime-validate the tracer through NativeAOT/CoreCLR packs and muted
+      twins, save/load and replay; record gaps.
 - [ ] General simulation extension modules and deterministic phase callbacks.
 - [ ] Persistent namespaced extension state in simulation hash/save/replay.
 - [ ] Generic simulation event fan-in.

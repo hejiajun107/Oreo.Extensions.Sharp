@@ -93,6 +93,12 @@ Kratos-style `AttachEffect` and the Mars UI extension suite. Read the
 [RFC](docs/rfcs/0001-generic-extension-bindings.md) for the architecture,
 acceptance gates and current gaps.
 
+The first code iteration of that goal is
+[`extensions/samples/AttachEffectDemo`](extensions/samples/AttachEffectDemo):
+a compile-verified per-object timed-effect tracer built only from public SDK
+primitives. Its known gaps are tracked in
+[docs/attach-effect-tracer.md](docs/attach-effect-tracer.md).
+
 ## Contributing and security
 
 - [Contributing](CONTRIBUTING.md)

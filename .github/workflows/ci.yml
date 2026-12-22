@@ -21,7 +21,9 @@ jobs:
           dotnet build extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release
           dotnet build extensions/src/Oreo.Extensions.Generators/Oreo.Extensions.Generators.csproj -c Release
       - name: Build pure-managed sample component
-        run: dotnet build extensions/samples/UiOverlayDemo/UiOverlayDemo.csproj -c Release
+        run: |
+          dotnet build extensions/samples/UiOverlayDemo/UiOverlayDemo.csproj -c Release
+          dotnet build extensions/samples/AttachEffectDemo/AttachEffectDemo.csproj -c Release
       - name: Pack preview NuGet packages
         run: |
           dotnet pack extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release -o artifacts/packages
