@@ -270,3 +270,7 @@ Frozen `OreoHostApi` remains 144B unchanged; ABI check PASS. R83 adds a separate
 
 ### R84 §25 follow-up — no ABI/C#/pack change (2026-12-22 22:30)
 Oreo12450d5 changes engine cap keying + local in-flight precheck only; frozen HostApi144B and experimental optional32B/16B bind unchanged; snapshot digest0xA0506ED1 unchanged; pack871f5ad6 unchanged. Real debug I/release R84 T1/T2/T4/T3 all PASS; T3-cap callback_limit typed Limit10 accepted/2 callbackLimit/0 dispatch refusal. QA r84 ACCEPT; D21 PARTIAL narrow. SDK table-field negative tests/C# callback_limit receipt UI remain not independently tested; ABI still experimental NativeAOT-only/CoreCLR not forwarded.
+
+
+### R85 §26.4 — CoreCLR bridge forwarding single-pack experimental (2026-12-23 01:30)
+New root ext-coreclr-bridge source: optional hostfxr resolution of OreoExtBindUiCommands, new oreo_ext_bind_ui_commands export forwards same engine table only when exactly one pack exports it; multi/old/empty returns5 Unsupported. Frozen OreoHostApi144B/descriptor/hook unchanged. New release bridge 8a6f4e2b… 200,704B; test-only CoreCLR UiGrantDemo pack e891c070… loaded backend2 with real T1/T2/T4/T3 PASS debug J+release R85. ABI still experimental/unfrozen/single-pack only; managed guard harness174 checks pass; old canonical CoreCLR packs validated with new bridge (OS/TypedINI/ext/ClientProbe/D6). D21 PARTIAL narrow; §27 NuGet/open-source pending review input only.
