@@ -79,6 +79,10 @@ struct ManagedPack {
     /// Optional scenario-epoch reset (Round 62); `None` for older managed
     /// packs, which keep their generated observed-heuristic fallback.
     scenario_epoch: Option<ScenarioEpochFn>,
+    /// Optional D21 Gate 2 managed bind entry point
+    /// (`OreoExtBindUiCommands(OreoUiCommandApi*)`). `None` for older managed
+    /// packs and for non-UI packs generated before Round 83.
+    bind_ui_commands: Option<BindUiCommandsFn>,
 }
 
 /// Wrapper that lets the immutable raw-pointer sentinel descriptor live in a
@@ -264,6 +268,28 @@ impl Bridge {
             }
         }
         status
+    }
+
+    /// D21 Gate 2 (experimental): forward the engine-owned optional UI command
+    /// table to the single managed pack hosted by this bridge.
+    ///
+    /// Only the single-pack bridge is supported. With one pack its descriptor
+    /// (including the generator runtime id used by the engine's namespace
+    /// allowlist) is returned unchanged, and the engine's `ctx` is the HostApi
+    /// pointer that the same pack already receives in `OreoExtInitialize`.
+    /// Multi-pack bridges present the aggregate `oreo.coreclr.bridge` runtime
+    /// id, whose namespace is intentionally not allowlisted, and share one
+    /// table across several packs; fail closed with `Unsupported` rather than
+    /// partially forwarding authority. A single old pack without the managed
+    /// export is skipped with `Unsupported` too, so the engine stays fail-open.
+    fn bind_ui_commands(&self, api: *const OreoUiCommandApi) -> i32 {
+        if self.packs.len() != 1 {
+            return 5;
+        }
+        let Some(bind) = self.packs[0].bind_ui_commands else {
+            return 5;
+        };
+        unsafe { bind(api) }
     }
 }
 
@@ -528,6 +554,30 @@ fn load_bridge() -> Result<Bridge, String> {
             } else {
                 None
             };
+            // D21 Gate 2: optional managed UI-command bind export. Packs
+            // generated before Round 83 simply lack it and keep loading. The
+            // generated method is `OreoExtBindUiCommands`; it is resolved by
+            // the same unmanaged-marker hostfxr path as the epoch export.
+            let optional_bind_wide = wide(std::ffi::OsStr::new("OreoExtBindUiCommands"));
+            let mut optional_bind_ptr: *mut c_void = std::ptr::null_mut();
+            let optional_bind_status = unsafe {
+                load_assembly(
+                    pack_wide.as_ptr(),
+                    type_wide.as_ptr(),
+                    optional_bind_wide.as_ptr(),
+                    unmanaged_marker,
+                    std::ptr::null_mut(),
+                    &mut optional_bind_ptr,
+                )
+            };
+            let bind_ui_commands =
+                if optional_bind_status == 0 && !optional_bind_ptr.is_null() {
+                    Some(unsafe {
+                        std::mem::transmute::<*mut c_void, BindUiCommandsFn>(optional_bind_ptr)
+                    })
+                } else {
+                    None
+                };
             let managed = ManagedPack {
                 describe: unsafe { std::mem::transmute(pointers[0]) },
                 initialize: unsafe { std::mem::transmute(pointers[1]) },
@@ -537,6 +587,7 @@ fn load_bridge() -> Result<Bridge, String> {
                 load_state: unsafe { std::mem::transmute(pointers[5]) },
                 accepts_subject,
                 scenario_epoch,
+                bind_ui_commands,
             };
             let descriptor = unsafe { (managed.describe)() };
             if descriptor.is_null() {
@@ -912,6 +963,20 @@ pub extern "C" fn oreo_ext_on_scenario_epoch(epoch: u64) -> i32 {
     with_bridge(|bridge| bridge.scenario_epoch(epoch), 0)
 }
 
+/// Experimental optional D21 Gate 2 export: `oreo_ext_bind_ui_commands(const
+/// OreoUiCommandApi*) -> i32`.
+///
+/// For a single managed pack that exports `OreoExtBindUiCommands`, forwards
+/// the engine-owned 32-byte table pointer unchanged and returns the managed
+/// bind status (0 = attached). Returns `5` (`Unsupported`) when no bridge is
+/// loaded, when the host is a multi-pack bridge, or when the single managed
+/// pack predates the UI command export. It never panics, never dereferences
+/// `api`, and never changes the frozen 144-byte HostApi layout.
+#[unsafe(no_mangle)]
+pub extern "C" fn oreo_ext_bind_ui_commands(api: *const OreoUiCommandApi) -> i32 {
+    with_bridge(|bridge| bridge.bind_ui_commands(api), 2)
+}
+
 #[allow(dead_code)]
 fn _keep_close_referenced(bridge: &Bridge) -> i32 {
     unsafe { (bridge.close)(std::ptr::null_mut()) }
@@ -984,12 +1049,28 @@ mod tests {
             load_state: dummy_load_state,
             accepts_subject: accepts,
             scenario_epoch: None,
+            bind_ui_commands: None,
         }
     }
 
     fn pack_with_epoch(epoch: Option<ScenarioEpochFn>) -> ManagedPack {
         ManagedPack {
             scenario_epoch: epoch,
+            ..pack(None)
+        }
+    }
+
+    unsafe extern "C" fn bind_accept(api: *const OreoUiCommandApi) -> i32 {
+        if api.is_null() { 1 } else { 0 }
+    }
+
+    unsafe extern "C" fn bind_reject(_api: *const OreoUiCommandApi) -> i32 {
+        7
+    }
+
+    fn pack_with_bind(bind: Option<BindUiCommandsFn>) -> ManagedPack {
+        ManagedPack {
+            bind_ui_commands: bind,
             ..pack(None)
         }
     }
@@ -1005,6 +1086,29 @@ mod tests {
             _runtime_id: CString::new("test").unwrap(),
             _runtime_version: CString::new("test").unwrap(),
         }
+    }
+
+    #[test]
+    fn ui_command_bind_forwards_only_single_exporting_pack() {
+        let api = 0x1234usize as *const OreoUiCommandApi;
+        let accepting = bridge(vec![pack_with_bind(Some(bind_accept))]);
+        assert_eq!(accepting.bind_ui_commands(api), 0);
+
+        let rejecting = bridge(vec![pack_with_bind(Some(bind_reject))]);
+        assert_eq!(rejecting.bind_ui_commands(api), 7);
+
+        let legacy = bridge(vec![pack(None)]);
+        assert_eq!(legacy.bind_ui_commands(api), 5);
+
+        let multi = bridge(vec![pack_with_bind(Some(bind_accept)), pack(None)]);
+        assert_eq!(
+            multi.bind_ui_commands(api),
+            5,
+            "multi-pack aggregate identity/shared table is intentionally unsupported"
+        );
+
+        let empty = bridge(Vec::new());
+        assert_eq!(empty.bind_ui_commands(api), 5);
     }
 
     #[test]
@@ -1634,3 +1738,5 @@ mod tests {
 
 // Round 52: generated ABI size/offset assertions (source specs/abi/native-abi.v1.json).
 include!("abi_layout_generated.rs");
+// D21 Gate 2 experimental optional table (not part of native-abi schema).
+include!("ui_commands_abi.rs");
