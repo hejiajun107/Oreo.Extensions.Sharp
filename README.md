@@ -102,4 +102,4 @@ acceptance gates and current gaps.
 ## License
 
 [MIT](LICENSE). Third-party reference material in `upstream-wasm-sdk/` retains
-its own MIT copyright notice; see [LICENSE](LICENSE).
+its own MIT copyright notice; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
