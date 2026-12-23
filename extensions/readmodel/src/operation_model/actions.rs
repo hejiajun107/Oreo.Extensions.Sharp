@@ -9,7 +9,7 @@
 //! snapshots in a later callback.
 
 use super::CellRef;
-use crate::{AnimTypeId, TypeId};
+use crate::{AnimTypeId, HouseId, ObjectId, TypeId};
 
 /// @op OP_FIRE_WEAPON FireWeapon
 /// @class LocalDeferredAction
@@ -127,6 +127,9 @@ pub struct CreateObjectOp {
     /// @param nonzero required
     /// Object type handle to instantiate.
     pub object_type: TypeId,
+    /// @param nonzero required
+    /// House that will own the created object (stable house handle; the handwritten SDK host bridge maps it to the legacy packed house index).
+    pub house: HouseId,
 }
 
 /// @op OP_TELEPORT Teleport
@@ -189,12 +192,15 @@ pub struct ModifyOp {
     /// @param any required
     /// Modifier operand value; interpretation depends on the stat and operation.
     pub value: i64,
-    /// @param -1..=2147483647 optional=-1
-    /// Duration in frames; -1 means unlimited. Defaults to -1.
+    /// @param any optional=-1
+    /// Duration in frames; -1 is the documented unlimited default and the legacy host accepts any negative i32 as unlimited (the handwritten bridge forwards it unchanged). Defaults to -1.
     pub frames: i32,
-    /// @param 0..=2147483647 optional=0
-    /// Modifier exclusion group; 0 means ungrouped. Defaults to 0.
+    /// @param any optional=0
+    /// Modifier exclusion group; 0 is the documented ungrouped default and the legacy host accepts any i32 group key (the handwritten bridge forwards it unchanged). Defaults to 0.
     pub group: i32,
+    /// @param any optional=default
+    /// Optional modifier source object handle; default/zero means no source and is forwarded unchanged to the legacy Modify callback.
+    pub source: ObjectId,
 }
 
 /// @op OP_SET_VAR SetVar

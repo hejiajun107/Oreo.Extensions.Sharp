@@ -2,7 +2,7 @@
   "schema": "oreo.operation-model.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "c93cc67a6622591f7cfefffcf711b30180969ed4a385f0e3be1dff0622f1bc6a",
+  "schema_hash": "910ef2e768b3df1a21a1f2585b8dfcf54765c278b2815d6d0a81a52a520edd90",
   "ids": {
     "HOOK_FRAME_END": 1,
     "HOOK_ID_MAX": 23,
@@ -615,6 +615,16 @@
           "required": true,
           "default": null,
           "doc": "Object type handle to instantiate."
+        },
+        {
+          "name": "house",
+          "field": "House",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "House that will own the created object (stable house handle; the handwritten SDK host bridge maps it to the legacy packed house index)."
         }
       ],
       "request_type": "CreateObjectOpRequest",
@@ -773,20 +783,30 @@
           "field": "Frames",
           "type": "i32",
           "csharp_type": "int",
-          "range": "-1..=2147483647",
+          "range": "any",
           "required": false,
           "default": "-1",
-          "doc": "Duration in frames; -1 means unlimited. Defaults to -1."
+          "doc": "Duration in frames; -1 is the documented unlimited default and the legacy host accepts any negative i32 as unlimited (the handwritten bridge forwards it unchanged). Defaults to -1."
         },
         {
           "name": "group",
           "field": "Group",
           "type": "i32",
           "csharp_type": "int",
-          "range": "0..=2147483647",
+          "range": "any",
           "required": false,
           "default": "0",
-          "doc": "Modifier exclusion group; 0 means ungrouped. Defaults to 0."
+          "doc": "Modifier exclusion group; 0 is the documented ungrouped default and the legacy host accepts any i32 group key (the handwritten bridge forwards it unchanged). Defaults to 0."
+        },
+        {
+          "name": "source",
+          "field": "Source",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "range": "any",
+          "required": false,
+          "default": "default",
+          "doc": "Optional modifier source object handle; default/zero means no source and is forwarded unchanged to the legacy Modify callback."
         }
       ],
       "request_type": "ModifyOpRequest",

@@ -192,5 +192,17 @@ debug/release284/284 each. Only roster TryGetPassenger/GetPassengers remains
 as deferred read-only; handwritten verbs/hooks/D21/writes and frozen engine
 host_get branches remain. Phase2 partial; Phase3/4/preview.3 open.
 
+**Phase 2 typed verbs migration (23:34):** all 16 public typed verbs forward
+through generated LocalActionProxy/request/receipts to thin handwritten
+HostActionBridge over existing Host Action/Modify; legacy validation/errors/
+queued-only semantics preserved; OreoAction refs in TypedApi 15→0 and
+QueueAction helper removed. CreateObject/Modify OperationModel parity fields
+added (ids/count unchanged). Tests: 22/22 generator, readmodel11/11,
+OreoPort11/11, fake-host verb harness239/239, SDK/Bindings builds 0 warnings,
+real muted debug/release regression clean. Residual: setters, roster
+TryGetPassenger/GetPassengers, D21 GrantCredits, hooks; IReplicatedCommandHost/
+IReadQueryHost not bridged; live probe no gameplay verb invocation. Phase2
+remains partial; Phase3/4/preview.3 open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

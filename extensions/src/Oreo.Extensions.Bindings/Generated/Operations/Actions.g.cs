@@ -346,11 +346,12 @@ internal static class CreateObjectOpParams
     {
         new ParamDescriptor("target", "CellRef", "CellRef", "nonzero", true, null, "Implicit target: map cell reference; zero is not a valid cell."),
         new ParamDescriptor("object_type", "TypeId", "TypeId", "nonzero", true, null, "Object type handle to instantiate."),
+        new ParamDescriptor("house", "HouseId", "HouseId", "nonzero", true, null, "House that will own the created object (stable house handle; the handwritten SDK host bridge maps it to the legacy packed house index)."),
     };
 }
 
 /// <summary>Typed request for <see cref="LocalActionProxy.CreateObject"/> (op id 1008, LocalDeferredAction, target Cell, schema 1). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
-public sealed record CreateObjectOpRequest(CellRef Target, TypeId ObjectType);
+public sealed record CreateObjectOpRequest(CellRef Target, TypeId ObjectType, HouseId House);
 
 /// <summary>Queued-only receipt for <see cref="LocalActionProxy.CreateObject"/> (op id 1008). Accepted means enqueued at the enqueue gate for the next safe-point drain, never executed synchronously; Refused carries a typed failure. The call never returns Executed.</summary>
 public sealed record CreateObjectOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
@@ -496,13 +497,14 @@ internal static class ModifyOpParams
         new ParamDescriptor("stat", "i32", "int", "0..=2147483647", true, null, "Modifier stat identifier (ModifierStat value)."),
         new ParamDescriptor("op", "i32", "int", "0..=2", true, null, "Modifier operation: 0 = Add, 1 = Multiply, 2 = Override."),
         new ParamDescriptor("value", "i64", "long", "any", true, null, "Modifier operand value; interpretation depends on the stat and operation."),
-        new ParamDescriptor("frames", "i32", "int", "-1..=2147483647", false, "-1", "Duration in frames; -1 means unlimited. Defaults to -1."),
-        new ParamDescriptor("group", "i32", "int", "0..=2147483647", false, "0", "Modifier exclusion group; 0 means ungrouped. Defaults to 0."),
+        new ParamDescriptor("frames", "i32", "int", "any", false, "-1", "Duration in frames; -1 is the documented unlimited default and the legacy host accepts any negative i32 as unlimited (the handwritten bridge forwards it unchanged). Defaults to -1."),
+        new ParamDescriptor("group", "i32", "int", "any", false, "0", "Modifier exclusion group; 0 is the documented ungrouped default and the legacy host accepts any i32 group key (the handwritten bridge forwards it unchanged). Defaults to 0."),
+        new ParamDescriptor("source", "ObjectId", "ObjectId", "any", false, "default", "Optional modifier source object handle; default/zero means no source and is forwarded unchanged to the legacy Modify callback."),
     };
 }
 
 /// <summary>Typed request for <see cref="LocalActionProxy.Modify"/> (op id 1022, LocalDeferredAction, target Techno, schema 1). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
-public sealed record ModifyOpRequest(ObjectId Target, int Stat, int Op, long Value, int Frames, int Group);
+public sealed record ModifyOpRequest(ObjectId Target, int Stat, int Op, long Value, int Frames, int Group, ObjectId Source);
 
 /// <summary>Queued-only receipt for <see cref="LocalActionProxy.Modify"/> (op id 1022). Accepted means enqueued at the enqueue gate for the next safe-point drain, never executed synchronously; Refused carries a typed failure. The call never returns Executed.</summary>
 public sealed record ModifyOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
@@ -758,12 +760,13 @@ public static class LocalActionProxy
 
     /// <summary>Queues CreateObject of one resolved object type at the target map cell (existing OreoAction.CreateObject = 1008). Queued-only; placement/terrain validation and creation happen at the safe-point drain.</summary>
     /// <remarks>Op id 1008, class LocalDeferredAction, target Cell, schema 1, authority LocalWorld, capability local-action.CreateObject. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
-    public static CreateObjectOpReceipt CreateObject(ILocalActionHost host, CellRef target, TypeId objectType)
+    public static CreateObjectOpReceipt CreateObject(ILocalActionHost host, CellRef target, TypeId objectType, HouseId house)
     {
         ArgumentNullException.ThrowIfNull(host);
         OperationGuards.RequireNonZero(target.Value, nameof(target));
         OperationGuards.RequireNonZero(objectType.Value, nameof(objectType));
-        return host.EnqueueCreateObject(new CreateObjectOpRequest(target, objectType));
+        OperationGuards.RequireNonZero(house.Value, nameof(house));
+        return host.EnqueueCreateObject(new CreateObjectOpRequest(target, objectType, house));
     }
 
     /// <summary>Queues Teleport of the target Techno to a destination map cell (existing OreoAction.Teleport = 1010). Queued-only; destination/chrono-warp validation happens at the drain.</summary>
@@ -797,15 +800,13 @@ public static class LocalActionProxy
 
     /// <summary>Queues a timed stat modifier for the target Techno (existing OreoAction.Modify = 1022; formerly the Modify action/TryModify path). Queued-only: the real modifier handle is bound at the safe-point drain and is not returned to callers; manage modifiers through frames and group. No synchronous result or readback.</summary>
     /// <remarks>Op id 1022, class LocalDeferredAction, target Techno, schema 1, authority LocalWorld, capability local-action.Modify. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
-    public static ModifyOpReceipt Modify(ILocalActionHost host, ObjectId target, int stat, int op, long value, int frames = -1, int group = 0)
+    public static ModifyOpReceipt Modify(ILocalActionHost host, ObjectId target, int stat, int op, long value, int frames = -1, int group = 0, ObjectId source = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         OperationGuards.RequireNonZero(target.Value, nameof(target));
         OperationGuards.RequireRange((long)stat, 0L, 2147483647L, nameof(stat));
         OperationGuards.RequireRange((long)op, 0L, 2L, nameof(op));
-        OperationGuards.RequireRange((long)frames, -1L, 2147483647L, nameof(frames));
-        OperationGuards.RequireRange((long)group, 0L, 2147483647L, nameof(group));
-        return host.EnqueueModify(new ModifyOpRequest(target, stat, op, value, frames, group));
+        return host.EnqueueModify(new ModifyOpRequest(target, stat, op, value, frames, group, source));
     }
 
     /// <summary>Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result.</summary>

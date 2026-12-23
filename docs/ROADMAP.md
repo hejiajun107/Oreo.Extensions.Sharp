@@ -180,6 +180,27 @@ finished when it builds, is tested and unblocks its consumer.
 > only `TryGetPassenger/GetPassengers` roster accessors; handwritten verbs,
 > hooks/D21, writes, and frozen engine `host_get` branches remain. Phase 2
 > not yet fully closed; Phase 3/4/preview.3 open.
+>
+> **Phase 2 typed verbs migration (23:34):** all **16 public typed verbs**
+> (House AddMoney/LaunchSuperWeapon/AllowType; Techno Heal/Damage/Kill/Remove/
+> Teleport/FireWeapon/ConvertTo/PlayAnimation/AttachAnimation/Modify; Context
+> SetVariable/CreateObject/DetonateWarhead) now forward through generated
+> `LocalActionProxy` request/receipt types to a thin handwritten
+> `HostActionBridge` over existing Host Action/Modify callbacks. Old public
+> signatures, validation, foreign/unbound failures, exact rejection messages
+> and queued-only Accepted/Refused receipts preserved; all 15
+> `OreoAction.<...>` references and legacy `QueueAction` helper removed from
+> TypedApi. OperationModel parity extensions only: CreateObject adds required
+> house param; Modify adds optional source and accepts any frames/group
+> (ids/names/count unchanged). Verified: generator 41 outputs `--check`,
+> 22/22 generator tests, readmodel 11/11, real OreoPort 11/11, SDK/Bindings/
+> probe builds 0 warnings, freeze OK; fake-host verb harness **239/239 PASS**
+> (raw Action/Modify tuples + edge/rejection/queued-only cases); real muted
+> debug+release regression exit0/180/audio0/clean. Residual handwritten:
+> property setters, roster TryGetPassenger/GetPassengers, D21 GrantCredits,
+> hook callbacks; IReplicatedCommandHost/IReadQueryHost not bridged yet;
+> live probe does not invoke gameplay verbs (parity via fake-host harness).
+> Frozen engine `host_get` branches remain data sources; Phase 2 still partial.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

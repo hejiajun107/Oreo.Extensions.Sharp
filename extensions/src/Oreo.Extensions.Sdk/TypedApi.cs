@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
 using Bindings = Oreo.Extensions.Bindings;
+using Operations = Oreo.Extensions.Bindings.Operations;
 
 namespace Oreo.Extensions;
 
@@ -228,20 +229,47 @@ public readonly struct House : IEquatable<House>
         }
     }
 
-    /// <summary>Queues AddMoney for this house (1C deferred command).</summary>
-    public void AddMoney(int amount) =>
-        Context.QueueAction(OreoAction.AddMoney, PackedReference, amount, "House.AddMoney");
+    /// <summary>
+    /// Queues AddMoney for this house (1C deferred command). Forwards through
+    /// the generated <c>LocalActionProxy.AddMoney</c>; the returned receipt is
+    /// queued-only and a host refusal throws the frozen legacy rejection.
+    /// </summary>
+    public void AddMoney(int amount)
+    {
+        Operations.AddMoneyOpReceipt receipt = Operations.LocalActionProxy.AddMoney(
+            Context.LocalActionHost, LocalActionHandles.PackedHouse(PackedReference), amount);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("House.AddMoney failed: the host rejected the queued action (invalid target, argument or state).");
+    }
 
-    /// <summary>Queues LaunchSuperWeapon for this house/order index.</summary>
+    /// <summary>
+    /// Queues LaunchSuperWeapon for this house/order index through the
+    /// generated <c>LocalActionProxy.LaunchSuperWeapon</c>; queued-only, and a
+    /// host refusal throws the frozen legacy rejection.
+    /// </summary>
     public void LaunchSuperWeapon(int orderIndex)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(orderIndex);
-        Context.QueueAction(OreoAction.LaunchSuperWeapon, PackedReference, orderIndex, "House.LaunchSuperWeapon");
+        Operations.LaunchSuperWeaponOpReceipt receipt = Operations.LocalActionProxy.LaunchSuperWeapon(
+            Context.LocalActionHost, LocalActionHandles.PackedHouse(PackedReference), orderIndex);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("House.LaunchSuperWeapon failed: the host rejected the queued action (invalid target, argument or state).");
     }
 
-    /// <summary>Queues AllowType for this house.</summary>
-    public void AllowType(ObjectType type) =>
-        Context.QueueAction(OreoAction.AllowType, PackedReference, type.Index, "House.AllowType");
+    /// <summary>
+    /// Queues AllowType for this house through the generated
+    /// <c>LocalActionProxy.AllowType</c>; queued-only, and a host refusal
+    /// throws the frozen legacy rejection.
+    /// </summary>
+    public void AllowType(ObjectType type)
+    {
+        Operations.AllowTypeOpReceipt receipt = Operations.LocalActionProxy.AllowType(
+            Context.LocalActionHost,
+            LocalActionHandles.PackedHouse(PackedReference),
+            LocalActionHandles.Type(type.Index));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("House.AllowType failed: the host rejected the queued action (invalid target, argument or state).");
+    }
 
     public bool Equals(House other) => ReferenceEquals(_context, other._context) && Index == other.Index;
     public override bool Equals(object? obj) => obj is House other && Equals(other);
@@ -738,56 +766,134 @@ public readonly struct Techno : IEquatable<Techno>
         }
     }
 
-    /// <summary>Queues Heal (positive amount).</summary>
+    /// <summary>
+    /// Queues Heal (positive amount) through the generated
+    /// <c>LocalActionProxy.Heal</c>; queued-only, and a host refusal throws the
+    /// frozen legacy rejection.
+    /// </summary>
     public void Heal(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
-        Context.QueueAction(OreoAction.Heal, (long)Subject, amount, "Techno.Heal");
+        Operations.HealOpReceipt receipt = Operations.LocalActionProxy.Heal(
+            Context.LocalActionHost, LocalActionHandles.Object(Subject), amount);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.Heal failed: the host rejected the queued action (invalid target, argument or state).");
     }
 
-    /// <summary>Queues Damage (non-negative amount; real warhead/armor settlement happens at drain).</summary>
+    /// <summary>
+    /// Queues Damage (non-negative amount; real warhead/armor settlement
+    /// happens at drain) through the generated <c>LocalActionProxy.Damage</c>;
+    /// queued-only, and a host refusal throws the frozen legacy rejection.
+    /// </summary>
     public void Damage(int amount)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        Context.QueueAction(OreoAction.Damage, (long)Subject, amount, "Techno.Damage");
+        Operations.DamageOpReceipt receipt = Operations.LocalActionProxy.Damage(
+            Context.LocalActionHost, LocalActionHandles.Object(Subject), amount);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.Damage failed: the host rejected the queued action (invalid target, argument or state).");
     }
 
-    /// <summary>Queues Kill (C4Warhead direct damage).</summary>
-    public void Kill() => Context.QueueAction(OreoAction.Kill, (long)Subject, 0, "Techno.Kill");
+    /// <summary>Queues Kill (C4Warhead direct damage) through the generated <c>LocalActionProxy.Kill</c>; queued-only.</summary>
+    public void Kill()
+    {
+        Operations.KillOpReceipt receipt = Operations.LocalActionProxy.Kill(
+            Context.LocalActionHost, LocalActionHandles.Object(Subject));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.Kill failed: the host rejected the queued action (invalid target, argument or state).");
+    }
 
-    /// <summary>Queues Remove (UnInit at the safe point).</summary>
-    public void Remove() => Context.QueueAction(OreoAction.Remove, (long)Subject, 0, "Techno.Remove");
+    /// <summary>Queues Remove (UnInit at the safe point) through the generated <c>LocalActionProxy.Remove</c>; queued-only.</summary>
+    public void Remove()
+    {
+        Operations.RemoveOpReceipt receipt = Operations.LocalActionProxy.Remove(
+            Context.LocalActionHost, LocalActionHandles.Object(Subject));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.Remove failed: the host rejected the queued action (invalid target, argument or state).");
+    }
 
-    /// <summary>Queues Teleport to a map cell.</summary>
-    public void Teleport(MapCell destination) =>
-        Context.QueueAction(OreoAction.Teleport, (long)Subject, destination.PackedReference, "Techno.Teleport");
+    /// <summary>Queues Teleport to a map cell through the generated <c>LocalActionProxy.Teleport</c>; queued-only.</summary>
+    public void Teleport(MapCell destination)
+    {
+        Operations.TeleportOpReceipt receipt = Operations.LocalActionProxy.Teleport(
+            Context.LocalActionHost,
+            LocalActionHandles.Object(Subject),
+            LocalActionHandles.PackedCell(destination.PackedReference));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.Teleport failed: the host rejected the queued action (invalid target, argument or state).");
+    }
 
-    /// <summary>Queues FireWeapon at the current attack target (weapon slot 0 or 1).</summary>
+    /// <summary>
+    /// Queues FireWeapon at the current attack target (weapon slot 0 or 1)
+    /// through the generated <c>LocalActionProxy.FireWeapon</c>; queued-only,
+    /// and a host refusal throws the frozen legacy rejection.
+    /// </summary>
     public void FireWeapon(int weaponSlot = 0)
     {
         if (weaponSlot is not (0 or 1))
             throw new ArgumentOutOfRangeException(nameof(weaponSlot), "Weapon slot must be 0 or 1.");
-        Context.QueueAction(OreoAction.FireWeapon, (long)Subject, weaponSlot, "Techno.FireWeapon");
+        Operations.FireWeaponOpReceipt receipt = Operations.LocalActionProxy.FireWeapon(
+            Context.LocalActionHost, LocalActionHandles.Object(Subject), weaponSlot);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.FireWeapon failed: the host rejected the queued action (invalid target, argument or state).");
     }
-
-    /// <summary>Queues Convert to another rule-table object type index.</summary>
-    public void ConvertTo(ObjectType type) =>
-        Context.QueueAction(OreoAction.Convert, (long)Subject, type.Index, "Techno.ConvertTo");
-
-    /// <summary>Queues a new animation at the techno's current cell (SpawnAnim).</summary>
-    public void PlayAnimation(AnimType animation)
-    {
-        long cell = Get(OreoProperty.Cell, "Techno.PlayAnimation");
-        Context.QueueAction(OreoAction.SpawnAnim, cell, animation.Index, "Techno.PlayAnimation");
-    }
-
-    /// <summary>Queues an animation attached to this techno (AttachAnim).</summary>
-    public void AttachAnimation(AnimType animation) =>
-        Context.QueueAction(OreoAction.AttachAnim, (long)Subject, animation.Index, "Techno.AttachAnimation");
 
     /// <summary>
-    /// Queues a timed stat modifier (former Modify action/TryModify). The real
-    /// modifier handle is not returned to scripts; use frames/group to manage it.
+    /// Queues Convert to another rule-table object type index through the
+    /// generated <c>LocalActionProxy.ConvertTo</c>; queued-only, and a host
+    /// refusal throws the frozen legacy rejection.
+    /// </summary>
+    public void ConvertTo(ObjectType type)
+    {
+        Operations.ConvertToOpReceipt receipt = Operations.LocalActionProxy.ConvertTo(
+            Context.LocalActionHost,
+            LocalActionHandles.Object(Subject),
+            LocalActionHandles.Type(type.Index));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.ConvertTo failed: the host rejected the queued action (invalid target, argument or state).");
+    }
+
+    /// <summary>
+    /// Queues a new animation at the techno's current cell (SpawnAnim) through
+    /// the generated <c>LocalActionProxy.PlayAnimation</c>. The host-backed
+    /// bridge preserves the legacy enqueue-time cell read: a rejected cell read
+    /// throws the frozen read-rejection message, a rejected enqueue the frozen
+    /// queued-action rejection. Queued-only (never executed synchronously).
+    /// </summary>
+    public void PlayAnimation(AnimType animation)
+    {
+        Operations.PlayAnimationOpReceipt receipt = Operations.LocalActionProxy.PlayAnimation(
+            Context.LocalActionHost,
+            LocalActionHandles.Object(Subject),
+            LocalActionHandles.Animation(animation.Index));
+        if (receipt.Kind == Operations.ReceiptKind.Accepted) return;
+        if (receipt.Status == Operations.OperationStatus.Unavailable)
+            throw new InvalidOperationException("Techno.PlayAnimation failed: the host rejected the read (subject unavailable or property unsupported).");
+        throw new InvalidOperationException("Techno.PlayAnimation failed: the host rejected the queued action (invalid target, argument or state).");
+    }
+
+    /// <summary>
+    /// Queues an animation attached to this techno (AttachAnim) through the
+    /// generated <c>LocalActionProxy.AttachAnimation</c>; queued-only, and a
+    /// host refusal throws the frozen legacy rejection.
+    /// </summary>
+    public void AttachAnimation(AnimType animation)
+    {
+        Operations.AttachAnimationOpReceipt receipt = Operations.LocalActionProxy.AttachAnimation(
+            Context.LocalActionHost,
+            LocalActionHandles.Object(Subject),
+            LocalActionHandles.Animation(animation.Index));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("Techno.AttachAnimation failed: the host rejected the queued action (invalid target, argument or state).");
+    }
+
+    /// <summary>
+    /// Queues a timed stat modifier (former Modify action/TryModify) through
+    /// the generated <c>LocalActionProxy.Modify</c>; queued-only, the real
+    /// modifier handle is not returned to scripts. Use frames/group to manage
+    /// it; a host refusal throws the frozen legacy rejection. Validation of
+    /// the enum members and of the optional source binding keeps the frozen
+    /// legacy messages; frames/group values are forwarded as authored.
     /// </summary>
     public void Modify(ModifierStat stat, ModifierOp op, long value, int frames = -1, int group = 0, Techno? source = null)
     {
@@ -795,7 +901,16 @@ public readonly struct Techno : IEquatable<Techno>
         if (!Enum.IsDefined(op)) throw new ArgumentOutOfRangeException(nameof(op), $"Unknown modifier operation {op}.");
         if (source is { } src && !src.IsBoundTo(Context))
             throw new ArgumentException("Modifier source Techno must be bound to the same ExtensionContext.", nameof(source));
-        if (!Context.TryModify(Subject, (int)stat, (int)op, value, frames, source?.Subject ?? 0, group, out _))
+        Operations.ModifyOpReceipt receipt = Operations.LocalActionProxy.Modify(
+            Context.LocalActionHost,
+            LocalActionHandles.Object(Subject),
+            (int)stat,
+            (int)op,
+            value,
+            frames,
+            group,
+            LocalActionHandles.OptionalObject(source?.Subject ?? 0UL));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
             throw new InvalidOperationException($"Techno.Modify({stat}, {op}) was rejected by the host.");
     }
 
@@ -1183,27 +1298,52 @@ public sealed unsafe partial class ExtensionContext
     /// <summary>Set-only variable writes: <c>context.Variables[1] = 42</c>.</summary>
     public VariablesFacade Variables => new VariablesFacade(this);
 
-    /// <summary>Queues SetVar for a valid stock variable id or declared global variable id.</summary>
+    /// <summary>
+    /// Queues SetVar for a valid stock variable id or declared global variable
+    /// id through the generated <c>LocalActionProxy.SetVar</c>; queued-only,
+    /// and a host refusal throws the frozen legacy rejection.
+    /// </summary>
     public void SetVariable(int variableId, long value)
     {
         if (variableId < 0) throw new ArgumentOutOfRangeException(nameof(variableId), "Variable id cannot be negative.");
-        QueueAction(OreoAction.SetVar, variableId, value, "ExtensionContext.SetVariable");
+        Operations.SetVarOpReceipt receipt = Operations.LocalActionProxy.SetVar(LocalActionHost, variableId, value);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("ExtensionContext.SetVariable failed: the host rejected the queued action (invalid target, argument or state).");
     }
 
-    /// <summary>Queues CreateObject at a map cell for a house and object type index.</summary>
+    /// <summary>
+    /// Queues CreateObject at a map cell for a house and object type index
+    /// through the generated <c>LocalActionProxy.CreateObject</c>; queued-only,
+    /// and a host refusal throws the frozen legacy rejection. The house/type
+    /// host argument packing stays in the handwritten host bridge.
+    /// </summary>
     public void CreateObject(MapCell cell, ObjectType type, House house)
     {
         if (!house.IsBoundTo(this))
             throw new ArgumentException("House belongs to a different ExtensionContext.", nameof(house));
-        long packed = OreoRawEncoding.CreateObjectArgument(house.Index, type.Index);
-        QueueAction(OreoAction.CreateObject, cell.PackedReference, packed, "ExtensionContext.CreateObject");
+        Operations.CreateObjectOpReceipt receipt = Operations.LocalActionProxy.CreateObject(
+            LocalActionHost,
+            LocalActionHandles.PackedCell(cell.PackedReference),
+            LocalActionHandles.Type(type.Index),
+            LocalActionHandles.PackedHouse(house.PackedReference));
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("ExtensionContext.CreateObject failed: the host rejected the queued action (invalid target, argument or state).");
     }
 
-    /// <summary>Queues DetonateWarhead at a map cell with a non-negative damage amount.</summary>
+    /// <summary>
+    /// Queues DetonateWarhead at a map cell with a non-negative damage amount
+    /// through the generated <c>LocalActionProxy.DetonateWarhead</c>;
+    /// queued-only, and a host refusal throws the frozen legacy rejection.
+    /// </summary>
     public void DetonateWarhead(MapCell cell, int damage)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(damage);
-        QueueAction(OreoAction.DetonateWarhead, cell.PackedReference, damage, "ExtensionContext.DetonateWarhead");
+        Operations.DetonateWarheadOpReceipt receipt = Operations.LocalActionProxy.DetonateWarhead(
+            LocalActionHost,
+            LocalActionHandles.PackedCell(cell.PackedReference),
+            damage);
+        if (receipt.Kind != Operations.ReceiptKind.Accepted)
+            throw new InvalidOperationException("ExtensionContext.DetonateWarhead failed: the host rejected the queued action (invalid target, argument or state).");
     }
 
     /// <summary>
@@ -1241,9 +1381,4 @@ public sealed unsafe partial class ExtensionContext
             throw new InvalidOperationException($"{operation} failed: the host rejected the queued write (invalid target, property or value).");
     }
 
-    internal void QueueAction(int action, long target, long value, string operation)
-    {
-        if (!TryAction(action, (ulong)target, value, out _))
-            throw new InvalidOperationException($"{operation} failed: the host rejected the queued action (invalid target, argument or state).");
-    }
 }

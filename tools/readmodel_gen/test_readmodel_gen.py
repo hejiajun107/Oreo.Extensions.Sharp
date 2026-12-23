@@ -1255,23 +1255,25 @@ class ArchitectureGuardTests(unittest.TestCase):
         action_refs = re.findall(r"OreoAction\.(\w+)", typed_api)
         # Phase 2 read-only slices: 22 getters (21 Techno + House.Credits) in
         # the first slice, then 11 residual scalar Techno getters (DisguiseType,
-        # DisguiseOwner, X/Y/Z, Cell, Target, Type, Mission, Rank, Ammo). The
-        # frozen residual below is exactly the non-migrated surface: write/set
-        # arms, the roster window and legacy modifier/action mappings.
-        self.assertEqual(len(property_refs), 21, "TypedApi.cs OreoProperty references changed; manual read bindings are frozen except approved Phase 2 migrations")
-        self.assertEqual(len(set(property_refs)), 15, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
+        # DisguiseOwner, X/Y/Z, Cell, Target, Type, Mission, Rank, Ammo).
+        # Phase 2 verb migration also moved Techno.PlayAnimation's enqueue-time
+        # Cell read into the handwritten host action bridge, so the frozen
+        # residual below is exactly the non-migrated surface: write/set arms,
+        # the roster window and the modifier stat vocabulary. Every typed verb
+        # and action now forwards through generated LocalActionProxy instead.
+        self.assertEqual(len(property_refs), 20, "TypedApi.cs OreoProperty references changed; manual read/write bindings are frozen except approved Phase 2 migrations")
+        self.assertEqual(len(set(property_refs)), 14, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
         self.assertEqual(
             set(property_refs),
             {
                 "ArmorMultiplier", "FirepowerMultiplier", "SpeedMultiplier", "ROFMultiplier", "WeaponRangeMultiplier",
-                "WeaponRangeExtra", "Health", "HealthPercent", "PassengerSlotFirst", "PassengerSlotCount", "Cell",
+                "WeaponRangeExtra", "Health", "HealthPercent", "PassengerSlotFirst", "PassengerSlotCount",
                 "Owner", "Mission", "Rank", "Ammo",
             },
             "TypedApi.cs residual manual OreoProperty surface changed unexpectedly",
         )
-        self.assertEqual(len(action_refs), 15, "TypedApi.cs OreoAction references changed; manual operation wrappers are frozen")
-        self.assertEqual(len(set(action_refs)), 15, "TypedApi.cs gained a hand-written OreoAction id; use generated OperationModel proxies")
-        self.assertEqual(len(re.findall(r"QueueAction\(", typed_api)), 16, "TypedApi.cs gained a hand-written QueueAction wrapper; declare it in OperationModel")
+        self.assertEqual(action_refs, [], "TypedApi.cs must not reference manual OreoAction ids; typed verbs forward through generated OperationModel proxies")
+        self.assertEqual(re.findall(r"QueueAction\(", typed_api), [], "TypedApi.cs must not keep a hand-written QueueAction wrapper; forward through generated OperationModel proxies")
         self.assertNotIn("ReadModel", typed_api, "TypedApi.cs must not hand-bind generated ReadModel ids")
         self.assertNotIn("OperationModel", typed_api, "TypedApi.cs must not hand-bind generated OperationModel ids")
 
@@ -1420,12 +1422,73 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertIn('throw new InvalidOperationException($"Engine returned unknown rank id {raw}.");', typed_api)
         self.assertIn("get => checked((int)ReadBindings(\"Techno.Ammo\").Ammo);", typed_api)
 
-        # Remaining handwritten write/verb/roster surface stays explicit and explained.
+        # Remaining handwritten write/roster surface stays explicit and explained.
         for residual in (
-            "Cell", "Mission", "Rank", "Ammo", "PassengerSlotFirst", "PassengerSlotCount",
+            "Mission", "Rank", "Ammo", "PassengerSlotFirst", "PassengerSlotCount",
         ):
             self.assertRegex(typed_api, rf"OreoProperty\.{residual}\b", f"residual legacy member {residual} unexpectedly disappeared")
         self.assertIn("public void PlayAnimation(AnimType animation)", typed_api)
+
+    def test_phase2_typed_verbs_forward_to_generated_operations(self) -> None:
+        """RFC 0002 Phase 2: every handwritten public typed verb/action is a thin forwarder to generated OperationModel proxies."""
+        typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
+        bridge = (ROOT / "extensions/src/Oreo.Extensions.Sdk/HostActionBridge.cs").read_text(encoding="utf-8")
+        house_header = "public readonly struct House : IEquatable<House>"
+        techno_header = "public readonly struct Techno : IEquatable<Techno>"
+        context_header = "public sealed unsafe partial class ExtensionContext"
+        # Legacy public member -> (generated proxy method, generated queued-only receipt, frozen rejection text used on host refusal).
+        migrated = {
+            (house_header, "AddMoney"): ("AddMoney", "AddMoneyOpReceipt", "House.AddMoney failed: the host rejected the queued action (invalid target, argument or state)."),
+            (house_header, "LaunchSuperWeapon"): ("LaunchSuperWeapon", "LaunchSuperWeaponOpReceipt", "House.LaunchSuperWeapon failed: the host rejected the queued action (invalid target, argument or state)."),
+            (house_header, "AllowType"): ("AllowType", "AllowTypeOpReceipt", "House.AllowType failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "Heal"): ("Heal", "HealOpReceipt", "Techno.Heal failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "Damage"): ("Damage", "DamageOpReceipt", "Techno.Damage failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "Kill"): ("Kill", "KillOpReceipt", "Techno.Kill failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "Remove"): ("Remove", "RemoveOpReceipt", "Techno.Remove failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "Teleport"): ("Teleport", "TeleportOpReceipt", "Techno.Teleport failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "FireWeapon"): ("FireWeapon", "FireWeaponOpReceipt", "Techno.FireWeapon failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "ConvertTo"): ("ConvertTo", "ConvertToOpReceipt", "Techno.ConvertTo failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "PlayAnimation"): ("PlayAnimation", "PlayAnimationOpReceipt", "Techno.PlayAnimation failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "AttachAnimation"): ("AttachAnimation", "AttachAnimationOpReceipt", "Techno.AttachAnimation failed: the host rejected the queued action (invalid target, argument or state)."),
+            (techno_header, "Modify"): ("Modify", "ModifyOpReceipt", "Techno.Modify("),
+            (context_header, "SetVariable"): ("SetVar", "SetVarOpReceipt", "ExtensionContext.SetVariable failed: the host rejected the queued action (invalid target, argument or state)."),
+            (context_header, "CreateObject"): ("CreateObject", "CreateObjectOpReceipt", "ExtensionContext.CreateObject failed: the host rejected the queued action (invalid target, argument or state)."),
+            (context_header, "DetonateWarhead"): ("DetonateWarhead", "DetonateWarheadOpReceipt", "ExtensionContext.DetonateWarhead failed: the host rejected the queued action (invalid target, argument or state)."),
+        }
+        self.assertEqual(len(migrated), 16, "all 16 generated LocalDeferredAction operations have a typed verb forwarder")
+        self.assertIn("using Operations = Oreo.Extensions.Bindings.Operations;", typed_api)
+        self.assertNotIn("OreoAction", typed_api, "TypedApi.cs must not hand-code raw action ids after verb migration")
+        self.assertNotIn("QueueAction", typed_api, "TypedApi.cs must not hand-write action queue wrappers after verb migration")
+        for (header, member_name), (proxy_method, receipt_type, refusal_text) in migrated.items():
+            body = _typed_api_member(typed_api, header, member_name)
+            self.assertIn(f"Operations.LocalActionProxy.{proxy_method}(", body, f"{member_name} must forward through generated LocalActionProxy.{proxy_method}")
+            self.assertIn(f"Operations.{receipt_type} receipt", body, f"{member_name} must consume the generated queued-only receipt type")
+            self.assertIn("Operations.ReceiptKind.Accepted", body, f"{member_name} must check the accepted enqueue outcome explicitly")
+            self.assertIn(refusal_text, body, f"{member_name} must keep the frozen legacy rejection message/type")
+            self.assertNotIn("OreoAction.", body, f"{member_name} must not hand-code a raw OreoAction id")
+            self.assertNotIn("OreoProperty.", body, f"{member_name} must not hand-code a raw OreoProperty id")
+            self.assertNotIn("QueueAction", body, f"{member_name} must not call the removed legacy QueueAction helper")
+            self.assertNotIn("TryAction(", body, f"{member_name} must not call the raw host Action callback directly")
+            self.assertNotIn("TryModify(", body, f"{member_name} must not call the raw host Modify callback directly")
+            self.assertNotIn("OreoRawEncoding", body, f"{member_name} must leave raw packing to the handwritten host bridge")
+        # The handwritten host bridge is the single raw engine mapping point; it must implement the generated boundary and cover every operation once.
+        self.assertIn("internal sealed class HostLocalActionBridge : ILocalActionHost", bridge)
+        self.assertIn("internal static class LocalActionHandles", bridge)
+        for host_method in (
+            "EnqueueFireWeapon", "EnqueueLaunchSuperWeapon", "EnqueuePlayAnimation", "EnqueueAttachAnimation",
+            "EnqueueRemove", "EnqueueKill", "EnqueueDamage", "EnqueueHeal", "EnqueueCreateObject",
+            "EnqueueTeleport", "EnqueueAddMoney", "EnqueueAllowType", "EnqueueModify", "EnqueueSetVar",
+            "EnqueueDetonateWarhead", "EnqueueConvertTo",
+        ):
+            self.assertEqual(bridge.count(f" {host_method}("), 1, f"host bridge must implement generated {host_method} exactly once")
+        # PlayAnimation keeps both frozen legacy failure messages through the bridge's read-refusal status.
+        play_animation = _typed_api_member(typed_api, techno_header, "PlayAnimation")
+        self.assertIn("Techno.PlayAnimation failed: the host rejected the read (subject unavailable or property unsupported).", play_animation)
+        self.assertIn("OperationStatus.Unavailable", bridge)
+        self.assertIn("OreoProperty.Cell", bridge)
+        # Modify's legacy optional source/frames/group forwarding is declared in the OperationModel request, not re-packed in TypedApi.
+        self.assertIn("public sealed record ModifyOpRequest(ObjectId Target, int Stat, int Op, long Value, int Frames, int Group, ObjectId Source);", (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Actions.g.cs").read_text(encoding="utf-8"))
+        self.assertIn("public sealed record CreateObjectOpRequest(CellRef Target, TypeId ObjectType, HouseId House);", (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Actions.g.cs").read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 | Property | Value |
 | --- | --- |
 | OperationModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `c93cc67a6622591f7cfefffcf711b30180969ed4a385f0e3be1dff0622f1bc6a` |
+| Schema SHA-256 | `910ef2e768b3df1a21a1f2585b8dfcf54765c278b2815d6d0a81a52a520edd90` |
 | Operations | 18 |
 | LocalDeferredAction | 16 |
 | ReplicatedPlayerCommand | 1 |
@@ -247,6 +247,7 @@ Queues CreateObject of one resolved object type at the target map cell (existing
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `target` | `target` | `CellRef` | `CellRef` | `nonzero` | yes |  | Implicit target: map cell reference; zero is not a valid cell. |
 | `object_type` | `object_type` | `TypeId` | `TypeId` | `nonzero` | yes |  | Object type handle to instantiate. |
+| `house` | `house` | `HouseId` | `HouseId` | `nonzero` | yes |  | House that will own the created object (stable house handle; the handwritten SDK host bridge maps it to the legacy packed house index). |
 
 Receipt semantics: Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.
 
@@ -329,8 +330,9 @@ Queues a timed stat modifier for the target Techno (existing OreoAction.Modify =
 | `stat` | `stat` | `i32` | `int` | `0..=2147483647` | yes |  | Modifier stat identifier (ModifierStat value). |
 | `op` | `op` | `i32` | `int` | `0..=2` | yes |  | Modifier operation: 0 = Add, 1 = Multiply, 2 = Override. |
 | `value` | `value` | `i64` | `long` | `any` | yes |  | Modifier operand value; interpretation depends on the stat and operation. |
-| `frames` | `frames` | `i32` | `int` | `-1..=2147483647` | no | `-1` | Duration in frames; -1 means unlimited. Defaults to -1. |
-| `group` | `group` | `i32` | `int` | `0..=2147483647` | no | `0` | Modifier exclusion group; 0 means ungrouped. Defaults to 0. |
+| `frames` | `frames` | `i32` | `int` | `any` | no | `-1` | Duration in frames; -1 is the documented unlimited default and the legacy host accepts any negative i32 as unlimited (the handwritten bridge forwards it unchanged). Defaults to -1. |
+| `group` | `group` | `i32` | `int` | `any` | no | `0` | Modifier exclusion group; 0 is the documented ungrouped default and the legacy host accepts any i32 group key (the handwritten bridge forwards it unchanged). Defaults to 0. |
+| `source` | `source` | `ObjectId` | `ObjectId` | `any` | no | `default` | Optional modifier source object handle; default/zero means no source and is forwarded unchanged to the legacy Modify callback. |
 
 Receipt semantics: Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.
 
