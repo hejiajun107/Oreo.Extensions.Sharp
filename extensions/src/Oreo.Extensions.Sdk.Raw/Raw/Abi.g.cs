@@ -102,6 +102,8 @@ public static class OreoProperty
     public const int SizeLimitBits = 252;
     public const int TypeInsignificant = 253;
     public const int TypeDontScore = 254;
+    public const int PassengerSlotFirst = 300;
+    public const int PassengerSlotCount = 128;
 }
 
 public static class OreoAction

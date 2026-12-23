@@ -49,6 +49,15 @@ finished when it builds, is tested and unblocks its consumer.
       `SizeLimit=3.5` reads capacity 9, size_limit 3.5, space_left 9;
       `CAPOWR` reads `insignificant=1`, `dont_score=0`; other objects read
       their resolved zeros/nonzeros consistently.
+- [x] Passenger roster slice: `OreoProperty.PassengerSlotFirst=300` /
+      `PassengerSlotCount=128`; Host `Get` 300–427 returns passenger subject
+      IDs in cargo-then-garrison order (out-of-range/empty → status 3);
+      SDK `Techno.TryGetPassenger(index, out passenger)` and
+      `Techno.GetPassengers()` (documented 128-slot cap; host failures
+      propagate, never a silent empty roster). Real-rules Host contract target
+      **9/9 PASS** incl. new mixed cargo/garrison test; SDK Release build
+      0 warnings/errors; fake-host harness 45 checks PASS. Rebuild/live probe
+      and final gates for this slice are pending.
 - [x] Read-only resolved type/ART **string metadata** slice for selection and
       filter UI: the existing Host `IniValue` callback now answers
       extension INI category 5 with final parsed values computed on read from

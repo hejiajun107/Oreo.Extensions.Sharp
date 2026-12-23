@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
 
@@ -414,6 +415,96 @@ public readonly struct Techno : IEquatable<Techno>
     /// metadata, not end-of-match score state.
     /// </summary>
     public bool TypeDontScore => Get(OreoProperty.TypeDontScore, "Techno.TypeDontScore") != 0;
+
+    /// <summary>
+    /// Reads one loaded passenger or garrison occupant of this object by roster
+    /// index through the generic read-only host roster slots
+    /// (<see cref="OreoProperty.PassengerSlotFirst"/> +
+    /// <paramref name="index"/>). Slots follow the same authoritative state as
+    /// <see cref="PassengerCount"/>: cargo passengers first in CargoClass list
+    /// order, then a building's garrison occupants in their vector order.
+    /// </summary>
+    /// <param name="index">
+    /// Zero-based roster index. Negative indices, and indices at or beyond
+    /// <see cref="PassengerCount"/>, return <c>false</c> with
+    /// <paramref name="passenger"/> set to <c>default</c> without reading a
+    /// slot property.
+    /// </param>
+    /// <param name="passenger">
+    /// The bound <see cref="Techno"/> for the occupied slot (same
+    /// <see cref="ExtensionContext"/> as this handle), or <c>default</c> when
+    /// this method returns <c>false</c>.
+    /// </param>
+    /// <returns>
+    /// <c>true</c> when the slot holds a nonzero passenger subject;
+    /// <c>false</c> for an out-of-range index or an empty slot.
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// The host exposes at most
+    /// <see cref="OreoProperty.PassengerSlotCount"/> (128) roster slots. An
+    /// index inside <see cref="PassengerCount"/> but outside that window is
+    /// not addressable and throws <see cref="InvalidOperationException"/>.
+    /// </para>
+    /// <para>
+    /// Host read failures are not reported as an empty roster. An older host
+    /// without the roster properties, a refused read, or any other non-OK host
+    /// status for a slot throws <see cref="InvalidOperationException"/> from
+    /// the underlying host read, like other typed reads. Pending queued
+    /// commands are never overlaid on the read.
+    /// </para>
+    /// </remarks>
+    public bool TryGetPassenger(int index, out Techno passenger)
+    {
+        passenger = default;
+        if (index < 0) return false;
+        long count = PassengerCount;
+        if (index >= count) return false;
+        if (index >= OreoProperty.PassengerSlotCount)
+            throw new InvalidOperationException(
+                $"Techno.Passenger[{index}] exceeds the {OreoProperty.PassengerSlotCount}-slot host roster window.");
+        long subject = Get(OreoProperty.PassengerSlotFirst + index, $"Techno.Passenger[{index}]");
+        if (subject == 0)
+        {
+            passenger = default;
+            return false;
+        }
+        passenger = new Techno(Context, unchecked((ulong)subject));
+        return true;
+    }
+
+    /// <summary>
+    /// Enumerates this object's loaded passengers and garrison occupants as
+    /// bound <see cref="Techno"/> handles in roster order: cargo passengers
+    /// first in CargoClass list order, then building garrison occupants in
+    /// vector order. The snapshot matches <see cref="PassengerCount"/> capped
+    /// at the <see cref="OreoProperty.PassengerSlotCount"/> (128) slots the
+    /// generic host roster exposes.
+    /// </summary>
+    /// <returns>
+    /// A snapshot list of passengers bound to the same
+    /// <see cref="ExtensionContext"/>; empty when <see cref="PassengerCount"/>
+    /// is zero. Slots that report no subject are skipped.
+    /// </returns>
+    /// <exception cref="InvalidOperationException">
+    /// The host rejected the <see cref="PassengerCount"/> read or a roster
+    /// slot read (for example an older host without these properties, or a
+    /// refused read). Host failures are not silently turned into an empty
+    /// list.
+    /// </exception>
+    public IReadOnlyList<Techno> GetPassengers()
+    {
+        long count = PassengerCount;
+        if (count <= 0) return Array.Empty<Techno>();
+        int slots = count < OreoProperty.PassengerSlotCount ? (int)count : OreoProperty.PassengerSlotCount;
+        var passengers = new List<Techno>(slots);
+        for (int index = 0; index < slots; index++)
+        {
+            if (TryGetPassenger(index, out Techno passenger))
+                passengers.Add(passenger);
+        }
+        return passengers.AsReadOnly();
+    }
 
     public MapCell Cell => MapCell.FromReference(Get(OreoProperty.Cell, "Techno.Cell"));
 

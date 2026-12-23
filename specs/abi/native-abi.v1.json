@@ -425,6 +425,16 @@
           "name": "TypeDontScore",
           "type": "int",
           "expr": "254"
+        },
+        {
+          "name": "PassengerSlotFirst",
+          "type": "int",
+          "expr": "300"
+        },
+        {
+          "name": "PassengerSlotCount",
+          "type": "int",
+          "expr": "128"
         }
       ]
     },

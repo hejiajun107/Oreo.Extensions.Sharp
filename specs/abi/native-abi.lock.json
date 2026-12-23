@@ -72,6 +72,8 @@
     "const:OreoProperty.Owner": "1",
     "const:OreoProperty.PassengerCapacity": "251",
     "const:OreoProperty.PassengerCount": "19",
+    "const:OreoProperty.PassengerSlotCount": "128",
+    "const:OreoProperty.PassengerSlotFirst": "300",
     "const:OreoProperty.ROFMultiplier": "41",
     "const:OreoProperty.Rank": "14",
     "const:OreoProperty.SizeLimitBits": "252",
