@@ -143,5 +143,17 @@ a separately reviewed one-time generic engine read API (R24/G10); no
 per-field engine accessor may be added. Phase 1/2 acceptance, legacy
 migration, real host wiring, G3–G10 and preview.3 remain open.
 
+**Real Oreo port update (20:00+):** `extensions/readmodel-oreo` now implements
+`EngineReadPort` for `OreoPort<'a>` over existing public `vera20k-core` APIs
+only (integrated checkout; zero Oreo edits); 9 real-fixture tests pass offline.
+`ObjectTypeSnapshot`, `ArtSnapshot`, `TransportSnapshot` and `HouseSnapshot`
+are fully `Present` on real rules/sim/ART fixtures; 20 Techno Reader fields
+read correctly individually. `TechnoSnapshot` remains fallback `Unsupported`
+because `door_open` (id 36) has no public accessor and generated fillers abort
+on first failed field; per-field optional status (or an approved generic door
+read export) and alignment of turret-facing/animating docs are still open.
+Host/C# wiring to invoke the Rust port, Phase 2 migration, preview.3 remain
+open; no host-facing public surface is claimed generated/complete yet.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

@@ -95,6 +95,26 @@ finished when it builds, is tested and unblocks its consumer.
 > separately reviewed generic engine read export is approved, and no
 > per-field engine accessor may be added. Phase 1/2, Phase 2 legacy
 > migration, real host wiring and preview.3 remain open.
+>
+> **Real Oreo public-API port (extension layer, 20:00+):** companion crate
+> `extensions/readmodel-oreo` implements `OreoPort` over **existing public
+> `vera20k-core` APIs only** (integrated checkout build, not default public
+> CI; zero Oreo edits). Offline `cargo test`: **9/9 PASS** against real
+> rules/simulation/ART/house fixtures. Real snapshots are **Present** for
+> `ObjectType` (all 10 fields), `Art` (all 6 cameo-family presence fields via
+> public resolvers), `Transport` (counts/capacity/space/roster constants) and
+> `House` credits; real `Techno` reads pass individually for 20 fields
+> (owner/category/health/strength/health%/experience%/storage/transport/
+> passengers/capacity/SizeLimit/flags/cloak/facings/armor/animating/type hash).
+> **Exact remaining blockers:** `TechnoSnapshot` still falls back because
+> `door_open` (Reader 36) has no public accessor (`GameEntity::door_phase` is
+> `pub(crate)`), and the all-or-nothing filler aborts on that first failed
+> field; per-field optional status is needed or a separately reviewed generic
+> door read export. Also docs for turret-facing/animating say `0`/`false`
+> where real Reader returns `Unsupported` on non-turret/non-structures (must
+> align semantics, no fake defaults). No host/C# wiring invokes `OreoPort`
+> yet; existing Host Get/SDK/ABI/generator untouched. Phase 2 migration,
+> Operation wiring, C1 typed, consumer proof and preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

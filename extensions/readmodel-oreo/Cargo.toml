@@ -1,0 +1,19 @@
+[package]
+name = "oreo-ext-readmodel-oreo"
+version = "0.1.0"
+edition = "2024"
+description = "Integrated-checkout Oreo engine port for the extension-layer ReadModel adapter (RFC 0002 R25/G11)."
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+oreo-ext-readmodel = { path = "../readmodel" }
+vera20k-core = { path = "../../Oreo/src" }
+
+[dev-dependencies]
+# Tests only: lets fixtures use Simulation::new / GameEntity test constructors and
+# RuleSet::from_ini_with_fixed_art_for_test. Normal library builds do not enable it.
+vera20k-core = { path = "../../Oreo/src", features = ["test-support"] }

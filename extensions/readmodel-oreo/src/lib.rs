@@ -1,0 +1,743 @@
+//! Integrated-checkout Oreo engine port for the generic ReadModel adapter.
+//!
+//! This extension-layer crate implements [`oreo_ext_readmodel::provider::EngineReadPort`]
+//! using only public APIs of `vera20k-core`. It is never part of the default
+//! public CI build: the path dependency `../../Oreo/src` exists only in the
+//! integrated development checkout. No Oreo engine source is modified.
+//!
+//! The port is deliberately the only handwritten engine coupling: callers build
+//! snapshots with the generated fillers in `oreo_ext_readmodel::generated`.
+
+#![forbid(unsafe_code)]
+
+use oreo_ext_readmodel::provider::{
+    Adapter, ArtField, ConstantName, EngineReadPort, ReadTarget, TypeField, ValueSlot,
+};
+use vera20k_core::map::entities::EntityCategory;
+use vera20k_core::rules::object_type::ObjectType;
+use vera20k_core::rules::ruleset::RuleSet;
+use vera20k_core::sim::game_entity::GameEntity;
+use vera20k_core::sim::world::Simulation;
+
+/// Native house reference bit used by the Host `Owner` property: a house
+/// handle is `(1 << 47) | registration_index`.
+const HOUSE_REF_BIT: u64 = 1 << 47;
+/// First ReadModel roster slot (native Host ABI: 300).
+const ROSTER_SLOT_FIRST: i64 = 300;
+/// Number of ReadModel roster slots (native Host ABI: 128).
+const ROSTER_SLOT_COUNT: i64 = 128;
+
+/// FNV-1a 64-bit hash of a type name, matching `ScriptManager.HashTypeName`
+/// and the Host `TypeNameHash` property (26).
+#[must_use]
+pub fn type_name_hash(name: &str) -> u64 {
+    let mut hash = 0xCBF2_9CE4_8422_2325_u64;
+    for byte in name.as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01B3_u64);
+    }
+    hash
+}
+
+/// Native house reference for a house registration index.
+#[must_use]
+pub fn house_reference(index: usize) -> u64 {
+    HOUSE_REF_BIT | index as u64
+}
+
+/// Reads ReadModel fields for one Oreo simulation and its immutable rules.
+///
+/// The port borrows both values read-only; it never mutates simulation state
+/// and adds no per-field methods outside [`EngineReadPort`].
+#[derive(Clone, Copy)]
+pub struct OreoPort<'a> {
+    sim: &'a Simulation,
+    rules: &'a RuleSet,
+}
+
+impl<'a> OreoPort<'a> {
+    /// Creates a port over the live simulation and the ruleset it was built from.
+    #[must_use]
+    pub fn new(sim: &'a Simulation, rules: &'a RuleSet) -> Self {
+        Self { sim, rules }
+    }
+
+    /// Returns the generated adapter bound to this port, for `collect_*`/`fill_*`
+    /// snapshot calls. The adapter owns only the empty custom-source registry.
+    #[must_use]
+    pub fn adapter(&self) -> Adapter<'_> {
+        Adapter::new(self)
+    }
+
+    fn entity(&self, subject: u64) -> Option<&'a GameEntity> {
+        self.sim.entities().get(subject)
+    }
+
+    fn object_type_for(&self, entity: &GameEntity) -> Option<&'a ObjectType> {
+        self.sim.object_type(entity.type_ref(), self.rules)
+    }
+
+    fn object_by_hash(&self, hash: u64) -> Option<&'a ObjectType> {
+        self.rules
+            .all_objects()
+            .find(|object| type_name_hash(&object.id) == hash)
+    }
+
+    /// Decodes a house handle into its registration index. The canonical form
+    /// is the native house reference produced by [`house_reference`] (also the
+    /// value of Reader property 1 and `HouseId`). A plain registration index is
+    /// accepted for adapter consumers that already hold the numeric index; zero
+    /// is never a valid house.
+    fn house_index(handle: u64) -> Option<usize> {
+        if handle == 0 {
+            return None;
+        }
+        if handle & HOUSE_REF_BIT != 0 {
+            if handle >> 48 != 0 {
+                return None;
+            }
+            usize::try_from(handle & !HOUSE_REF_BIT).ok()
+        } else {
+            // Plain index form: bounded so unrelated tagged references cannot
+            // be mistaken for a house.
+            (handle <= u64::from(u32::MAX)).then(|| handle as usize)
+        }
+    }
+}
+
+impl EngineReadPort for OreoPort<'_> {
+    fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot {
+        // 36 (DoorOpen) has no public door-state export; the legacy Reader reads
+        // private `GameEntity::door_phase`. It is unsupported regardless of the
+        // subject. Any id outside this closed set is unsupported as well.
+        if !matches!(
+            property_id,
+            1 | 2
+                | 3
+                | 4
+                | 5
+                | 15
+                | 17
+                | 18
+                | 19
+                | 20
+                | 25
+                | 26
+                | 27
+                | 28
+                | 29
+                | 37
+                | 251
+                | 252
+                | 253
+                | 254
+        ) {
+            return ValueSlot::unsupported();
+        }
+        let Some(entity) = self.entity(target.subject) else {
+            return ValueSlot::gone();
+        };
+        let frame = self.sim.session().binary_frame();
+        match property_id {
+            // Owner: native house reference over the registration index.
+            1 => match self.sim.houses().index_of(entity.owner()) {
+                Some(index) => ValueSlot::u64(house_reference(index)),
+                None => ValueSlot::gone(),
+            },
+            // Category code of the resolved ObjectType: Infantry 0, Vehicle 1,
+            // Aircraft 2, Building 3 (same codes as Host `Category`).
+            2 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::i64(object.category as i64),
+                None => ValueSlot::missing(),
+            },
+            3 => ValueSlot::i64(i64::from(entity.health.current())),
+            4 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::i64(i64::from(object.strength)),
+                None => ValueSlot::missing(),
+            },
+            // Host semantics: current * 100 / strength in i64, zero for
+            // non-positive strength. Not clamped to 0..100.
+            5 => match self.object_type_for(entity) {
+                Some(object) if object.strength > 0 => {
+                    ValueSlot::i64(i64::from(entity.health.current()) * 100 / i64::from(object.strength))
+                }
+                Some(_) => ValueSlot::i64(0),
+                None => ValueSlot::missing(),
+            },
+            // Legacy Host `Experience`: raw veterancy float * 100 truncated
+            // toward zero. Exact ranks give 0 rookie, 100 veteran, 200 elite;
+            // partial progress keeps its percentage (e.g. 0.5 -> 50).
+            15 => {
+                let raw = f32::from_bits(entity.veterancy.raw().bits());
+                ValueSlot::i64((f64::from(raw) * 100.0) as i64)
+            }
+            // Miner hold in bales, else slave cargo in bales.
+            17 => {
+                let bales = match entity.miner() {
+                    Some(miner) => miner.cargo().len(),
+                    // Non-miner storage lives in the entity's own slave link
+                    // (`Techno+0x33C`), read through Sparse's Deref.
+                    None => entity.seldom.slave.cargo().len(),
+                };
+                ValueSlot::i64(bales as i64)
+            }
+            18 => ValueSlot::u64(entity.passenger_role().inside_transport_id().unwrap_or(0)),
+            19 => {
+                let role = entity.passenger_role();
+                ValueSlot::i64(
+                    i64::from(role.passenger_count()) + i64::from(role.occupants().count().max(0)),
+                )
+            }
+            20 => {
+                let role = entity.passenger_role();
+                let cargo = role
+                    .cargo()
+                    .filter(|cargo| cargo.capacity() > 0)
+                    .map(|cargo| i64::from(cargo.capacity()) - i64::from(cargo.total_size()));
+                let garrison = || {
+                    let capacity = if entity.category() == EntityCategory::Structure {
+                        self.object_type_for(entity)
+                            .map_or(0, |object| object.max_number_occupants)
+                    } else {
+                        0
+                    };
+                    i64::from(capacity) - i64::from(role.occupants().count().max(0))
+                };
+                ValueSlot::i64(cargo.unwrap_or_else(garrison).max(0))
+            }
+            // Host `Cloaked` (25): cloaking (1) or fully cloaked (2), via the
+            // public CloakRuntime state accessor.
+            25 => ValueSlot::bool(
+                entity
+                    .cloak()
+                    .is_some_and(|cloak| matches!(cloak.state(), 1 | 2)),
+            ),
+            // Host custom `TypeNameHash`: FNV-1a64 of the interned resolved
+            // entity type name.
+            26 => match self.sim.interner().try_resolve(entity.type_ref()) {
+                Some(name) => ValueSlot::u64(type_name_hash(name)),
+                None => ValueSlot::missing(),
+            },
+            27 => ValueSlot::i64(i64::from(entity.body_facing_byte(frame))),
+            // Reader `TurretFacing`: a type with no turret is Unsupported; a
+            // structure reports its body facing; other turreted objects report
+            // the high byte of the barrel facing at the current frame.
+            28 => {
+                let Some(object) = self.object_type_for(entity) else {
+                    return ValueSlot::missing();
+                };
+                if !object.has_turret {
+                    return ValueSlot::unsupported();
+                }
+                match (&entity.barrel_facing, entity.category()) {
+                    (_, EntityCategory::Structure) => {
+                        ValueSlot::i64(i64::from(entity.body_facing_byte(frame)))
+                    }
+                    (Some(turret), _) => ValueSlot::i64(i64::from(turret.current(frame) >> 8)),
+                    (None, _) => ValueSlot::unsupported(),
+                }
+            }
+            // Reader `Armor`: bound armor index from the public ArmorId index.
+            29 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::i64(object.armor_id().index() as i64),
+                None => ValueSlot::missing(),
+            },
+            // Reader `Animating`: only structures have a working body state;
+            // non-structures are Unsupported (Host status 4), not a fake false.
+            37 if entity.category() == EntityCategory::Structure => {
+                ValueSlot::bool(entity.in_active_bstate())
+            }
+            37 => ValueSlot::unsupported(),
+            // Typed Reader aliases exposed by the resolved ObjectType.
+            251 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::i64(i64::from(object.passengers)),
+                None => ValueSlot::missing(),
+            },
+            252 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::i64(object.size_limit.to_bits() as i64),
+                None => ValueSlot::missing(),
+            },
+            253 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::bool(object.insignificant),
+                None => ValueSlot::missing(),
+            },
+            254 => match self.object_type_for(entity) {
+                Some(object) => ValueSlot::bool(object.dont_score),
+                None => ValueSlot::missing(),
+            },
+            _ => ValueSlot::unsupported(),
+        }
+    }
+
+    fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot {
+        let Some(object) = self.object_by_hash(target.type_name_hash) else {
+            return ValueSlot::missing();
+        };
+        match field {
+            TypeField::Passengers => ValueSlot::i64(i64::from(object.passengers)),
+            // The adapter's F64Bits conversion reinterprets integer bits.
+            TypeField::SizeLimit => ValueSlot::i64(object.size_limit.to_bits() as i64),
+            TypeField::Cost => ValueSlot::i64(i64::from(object.cost)),
+            TypeField::Strength => ValueSlot::i64(i64::from(object.strength)),
+            TypeField::Speed => ValueSlot::i64(i64::from(object.speed)),
+            TypeField::Sight => ValueSlot::i64(i64::from(object.sight)),
+            TypeField::TechLevel => ValueSlot::i64(i64::from(object.tech_level)),
+            TypeField::Points => ValueSlot::i64(i64::from(object.points)),
+            TypeField::Insignificant => ValueSlot::bool(object.insignificant),
+            TypeField::DontScore => ValueSlot::bool(object.dont_score),
+        }
+    }
+
+    fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
+        let Some(object) = self.object_by_hash(target.type_name_hash) else {
+            return ValueSlot::missing();
+        };
+        let art = self.rules.art();
+        let Some(entry) = art.get(&object.image) else {
+            return ValueSlot::missing();
+        };
+        match field {
+            ArtField::Cameo => ValueSlot::bool(entry.cameo.is_some()),
+            ArtField::AltCameo => ValueSlot::bool(entry.alt_cameo.is_some()),
+            ArtField::CameoPcx => {
+                ValueSlot::bool(art.resolve_declared_pcx_cameos(&object.id, &object.image)[0].is_some())
+            }
+            ArtField::AltCameoPcx => {
+                ValueSlot::bool(art.resolve_declared_pcx_cameos(&object.id, &object.image)[1].is_some())
+            }
+            ArtField::CameoPicture => ValueSlot::bool(
+                art.resolve_declared_cameo_pictures(&object.id, &object.image)[0].is_some(),
+            ),
+            ArtField::AltCameoPicture => ValueSlot::bool(
+                art.resolve_declared_cameo_pictures(&object.id, &object.image)[1].is_some(),
+            ),
+        }
+    }
+
+    fn read_house_credits(&self, target: ReadTarget) -> ValueSlot {
+        let Some(index) = Self::house_index(target.house_id) else {
+            return ValueSlot::invalid_argument();
+        };
+        let Some(owner) = self.sim.houses().order().get(index).copied() else {
+            return ValueSlot::gone();
+        };
+        let Some(house) = self.sim.houses().get(&owner) else {
+            return ValueSlot::gone();
+        };
+        // Same wallet the Host `Money` (82) property reads: House+30C through
+        // Economy::credits, not the storage-inclusive Available_Money view.
+        ValueSlot::i64(i64::from(house.economy().credits()))
+    }
+
+    fn read_constant(&self, _target: ReadTarget, name: ConstantName) -> ValueSlot {
+        match name {
+            ConstantName::RosterSlotFirst => ValueSlot::i64(ROSTER_SLOT_FIRST),
+            ConstantName::RosterSlotCount => ValueSlot::i64(ROSTER_SLOT_COUNT),
+        }
+    }
+
+    fn read_custom(&self, _target: ReadTarget, _custom_id: u32, _arg: &str) -> ValueSlot {
+        ValueSlot::unsupported()
+    }
+}
+
+/// Generated fillers re-exported for adapter consumers, so a caller only needs
+/// `oreo_ext_readmodel_oreo` plus a `RuleSet`/`Simulation` in scope.
+pub mod collect {
+    pub use oreo_ext_readmodel::generated::snapshots::{
+        collect_anim, collect_anim_batch, collect_art, collect_art_batch, collect_config_section,
+        collect_config_section_batch, collect_house, collect_house_batch, collect_map_cell,
+        collect_map_cell_batch, collect_object_type, collect_object_type_batch, collect_projectile,
+        collect_projectile_batch, collect_super_weapon, collect_super_weapon_batch,
+        collect_techno, collect_techno_batch, collect_transport, collect_transport_batch,
+        collect_weapon, collect_weapon_batch, fill_anim, fill_art, fill_config_section, fill_house,
+        fill_map_cell, fill_object_type, fill_projectile, fill_super_weapon, fill_techno,
+        fill_transport, fill_weapon,
+    };
+}
+
+/// A compile-time proof that [`OreoPort`] is usable through the generated
+/// adapter's object-safe `EngineReadPort` trait.
+#[must_use]
+pub fn as_engine_port<'a>(port: &'a OreoPort<'a>) -> &'a dyn EngineReadPort {
+    port
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use oreo_ext_readmodel::generated::source_table::{
+        ART_FIELD_SOURCES, OBJECT_TYPE_FIELD_SOURCES, TECHNO_FIELD_SOURCES,
+        TRANSPORT_FIELD_SOURCES,
+    };
+    use oreo_ext_readmodel::generated::snapshots::{
+        collect_art, collect_object_type, collect_techno, collect_transport,
+    };
+    use oreo_ext_readmodel::provider::{Conversion, SlotValue, SourceSpec};
+    use oreo_ext_readmodel::{HouseId, ObjectId, ReadStatus};
+    use vera20k_core::rules::ini_parser::IniFile;
+    use vera20k_core::sim::game_entity::GameEntity;
+    use vera20k_core::sim::house_state::HouseState;
+    use vera20k_core::sim::movement::FacingClass;
+    use vera20k_core::sim::passenger::{PassengerCargo, PassengerRole};
+
+    const RULES_INI: &str = "\
+[General]\n\
+BaseUnit=AMCV\n\
+[VehicleTypes]\n\
+0=MTNK\n\
+1=NEGV\n\
+[MTNK]\n\
+Owner=Americans,Russians\n\
+Cost=700\n\
+Strength=300\n\
+Speed=6\n\
+Sight=8\n\
+TechLevel=2\n\
+Points=15\n\
+Passengers=7\n\
+SizeLimit=10.5\n\
+Armor=medium\n\
+Turret=yes\n\
+Insignificant=yes\n\
+DontScore=yes\n\
+[NEGV]\n\
+Owner=Americans,Russians\n\
+Cost=100\n\
+Strength=50\n\
+Speed=3\n\
+Sight=4\n\
+TechLevel=-1\n\
+Points=0\n\
+Passengers=-3\n\
+SizeLimit=-2.25\n";
+
+    fn fixture() -> (RuleSet, Simulation, u64, u64) {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let mut sim = Simulation::new();
+        sim.intern_rule_type_ids(&rules);
+        let americans = sim.interner_mut_for_test().intern("Americans");
+        let russians = sim.interner_mut_for_test().intern("Russians");
+        sim.houses_mut_for_test()
+            .register(HouseState::new(americans, 0, None, true, 5000, 10));
+        sim.houses_mut_for_test()
+            .register(HouseState::new(russians, 1, None, false, 2500, 10));
+
+        let mut carrier = GameEntity::test_default(1001, "MTNK", "Russians", 6, 6);
+        carrier.set_owner_for_test(russians);
+        carrier
+            .set_type_ref_for_test(sim.interner().get("MTNK").expect("MTNK interned"));
+        carrier.health.set_for_test(150);
+        carrier.veterancy.set_veteran();
+        carrier.body_facing = FacingClass::new(0x4000, 5);
+        carrier.barrel_facing = Some(FacingClass::new(0xC000, 5));
+        let mut cargo = PassengerCargo::new(7, 10.0);
+        cargo.board_forced_chain(&[(501, 1.0), (502, 2.0)]);
+        carrier.set_passenger_role_for_test(PassengerRole::transport(cargo));
+        let carrier = sim.entities_mut_for_test().insert(carrier);
+
+        let mut rider = GameEntity::test_default(1002, "MTNK", "Russians", 8, 8);
+        rider.set_owner_for_test(russians);
+        rider
+            .set_type_ref_for_test(sim.interner().get("MTNK").expect("MTNK interned"));
+        rider.veterancy.set_elite();
+        rider.set_passenger_role_for_test(PassengerRole::inside_for_test(4242, false));
+        let rider = sim.entities_mut_for_test().insert(rider);
+        (rules, sim, carrier, rider)
+    }
+
+    #[test]
+    fn real_rules_object_type_snapshot_is_fully_present() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let hash = type_name_hash("MTNK");
+
+        let snapshot = collect_object_type(&adapter, hash);
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.type_name_hash, hash);
+        assert_eq!(snapshot.passenger_capacity, 7);
+        assert_eq!(snapshot.size_limit, 10.5_f64);
+        assert_eq!(snapshot.cost, 700);
+        assert_eq!(snapshot.strength, 300);
+        assert_eq!(snapshot.speed, 6);
+        assert_eq!(snapshot.sight, 8);
+        assert_eq!(snapshot.tech_level, 2);
+        assert_eq!(snapshot.points, 15);
+        assert!(snapshot.insignificant);
+        assert!(snapshot.dont_score);
+    }
+
+    #[test]
+    fn raw_type_slots_carry_integer_bits_and_negative_authored_values() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+
+        let mtnk = port.read_type_field(ReadTarget::type_hash(type_name_hash("MTNK")), TypeField::SizeLimit);
+        assert_eq!(mtnk.status, ReadStatus::Present);
+        assert_eq!(mtnk.value, Some(SlotValue::I64(10.5_f64.to_bits() as i64)));
+        let converted = port.adapter().read_slot(
+            &ReadTarget::type_hash(type_name_hash("MTNK")),
+            &OBJECT_TYPE_FIELD_SOURCES[2].source,
+        );
+        assert_eq!(converted.status, ReadStatus::Present);
+        assert_eq!(converted.value, Some(SlotValue::F64(10.5)));
+
+        let negative = collect_object_type(&port.adapter(), type_name_hash("NEGV"));
+        assert_eq!(negative.status, ReadStatus::Present);
+        assert_eq!(negative.passenger_capacity, -3);
+        assert_eq!(negative.size_limit, -2.25);
+        assert_eq!(negative.cost, 100);
+        assert_eq!(negative.strength, 50);
+        assert_eq!(negative.speed, 3);
+        assert_eq!(negative.sight, 4);
+        assert_eq!(negative.tech_level, -1);
+        assert_eq!(negative.points, 0);
+        assert!(!negative.insignificant);
+        assert!(!negative.dont_score);
+    }
+
+    #[test]
+    fn unknown_type_hash_is_missing_not_zero_success() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let unknown = type_name_hash("NO_SUCH_TYPE");
+        assert_eq!(
+            port.read_type_field(ReadTarget::type_hash(unknown), TypeField::Cost).status,
+            ReadStatus::Missing
+        );
+        let snapshot = collect_object_type(&port.adapter(), unknown);
+        assert_eq!(snapshot.status, ReadStatus::Missing);
+        assert_eq!(snapshot.type_name_hash, unknown);
+        assert_eq!(snapshot.cost, 0);
+    }
+
+    #[test]
+    fn constants_and_router_conversions_match_native_roster_abi() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let target = ReadTarget::default();
+        assert_eq!(
+            port.read_constant(target, ConstantName::RosterSlotFirst).value,
+            Some(SlotValue::I64(300))
+        );
+        assert_eq!(
+            port.read_constant(target, ConstantName::RosterSlotCount).value,
+            Some(SlotValue::I64(128))
+        );
+        let adapter = port.adapter();
+        for (name, expected) in [
+            (ConstantName::RosterSlotFirst, 300),
+            (ConstantName::RosterSlotCount, 128),
+        ] {
+            let slot = adapter.read_slot(
+                &target,
+                &SourceSpec::constant(name, Conversion::NarrowU32),
+            );
+            assert_eq!(slot.status, ReadStatus::Present);
+            assert_eq!(slot.value, Some(SlotValue::U64(expected)));
+        }
+        assert_eq!(
+            port.read_custom(target, 1, "no-handler").status,
+            ReadStatus::Unsupported
+        );
+    }
+
+    #[test]
+    fn absent_subject_and_unexported_properties_are_not_fake_values() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let subject = ReadTarget::subject(0xDEAD_BEEF);
+        assert_eq!(
+            port.read_reader_property(subject, 3).status,
+            ReadStatus::Gone
+        );
+        // DoorOpen (36) has no public engine export; Animating (37) exists only
+        // for structures; unknown ids stay Unsupported.
+        assert_eq!(
+            port.read_reader_property(subject, 36).status,
+            ReadStatus::Unsupported
+        );
+        assert_eq!(
+            port.read_reader_property(subject, 999).status,
+            ReadStatus::Unsupported
+        );
+        assert_eq!(
+            port.read_house_credits(ReadTarget::house(0)).status,
+            ReadStatus::InvalidArgument
+        );
+        assert_eq!(
+            port.read_art_presence(
+                ReadTarget::type_hash(type_name_hash("MTNK")),
+                ArtField::Cameo
+            )
+            .status,
+            ReadStatus::Missing
+        );
+    }
+
+    #[test]
+    fn real_techno_and_transport_fields_are_read_through_the_adapter() {
+        let (rules, sim, carrier, rider) = fixture();
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let target = ReadTarget::subject(carrier);
+        let field = |index: usize| {
+            adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[index].source)
+        };
+
+        assert_eq!(field(1).to_u64(), Ok(type_name_hash("MTNK")));
+        let russian_index = sim
+            .houses()
+            .index_of(sim.interner().get("Russians").expect("Russians interned"))
+            .expect("Russians registered");
+        assert_eq!(russian_index, 1);
+        assert_eq!(field(2).to_u64(), Ok(house_reference(russian_index)));
+        assert_eq!(field(3).to_u8(), Ok(1), "Vehicle category code");
+        assert_eq!(field(4).to_i32(), Ok(150), "Health");
+        assert_eq!(field(5).to_i32(), Ok(300), "Strength from type");
+        assert_eq!(field(6).to_i64(), Ok(50), "HealthPercent 150*100/300");
+        assert_eq!(field(7).to_i64(), Ok(100), "veteran ExperiencePercent");
+        assert_eq!(field(8).to_i64(), Ok(0), "Storage has no bales");
+        assert_eq!(field(9).to_u64(), Ok(0), "not inside a transport");
+        assert_eq!(field(10).to_u32(), Ok(2), "two cargo passengers");
+        assert_eq!(field(11).to_u32(), Ok(4), "Passengers 7 - Size 3");
+        assert_eq!(field(12).to_i32(), Ok(7), "authored Passengers");
+        assert_eq!(field(13).to_f64(), Ok(10.5), "SizeLimit binary64");
+        assert_eq!(field(14).to_u8(), Ok(4), "Armor=medium index");
+        assert_eq!(field(15).to_u8(), Ok(0x40), "body facing high byte");
+        assert_eq!(field(16).to_u8(), Ok(0xC0), "barrel facing high byte");
+        assert_eq!(field(17).to_bool(), Ok(true), "Insignificant=yes");
+        assert_eq!(field(18).to_bool(), Ok(true), "DontScore=yes");
+        assert_eq!(field(19).to_bool(), Ok(false), "no cloak runtime");
+
+        // Unsupported fields keep their failure status rather than a fake zero.
+        assert_eq!(field(20).status, ReadStatus::Unsupported, "DoorOpen (36)");
+        assert_eq!(field(21).status, ReadStatus::Unsupported, "Animating on a vehicle");
+        // Therefore the generated whole-Techno filler falls back honestly.
+        let techno = collect_techno(&adapter, ObjectId(carrier));
+        assert_eq!(techno.status, ReadStatus::Unsupported);
+        assert_eq!(techno.subject, ObjectId(carrier));
+
+        let transport = collect_transport(&adapter, ObjectId(carrier));
+        assert_eq!(transport.status, ReadStatus::Present);
+        assert_eq!(transport.subject, ObjectId(carrier));
+        assert_eq!(transport.passenger_count, 2);
+        assert_eq!(transport.capacity, 7);
+        assert_eq!(transport.space_left, 4);
+        assert_eq!(transport.roster_slot_first, 300);
+        assert_eq!(transport.roster_slot_count, 128);
+
+        // Rider: elite, carried by subject 4242; carries nothing itself.
+        let rider_target = ReadTarget::subject(rider);
+        let rider_field = |index: usize| {
+            adapter.read_slot(&rider_target, &TECHNO_FIELD_SOURCES[index].source)
+        };
+        assert_eq!(rider_field(7).to_i64(), Ok(200), "elite ExperiencePercent");
+        assert_eq!(rider_field(9).to_u64(), Ok(4242), "inside transport id");
+        assert_eq!(rider_field(10).to_u32(), Ok(0));
+        assert_eq!(rider_field(11).to_u32(), Ok(0));
+        assert_eq!(
+            port.read_reader_property(rider_target, 18).value,
+            Some(SlotValue::U64(4242))
+        );
+        // The transport source table is routed through the same fields.
+        assert_eq!(
+            adapter
+                .read_slot(&rider_target, &TRANSPORT_FIELD_SOURCES[1].source)
+                .to_u32(),
+            Ok(0)
+        );
+    }
+
+    #[test]
+    fn real_house_credits_match_the_authoritative_wallet() {
+        let (rules, sim, _carrier, _rider) = fixture();
+        let port = OreoPort::new(&sim, &rules);
+        // Native house handle form, which Owner (reader 1) emits.
+        let russian_handle = house_reference(1);
+        assert_eq!(
+            port.read_house_credits(ReadTarget::house(russian_handle)).value,
+            Some(SlotValue::I64(2500))
+        );
+        assert_eq!(
+            port.read_house_credits(ReadTarget::house(house_reference(0))).value,
+            Some(SlotValue::I64(5000))
+        );
+        // Plain registration index form is accepted by the adapter boundary.
+        assert_eq!(
+            port.read_house_credits(ReadTarget::house(1)).value,
+            Some(SlotValue::I64(2500))
+        );
+        assert_eq!(
+            port.read_house_credits(ReadTarget::house(house_reference(7))).status,
+            ReadStatus::Gone
+        );
+        let snapshot = oreo_ext_readmodel::generated::snapshots::collect_house(
+            &port.adapter(),
+            HouseId(russian_handle),
+        );
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.credits, 2500);
+        assert_eq!(snapshot.house_id, HouseId(russian_handle));
+    }
+
+    #[test]
+    fn real_art_cameo_family_presence_is_read_from_bound_art() {
+        let art_ini = "\
+[MTNK]\n\
+Cameo=MTNKCAME\n\
+AltCameo=MTNKALT\n\
+CameoPCX=mtnkcame.pcx\n\
+AltCameoPCX=mtnkalt.pcx\n\
+CameoPicture=mtnkcame.png\n\
+AltCameoPicture=mtnkalt.png\n\
+[NEGV]\n\
+Cameo=onlycameo\n";
+        // Public integration route: parse real rules, parse the real ART INI
+        // registry, then bind it to the ruleset. from_ini alone leaves ART empty.
+        let mut rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        rules.install_art_data(vera20k_core::rules::art_data::ArtRegistry::from_ini(
+            &IniFile::from_str(art_ini),
+        ));
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let hash = type_name_hash("MTNK");
+        for (index, expected) in [true, true, true, true, true, true].into_iter().enumerate() {
+            // ART field 0 is the target identity; cameo flags start at field 1.
+            let slot = adapter
+                .read_slot(&ReadTarget::type_hash(hash), &ART_FIELD_SOURCES[index + 1].source);
+            assert_eq!(slot.to_bool(), Ok(expected), "MTNK art field {index}");
+        }
+        let snapshot = collect_art(&adapter, hash);
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert!(snapshot.has_cameo && snapshot.has_alt_cameo);
+        assert!(snapshot.has_cameo_pcx && snapshot.has_alt_cameo_pcx);
+        assert!(snapshot.has_cameo_picture && snapshot.has_alt_cameo_picture);
+
+        let negv = collect_art(&adapter, type_name_hash("NEGV"));
+        assert_eq!(negv.status, ReadStatus::Present);
+        assert!(negv.has_cameo);
+        assert!(!negv.has_alt_cameo);
+        assert!(!negv.has_cameo_pcx && !negv.has_alt_cameo_pcx);
+        assert!(!negv.has_cameo_picture && !negv.has_alt_cameo_picture);
+    }
+
+    #[test]
+    fn engine_port_is_object_safe_and_callable_through_the_adapter() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let dynamic: &dyn EngineReadPort = as_engine_port(&port);
+        assert_eq!(
+            dynamic.read_constant(ReadTarget::default(), ConstantName::RosterSlotFirst).value,
+            Some(SlotValue::I64(300))
+        );
+    }
+}
