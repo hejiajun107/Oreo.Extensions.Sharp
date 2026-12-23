@@ -161,7 +161,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_committed_outputs_match_generator_byte_for_byte(self) -> None:
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
-        self.assertEqual(len(outputs), 41)
+        self.assertEqual(len(outputs), 43)
         for rel, content in outputs.items():
             path = ROOT / rel
             self.assertTrue(path.is_file(), f"missing committed generated file {rel}")
@@ -177,9 +177,9 @@ class BaselineTests(unittest.TestCase):
         op_schema = json.loads((ROOT / OPERATION_SCHEMA).read_text(encoding="utf-8"))
         self.assertEqual((read_schema["version"], read_schema["major"]), ("1.0.0", 1))
         self.assertEqual((op_schema["version"], op_schema["major"]), ("1.0.0", 1))
-        self.assertEqual(len(read_schema["domains"]), 11)
-        self.assertEqual(len(read_schema["models"]), 11)
-        self.assertEqual(len(read_schema["fields"]), 86)
+        self.assertEqual(len(read_schema["domains"]), 12)
+        self.assertEqual(len(read_schema["models"]), 12)
+        self.assertEqual(len(read_schema["fields"]), 109)
         optional_fields = [field for field in read_schema["fields"] if field["optional"]]
         self.assertEqual(
             [field["name"] for field in optional_fields],
@@ -192,7 +192,8 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual([(m["canonical_name"], m["record_name"]) for m in read_schema["models"]], [
             ("Techno", "TechnoRecord"), ("Transport", "TransportRecord"), ("ObjectType", "ObjectTypeRecord"),
             ("Art", "ArtRecord"), ("House", "HouseRecord"), ("Weapon", "WeaponRecord"),
-            ("Projectile", "ProjectileRecord"), ("Anim", "AnimRecord"), ("SuperWeapon", "SuperWeaponRecord"),
+            ("Warhead", "WarheadRecord"), ("Projectile", "ProjectileRecord"), ("Anim", "AnimRecord"),
+            ("SuperWeapon", "SuperWeaponRecord"),
             ("MapCell", "MapCellRecord"), ("ConfigSection", "ConfigSectionRecord"),
         ])
         self.assertEqual(read_schema["docs"]["naming_map"], NAMING_MAP_DOCS)
@@ -310,7 +311,8 @@ class BaselineTests(unittest.TestCase):
         for canonical, record, domain in [
             ("Techno", "TechnoRecord", "techno"), ("House", "HouseRecord", "house"),
             ("ObjectType", "ObjectTypeRecord", "object_type"), ("MapCell", "MapCellRecord", "map"),
-            ("Weapon", "WeaponRecord", "weapon"), ("Projectile", "ProjectileRecord", "projectile"),
+            ("Weapon", "WeaponRecord", "weapon"), ("Warhead", "WarheadRecord", "warhead"),
+            ("Projectile", "ProjectileRecord", "projectile"),
             ("Anim", "AnimRecord", "anim"), ("SuperWeapon", "SuperWeaponRecord", "superweapon"),
             ("ConfigSection", "ConfigSectionRecord", "config"), ("Transport", "TransportRecord", "transport"),
             ("Art", "ArtRecord", "art"),
@@ -949,6 +951,58 @@ class GeneratorValidationTests(unittest.TestCase):
                         gen.generate_outputs(source)
                     self.assertIn(expected_error, str(ctx.exception))
 
+    def test_rejects_unknown_or_misconverted_weapon_and_warhead_fields(self) -> None:
+        cases = [
+            (
+                "weapon.rs",
+                "/// @source weapon_field(damage) narrow_i32",
+                "/// @source weapon_field(reload) narrow_i32",
+                "weapon_field source must name one of",
+            ),
+            (
+                "weapon.rs",
+                "/// @source weapon_field(damage) narrow_i32",
+                "/// @source weapon_field(damage) raw_i64",
+                "weapon_field(damage) requires i32 with conversion narrow_i32",
+            ),
+            (
+                "weapon.rs",
+                "/// @source weapon_field(dont_need_money) bool_nonzero",
+                "/// @source weapon_field(dont_need_money) narrow_i32",
+                "weapon_field(dont_need_money) requires bool with conversion bool_nonzero",
+            ),
+            (
+                "warhead.rs",
+                "/// @source warhead_field(cell_spread_f64) f64_bits",
+                "/// @source warhead_field(verses_f64) f64_bits",
+                "warhead_field source must name one of",
+            ),
+            (
+                "warhead.rs",
+                "/// @source warhead_field(wall) bool_nonzero",
+                "/// @source warhead_field(wall) narrow_i32",
+                "warhead_field(wall) requires bool with conversion bool_nonzero",
+            ),
+            (
+                "warhead.rs",
+                "/// @source warhead_field(inf_death) narrow_i32",
+                "/// @source warhead_field(inf_death) raw_i64",
+                "warhead_field(inf_death) requires i32 with conversion narrow_i32",
+            ),
+        ]
+        for filename, before, after, expected_error in cases:
+            with self.subTest(file=filename, expected=expected_error, replacement=after):
+                with tempfile.TemporaryDirectory(prefix="readmodel-invalid-combat-") as td:
+                    source = Path(td) / "src"
+                    shutil.copytree(PROD_MODEL_DIR, source)
+                    module = source / filename
+                    text = module.read_text(encoding="utf-8")
+                    self.assertIn(before, text)
+                    module.write_text(text.replace(before, after, 1), encoding="utf-8", newline="\n")
+                    with self.assertRaises(gen.GeneratorError) as ctx:
+                        gen.generate_outputs(source)
+                    self.assertIn(expected_error, str(ctx.exception))
+
     def test_rejects_duplicate_or_non_contiguous_field_ids(self) -> None:
         with tempfile.TemporaryDirectory(prefix="readmodel-invalid-field-") as td:
             fixtures = copy_fixture_tree(Path(td) / "fixtures")
@@ -1100,7 +1154,7 @@ class ArchitectureGuardTests(unittest.TestCase):
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
         csharp = [rel for rel in outputs if rel.endswith(".cs")]
         docs = [rel for rel in outputs if rel.endswith(".md")]
-        self.assertEqual(len(csharp), 33)
+        self.assertEqual(len(csharp), 35)
         self.assertEqual(len(docs), 3)
         for rel in csharp:
             self.assertTrue(outputs[rel].startswith("// <auto-generated> DO NOT EDIT."), rel)
@@ -1140,14 +1194,14 @@ class ArchitectureGuardTests(unittest.TestCase):
             self.assertIn("does not auto-update", live)
             self.assertIn("ReadStatus.HostUnavailable", live)
             self.assertIn("do NOT auto-update", dto)
-        self.assertEqual(len(public_types), 22)
+        self.assertEqual(len(public_types), 24)
         # No blanket *Snapshot primary public type, no public *Fields table, no public descriptor/fake-host/contract types.
         for rel, content in outputs.items():
             if not rel.endswith(".cs"):
                 continue
             self.assertNotRegex(content, r"\bpublic\s+(?:readonly\s+)?(?:sealed\s+)?(?:static\s+)?(?:struct|class|record|enum)\s+\w*Snapshot\w*", rel)
             self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+\w*Fields\b", rel)
-            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookIds|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelPort|FakeReadModelPort|ReadModelRuntime|ReadModelFillers|ReadModelPortRouter|ReadSlotReader|ReadSlotException|ReadSlotKind|ValueSlot|ReadTarget|ReadTypeField|ReadArtField|ReadConstantName)\b", rel)
+            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookIds|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelPort|FakeReadModelPort|ReadModelRuntime|ReadModelFillers|ReadModelPortRouter|ReadSlotReader|ReadSlotException|ReadSlotKind|ValueSlot|ReadTarget|ReadTypeField|ReadWeaponField|ReadWarheadField|ReadArtField|ReadConstantName)\b", rel)
         # Internal scaffolding is present and internal.
         stubs = outputs[CONTRACT_STUBS]
         for snippet in (
@@ -1232,6 +1286,85 @@ class ArchitectureGuardTests(unittest.TestCase):
             path.relative_to(ROOT).as_posix() for path in (project_dir / "Generated").rglob("*") if path.is_file()
         }
         self.assertEqual(generated_on_disk, {rel for rel in outputs if rel.startswith(GENERATED + "/")})
+
+    def test_phase3_weapon_and_warhead_models_use_generic_field_families(self) -> None:
+        """RFC 0002 Phase 3 slice: resolved weapon/warhead fields are generic closed families."""
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        schema = json.loads(outputs[READMODEL_SCHEMA])
+        models = {model["name"]: model for model in schema["models"]}
+
+        weapon = models["WeaponSnapshot"]
+        self.assertEqual((weapon["canonical_name"], weapon["domain"], weapon["handle_fields"]), ("Weapon", "weapon", ["type_name_hash"]))
+        self.assertEqual(
+            [(f["id"], f["name"], f["source_kind"], f["source_arg"], f["conversion"]) for f in weapon["fields"]],
+            [
+                (0, "type_name_hash", "target", "type_name_hash", "identity"),
+                (1, "damage", "weapon_field", "damage", "narrow_i32"),
+                (2, "range", "weapon_field", "range_leptons", "narrow_i32"),
+                (3, "rof", "weapon_field", "rof", "narrow_i32"),
+                (4, "status", "computed", "status", "identity"),
+                (5, "burst", "weapon_field", "burst", "narrow_i32"),
+                (6, "speed", "weapon_field", "speed", "narrow_i32"),
+                (7, "minimum_range", "weapon_field", "minimum_range_leptons", "narrow_i32"),
+                (8, "ambient_damage", "weapon_field", "ambient_damage", "narrow_i32"),
+                (9, "rad_level", "weapon_field", "rad_level", "narrow_i32"),
+                (10, "warhead_name_hash", "weapon_field", "warhead_name_hash", "raw_u64"),
+                (11, "projectile_name_hash", "weapon_field", "projectile_name_hash", "raw_u64"),
+                (12, "no_money_no_talk", "weapon_field", "no_money_no_talk", "narrow_i32"),
+                (13, "dont_need_money", "weapon_field", "dont_need_money", "bool_nonzero"),
+            ],
+            "Weapon ids 0..4 keep their original target/deferred->real/status order; new fields append from 5",
+        )
+
+        warhead = models["WarheadSnapshot"]
+        self.assertEqual((warhead["canonical_name"], warhead["domain"], warhead["handle_fields"]), ("Warhead", "warhead", ["type_name_hash"]))
+        self.assertEqual(
+            [(f["id"], f["name"], f["source_kind"], f["source_arg"], f["conversion"]) for f in warhead["fields"]],
+            [
+                (0, "type_name_hash", "target", "type_name_hash", "identity"),
+                (1, "cell_spread", "warhead_field", "cell_spread_f64", "f64_bits"),
+                (2, "cell_inset", "warhead_field", "cell_inset_f32", "f64_bits"),
+                (3, "percent_at_max", "warhead_field", "percent_at_max_f64", "f64_bits"),
+                (4, "inf_death", "warhead_field", "inf_death", "narrow_i32"),
+                (5, "wall", "warhead_field", "wall", "bool_nonzero"),
+                (6, "wood", "warhead_field", "wood", "bool_nonzero"),
+                (7, "fire", "warhead_field", "fire", "bool_nonzero"),
+                (8, "rocker", "warhead_field", "rocker", "bool_nonzero"),
+                (9, "direct_rocker", "warhead_field", "direct_rocker", "bool_nonzero"),
+                (10, "conventional", "warhead_field", "conventional", "bool_nonzero"),
+                (11, "penetrates_bunker", "warhead_field", "penetrates_bunker", "bool_nonzero"),
+                (12, "prone_damage", "warhead_field", "prone_damage_f64", "f64_bits"),
+                (13, "status", "computed", "status", "identity"),
+            ],
+        )
+        self.assertTrue(all(f["optional"] is False for f in weapon["fields"] + warhead["fields"]))
+        self.assertFalse(any(f["source_kind"] == "deferred" for f in weapon["fields"] + warhead["fields"]))
+
+        provider = outputs[READ_PROVIDER]
+        for snippet in (
+            "internal enum ReadWeaponField", "internal enum ReadWarheadField",
+            "ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field);",
+            "ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field);",
+        ):
+            self.assertIn(snippet, provider)
+        fillers = outputs[READ_FILLERS]
+        for snippet in (
+            'case "weapon_field":', 'case "warhead_field":',
+            "ParseWeaponField(field.SourceArg)", "ParseWarheadField(field.SourceArg)",
+            '"cell_spread_f64" => ReadWarheadField.CellSpreadF64,',
+            '"dont_need_money" => ReadWeaponField.DontNeedMoney,',
+        ):
+            self.assertIn(snippet, fillers)
+        source_table = outputs[RUST_SOURCE_TABLE]
+        self.assertIn("SourceSpec::weapon_field(WeaponField::RangeLeptons, Conversion::NarrowI32)", source_table)
+        self.assertIn("SourceSpec::warhead_field(WarheadField::CellSpreadF64, Conversion::F64Bits)", source_table)
+        self.assertNotIn("deferred(\"no_exported_weapon_rules_read_api\"", source_table)
+        snapshots = outputs[RUST_SNAPSHOTS]
+        self.assertIn("pub fn collect_weapon(adapter: &Adapter<'_>, type_name_hash: u64) -> WeaponSnapshot", snapshots)
+        self.assertIn("pub fn collect_warhead(adapter: &Adapter<'_>, type_name_hash: u64) -> WarheadSnapshot", snapshots)
+        self.assertIn("public readonly struct Warhead : IEquatable<Warhead>", outputs[f"{GENERATED}/warhead/Warhead.g.cs"])
+        self.assertIn("public readonly struct WarheadRecord : IEquatable<WarheadRecord>", outputs[f"{GENERATED}/warhead/WarheadRecord.g.cs"])
+        self.assertIn("public readonly struct Weapon : IEquatable<Weapon>", outputs[f"{GENERATED}/weapon/Weapon.g.cs"])
 
     def test_no_new_manual_read_or_operation_ids_in_frozen_surface(self) -> None:
         # Frozen baseline: public root HEAD 5f2f55d (Round 86), before RFC 0002 Phase 1.

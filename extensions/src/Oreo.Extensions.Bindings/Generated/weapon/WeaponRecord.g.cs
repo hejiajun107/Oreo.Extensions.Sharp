@@ -14,29 +14,74 @@ public readonly struct WeaponRecord : IEquatable<WeaponRecord>
         int damage,
         int range,
         int rof,
-        ReadStatus status)
+        ReadStatus status,
+        int burst,
+        int speed,
+        int minimumRange,
+        int ambientDamage,
+        int radLevel,
+        ulong warheadNameHash,
+        ulong projectileNameHash,
+        int noMoneyNoTalk,
+        bool dontNeedMoney)
     {
         TypeNameHash = typeNameHash;
         Damage = damage;
         Range = range;
         Rof = rof;
         Status = status;
+        Burst = burst;
+        Speed = speed;
+        MinimumRange = minimumRange;
+        AmbientDamage = ambientDamage;
+        RadLevel = radLevel;
+        WarheadNameHash = warheadNameHash;
+        ProjectileNameHash = projectileNameHash;
+        NoMoneyNoTalk = noMoneyNoTalk;
+        DontNeedMoney = dontNeedMoney;
     }
 
     /// <summary>FNV-1a 64-bit hash of the interned weapon type name; stable lookup key.</summary>
     public ulong TypeNameHash { get; }
 
-    /// <summary>Authored Damage= value per hit.</summary>
+    /// <summary>Authored base Damage= value per hit as resolved from rules; negative values are preserved.</summary>
     public int Damage { get; }
 
-    /// <summary>Authored Range= value as resolved from rules.</summary>
+    /// <summary>Resolved maximum range in leptons (Range= cells * 256 as the engine stores it); authored -2 becomes the stored -512 infinite sentinel, and negative values are preserved as resolved.</summary>
     public int Range { get; }
 
-    /// <summary>Authored ROF= reload delay as resolved from rules.</summary>
+    /// <summary>Native ROF= reload delay in frames between consecutive shots (lower is faster).</summary>
     public int Rof { get; }
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public ReadStatus Status { get; }
+
+    /// <summary>Native Burst= rapid shots per attack cycle (default 1); after the full burst the ROF cooldown begins.</summary>
+    public int Burst { get; }
+
+    /// <summary>Native stored projectile travel speed in leptons per frame after the ballistic postpass (authored Speed=40 reads 102); zero alone does not designate hitscan.</summary>
+    public int Speed { get; }
+
+    /// <summary>Resolved MinimumRange= in leptons (cells * 256 as the engine stores it); negative values are preserved as resolved.</summary>
+    public int MinimumRange { get; }
+
+    /// <summary>Authored AmbientDamage= dealt to units standing near the weapon's owner.</summary>
+    public int AmbientDamage { get; }
+
+    /// <summary>Authored RadLevel= radiation level emitted on impact.</summary>
+    public int RadLevel { get; }
+
+    /// <summary>FNV-1a 64-bit hash of the resolved Warhead= section ID (the WarheadSnapshot lookup key); 0 when the resolved weapon has no resolvable warhead.</summary>
+    public ulong WarheadNameHash { get; }
+
+    /// <summary>FNV-1a 64-bit hash of the resolved Projectile= section ID; 0 when the resolved weapon has no resolvable projectile.</summary>
+    public ulong ProjectileNameHash { get; }
+
+    /// <summary>Kratos NoMoneyNoTalk= funds threshold as authored: positive requires that much available money, negative refuses while the house holds more than its magnitude, and 0 is no threshold.</summary>
+    public int NoMoneyNoTalk { get; }
+
+    /// <summary>True when Kratos DontNeedMoney=yes makes the weapon ignore NoMoneyNoTalk.</summary>
+    public bool DontNeedMoney { get; }
 
     /// <inheritdoc />
     public bool Equals(WeaponRecord other) =>
@@ -44,7 +89,16 @@ public readonly struct WeaponRecord : IEquatable<WeaponRecord>
         && Damage == other.Damage
         && Range == other.Range
         && Rof == other.Rof
-        && Status == other.Status;
+        && Status == other.Status
+        && Burst == other.Burst
+        && Speed == other.Speed
+        && MinimumRange == other.MinimumRange
+        && AmbientDamage == other.AmbientDamage
+        && RadLevel == other.RadLevel
+        && WarheadNameHash == other.WarheadNameHash
+        && ProjectileNameHash == other.ProjectileNameHash
+        && NoMoneyNoTalk == other.NoMoneyNoTalk
+        && DontNeedMoney == other.DontNeedMoney;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is WeaponRecord other && Equals(other);
@@ -58,6 +112,15 @@ public readonly struct WeaponRecord : IEquatable<WeaponRecord>
         hash.Add(Range);
         hash.Add(Rof);
         hash.Add(Status);
+        hash.Add(Burst);
+        hash.Add(Speed);
+        hash.Add(MinimumRange);
+        hash.Add(AmbientDamage);
+        hash.Add(RadLevel);
+        hash.Add(WarheadNameHash);
+        hash.Add(ProjectileNameHash);
+        hash.Add(NoMoneyNoTalk);
+        hash.Add(DontNeedMoney);
         return hash.ToHashCode();
     }
 
@@ -72,16 +135,34 @@ public readonly struct WeaponRecord : IEquatable<WeaponRecord>
 internal static class WeaponRecordFields
 {
     /// <summary>Number of declared fields in this model.</summary>
-    public const int FieldCount = 5;
+    public const int FieldCount = 14;
 
     /// <summary>Field id 0: FNV-1a 64-bit hash of the interned weapon type name; stable lookup key.</summary>
     public const int TypeNameHash = 0;
-    /// <summary>Field id 1: Authored Damage= value per hit.</summary>
+    /// <summary>Field id 1: Authored base Damage= value per hit as resolved from rules; negative values are preserved.</summary>
     public const int Damage = 1;
-    /// <summary>Field id 2: Authored Range= value as resolved from rules.</summary>
+    /// <summary>Field id 2: Resolved maximum range in leptons (Range= cells * 256 as the engine stores it); authored -2 becomes the stored -512 infinite sentinel, and negative values are preserved as resolved.</summary>
     public const int Range = 2;
-    /// <summary>Field id 3: Authored ROF= reload delay as resolved from rules.</summary>
+    /// <summary>Field id 3: Native ROF= reload delay in frames between consecutive shots (lower is faster).</summary>
     public const int Rof = 3;
     /// <summary>Field id 4: Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public const int Status = 4;
+    /// <summary>Field id 5: Native Burst= rapid shots per attack cycle (default 1); after the full burst the ROF cooldown begins.</summary>
+    public const int Burst = 5;
+    /// <summary>Field id 6: Native stored projectile travel speed in leptons per frame after the ballistic postpass (authored Speed=40 reads 102); zero alone does not designate hitscan.</summary>
+    public const int Speed = 6;
+    /// <summary>Field id 7: Resolved MinimumRange= in leptons (cells * 256 as the engine stores it); negative values are preserved as resolved.</summary>
+    public const int MinimumRange = 7;
+    /// <summary>Field id 8: Authored AmbientDamage= dealt to units standing near the weapon's owner.</summary>
+    public const int AmbientDamage = 8;
+    /// <summary>Field id 9: Authored RadLevel= radiation level emitted on impact.</summary>
+    public const int RadLevel = 9;
+    /// <summary>Field id 10: FNV-1a 64-bit hash of the resolved Warhead= section ID (the WarheadSnapshot lookup key); 0 when the resolved weapon has no resolvable warhead.</summary>
+    public const int WarheadNameHash = 10;
+    /// <summary>Field id 11: FNV-1a 64-bit hash of the resolved Projectile= section ID; 0 when the resolved weapon has no resolvable projectile.</summary>
+    public const int ProjectileNameHash = 11;
+    /// <summary>Field id 12: Kratos NoMoneyNoTalk= funds threshold as authored: positive requires that much available money, negative refuses while the house holds more than its magnitude, and 0 is no threshold.</summary>
+    public const int NoMoneyNoTalk = 12;
+    /// <summary>Field id 13: True when Kratos DontNeedMoney=yes makes the weapon ignore NoMoneyNoTalk.</summary>
+    public const int DontNeedMoney = 13;
 }

@@ -213,5 +213,12 @@ SDK/Bindings 0 warnings, UiGrantDemo builds; D21 remains PARTIAL and real
 T1–T4 smokes not rerun this slice. Residual: roster TryGetPassenger/
 GetPassengers, setters, hooks/decisions, IReadQueryHost; Phase3/4/preview.3 open.
 
+**Phase 3 Weapon/Warhead (00:13):** added weapon_field/warhead_field closed
+source families and real public-API port resolution; WeaponSnapshot expanded
+to14 fields and new WarheadSnapshot14 fields (12 domains/109 fields/43
+generated outputs). Real fixture tests prove 105mm/M60 and AP/SA values;
+25/25 generator tests, readmodel13/13, OreoPort13/13, Bindings0warn,
+freeze/ABI untouched. Arrays/strings/cost/cfg-gated rules remain deferred.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

@@ -12,10 +12,13 @@
 
 use oreo_ext_readmodel::provider::{
     Adapter, ArtField, ConstantName, EngineReadPort, ReadTarget, TypeField, ValueSlot,
+    WarheadField, WeaponField,
 };
 use vera20k_core::map::entities::EntityCategory;
 use vera20k_core::rules::object_type::ObjectType;
 use vera20k_core::rules::ruleset::RuleSet;
+use vera20k_core::rules::warhead_type::WarheadType;
+use vera20k_core::rules::weapon_type::WeaponType;
 use vera20k_core::sim::combat::TargetKind;
 use vera20k_core::sim::game_entity::GameEntity;
 use vera20k_core::sim::world::Simulation;
@@ -104,6 +107,23 @@ impl<'a> OreoPort<'a> {
         self.rules
             .all_objects()
             .find(|object| type_name_hash(&object.id) == hash)
+    }
+
+    /// Finds the resolved weapon whose section ID has the given FNV-1a hash by
+    /// iterating the rule set's public weapon view. Only the stable name hash
+    /// is transferred; no engine string storage escapes.
+    fn weapon_by_hash(&self, hash: u64) -> Option<&'a WeaponType> {
+        self.rules
+            .weapons_iter()
+            .find(|weapon| type_name_hash(&weapon.id) == hash)
+    }
+
+    /// Finds the resolved warhead whose section ID has the given FNV-1a hash
+    /// through the public warhead iteration view.
+    fn warhead_by_hash(&self, hash: u64) -> Option<&'a WarheadType> {
+        self.rules
+            .warheads_iter()
+            .find(|warhead| type_name_hash(&warhead.id) == hash)
     }
 
     /// Decodes a house handle into its registration index. The canonical form
@@ -398,6 +418,71 @@ impl EngineReadPort for OreoPort<'_> {
         }
     }
 
+    fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot {
+        let Some(weapon) = self.weapon_by_hash(target.type_name_hash) else {
+            return ValueSlot::missing();
+        };
+        match field {
+            WeaponField::Damage => ValueSlot::i64(i64::from(weapon.damage)),
+            WeaponField::RangeLeptons => ValueSlot::i64(i64::from(weapon.range_leptons)),
+            WeaponField::Rof => ValueSlot::i64(i64::from(weapon.rof)),
+            WeaponField::Burst => ValueSlot::i64(i64::from(weapon.burst)),
+            WeaponField::Speed => ValueSlot::i64(i64::from(weapon.speed)),
+            WeaponField::MinimumRangeLeptons => {
+                ValueSlot::i64(i64::from(weapon.minimum_range_leptons))
+            }
+            WeaponField::AmbientDamage => ValueSlot::i64(i64::from(weapon.ambient_damage)),
+            WeaponField::RadLevel => ValueSlot::i64(i64::from(weapon.rad_level)),
+            // Resolved references: the rule set's public handle resolution
+            // validates the weapon still belongs to this set. A weapon with no
+            // resolvable warhead/projectile reports the documented Present 0.
+            WeaponField::WarheadNameHash => ValueSlot::u64(
+                self.rules
+                    .weapon_warhead(weapon)
+                    .map_or(0, |warhead| type_name_hash(&warhead.id)),
+            ),
+            WeaponField::ProjectileNameHash => ValueSlot::u64(
+                self.rules
+                    .weapon_projectile(weapon)
+                    .map_or(0, |projectile| type_name_hash(&projectile.id)),
+            ),
+            WeaponField::NoMoneyNoTalk => ValueSlot::i64(i64::from(weapon.no_money_no_talk)),
+            WeaponField::DontNeedMoney => ValueSlot::bool(weapon.dont_need_money),
+        }
+    }
+
+    fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot {
+        let Some(warhead) = self.warhead_by_hash(target.type_name_hash) else {
+            return ValueSlot::missing();
+        };
+        match field {
+            // Binary64 fields travel as raw IEEE-754 bits (like the typed
+            // ObjectType size_limit source); the adapter's F64Bits conversion
+            // reinterprets the integer slot.
+            WarheadField::CellSpreadF64 => {
+                ValueSlot::i64(warhead.cell_spread_f64.to_bits() as i64)
+            }
+            // Exact widening of the native binary32 field to the binary64 slot.
+            WarheadField::CellInsetF32 => {
+                ValueSlot::i64(f64::from(warhead.cell_inset_f32).to_bits() as i64)
+            }
+            WarheadField::PercentAtMaxF64 => {
+                ValueSlot::i64(warhead.percent_at_max_f64.to_bits() as i64)
+            }
+            WarheadField::InfDeath => ValueSlot::i64(i64::from(warhead.inf_death)),
+            WarheadField::Wall => ValueSlot::bool(warhead.wall),
+            WarheadField::Wood => ValueSlot::bool(warhead.wood),
+            WarheadField::Fire => ValueSlot::bool(warhead.fire),
+            WarheadField::Rocker => ValueSlot::bool(warhead.rocker),
+            WarheadField::DirectRocker => ValueSlot::bool(warhead.direct_rocker),
+            WarheadField::Conventional => ValueSlot::bool(warhead.conventional),
+            WarheadField::PenetratesBunker => ValueSlot::bool(warhead.penetrates_bunker),
+            WarheadField::ProneDamageF64 => {
+                ValueSlot::i64(warhead.prone_damage_f64.to_bits() as i64)
+            }
+        }
+    }
+
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
         let Some(object) = self.object_by_hash(target.type_name_hash) else {
             return ValueSlot::missing();
@@ -460,9 +545,9 @@ pub mod collect {
         collect_map_cell_batch, collect_object_type, collect_object_type_batch, collect_projectile,
         collect_projectile_batch, collect_super_weapon, collect_super_weapon_batch,
         collect_techno, collect_techno_batch, collect_transport, collect_transport_batch,
-        collect_weapon, collect_weapon_batch, fill_anim, fill_art, fill_config_section, fill_house,
-        fill_map_cell, fill_object_type, fill_projectile, fill_super_weapon, fill_techno,
-        fill_transport, fill_weapon,
+        collect_warhead, collect_warhead_batch, collect_weapon, collect_weapon_batch, fill_anim,
+        fill_art, fill_config_section, fill_house, fill_map_cell, fill_object_type, fill_projectile,
+        fill_super_weapon, fill_techno, fill_transport, fill_warhead, fill_weapon,
     };
 }
 
@@ -478,12 +563,15 @@ mod tests {
     use super::*;
     use oreo_ext_readmodel::generated::source_table::{
         ART_FIELD_SOURCES, OBJECT_TYPE_FIELD_SOURCES, TECHNO_FIELD_SOURCES,
-        TRANSPORT_FIELD_SOURCES,
+        TRANSPORT_FIELD_SOURCES, WARHEAD_FIELD_SOURCES, WEAPON_FIELD_SOURCES,
     };
     use oreo_ext_readmodel::generated::snapshots::{
-        collect_art, collect_object_type, collect_techno, collect_transport,
+        collect_art, collect_object_type, collect_techno, collect_transport, collect_warhead,
+        collect_weapon,
     };
-    use oreo_ext_readmodel::provider::{Conversion, SlotValue, SourceSpec};
+    use oreo_ext_readmodel::provider::{
+        Conversion, SlotValue, SourceSpec, WarheadField, WeaponField,
+    };
     use oreo_ext_readmodel::{HouseId, ObjectId, ReadStatus};
     use vera20k_core::rules::ini_parser::IniFile;
     use vera20k_core::sim::ammo::TechnoAmmo;
@@ -1156,5 +1244,210 @@ Cameo=onlycameo\n";
             dynamic.read_constant(ReadTarget::default(), ConstantName::RosterSlotFirst).value,
             Some(SlotValue::I64(300))
         );
+    }
+
+    // Real resolved weapon/warhead fixture: one type's Primary/Secondary names
+    // both weapons; [Warheads] registers AP and SA; InvisibleLow declares ROT=1
+    // so the ballistic postpass keeps ReadSpeed's value for Speed=40.
+    const COMBAT_RULES_INI: &str = "\
+[VehicleTypes]\n\
+0=MTNK\n\
+[MTNK]\n\
+Owner=Americans,Russians\n\
+Cost=700\n\
+Strength=300\n\
+Speed=6\n\
+Sight=8\n\
+Primary=105mm\n\
+Secondary=M60\n\
+[105mm]\n\
+Damage=65\n\
+ROF=50\n\
+Range=5.75\n\
+Speed=40\n\
+Projectile=InvisibleLow\n\
+Warhead=AP\n\
+Burst=2\n\
+MinimumRange=1.5\n\
+AmbientDamage=7\n\
+RadLevel=100\n\
+NoMoneyNoTalk=-500\n\
+DontNeedMoney=yes\n\
+[M60]\n\
+Damage=25\n\
+ROF=20\n\
+Range=5\n\
+Warhead=SA\n\
+[InvisibleLow]\n\
+ROT=1\n\
+[Warheads]\n\
+0=AP\n\
+1=SA\n\
+[AP]\n\
+Verses=100%,100%,90%,75%,75%,75%,60%,30%,20%,0%,0%\n\
+CellSpread=2.5\n\
+CellInset=0.5\n\
+PercentAtMax=0.25\n\
+InfDeath=4\n\
+Wall=yes\n\
+Wood=yes\n\
+Fire=yes\n\
+Rocker=yes\n\
+DirectRocker=yes\n\
+PenetratesBunker=yes\n\
+ProneDamage=0.5\n\
+[SA]\n\
+Verses=100%,100%,100%,90%,70%,25%,100%,25%,25%,0%,0%\n\
+CellSpread=0\n\
+Conventional=yes\n";
+
+    #[test]
+    fn real_weapon_fields_are_read_from_resolved_rules() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(COMBAT_RULES_INI))
+            .expect("real combat rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+
+        let hash = type_name_hash("105mm");
+        let weapon = collect_weapon(&adapter, hash);
+        assert_eq!(weapon.status, ReadStatus::Present);
+        assert_eq!(weapon.type_name_hash, hash);
+        assert_eq!(weapon.damage, 65, "authored Damage=65");
+        assert_eq!(weapon.range, 1472, "Range=5.75 cells resolves to leptons");
+        assert_eq!(weapon.rof, 50, "ROF=50 frames");
+        assert_eq!(weapon.burst, 2, "Burst=2");
+        assert_eq!(weapon.speed, 102, "Speed=40 reads 102 leptons/frame with ROT=1");
+        assert_eq!(weapon.minimum_range, 384, "MinimumRange=1.5 cells in leptons");
+        assert_eq!(weapon.ambient_damage, 7);
+        assert_eq!(weapon.rad_level, 100);
+        assert_eq!(weapon.no_money_no_talk, -500, "signed Kratos threshold preserved");
+        assert!(weapon.dont_need_money, "Kratos DontNeedMoney=yes");
+        assert_eq!(weapon.warhead_name_hash, type_name_hash("AP"));
+        assert_eq!(weapon.projectile_name_hash, type_name_hash("InvisibleLow"));
+
+        // The values come from the public resolved RuleSet view, not defaults.
+        let resolved = rules.weapon("105mm").expect("105mm allocated");
+        assert_eq!((resolved.damage, resolved.range_leptons, resolved.rof), (65, 1472, 50));
+        assert_eq!(resolved.range_leptons, weapon.range);
+        assert_eq!(rules.weapon_warhead(resolved).map(|w| w.id.as_str()), Some("AP"));
+        assert_eq!(rules.weapon_projectile(resolved).map(|p| p.id.as_str()), Some("InvisibleLow"));
+
+        // The generated descriptor table routes the same resolved values
+        // through the adapter's conversion for each source kind.
+        assert_eq!(
+            adapter
+                .read_slot(&ReadTarget::type_hash(hash), &WEAPON_FIELD_SOURCES[2].source)
+                .to_i32(),
+            Ok(1472)
+        );
+        assert_eq!(
+            adapter
+                .read_slot(&ReadTarget::type_hash(hash), &WEAPON_FIELD_SOURCES[10].source)
+                .to_u64(),
+            Ok(type_name_hash("AP"))
+        );
+
+        // M60 authors no Projectile= and no Speed=: the resolved reference is
+        // the documented Present 0, while all other authored values are real.
+        let m60 = collect_weapon(&adapter, type_name_hash("M60"));
+        assert_eq!(m60.status, ReadStatus::Present);
+        assert_eq!(m60.type_name_hash, type_name_hash("M60"));
+        assert_eq!((m60.damage, m60.range, m60.rof, m60.burst), (25, 1280, 20, 1));
+        assert_eq!(m60.minimum_range, 0);
+        assert_eq!(m60.ambient_damage, 0);
+        assert_eq!(m60.rad_level, 0);
+        assert_eq!(m60.warhead_name_hash, type_name_hash("SA"));
+        assert_eq!(m60.projectile_name_hash, 0, "no resolved projectile is a documented zero");
+        assert_eq!(m60.no_money_no_talk, 0);
+        assert!(!m60.dont_need_money);
+        assert_eq!(port.read_weapon_field(ReadTarget::type_hash(type_name_hash("M60")), WeaponField::ProjectileNameHash).value, Some(SlotValue::U64(0)));
+
+        // Unknown weapon type hash is Missing, never a zero-valued success.
+        let unknown = type_name_hash("NO_SUCH_WEAPON");
+        assert_eq!(
+            port.read_weapon_field(ReadTarget::type_hash(unknown), WeaponField::Damage).status,
+            ReadStatus::Missing
+        );
+        let missing = collect_weapon(&adapter, unknown);
+        assert_eq!(missing.status, ReadStatus::Missing);
+        assert_eq!(missing.type_name_hash, unknown);
+        assert_eq!((missing.damage, missing.range, missing.rof, missing.burst), (0, 0, 0, 0));
+    }
+
+    #[test]
+    fn real_warhead_fields_are_read_from_resolved_rules() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(COMBAT_RULES_INI))
+            .expect("real combat rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+
+        let hash = type_name_hash("AP");
+        let ap = collect_warhead(&adapter, hash);
+        assert_eq!(ap.status, ReadStatus::Present);
+        assert_eq!(ap.type_name_hash, hash);
+        assert_eq!(ap.cell_spread, 2.5);
+        assert_eq!(ap.cell_inset, 0.5);
+        assert_eq!(ap.percent_at_max, 0.25);
+        assert_eq!(ap.prone_damage, 0.5);
+        assert_eq!(ap.inf_death, 4);
+        assert!(ap.wall, "Wall=yes");
+        assert!(ap.wood, "Wood=yes");
+        assert!(ap.fire, "Fire=yes");
+        assert!(ap.rocker, "Rocker=yes");
+        assert!(ap.direct_rocker, "DirectRocker=yes");
+        assert!(ap.penetrates_bunker, "PenetratesBunker=yes");
+
+        // Cross-check against the public resolved WarheadType fields; Verses=
+        // is processed into the public array but is deliberately not a scalar
+        // ReadModel field.
+        let resolved = rules.warhead("AP").expect("AP registered");
+        assert_eq!(resolved.cell_spread_f64, ap.cell_spread);
+        assert_eq!(f64::from(resolved.cell_inset_f32), ap.cell_inset);
+        assert_eq!(resolved.percent_at_max_f64, ap.percent_at_max);
+        assert_eq!(resolved.inf_death, ap.inf_death);
+        assert_eq!(resolved.prone_damage_f64, ap.prone_damage);
+        assert!(resolved.wall && resolved.wood && resolved.fire);
+        assert!(resolved.rocker && resolved.direct_rocker && resolved.penetrates_bunker);
+        assert_eq!(resolved.verses_f64.len(), 11, "array values stay in the engine view");
+        assert_eq!(
+            adapter
+                .read_slot(&ReadTarget::type_hash(hash), &WARHEAD_FIELD_SOURCES[1].source)
+                .to_f64(),
+            Ok(2.5)
+        );
+        assert_eq!(
+            adapter
+                .read_slot(&ReadTarget::type_hash(hash), &WARHEAD_FIELD_SOURCES[2].source)
+                .to_f64(),
+            Ok(0.5)
+        );
+
+        // SA authors only CellSpread=0 and Conventional=yes: every other flag
+        // keeps the resolved engine default (false / 1.0 / InfDeath 0).
+        let sa = collect_warhead(&adapter, type_name_hash("SA"));
+        assert_eq!(sa.status, ReadStatus::Present);
+        assert_eq!(sa.type_name_hash, type_name_hash("SA"));
+        assert_eq!(sa.cell_spread, 0.0);
+        assert_eq!(sa.cell_inset, 0.0);
+        assert_eq!(sa.percent_at_max, 1.0);
+        assert_eq!(sa.prone_damage, 1.0);
+        assert_eq!(sa.inf_death, 0);
+        assert!(sa.conventional, "Conventional=yes is published by the resolved rule set");
+        assert!(!sa.wall && !sa.wood && !sa.fire);
+        assert!(!sa.rocker && !sa.direct_rocker && !sa.penetrates_bunker);
+
+        // Unknown warhead type hash is Missing, never a zero-valued success.
+        let unknown = type_name_hash("NO_SUCH_WARHEAD");
+        assert_eq!(
+            port.read_warhead_field(ReadTarget::type_hash(unknown), WarheadField::CellSpreadF64).status,
+            ReadStatus::Missing
+        );
+        let missing = collect_warhead(&adapter, unknown);
+        assert_eq!(missing.status, ReadStatus::Missing);
+        assert_eq!(missing.type_name_hash, unknown);
+        assert_eq!((missing.cell_spread, missing.cell_inset, missing.percent_at_max), (0.0, 0.0, 0.0));
+        assert!(!missing.wall && !missing.conventional);
     }
 }

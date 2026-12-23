@@ -5,6 +5,7 @@
 
 use crate::provider::{
     ArtField, ConstantName, Conversion, FieldSource, ModelSource, SourceSpec, TypeField,
+    WarheadField, WeaponField,
 };
 
 /// Source descriptors for every field of `TechnoSnapshot` in stable field-id order.
@@ -94,10 +95,37 @@ pub static HOUSE_FIELD_SOURCES: &[FieldSource] = &[
 /// Source descriptors for every field of `WeaponSnapshot` in stable field-id order.
 pub static WEAPON_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("WeaponSnapshot", "type_name_hash", 0, SourceSpec::target("type_name_hash")),
-    FieldSource::new("WeaponSnapshot", "damage", 1, SourceSpec::deferred("no_exported_weapon_rules_read_api", Conversion::NarrowI32)),
-    FieldSource::new("WeaponSnapshot", "range", 2, SourceSpec::deferred("no_exported_weapon_rules_read_api", Conversion::NarrowI32)),
-    FieldSource::new("WeaponSnapshot", "rof", 3, SourceSpec::deferred("no_exported_weapon_rules_read_api", Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "damage", 1, SourceSpec::weapon_field(WeaponField::Damage, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "range", 2, SourceSpec::weapon_field(WeaponField::RangeLeptons, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "rof", 3, SourceSpec::weapon_field(WeaponField::Rof, Conversion::NarrowI32)),
     FieldSource::new("WeaponSnapshot", "status", 4, SourceSpec::computed("status")),
+    FieldSource::new("WeaponSnapshot", "burst", 5, SourceSpec::weapon_field(WeaponField::Burst, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "speed", 6, SourceSpec::weapon_field(WeaponField::Speed, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "minimum_range", 7, SourceSpec::weapon_field(WeaponField::MinimumRangeLeptons, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "ambient_damage", 8, SourceSpec::weapon_field(WeaponField::AmbientDamage, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "rad_level", 9, SourceSpec::weapon_field(WeaponField::RadLevel, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "warhead_name_hash", 10, SourceSpec::weapon_field(WeaponField::WarheadNameHash, Conversion::RawU64)),
+    FieldSource::new("WeaponSnapshot", "projectile_name_hash", 11, SourceSpec::weapon_field(WeaponField::ProjectileNameHash, Conversion::RawU64)),
+    FieldSource::new("WeaponSnapshot", "no_money_no_talk", 12, SourceSpec::weapon_field(WeaponField::NoMoneyNoTalk, Conversion::NarrowI32)),
+    FieldSource::new("WeaponSnapshot", "dont_need_money", 13, SourceSpec::weapon_field(WeaponField::DontNeedMoney, Conversion::BoolNonzero)),
+];
+
+/// Source descriptors for every field of `WarheadSnapshot` in stable field-id order.
+pub static WARHEAD_FIELD_SOURCES: &[FieldSource] = &[
+    FieldSource::new("WarheadSnapshot", "type_name_hash", 0, SourceSpec::target("type_name_hash")),
+    FieldSource::new("WarheadSnapshot", "cell_spread", 1, SourceSpec::warhead_field(WarheadField::CellSpreadF64, Conversion::F64Bits)),
+    FieldSource::new("WarheadSnapshot", "cell_inset", 2, SourceSpec::warhead_field(WarheadField::CellInsetF32, Conversion::F64Bits)),
+    FieldSource::new("WarheadSnapshot", "percent_at_max", 3, SourceSpec::warhead_field(WarheadField::PercentAtMaxF64, Conversion::F64Bits)),
+    FieldSource::new("WarheadSnapshot", "inf_death", 4, SourceSpec::warhead_field(WarheadField::InfDeath, Conversion::NarrowI32)),
+    FieldSource::new("WarheadSnapshot", "wall", 5, SourceSpec::warhead_field(WarheadField::Wall, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "wood", 6, SourceSpec::warhead_field(WarheadField::Wood, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "fire", 7, SourceSpec::warhead_field(WarheadField::Fire, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "rocker", 8, SourceSpec::warhead_field(WarheadField::Rocker, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "direct_rocker", 9, SourceSpec::warhead_field(WarheadField::DirectRocker, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "conventional", 10, SourceSpec::warhead_field(WarheadField::Conventional, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "penetrates_bunker", 11, SourceSpec::warhead_field(WarheadField::PenetratesBunker, Conversion::BoolNonzero)),
+    FieldSource::new("WarheadSnapshot", "prone_damage", 12, SourceSpec::warhead_field(WarheadField::ProneDamageF64, Conversion::F64Bits)),
+    FieldSource::new("WarheadSnapshot", "status", 13, SourceSpec::computed("status")),
 ];
 
 /// Source descriptors for every field of `ProjectileSnapshot` in stable field-id order.
@@ -145,6 +173,7 @@ pub static MODEL_SOURCES: &[ModelSource] = &[
     ModelSource { model: "ArtSnapshot", fields: ART_FIELD_SOURCES },
     ModelSource { model: "HouseSnapshot", fields: HOUSE_FIELD_SOURCES },
     ModelSource { model: "WeaponSnapshot", fields: WEAPON_FIELD_SOURCES },
+    ModelSource { model: "WarheadSnapshot", fields: WARHEAD_FIELD_SOURCES },
     ModelSource { model: "ProjectileSnapshot", fields: PROJECTILE_FIELD_SOURCES },
     ModelSource { model: "AnimSnapshot", fields: ANIM_FIELD_SOURCES },
     ModelSource { model: "SuperWeaponSnapshot", fields: SUPER_WEAPON_FIELD_SOURCES },

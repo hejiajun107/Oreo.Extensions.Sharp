@@ -19,9 +19,9 @@ internal static class ReadModelContract
     /// <summary>SHA-256 of the canonical normalized ReadModel schema.</summary>
     public const string SchemaHash = ReadModelDescriptors.SchemaHash;
     /// <summary>Number of declared models.</summary>
-    public const int ModelCount = 11;
+    public const int ModelCount = 12;
     /// <summary>Total number of declared fields across all models.</summary>
-    public const int FieldCount = 86;
+    public const int FieldCount = 109;
 
     /// <summary>Returns the descriptor for a model name, or null when the model is unknown.</summary>
     public static ModelDescriptor? FindModel(string model)
@@ -102,6 +102,15 @@ internal static class ReadModelContract
             throw new InvalidOperationException("ReadModel fake-host field count mismatch for WeaponSnapshot.");
         }
         VerifyModel("WeaponSnapshot", ReadModelDescriptors.WeaponSnapshotFieldDescriptors, WeaponRecordFields.FieldCount);
+        if (ReadModelDescriptors.WarheadSnapshotFieldDescriptors.Count != WarheadRecordFields.FieldCount)
+        {
+            throw new InvalidOperationException("ReadModel field count mismatch for WarheadSnapshot.");
+        }
+        if (FakeWarheadRecordHost.FieldCount != WarheadRecordFields.FieldCount)
+        {
+            throw new InvalidOperationException("ReadModel fake-host field count mismatch for WarheadSnapshot.");
+        }
+        VerifyModel("WarheadSnapshot", ReadModelDescriptors.WarheadSnapshotFieldDescriptors, WarheadRecordFields.FieldCount);
         if (ReadModelDescriptors.ProjectileSnapshotFieldDescriptors.Count != ProjectileRecordFields.FieldCount)
         {
             throw new InvalidOperationException("ReadModel field count mismatch for ProjectileSnapshot.");
@@ -848,21 +857,21 @@ internal sealed class FakeWeaponRecordHost
         set => Set(WeaponRecordFields.TypeNameHash, value);
     }
 
-    /// <summary>Authored Damage= value per hit.</summary>
+    /// <summary>Authored base Damage= value per hit as resolved from rules; negative values are preserved.</summary>
     public int Damage
     {
         get => Get<int>(WeaponRecordFields.Damage);
         set => Set(WeaponRecordFields.Damage, value);
     }
 
-    /// <summary>Authored Range= value as resolved from rules.</summary>
+    /// <summary>Resolved maximum range in leptons (Range= cells * 256 as the engine stores it); authored -2 becomes the stored -512 infinite sentinel, and negative values are preserved as resolved.</summary>
     public int Range
     {
         get => Get<int>(WeaponRecordFields.Range);
         set => Set(WeaponRecordFields.Range, value);
     }
 
-    /// <summary>Authored ROF= reload delay as resolved from rules.</summary>
+    /// <summary>Native ROF= reload delay in frames between consecutive shots (lower is faster).</summary>
     public int Rof
     {
         get => Get<int>(WeaponRecordFields.Rof);
@@ -874,6 +883,69 @@ internal sealed class FakeWeaponRecordHost
     {
         get => Get<ReadStatus>(WeaponRecordFields.Status);
         set => Set(WeaponRecordFields.Status, value);
+    }
+
+    /// <summary>Native Burst= rapid shots per attack cycle (default 1); after the full burst the ROF cooldown begins.</summary>
+    public int Burst
+    {
+        get => Get<int>(WeaponRecordFields.Burst);
+        set => Set(WeaponRecordFields.Burst, value);
+    }
+
+    /// <summary>Native stored projectile travel speed in leptons per frame after the ballistic postpass (authored Speed=40 reads 102); zero alone does not designate hitscan.</summary>
+    public int Speed
+    {
+        get => Get<int>(WeaponRecordFields.Speed);
+        set => Set(WeaponRecordFields.Speed, value);
+    }
+
+    /// <summary>Resolved MinimumRange= in leptons (cells * 256 as the engine stores it); negative values are preserved as resolved.</summary>
+    public int MinimumRange
+    {
+        get => Get<int>(WeaponRecordFields.MinimumRange);
+        set => Set(WeaponRecordFields.MinimumRange, value);
+    }
+
+    /// <summary>Authored AmbientDamage= dealt to units standing near the weapon's owner.</summary>
+    public int AmbientDamage
+    {
+        get => Get<int>(WeaponRecordFields.AmbientDamage);
+        set => Set(WeaponRecordFields.AmbientDamage, value);
+    }
+
+    /// <summary>Authored RadLevel= radiation level emitted on impact.</summary>
+    public int RadLevel
+    {
+        get => Get<int>(WeaponRecordFields.RadLevel);
+        set => Set(WeaponRecordFields.RadLevel, value);
+    }
+
+    /// <summary>FNV-1a 64-bit hash of the resolved Warhead= section ID (the WarheadSnapshot lookup key); 0 when the resolved weapon has no resolvable warhead.</summary>
+    public ulong WarheadNameHash
+    {
+        get => Get<ulong>(WeaponRecordFields.WarheadNameHash);
+        set => Set(WeaponRecordFields.WarheadNameHash, value);
+    }
+
+    /// <summary>FNV-1a 64-bit hash of the resolved Projectile= section ID; 0 when the resolved weapon has no resolvable projectile.</summary>
+    public ulong ProjectileNameHash
+    {
+        get => Get<ulong>(WeaponRecordFields.ProjectileNameHash);
+        set => Set(WeaponRecordFields.ProjectileNameHash, value);
+    }
+
+    /// <summary>Kratos NoMoneyNoTalk= funds threshold as authored: positive requires that much available money, negative refuses while the house holds more than its magnitude, and 0 is no threshold.</summary>
+    public int NoMoneyNoTalk
+    {
+        get => Get<int>(WeaponRecordFields.NoMoneyNoTalk);
+        set => Set(WeaponRecordFields.NoMoneyNoTalk, value);
+    }
+
+    /// <summary>True when Kratos DontNeedMoney=yes makes the weapon ignore NoMoneyNoTalk.</summary>
+    public bool DontNeedMoney
+    {
+        get => Get<bool>(WeaponRecordFields.DontNeedMoney);
+        set => Set(WeaponRecordFields.DontNeedMoney, value);
     }
 
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
@@ -888,6 +960,152 @@ internal sealed class FakeWeaponRecordHost
         Damage,
         Range,
         Rof,
+        Status,
+        Burst,
+        Speed,
+        MinimumRange,
+        AmbientDamage,
+        RadLevel,
+        WarheadNameHash,
+        ProjectileNameHash,
+        NoMoneyNoTalk,
+        DontNeedMoney);
+
+    private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
+
+    private void Set<T>(int fieldId, T value) => _values[fieldId] = value;
+}
+
+/// <summary>Internal generated in-memory fake host for <see cref="WarheadRecord"/> (the point-in-time DTO for <see cref="Warhead"/>). One typed slot per declared field; for contract tests only, never for production reads and not public SDK surface.</summary>
+internal sealed class FakeWarheadRecordHost
+{
+    /// <summary>Stable model name.</summary>
+    public const string ModelName = "WarheadSnapshot";
+
+    /// <summary>Number of generated field slots.</summary>
+    public const int FieldCount = WarheadRecordFields.FieldCount;
+
+    private readonly object?[] _values = new object?[WarheadRecordFields.FieldCount];
+
+    /// <summary>FNV-1a 64-bit hash of the interned warhead type name; stable lookup key.</summary>
+    public ulong TypeNameHash
+    {
+        get => Get<ulong>(WarheadRecordFields.TypeNameHash);
+        set => Set(WarheadRecordFields.TypeNameHash, value);
+    }
+
+    /// <summary>Splash radius in map cells from CellSpread= (default 0, direct hit only); native binary32 value widened to binary64.</summary>
+    public double CellSpread
+    {
+        get => Get<double>(WarheadRecordFields.CellSpread);
+        set => Set(WarheadRecordFields.CellSpread, value);
+    }
+
+    /// <summary>Native binary32 CellInset= in cells (default 0.0) widened exactly to binary64; the inset subtracted from splash reach.</summary>
+    public double CellInset
+    {
+        get => Get<double>(WarheadRecordFields.CellInset);
+        set => Set(WarheadRecordFields.CellInset, value);
+    }
+
+    /// <summary>Damage fraction applied at maximum spread distance from PercentAtMax= (default 1.0); native binary32 widened to binary64.</summary>
+    public double PercentAtMax
+    {
+        get => Get<double>(WarheadRecordFields.PercentAtMax);
+        set => Set(WarheadRecordFields.PercentAtMax, value);
+    }
+
+    /// <summary>Authored InfDeath= signed infantry death-ladder selector (default 0); values outside the engine ladder range 1..=10 are preserved as authored.</summary>
+    public int InfDeath
+    {
+        get => Get<int>(WarheadRecordFields.InfDeath);
+        set => Set(WarheadRecordFields.InfDeath, value);
+    }
+
+    /// <summary>True when the warhead authors Wall=yes and can damage walls and bridges.</summary>
+    public bool Wall
+    {
+        get => Get<bool>(WarheadRecordFields.Wall);
+        set => Set(WarheadRecordFields.Wall, value);
+    }
+
+    /// <summary>True when the warhead authors Wood=yes and can damage terrain objects through the Wood armor gate.</summary>
+    public bool Wood
+    {
+        get => Get<bool>(WarheadRecordFields.Wood);
+        set => Set(WarheadRecordFields.Wood, value);
+    }
+
+    /// <summary>True when the warhead authors Fire=yes.</summary>
+    public bool Fire
+    {
+        get => Get<bool>(WarheadRecordFields.Fire);
+        set => Set(WarheadRecordFields.Fire, value);
+    }
+
+    /// <summary>True when the warhead authors Rocker=yes (area-damage rocker impulse enabled).</summary>
+    public bool Rocker
+    {
+        get => Get<bool>(WarheadRecordFields.Rocker);
+        set => Set(WarheadRecordFields.Rocker, value);
+    }
+
+    /// <summary>True when the warhead authors DirectRocker=yes (direct-hit rocker impulse enabled; retained authored flag even where stock rules never enable it).</summary>
+    public bool DirectRocker
+    {
+        get => Get<bool>(WarheadRecordFields.DirectRocker);
+        set => Set(WarheadRecordFields.DirectRocker, value);
+    }
+
+    /// <summary>True when the warhead authors Conventional=yes (a conventional warhead with no special detonation effect).</summary>
+    public bool Conventional
+    {
+        get => Get<bool>(WarheadRecordFields.Conventional);
+        set => Set(WarheadRecordFields.Conventional, value);
+    }
+
+    /// <summary>True when the warhead authors PenetratesBunker=yes and can reach a target installed in a bunker.</summary>
+    public bool PenetratesBunker
+    {
+        get => Get<bool>(WarheadRecordFields.PenetratesBunker);
+        set => Set(WarheadRecordFields.PenetratesBunker, value);
+    }
+
+    /// <summary>Authored ProneDamage= fraction (default 1.0) scaling raw damage against a prone infantryman; stored as full binary64 precision.</summary>
+    public double ProneDamage
+    {
+        get => Get<double>(WarheadRecordFields.ProneDamage);
+        set => Set(WarheadRecordFields.ProneDamage, value);
+    }
+
+    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    public ReadStatus Status
+    {
+        get => Get<ReadStatus>(WarheadRecordFields.Status);
+        set => Set(WarheadRecordFields.Status, value);
+    }
+
+    /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
+    public void Reset() => Array.Clear(_values, 0, _values.Length);
+
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
+    public WarheadRecord Build() => new WarheadRecord(
+        TypeNameHash,
+        CellSpread,
+        CellInset,
+        PercentAtMax,
+        InfDeath,
+        Wall,
+        Wood,
+        Fire,
+        Rocker,
+        DirectRocker,
+        Conventional,
+        PenetratesBunker,
+        ProneDamage,
         Status);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;

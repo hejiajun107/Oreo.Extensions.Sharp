@@ -148,6 +148,12 @@ internal static class ReadModelPortRouter
             case "type_field":
                 raw = port.ReadTypeField(target, ParseTypeField(field.SourceArg));
                 break;
+            case "weapon_field":
+                raw = port.ReadWeaponField(target, ParseWeaponField(field.SourceArg));
+                break;
+            case "warhead_field":
+                raw = port.ReadWarheadField(target, ParseWarheadField(field.SourceArg));
+                break;
             case "art_presence":
                 raw = port.ReadArtPresence(target, ParseArtField(field.SourceArg));
                 break;
@@ -197,6 +203,40 @@ internal static class ReadModelPortRouter
         "insignificant" => ReadTypeField.Insignificant,
         "dont_score" => ReadTypeField.DontScore,
         _ => throw new InvalidOperationException("Unknown generic type field: " + arg + "."),
+    };
+
+    private static ReadWeaponField ParseWeaponField(string arg) => arg switch
+    {
+        "damage" => ReadWeaponField.Damage,
+        "range_leptons" => ReadWeaponField.RangeLeptons,
+        "rof" => ReadWeaponField.Rof,
+        "burst" => ReadWeaponField.Burst,
+        "speed" => ReadWeaponField.Speed,
+        "minimum_range_leptons" => ReadWeaponField.MinimumRangeLeptons,
+        "ambient_damage" => ReadWeaponField.AmbientDamage,
+        "rad_level" => ReadWeaponField.RadLevel,
+        "warhead_name_hash" => ReadWeaponField.WarheadNameHash,
+        "projectile_name_hash" => ReadWeaponField.ProjectileNameHash,
+        "no_money_no_talk" => ReadWeaponField.NoMoneyNoTalk,
+        "dont_need_money" => ReadWeaponField.DontNeedMoney,
+        _ => throw new InvalidOperationException("Unknown generic weapon field: " + arg + "."),
+    };
+
+    private static ReadWarheadField ParseWarheadField(string arg) => arg switch
+    {
+        "cell_spread_f64" => ReadWarheadField.CellSpreadF64,
+        "cell_inset_f32" => ReadWarheadField.CellInsetF32,
+        "percent_at_max_f64" => ReadWarheadField.PercentAtMaxF64,
+        "inf_death" => ReadWarheadField.InfDeath,
+        "wall" => ReadWarheadField.Wall,
+        "wood" => ReadWarheadField.Wood,
+        "fire" => ReadWarheadField.Fire,
+        "rocker" => ReadWarheadField.Rocker,
+        "direct_rocker" => ReadWarheadField.DirectRocker,
+        "conventional" => ReadWarheadField.Conventional,
+        "penetrates_bunker" => ReadWarheadField.PenetratesBunker,
+        "prone_damage_f64" => ReadWarheadField.ProneDamageF64,
+        _ => throw new InvalidOperationException("Unknown generic warhead field: " + arg + "."),
     };
 
     private static ReadArtField ParseArtField(string arg) => arg switch
@@ -487,11 +527,46 @@ internal static class ReadModelFillers
             var damage = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[1]));
             var range = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[2]));
             var rof = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[3]));
-            return new WeaponRecord(typeNameHash, damage, range, rof, ReadStatus.Present);
+            var burst = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[5]));
+            var speed = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[6]));
+            var minimumRange = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[7]));
+            var ambientDamage = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[8]));
+            var radLevel = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[9]));
+            var warheadNameHash = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[10]));
+            var projectileNameHash = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[11]));
+            var noMoneyNoTalk = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[12]));
+            var dontNeedMoney = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WeaponSnapshotFieldDescriptors[13]));
+            return new WeaponRecord(typeNameHash, damage, range, rof, ReadStatus.Present, burst, speed, minimumRange, ambientDamage, radLevel, warheadNameHash, projectileNameHash, noMoneyNoTalk, dontNeedMoney);
         }
         catch (ReadSlotException failure)
         {
-            return new WeaponRecord(target.TypeNameHash, default, default, default, failure.Status);
+            return new WeaponRecord(target.TypeNameHash, default, default, default, failure.Status, default, default, default, default, default, default, default, default, default);
+        }
+    }
+
+    /// <summary>Fills a <see cref="WarheadRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
+    internal static WarheadRecord FillWarhead(IReadModelPort port, ReadTarget target)
+    {
+        try
+        {
+            var typeNameHash = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[0]));
+            var cellSpread = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[1]));
+            var cellInset = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[2]));
+            var percentAtMax = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[3]));
+            var infDeath = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[4]));
+            var wall = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[5]));
+            var wood = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[6]));
+            var fire = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[7]));
+            var rocker = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[8]));
+            var directRocker = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[9]));
+            var conventional = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[10]));
+            var penetratesBunker = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[11]));
+            var proneDamage = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.WarheadSnapshotFieldDescriptors[12]));
+            return new WarheadRecord(typeNameHash, cellSpread, cellInset, percentAtMax, infDeath, wall, wood, fire, rocker, directRocker, conventional, penetratesBunker, proneDamage, ReadStatus.Present);
+        }
+        catch (ReadSlotException failure)
+        {
+            return new WarheadRecord(target.TypeNameHash, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status);
         }
     }
 

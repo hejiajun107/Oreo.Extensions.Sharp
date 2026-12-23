@@ -8,8 +8,9 @@
 //!
 //! Engine-specific access is isolated behind [`EngineReadPort`]. The port is
 //! intentionally expressed in generic operations (`read_reader_property`,
-//! `read_type_field`, `read_art_presence`, `read_house_credits`,
-//! `read_constant`, `read_custom`) rather than one method per model field.
+//! `read_type_field`, `read_weapon_field`, `read_warhead_field`,
+//! `read_art_presence`, `read_house_credits`, `read_constant`, `read_custom`)
+//! rather than one method per model field.
 //! Tests use mocked ports; wiring a real engine port is a separate integration
 //! step and requires public engine-exported generic read APIs.
 //!
@@ -31,6 +32,10 @@ pub enum SourceKind {
     Reader,
     /// A field of a resolved object type looked up by its stable type key.
     TypeField,
+    /// A field of a resolved weapon looked up by its stable type-name hash.
+    WeaponField,
+    /// A field of a resolved warhead looked up by its stable type-name hash.
+    WarheadField,
     /// Presence of one cameo-family field in the resolved ART entry.
     ArtPresence,
     /// A house's authoritative credits balance.
@@ -52,6 +57,8 @@ impl SourceKind {
             Self::Target => "target",
             Self::Reader => "reader",
             Self::TypeField => "type_field",
+            Self::WeaponField => "weapon_field",
+            Self::WarheadField => "warhead_field",
             Self::ArtPresence => "art_presence",
             Self::HouseCredits => "house_credits",
             Self::Constant => "constant",
@@ -148,6 +155,113 @@ impl TypeField {
     }
 }
 
+/// Closed set of resolved weapon fields exposed by the generic port.
+///
+/// A weapon is addressed by the FNV-1a 64-bit hash of its section ID in
+/// [`ReadTarget::type_name_hash`]. Values are the public resolved weapon
+/// fields; the adapter never reads engine-private layout.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WeaponField {
+    /// Authored `Damage=` value per hit.
+    Damage,
+    /// Resolved maximum range in leptons (`Range=` cells * 256); `-512` is the stored `-2` infinite sentinel.
+    RangeLeptons,
+    /// Native `ROF=` frames between consecutive shots.
+    Rof,
+    /// Native `Burst=` rapid shots per attack cycle.
+    Burst,
+    /// Native stored travel speed in leptons per frame after the per-pass ballistic postpass.
+    Speed,
+    /// Resolved `MinimumRange=` in leptons.
+    MinimumRangeLeptons,
+    /// Authored `AmbientDamage=` dealt to units near the firer.
+    AmbientDamage,
+    /// Authored `RadLevel=` radiation level emitted on impact.
+    RadLevel,
+    /// FNV-1a 64-bit hash of the weapon's resolved `Warhead=` type ID; `0` when none resolves.
+    WarheadNameHash,
+    /// FNV-1a 64-bit hash of the weapon's resolved `Projectile=` type ID; `0` when none resolves.
+    ProjectileNameHash,
+    /// Kratos `NoMoneyNoTalk=` threshold; negative values refuse while the house holds more than its magnitude.
+    NoMoneyNoTalk,
+    /// Kratos `DontNeedMoney=`: the weapon ignores `NoMoneyNoTalk`.
+    DontNeedMoney,
+}
+
+impl WeaponField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Damage => "damage",
+            Self::RangeLeptons => "range_leptons",
+            Self::Rof => "rof",
+            Self::Burst => "burst",
+            Self::Speed => "speed",
+            Self::MinimumRangeLeptons => "minimum_range_leptons",
+            Self::AmbientDamage => "ambient_damage",
+            Self::RadLevel => "rad_level",
+            Self::WarheadNameHash => "warhead_name_hash",
+            Self::ProjectileNameHash => "projectile_name_hash",
+            Self::NoMoneyNoTalk => "no_money_no_talk",
+            Self::DontNeedMoney => "dont_need_money",
+        }
+    }
+}
+
+/// Closed set of resolved warhead fields exposed by the generic port.
+///
+/// A warhead is addressed by the FNV-1a 64-bit hash of its section ID in
+/// [`ReadTarget::type_name_hash`]. Array-valued engine fields (armor verses,
+/// debris lists, animation lists, AttachEffect name lists) are deliberately not
+/// part of this scalar family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum WarheadField {
+    /// Native binary32 `CellSpread=` splash radius widened to binary64, in cells; the raw slot carries the binary64 bits.
+    CellSpreadF64,
+    /// Native binary32 `CellInset=` widened exactly to binary64, in cells; the raw slot carries the binary64 bits.
+    CellInsetF32,
+    /// Native `PercentAtMax=` damage fraction at maximum spread distance; the raw slot carries the binary64 bits.
+    PercentAtMaxF64,
+    /// Authored `InfDeath=` signed death-ladder selector; values outside `1..=10` are preserved as authored.
+    InfDeath,
+    /// `Wall=yes`: the warhead can damage walls and bridges.
+    Wall,
+    /// `Wood=yes`: the warhead can damage terrain objects through the Wood armor gate.
+    Wood,
+    /// `Fire=yes`: the warhead sets targets alight.
+    Fire,
+    /// `Rocker=yes`: area-damage rocker impulse is enabled.
+    Rocker,
+    /// `DirectRocker=yes`: direct-hit rocker impulse is enabled.
+    DirectRocker,
+    /// `Conventional=yes`: the warhead is a conventional (no special effect) detonation.
+    Conventional,
+    /// `PenetratesBunker=yes`: the warhead reaches a target installed in a bunker.
+    PenetratesBunker,
+    /// Authored `ProneDamage=` raw proration fraction applied to a prone infantryman; the raw slot carries the binary64 bits.
+    ProneDamageF64,
+}
+
+impl WarheadField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CellSpreadF64 => "cell_spread_f64",
+            Self::CellInsetF32 => "cell_inset_f32",
+            Self::PercentAtMaxF64 => "percent_at_max_f64",
+            Self::InfDeath => "inf_death",
+            Self::Wall => "wall",
+            Self::Wood => "wood",
+            Self::Fire => "fire",
+            Self::Rocker => "rocker",
+            Self::DirectRocker => "direct_rocker",
+            Self::Conventional => "conventional",
+            Self::PenetratesBunker => "penetrates_bunker",
+            Self::ProneDamageF64 => "prone_damage_f64",
+        }
+    }
+}
+
 /// Closed set of ART cameo-family presence fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ArtField {
@@ -209,6 +323,10 @@ pub enum SourceArg {
     ReaderProperty(i32),
     /// Generic resolved object-type field.
     TypeField(TypeField),
+    /// Generic resolved weapon field.
+    WeaponField(WeaponField),
+    /// Generic resolved warhead field.
+    WarheadField(WarheadField),
     /// Generic ART presence field.
     ArtField(ArtField),
     /// Adapter/engine roster constant name.
@@ -251,6 +369,16 @@ impl SourceSpec {
     /// A resolved object-type field read with the given conversion semantics.
     pub const fn type_field(field: TypeField, conversion: Conversion) -> Self {
         Self { kind: SourceKind::TypeField, arg: SourceArg::TypeField(field), conversion }
+    }
+
+    /// A resolved weapon field read with the given conversion semantics.
+    pub const fn weapon_field(field: WeaponField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::WeaponField, arg: SourceArg::WeaponField(field), conversion }
+    }
+
+    /// A resolved warhead field read with the given conversion semantics.
+    pub const fn warhead_field(field: WarheadField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::WarheadField, arg: SourceArg::WarheadField(field), conversion }
     }
 
     /// An ART cameo-family presence field read with the given conversion semantics.
@@ -509,6 +637,10 @@ pub trait EngineReadPort {
     fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot;
     /// Reads a resolved object-type field for the target type.
     fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot;
+    /// Reads a resolved weapon field for the target type-name hash.
+    fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot;
+    /// Reads a resolved warhead field for the target type-name hash.
+    fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot;
     /// Reads a resolved ART cameo-family presence flag for the target type.
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot;
     /// Reads the authoritative credits balance for the target house.
@@ -525,6 +657,10 @@ pub trait CustomSourceContext {
     fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot;
     /// Generic resolved object-type field read.
     fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot;
+    /// Generic resolved weapon field read.
+    fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot;
+    /// Generic resolved warhead field read.
+    fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot;
     /// Generic ART presence read.
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot;
     /// Generic house credits read.
@@ -642,6 +778,12 @@ impl<'a> Adapter<'a> {
                 self.port.read_reader_property(*target, property_id)
             }
             (SourceKind::TypeField, SourceArg::TypeField(field)) => self.port.read_type_field(*target, field),
+            (SourceKind::WeaponField, SourceArg::WeaponField(field)) => {
+                self.port.read_weapon_field(*target, field)
+            }
+            (SourceKind::WarheadField, SourceArg::WarheadField(field)) => {
+                self.port.read_warhead_field(*target, field)
+            }
             (SourceKind::ArtPresence, SourceArg::ArtField(field)) => self.port.read_art_presence(*target, field),
             (SourceKind::HouseCredits, SourceArg::None) => self.port.read_house_credits(*target),
             (SourceKind::Constant, SourceArg::ConstantName(name)) => self.port.read_constant(*target, name),
@@ -668,6 +810,14 @@ impl CustomSourceContext for Adapter<'_> {
 
     fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot {
         self.port.read_type_field(target, field)
+    }
+
+    fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot {
+        self.port.read_weapon_field(target, field)
+    }
+
+    fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot {
+        self.port.read_warhead_field(target, field)
     }
 
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
@@ -777,7 +927,7 @@ mod tests {
     use crate::generated::snapshots::{
         collect_anim, collect_art, collect_config_section, collect_house, collect_map_cell,
         collect_object_type, collect_projectile, collect_super_weapon, collect_techno,
-        collect_techno_batch, collect_transport, collect_weapon, fill_techno,
+        collect_techno_batch, collect_transport, collect_warhead, collect_weapon, fill_techno,
     };
     use crate::generated::source_table::MODEL_SOURCES;
     use crate::ObjectId;
@@ -788,6 +938,8 @@ mod tests {
     enum PortCall {
         Reader { subject: u64, type_hash: u64, property: i32 },
         TypeField { type_hash: u64, field: TypeField },
+        WeaponField { type_hash: u64, field: WeaponField },
+        WarheadField { type_hash: u64, field: WarheadField },
         Art { type_hash: u64, field: ArtField },
         Credits { house_id: u64 },
         Constant { subject: u64, name: ConstantName },
@@ -798,6 +950,8 @@ mod tests {
         calls: RefCell<Vec<PortCall>>,
         reader: HashMap<i32, ValueSlot>,
         type_fields: HashMap<TypeField, ValueSlot>,
+        weapon_fields: HashMap<WeaponField, ValueSlot>,
+        warhead_fields: HashMap<WarheadField, ValueSlot>,
         art: HashMap<ArtField, ValueSlot>,
         credits: ValueSlot,
         constants: HashMap<ConstantName, ValueSlot>,
@@ -811,6 +965,8 @@ mod tests {
                 calls: RefCell::new(Vec::new()),
                 reader: HashMap::new(),
                 type_fields: HashMap::new(),
+                weapon_fields: HashMap::new(),
+                warhead_fields: HashMap::new(),
                 art: HashMap::new(),
                 credits: ValueSlot::missing(),
                 constants: HashMap::new(),
@@ -833,6 +989,16 @@ mod tests {
 
         fn type_field(mut self, field: TypeField, slot: ValueSlot) -> Self {
             self.type_fields.insert(field, slot);
+            self
+        }
+
+        fn weapon_field(mut self, field: WeaponField, slot: ValueSlot) -> Self {
+            self.weapon_fields.insert(field, slot);
+            self
+        }
+
+        fn warhead_field(mut self, field: WarheadField, slot: ValueSlot) -> Self {
+            self.warhead_fields.insert(field, slot);
             self
         }
 
@@ -877,6 +1043,28 @@ mod tests {
                 .borrow_mut()
                 .push(PortCall::TypeField { type_hash: target.type_name_hash, field });
             self.type_fields
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot {
+            self.calls
+                .borrow_mut()
+                .push(PortCall::WeaponField { type_hash: target.type_name_hash, field });
+            self.weapon_fields
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot {
+            self.calls
+                .borrow_mut()
+                .push(PortCall::WarheadField { type_hash: target.type_name_hash, field });
+            self.warhead_fields
                 .get(&field)
                 .copied()
                 .or_else(|| self.fallback.map(ValueSlot::status))
@@ -1118,16 +1306,134 @@ mod tests {
     fn deferred_fields_yield_unsupported_not_silent_zero() {
         let port = MockPort::new();
         let adapter = Adapter::new(&port);
-        let weapon = collect_weapon(&adapter, 0x77);
-        assert_eq!(weapon.status, ReadStatus::Unsupported);
-        assert_eq!(weapon.type_name_hash, 0x77);
-        assert_eq!((weapon.damage, weapon.range, weapon.rof), (0, 0, 0));
         assert_eq!(collect_projectile(&adapter, ObjectId(5)).status, ReadStatus::Unsupported);
         assert_eq!(collect_projectile(&adapter, ObjectId(5)).subject, ObjectId(5));
         assert_eq!(collect_anim(&adapter, ObjectId(6)).status, ReadStatus::Unsupported);
         assert_eq!(collect_super_weapon(&adapter, ObjectId(7)).status, ReadStatus::Unsupported);
         assert_eq!(collect_config_section(&adapter, 0x88).status, ReadStatus::Unsupported);
         assert!(port.take_calls().is_empty(), "deferred fields never reach the engine port");
+    }
+
+    fn present_weapon_port() -> MockPort {
+        let mut port = MockPort::new();
+        for (field, value) in [
+            (WeaponField::Damage, ValueSlot::i64(65)),
+            (WeaponField::RangeLeptons, ValueSlot::i64(1472)),
+            (WeaponField::Rof, ValueSlot::i64(50)),
+            (WeaponField::Burst, ValueSlot::i64(2)),
+            (WeaponField::Speed, ValueSlot::i64(102)),
+            (WeaponField::MinimumRangeLeptons, ValueSlot::i64(384)),
+            (WeaponField::AmbientDamage, ValueSlot::i64(-7)),
+            (WeaponField::RadLevel, ValueSlot::i64(100)),
+            (WeaponField::WarheadNameHash, ValueSlot::u64(0x1111_2222_3333_4444)),
+            (WeaponField::ProjectileNameHash, ValueSlot::u64(0x5555_6666_7777_8888)),
+            (WeaponField::NoMoneyNoTalk, ValueSlot::i64(-500)),
+            (WeaponField::DontNeedMoney, ValueSlot::i64(1)),
+        ] {
+            port = port.weapon_field(field, value);
+        }
+        port
+    }
+
+    fn present_warhead_port() -> MockPort {
+        let mut port = MockPort::new();
+        let f64_bits = |value: f64| ValueSlot::i64(value.to_bits() as i64);
+        for (field, value) in [
+            (WarheadField::CellSpreadF64, f64_bits(2.5)),
+            (WarheadField::CellInsetF32, f64_bits(0.5)),
+            (WarheadField::PercentAtMaxF64, f64_bits(0.25)),
+            (WarheadField::InfDeath, ValueSlot::i64(4)),
+            (WarheadField::Wall, ValueSlot::i64(1)),
+            (WarheadField::Wood, ValueSlot::i64(0)),
+            (WarheadField::Fire, ValueSlot::i64(1)),
+            (WarheadField::Rocker, ValueSlot::i64(1)),
+            (WarheadField::DirectRocker, ValueSlot::i64(0)),
+            (WarheadField::Conventional, ValueSlot::i64(1)),
+            (WarheadField::PenetratesBunker, ValueSlot::i64(1)),
+            (WarheadField::ProneDamageF64, f64_bits(0.5)),
+        ] {
+            port = port.warhead_field(field, value);
+        }
+        port
+    }
+
+    #[test]
+    fn weapon_fields_map_through_generic_port_with_declared_conversions() {
+        let port = present_weapon_port();
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_weapon(&adapter, 0x77);
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.type_name_hash, 0x77);
+        assert_eq!(snapshot.damage, 65);
+        assert_eq!(snapshot.range, 1472);
+        assert_eq!(snapshot.rof, 50);
+        assert_eq!(snapshot.burst, 2);
+        assert_eq!(snapshot.speed, 102);
+        assert_eq!(snapshot.minimum_range, 384);
+        assert_eq!(snapshot.ambient_damage, -7);
+        assert_eq!(snapshot.rad_level, 100);
+        assert_eq!(snapshot.warhead_name_hash, 0x1111_2222_3333_4444);
+        assert_eq!(snapshot.projectile_name_hash, 0x5555_6666_7777_8888);
+        assert_eq!(snapshot.no_money_no_talk, -500);
+        assert!(snapshot.dont_need_money);
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 12, "one generic weapon_field call per data field");
+        assert!(calls.iter().all(|call| matches!(
+            call,
+            PortCall::WeaponField { type_hash: 0x77, .. }
+        )));
+
+        // An absent type hash/field is Missing, never a successful zero snapshot.
+        let missing = MockPort::new()
+            .weapon_field(WeaponField::Damage, ValueSlot::i64(5))
+            .weapon_field(WeaponField::Rof, ValueSlot::i64(20));
+        let missing_adapter = Adapter::new(&missing);
+        let failed = collect_weapon(&missing_adapter, 0x78);
+        assert_eq!(failed.status, ReadStatus::Missing);
+        assert_eq!(failed.type_name_hash, 0x78);
+        assert_eq!((failed.damage, failed.range, failed.rof), (0, 0, 0));
+        assert_eq!(missing.take_calls().len(), 2, "failure stops the filler at the first missing field");
+    }
+
+    #[test]
+    fn warhead_fields_map_through_generic_port_with_declared_conversions() {
+        let port = present_warhead_port();
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_warhead(&adapter, 0x55bb);
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.type_name_hash, 0x55bb);
+        assert_eq!(snapshot.cell_spread, 2.5);
+        assert_eq!(snapshot.cell_inset, 0.5);
+        assert_eq!(snapshot.percent_at_max, 0.25);
+        assert_eq!(snapshot.inf_death, 4);
+        assert_eq!(
+            (
+                snapshot.wall,
+                snapshot.wood,
+                snapshot.fire,
+                snapshot.rocker,
+                snapshot.direct_rocker,
+                snapshot.conventional,
+                snapshot.penetrates_bunker,
+            ),
+            (true, false, true, true, false, true, true)
+        );
+        assert_eq!(snapshot.prone_damage, 0.5);
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 12, "one generic warhead_field call per data field");
+        assert!(calls.iter().all(|call| matches!(
+            call,
+            PortCall::WarheadField { type_hash: 0x55bb, .. }
+        )));
+
+        let missing = MockPort::new().warhead_field(WarheadField::Wall, ValueSlot::i64(1));
+        let missing_adapter = Adapter::new(&missing);
+        let failed = collect_warhead(&missing_adapter, 0x55bc);
+        assert_eq!(failed.status, ReadStatus::Missing);
+        assert_eq!(failed.type_name_hash, 0x55bc);
+        assert_eq!((failed.cell_spread, failed.cell_inset, failed.percent_at_max), (0.0, 0.0, 0.0));
+        assert!(!failed.wall);
+        assert_eq!(missing.take_calls().len(), 1, "failure stops the filler at the first missing field");
     }
 
     #[test]
@@ -1296,8 +1602,8 @@ mod tests {
                 *counts.entry(field.source.kind).or_insert(0usize) += 1;
             }
         }
-        assert_eq!(MODEL_SOURCES.len(), 11);
-        assert_eq!(total, 86);
+        assert_eq!(MODEL_SOURCES.len(), 12);
+        assert_eq!(total, 109);
         let optional: Vec<(&str, &str)> = MODEL_SOURCES
             .iter()
             .flat_map(|model| model.fields.iter())
@@ -1314,13 +1620,15 @@ mod tests {
             ],
             "only the four real-port-optional Techno fields are marked optional"
         );
-        assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(9));
+        assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(6));
         assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(35));
         assert_eq!(counts.get(&SourceKind::TypeField).copied(), Some(10));
+        assert_eq!(counts.get(&SourceKind::WeaponField).copied(), Some(12));
+        assert_eq!(counts.get(&SourceKind::WarheadField).copied(), Some(12));
         assert_eq!(counts.get(&SourceKind::ArtPresence).copied(), Some(6));
         assert_eq!(counts.get(&SourceKind::HouseCredits).copied(), Some(1));
         assert_eq!(counts.get(&SourceKind::Constant).copied(), Some(2));
-        assert_eq!(counts.get(&SourceKind::Target).copied(), Some(12));
-        assert_eq!(counts.get(&SourceKind::Computed).copied(), Some(11));
+        assert_eq!(counts.get(&SourceKind::Target).copied(), Some(13));
+        assert_eq!(counts.get(&SourceKind::Computed).copied(), Some(12));
     }
 }

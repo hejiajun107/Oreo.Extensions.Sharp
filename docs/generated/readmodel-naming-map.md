@@ -18,6 +18,7 @@ declared, and generation fails on any missing entry or generated-name collision.
 | `ArtSnapshot` | `art` | `Art` | `ArtRecord` | `type_name_hash` |
 | `HouseSnapshot` | `house` | `House` | `HouseRecord` | `house_id` |
 | `WeaponSnapshot` | `weapon` | `Weapon` | `WeaponRecord` | `type_name_hash` |
+| `WarheadSnapshot` | `warhead` | `Warhead` | `WarheadRecord` | `type_name_hash` |
 | `ProjectileSnapshot` | `projectile` | `Projectile` | `ProjectileRecord` | `subject` |
 | `AnimSnapshot` | `anim` | `Anim` | `AnimRecord` | `subject` |
 | `SuperWeaponSnapshot` | `superweapon` | `SuperWeapon` | `SuperWeaponRecord` | `subject` |
@@ -47,8 +48,8 @@ A non-status data field may declare `/// @optional` in its Rust ReadModel doc ta
 
 | Surface | Visibility | Members |
 | --- | --- | --- |
-| Canonical domain live handles | `public` | `Techno`, `Transport`, `ObjectType`, `Art`, `House`, `Weapon`, `Projectile`, `Anim`, `SuperWeapon`, `MapCell`, `ConfigSection` |
-| Point-in-time DTOs | `public` (explicit secondary names) | `TechnoRecord`, `TransportRecord`, `ObjectTypeRecord`, `ArtRecord`, `HouseRecord`, `WeaponRecord`, `ProjectileRecord`, `AnimRecord`, `SuperWeaponRecord`, `MapCellRecord`, `ConfigSectionRecord` |
+| Canonical domain live handles | `public` | `Techno`, `Transport`, `ObjectType`, `Art`, `House`, `Weapon`, `Warhead`, `Projectile`, `Anim`, `SuperWeapon`, `MapCell`, `ConfigSection` |
+| Point-in-time DTOs | `public` (explicit secondary names) | `TechnoRecord`, `TransportRecord`, `ObjectTypeRecord`, `ArtRecord`, `HouseRecord`, `WeaponRecord`, `WarheadRecord`, `ProjectileRecord`, `AnimRecord`, `SuperWeaponRecord`, `MapCellRecord`, `ConfigSectionRecord` |
 | Semantic handles and status | `public` | `ObjectId`, `HouseId`, `TypeId`, `WeaponTypeId`, `ProjectileTypeId`, `AnimTypeId`, `SuperWeaponTypeId`, `ReadStatus` |
 | Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records and callback delegates, operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` |
 | Field id tables | `internal` | `<Record>Fields` |
@@ -66,4 +67,4 @@ A non-status data field may declare `/// @optional` in its Rust ReadModel doc ta
 
 ## Generic source-routed adapter (R25/G11)
 
-Every field declares one closed `@source` mapping (`target`, `reader`, `type_field`, `art_presence`, `house_credits`, `constant`, `custom`, `deferred`, `computed`) with explicit conversion semantics. Generated Rust fillers (`extensions/readmodel/src/generated/`) route fields through the handwritten lightweight `Adapter` and generic `EngineReadPort`; generated C# fillers route through the internal generic `IReadModelPort`. There are no per-field or per-model handwritten provider methods. Fields with no exported generic read path are explicitly `deferred` and yield `Unsupported`, never a silent zero. Only genuine adapter-derivable gaps register a small custom source function in the adapter registry. Engine host/port binding and SDK forwarding remain separate integration work; no engine binary or real client is touched by this generator.
+Every field declares one closed `@source` mapping (`target`, `reader`, `type_field`, `weapon_field`, `warhead_field`, `art_presence`, `house_credits`, `constant`, `custom`, `deferred`, `computed`) with explicit conversion semantics. Generated Rust fillers (`extensions/readmodel/src/generated/`) route fields through the handwritten lightweight `Adapter` and generic `EngineReadPort`; generated C# fillers route through the internal generic `IReadModelPort`. There are no per-field or per-model handwritten provider methods. Fields with no exported generic read path are explicitly `deferred` and yield `Unsupported`, never a silent zero. Only genuine adapter-derivable gaps register a small custom source function in the adapter registry. Engine host/port binding and SDK forwarding remain separate integration work; no engine binary or real client is touched by this generator.

@@ -29,17 +29,44 @@ public readonly struct Weapon : IEquatable<Weapon>
     /// <summary>FNV-1a 64-bit hash of the interned weapon type name; stable lookup key. Stable handle stored on this live handle; it does not change.</summary>
     public ulong TypeNameHash => _typeNameHash;
 
-    /// <summary>Authored Damage= value per hit. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Authored base Damage= value per hit as resolved from rules; negative values are preserved. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public int Damage => ReadState().Damage;
 
-    /// <summary>Authored Range= value as resolved from rules. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Resolved maximum range in leptons (Range= cells * 256 as the engine stores it); authored -2 becomes the stored -512 infinite sentinel, and negative values are preserved as resolved. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public int Range => ReadState().Range;
 
-    /// <summary>Authored ROF= reload delay as resolved from rules. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Native ROF= reload delay in frames between consecutive shots (lower is faster). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public int Rof => ReadState().Rof;
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
+
+    /// <summary>Native Burst= rapid shots per attack cycle (default 1); after the full burst the ROF cooldown begins. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int Burst => ReadState().Burst;
+
+    /// <summary>Native stored projectile travel speed in leptons per frame after the ballistic postpass (authored Speed=40 reads 102); zero alone does not designate hitscan. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int Speed => ReadState().Speed;
+
+    /// <summary>Resolved MinimumRange= in leptons (cells * 256 as the engine stores it); negative values are preserved as resolved. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int MinimumRange => ReadState().MinimumRange;
+
+    /// <summary>Authored AmbientDamage= dealt to units standing near the weapon's owner. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int AmbientDamage => ReadState().AmbientDamage;
+
+    /// <summary>Authored RadLevel= radiation level emitted on impact. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int RadLevel => ReadState().RadLevel;
+
+    /// <summary>FNV-1a 64-bit hash of the resolved Warhead= section ID (the WarheadSnapshot lookup key); 0 when the resolved weapon has no resolvable warhead. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ulong WarheadNameHash => ReadState().WarheadNameHash;
+
+    /// <summary>FNV-1a 64-bit hash of the resolved Projectile= section ID; 0 when the resolved weapon has no resolvable projectile. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ulong ProjectileNameHash => ReadState().ProjectileNameHash;
+
+    /// <summary>Kratos NoMoneyNoTalk= funds threshold as authored: positive requires that much available money, negative refuses while the house holds more than its magnitude, and 0 is no threshold. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int NoMoneyNoTalk => ReadState().NoMoneyNoTalk;
+
+    /// <summary>True when Kratos DontNeedMoney=yes makes the weapon ignore NoMoneyNoTalk. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool DontNeedMoney => ReadState().DontNeedMoney;
 
     /// <summary>Reads a point-in-time <see cref="WeaponRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>
     public WeaponRecord ReadState() => ReadModelRuntime.ReadWeapon(_typeNameHash);

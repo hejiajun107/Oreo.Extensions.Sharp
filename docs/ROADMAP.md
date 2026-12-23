@@ -216,6 +216,23 @@ finished when it builds, is tested and unblocks its consumer.
 > **94/94 PASS**. D21 remains **PARTIAL**; existing real CoreCLR/NativeAOT
 > T1–T4 smokes not rerun in this slice; roster accessors, setters, hooks,
 > IReadQueryHost, Phase 3/4 and preview.3 remain open.
+>
+> **Phase 3 Weapon + Warhead semantic breadth (00:13):** new closed generic
+> source families `weapon_field`/`warhead_field` with `WeaponField`/
+> `WarheadField` enums and generic `EngineReadPort::read_weapon_field`/
+> `read_warhead_field` (mirrored in C# internal port/router; no per-field
+> methods). `WeaponSnapshot` 14 fields (real damage/range-leptons/rof/burst/
+> speed/minimum-range/ambient/rad/warhead+projectile FNV refs/no-money flags;
+> ids0–4 preserved), new `WarheadSnapshot` domain 14 fields (spread/inset/
+> percent/InfDeath/6 flags/prone). Real OreoPort resolves by public
+> `RuleSet::weapons_iter()/warheads_iter()` and public fields only; real
+> fixture tests verify 105mm/M60 and AP/SA values, unknown→Missing. ReadModel
+> now **12 domains / 12 models / 109 fields / 4 optional**, **43 generated
+> outputs**; verification `--check`, **25/25** generator tests, readmodel
+> **13/13**, real OreoPort **13/13**, Bindings build 0 warnings, freeze/ABI
+> untouched, zero Oreo edits. Deferred: strings/lists/Ammo cost/Phobos
+> cfg-gated rules, Warhead `Verses[11]` array/house masks; Phase3/4,
+> remaining Phase2 roster/hooks/setters/read-query and preview.3 open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

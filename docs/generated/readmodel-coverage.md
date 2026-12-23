@@ -10,10 +10,10 @@ C# bindings generated from them. This table is generated; do not edit it by hand
 | Property | Value |
 | --- | --- |
 | ReadModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `dd24756510a671c03839d8736d9f35e145e8da513d6e2866c752abd7e2084f2e` |
-| Domains | 11 |
-| Models | 11 |
-| Fields | 86 |
+| Schema SHA-256 | `71630c67cba04591b710a208df603457a4e4b6502d0edc51a03032c8279d14e4` |
+| Domains | 12 |
+| Models | 12 |
+| Fields | 109 |
 | Optional fields | 4 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
 | Value newtypes | 7 |
 | Enums | 1 (8 values) |
@@ -159,7 +159,7 @@ Semantic economy snapshot for one house.
 
 ### `weapon`
 
-Resolved weapon descriptor fields (Phase 1 skeleton). Identity and authored damage/range/reload values only. Warhead references and per-weapon descriptors are added to this domain in later phases.
+Resolved authored and derived fields of one weapon type. A weapon is identified by the FNV-1a 64-bit hash of its section ID and all values come from the public resolved `WeaponType` view held by the rule set. Ranges and minimum range are raw native leptons (`cells * 256`); ROF and burst are native frame/round counts. The resolved warhead and projectile are exposed as their type-name hashes so they can address the corresponding domain snapshot. Lists (reports, animation names, colours), strings and Phobos AttachEffect gating lists are deferred until a text/array read family exists; `Ammo=` cost and `ApplyDamage=` have no public compiled accessor.
 
 #### `WeaponSnapshot`
 
@@ -170,10 +170,46 @@ Resolved descriptor for one weapon type.
 | Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned weapon type name; stable lookup key. |
-| 1 | `damage` | `i32` | `int` | `Damage` | no | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored Damage= value per hit. |
-| 2 | `range` | `i32` | `int` | `Range` | no | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored Range= value as resolved from rules. |
-| 3 | `rof` | `i32` | `int` | `Rof` | no | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored ROF= reload delay as resolved from rules. |
+| 1 | `damage` | `i32` | `int` | `Damage` | no | `weapon_field(damage) narrow_i32` | weapon_field | `narrow_i32` | Authored base Damage= value per hit as resolved from rules; negative values are preserved. |
+| 2 | `range` | `i32` | `int` | `Range` | no | `weapon_field(range_leptons) narrow_i32` | weapon_field | `narrow_i32` | Resolved maximum range in leptons (Range= cells * 256 as the engine stores it); authored -2 becomes the stored -512 infinite sentinel, and negative values are preserved as resolved. |
+| 3 | `rof` | `i32` | `int` | `Rof` | no | `weapon_field(rof) narrow_i32` | weapon_field | `narrow_i32` | Native ROF= reload delay in frames between consecutive shots (lower is faster). |
 | 4 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| 5 | `burst` | `i32` | `int` | `Burst` | no | `weapon_field(burst) narrow_i32` | weapon_field | `narrow_i32` | Native Burst= rapid shots per attack cycle (default 1); after the full burst the ROF cooldown begins. |
+| 6 | `speed` | `i32` | `int` | `Speed` | no | `weapon_field(speed) narrow_i32` | weapon_field | `narrow_i32` | Native stored projectile travel speed in leptons per frame after the ballistic postpass (authored Speed=40 reads 102); zero alone does not designate hitscan. |
+| 7 | `minimum_range` | `i32` | `int` | `MinimumRange` | no | `weapon_field(minimum_range_leptons) narrow_i32` | weapon_field | `narrow_i32` | Resolved MinimumRange= in leptons (cells * 256 as the engine stores it); negative values are preserved as resolved. |
+| 8 | `ambient_damage` | `i32` | `int` | `AmbientDamage` | no | `weapon_field(ambient_damage) narrow_i32` | weapon_field | `narrow_i32` | Authored AmbientDamage= dealt to units standing near the weapon's owner. |
+| 9 | `rad_level` | `i32` | `int` | `RadLevel` | no | `weapon_field(rad_level) narrow_i32` | weapon_field | `narrow_i32` | Authored RadLevel= radiation level emitted on impact. |
+| 10 | `warhead_name_hash` | `u64` | `ulong` | `WarheadNameHash` | no | `weapon_field(warhead_name_hash) raw_u64` | weapon_field | `raw_u64` | FNV-1a 64-bit hash of the resolved Warhead= section ID (the WarheadSnapshot lookup key); 0 when the resolved weapon has no resolvable warhead. |
+| 11 | `projectile_name_hash` | `u64` | `ulong` | `ProjectileNameHash` | no | `weapon_field(projectile_name_hash) raw_u64` | weapon_field | `raw_u64` | FNV-1a 64-bit hash of the resolved Projectile= section ID; 0 when the resolved weapon has no resolvable projectile. |
+| 12 | `no_money_no_talk` | `i32` | `int` | `NoMoneyNoTalk` | no | `weapon_field(no_money_no_talk) narrow_i32` | weapon_field | `narrow_i32` | Kratos NoMoneyNoTalk= funds threshold as authored: positive requires that much available money, negative refuses while the house holds more than its magnitude, and 0 is no threshold. |
+| 13 | `dont_need_money` | `bool` | `bool` | `DontNeedMoney` | no | `weapon_field(dont_need_money) bool_nonzero` | weapon_field | `bool_nonzero` | True when Kratos DontNeedMoney=yes makes the weapon ignore NoMoneyNoTalk. |
+
+### `warhead`
+
+Resolved numeric damage-profile and effect flags of one warhead type. A warhead is identified by the FNV-1a 64-bit hash of its section ID and all values come from the public resolved `WarheadType` view held by the rule set. Only scalar public fields with documented semantics are exposed: splash radius and inset, falloff at maximum spread, infantry death selector, damage/effect flags and prone-damage proration. Array-valued fields (the eleven armor `Verses=` fractions, debris lists, `AnimList=` and Phobos list rules), strings and bitmask house-target rules are deferred until an array or enum read family exists. The Phobos AttachEffect attach/remove rule block is compiled out of the current engine (`cfg(feature = "phobos")`) and has no public accessor, so it is explicitly not represented here.
+
+#### `WarheadSnapshot`
+
+Public API: live handle `Warhead`; point-in-time DTO: `WarheadRecord`.
+
+Resolved scalar fields for one warhead type.
+
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned warhead type name; stable lookup key. |
+| 1 | `cell_spread` | `f64` | `double` | `CellSpread` | no | `warhead_field(cell_spread_f64) f64_bits` | warhead_field | `f64_bits` | Splash radius in map cells from CellSpread= (default 0, direct hit only); native binary32 value widened to binary64. |
+| 2 | `cell_inset` | `f64` | `double` | `CellInset` | no | `warhead_field(cell_inset_f32) f64_bits` | warhead_field | `f64_bits` | Native binary32 CellInset= in cells (default 0.0) widened exactly to binary64; the inset subtracted from splash reach. |
+| 3 | `percent_at_max` | `f64` | `double` | `PercentAtMax` | no | `warhead_field(percent_at_max_f64) f64_bits` | warhead_field | `f64_bits` | Damage fraction applied at maximum spread distance from PercentAtMax= (default 1.0); native binary32 widened to binary64. |
+| 4 | `inf_death` | `i32` | `int` | `InfDeath` | no | `warhead_field(inf_death) narrow_i32` | warhead_field | `narrow_i32` | Authored InfDeath= signed infantry death-ladder selector (default 0); values outside the engine ladder range 1..=10 are preserved as authored. |
+| 5 | `wall` | `bool` | `bool` | `Wall` | no | `warhead_field(wall) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors Wall=yes and can damage walls and bridges. |
+| 6 | `wood` | `bool` | `bool` | `Wood` | no | `warhead_field(wood) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors Wood=yes and can damage terrain objects through the Wood armor gate. |
+| 7 | `fire` | `bool` | `bool` | `Fire` | no | `warhead_field(fire) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors Fire=yes. |
+| 8 | `rocker` | `bool` | `bool` | `Rocker` | no | `warhead_field(rocker) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors Rocker=yes (area-damage rocker impulse enabled). |
+| 9 | `direct_rocker` | `bool` | `bool` | `DirectRocker` | no | `warhead_field(direct_rocker) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors DirectRocker=yes (direct-hit rocker impulse enabled; retained authored flag even where stock rules never enable it). |
+| 10 | `conventional` | `bool` | `bool` | `Conventional` | no | `warhead_field(conventional) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors Conventional=yes (a conventional warhead with no special detonation effect). |
+| 11 | `penetrates_bunker` | `bool` | `bool` | `PenetratesBunker` | no | `warhead_field(penetrates_bunker) bool_nonzero` | warhead_field | `bool_nonzero` | True when the warhead authors PenetratesBunker=yes and can reach a target installed in a bunker. |
+| 12 | `prone_damage` | `f64` | `double` | `ProneDamage` | no | `warhead_field(prone_damage_f64) f64_bits` | warhead_field | `f64_bits` | Authored ProneDamage= fraction (default 1.0) scaling raw damage against a prone infantryman; stored as full binary64 precision. |
+| 13 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `projectile`
 

@@ -112,6 +112,64 @@ internal enum ReadTypeField
     DontScore = 9,
 }
 
+/// <summary>Closed generic resolved weapon fields readable by the generic port (not per-model methods).</summary>
+internal enum ReadWeaponField
+{
+    /// <summary>Generic weapon field 'damage'.</summary>
+    Damage = 0,
+    /// <summary>Generic weapon field 'range_leptons'.</summary>
+    RangeLeptons = 1,
+    /// <summary>Generic weapon field 'rof'.</summary>
+    Rof = 2,
+    /// <summary>Generic weapon field 'burst'.</summary>
+    Burst = 3,
+    /// <summary>Generic weapon field 'speed'.</summary>
+    Speed = 4,
+    /// <summary>Generic weapon field 'minimum_range_leptons'.</summary>
+    MinimumRangeLeptons = 5,
+    /// <summary>Generic weapon field 'ambient_damage'.</summary>
+    AmbientDamage = 6,
+    /// <summary>Generic weapon field 'rad_level'.</summary>
+    RadLevel = 7,
+    /// <summary>Generic weapon field 'warhead_name_hash'.</summary>
+    WarheadNameHash = 8,
+    /// <summary>Generic weapon field 'projectile_name_hash'.</summary>
+    ProjectileNameHash = 9,
+    /// <summary>Generic weapon field 'no_money_no_talk'.</summary>
+    NoMoneyNoTalk = 10,
+    /// <summary>Generic weapon field 'dont_need_money'.</summary>
+    DontNeedMoney = 11,
+}
+
+/// <summary>Closed generic resolved warhead fields readable by the generic port (not per-model methods).</summary>
+internal enum ReadWarheadField
+{
+    /// <summary>Generic warhead field 'cell_spread_f64'.</summary>
+    CellSpreadF64 = 0,
+    /// <summary>Generic warhead field 'cell_inset_f32'.</summary>
+    CellInsetF32 = 1,
+    /// <summary>Generic warhead field 'percent_at_max_f64'.</summary>
+    PercentAtMaxF64 = 2,
+    /// <summary>Generic warhead field 'inf_death'.</summary>
+    InfDeath = 3,
+    /// <summary>Generic warhead field 'wall'.</summary>
+    Wall = 4,
+    /// <summary>Generic warhead field 'wood'.</summary>
+    Wood = 5,
+    /// <summary>Generic warhead field 'fire'.</summary>
+    Fire = 6,
+    /// <summary>Generic warhead field 'rocker'.</summary>
+    Rocker = 7,
+    /// <summary>Generic warhead field 'direct_rocker'.</summary>
+    DirectRocker = 8,
+    /// <summary>Generic warhead field 'conventional'.</summary>
+    Conventional = 9,
+    /// <summary>Generic warhead field 'penetrates_bunker'.</summary>
+    PenetratesBunker = 10,
+    /// <summary>Generic warhead field 'prone_damage_f64'.</summary>
+    ProneDamageF64 = 11,
+}
+
 /// <summary>Closed generic ART cameo-family presence fields readable by the generic port.</summary>
 internal enum ReadArtField
 {
@@ -145,6 +203,10 @@ internal interface IReadModelPort
     ValueSlot ReadReaderProperty(ReadTarget target, int propertyId);
     /// <summary>Reads a generic resolved object-type field.</summary>
     ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field);
+    /// <summary>Reads a generic resolved weapon field.</summary>
+    ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field);
+    /// <summary>Reads a generic resolved warhead field.</summary>
+    ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field);
     /// <summary>Reads a generic resolved ART cameo-family presence flag.</summary>
     ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field);
     /// <summary>Reads a house's authoritative credits balance.</summary>
@@ -162,6 +224,10 @@ internal sealed class FakeReadModelPort : IReadModelPort
     public Func<ReadTarget, int, ValueSlot>? OnReaderProperty { get; set; }
     /// <summary>Optional handler for generic object-type field reads.</summary>
     public Func<ReadTarget, ReadTypeField, ValueSlot>? OnTypeField { get; set; }
+    /// <summary>Optional handler for generic resolved weapon field reads.</summary>
+    public Func<ReadTarget, ReadWeaponField, ValueSlot>? OnWeaponField { get; set; }
+    /// <summary>Optional handler for generic resolved warhead field reads.</summary>
+    public Func<ReadTarget, ReadWarheadField, ValueSlot>? OnWarheadField { get; set; }
     /// <summary>Optional handler for generic ART presence reads.</summary>
     public Func<ReadTarget, ReadArtField, ValueSlot>? OnArtPresence { get; set; }
     /// <summary>Optional handler for house credits reads.</summary>
@@ -175,6 +241,10 @@ internal sealed class FakeReadModelPort : IReadModelPort
     public ValueSlot ReadReaderProperty(ReadTarget target, int propertyId) => OnReaderProperty is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnReaderProperty(target, propertyId);
     /// <inheritdoc />
     public ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field) => OnTypeField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnTypeField(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field) => OnWeaponField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnWeaponField(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field) => OnWarheadField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnWarheadField(target, field);
     /// <inheritdoc />
     public ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field) => OnArtPresence is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnArtPresence(target, field);
     /// <inheritdoc />
@@ -211,6 +281,9 @@ internal static class ReadModelRuntime
     /// <summary>Reads the current Weapon record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
     internal static WeaponRecord ReadWeapon(ulong typeNameHash) => _port is null ? UnavailableWeapon(typeNameHash) : ReadModelFillers.FillWeapon(_port, new ReadTarget(typeNameHash: typeNameHash));
 
+    /// <summary>Reads the current Warhead record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static WarheadRecord ReadWarhead(ulong typeNameHash) => _port is null ? UnavailableWarhead(typeNameHash) : ReadModelFillers.FillWarhead(_port, new ReadTarget(typeNameHash: typeNameHash));
+
     /// <summary>Reads the current Projectile record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
     internal static ProjectileRecord ReadProjectile(ObjectId subject) => _port is null ? UnavailableProjectile(subject) : ReadModelFillers.FillProjectile(_port, new ReadTarget(subject: subject.Value));
 
@@ -242,7 +315,10 @@ internal static class ReadModelRuntime
     internal static HouseRecord UnavailableHouse(HouseId houseId) => new HouseRecord(houseId, default, ReadStatus.HostUnavailable);
 
     /// <summary>Builds a WeaponRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
-    internal static WeaponRecord UnavailableWeapon(ulong typeNameHash) => new WeaponRecord(typeNameHash, default, default, default, ReadStatus.HostUnavailable);
+    internal static WeaponRecord UnavailableWeapon(ulong typeNameHash) => new WeaponRecord(typeNameHash, default, default, default, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, default, default);
+
+    /// <summary>Builds a WarheadRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
+    internal static WarheadRecord UnavailableWarhead(ulong typeNameHash) => new WarheadRecord(typeNameHash, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable);
 
     /// <summary>Builds a ProjectileRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static ProjectileRecord UnavailableProjectile(ObjectId subject) => new ProjectileRecord(subject, default, default, ReadStatus.HostUnavailable);

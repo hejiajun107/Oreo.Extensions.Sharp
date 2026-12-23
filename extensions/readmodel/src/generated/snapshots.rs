@@ -10,6 +10,7 @@ use crate::generated::source_table::{
     ART_FIELD_SOURCES,
     HOUSE_FIELD_SOURCES,
     WEAPON_FIELD_SOURCES,
+    WARHEAD_FIELD_SOURCES,
     PROJECTILE_FIELD_SOURCES,
     ANIM_FIELD_SOURCES,
     SUPER_WEAPON_FIELD_SOURCES,
@@ -17,7 +18,7 @@ use crate::generated::source_table::{
     CONFIG_SECTION_FIELD_SOURCES,
 };
 use crate::provider::{Adapter, ReadTarget};
-use crate::{HouseId, ObjectId, TechnoSnapshot, TransportSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
+use crate::{HouseId, ObjectId, TechnoSnapshot, TransportSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, WarheadSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
 
 /// Fills one `TechnoSnapshot` from the generic source router. A failed required field keeps handle
 /// identity, defaults the remaining values and reports that failure as the aggregate status.
@@ -408,12 +409,30 @@ fn decode_weapon(adapter: &Adapter<'_>, target: ReadTarget) -> Result<WeaponSnap
     let damage = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[1].source).to_i32()?;
     let range = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[2].source).to_i32()?;
     let rof = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[3].source).to_i32()?;
+    let burst = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[5].source).to_i32()?;
+    let speed = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[6].source).to_i32()?;
+    let minimum_range = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[7].source).to_i32()?;
+    let ambient_damage = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[8].source).to_i32()?;
+    let rad_level = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[9].source).to_i32()?;
+    let warhead_name_hash = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[10].source).to_u64()?;
+    let projectile_name_hash = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[11].source).to_u64()?;
+    let no_money_no_talk = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[12].source).to_i32()?;
+    let dont_need_money = adapter.read_slot(&target, &WEAPON_FIELD_SOURCES[13].source).to_bool()?;
     Ok(WeaponSnapshot {
         type_name_hash,
         damage,
         range,
         rof,
         status: ReadStatus::Present,
+        burst,
+        speed,
+        minimum_range,
+        ambient_damage,
+        rad_level,
+        warhead_name_hash,
+        projectile_name_hash,
+        no_money_no_talk,
+        dont_need_money,
     })
 }
 
@@ -424,6 +443,15 @@ fn fallback_weapon(target: ReadTarget, status: ReadStatus) -> WeaponSnapshot {
         range: 0,
         rof: 0,
         status: status,
+        burst: 0,
+        speed: 0,
+        minimum_range: 0,
+        ambient_damage: 0,
+        rad_level: 0,
+        warhead_name_hash: 0,
+        projectile_name_hash: 0,
+        no_money_no_talk: 0,
+        dont_need_money: false,
     }
 }
 
@@ -435,6 +463,80 @@ pub fn collect_weapon(adapter: &Adapter<'_>, type_name_hash: u64) -> WeaponSnaps
 /// Batch-collects `WeaponSnapshot` values for many handles through one generated batch call.
 pub fn collect_weapon_batch(adapter: &Adapter<'_>, handles: &[u64]) -> Vec<WeaponSnapshot> {
     handles.iter().map(|type_name_hash| collect_weapon(adapter, *type_name_hash)).collect()
+}
+
+
+/// Fills one `WarheadSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
+pub fn fill_warhead(adapter: &Adapter<'_>, target: ReadTarget) -> WarheadSnapshot {
+    match decode_warhead(adapter, target) {
+        Ok(snapshot) => snapshot,
+        Err(status) => fallback_warhead(target, status),
+    }
+}
+
+fn decode_warhead(adapter: &Adapter<'_>, target: ReadTarget) -> Result<WarheadSnapshot, ReadStatus> {
+    let type_name_hash = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[0].source).to_u64()?;
+    let cell_spread = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[1].source).to_f64()?;
+    let cell_inset = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[2].source).to_f64()?;
+    let percent_at_max = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[3].source).to_f64()?;
+    let inf_death = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[4].source).to_i32()?;
+    let wall = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[5].source).to_bool()?;
+    let wood = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[6].source).to_bool()?;
+    let fire = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[7].source).to_bool()?;
+    let rocker = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[8].source).to_bool()?;
+    let direct_rocker = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[9].source).to_bool()?;
+    let conventional = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[10].source).to_bool()?;
+    let penetrates_bunker = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[11].source).to_bool()?;
+    let prone_damage = adapter.read_slot(&target, &WARHEAD_FIELD_SOURCES[12].source).to_f64()?;
+    Ok(WarheadSnapshot {
+        type_name_hash,
+        cell_spread,
+        cell_inset,
+        percent_at_max,
+        inf_death,
+        wall,
+        wood,
+        fire,
+        rocker,
+        direct_rocker,
+        conventional,
+        penetrates_bunker,
+        prone_damage,
+        status: ReadStatus::Present,
+    })
+}
+
+fn fallback_warhead(target: ReadTarget, status: ReadStatus) -> WarheadSnapshot {
+    WarheadSnapshot {
+        type_name_hash: target.type_name_hash,
+        cell_spread: 0.0,
+        cell_inset: 0.0,
+        percent_at_max: 0.0,
+        inf_death: 0,
+        wall: false,
+        wood: false,
+        fire: false,
+        rocker: false,
+        direct_rocker: false,
+        conventional: false,
+        penetrates_bunker: false,
+        prone_damage: 0.0,
+        status: status,
+    }
+}
+
+/// Collects one `WarheadSnapshot` for the given stable handle(s) in a single adapter call.
+pub fn collect_warhead(adapter: &Adapter<'_>, type_name_hash: u64) -> WarheadSnapshot {
+    fill_warhead(adapter, ReadTarget::type_hash(type_name_hash))
+}
+
+/// Batch-collects `WarheadSnapshot` values for many handles through one generated batch call.
+pub fn collect_warhead_batch(adapter: &Adapter<'_>, handles: &[u64]) -> Vec<WarheadSnapshot> {
+    handles.iter().map(|type_name_hash| collect_warhead(adapter, *type_name_hash)).collect()
 }
 
 
