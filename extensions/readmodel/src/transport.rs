@@ -33,3 +33,35 @@ pub struct TransportSnapshot {
     /// @source computed(status) identity
     pub status: ReadStatus,
 }
+
+/// Bounded passenger roster for one transport or garrison building.
+///
+/// The roster mirrors the authoritative passenger state behind
+/// [`TransportSnapshot::passenger_count`]: cargo passengers first in
+/// `CargoClass` list order, then building garrison occupants in vector order.
+/// It is one fixed-size list field rather than 128 scalar model fields: the
+/// generated filler reads at most the occupied prefix of the 128-slot host
+/// roster window and records an explicit per-slot status for every slot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PassengerRosterSnapshot {
+    /// @id 0 Stable handle of the transport or garrison building whose roster is read.
+    /// @source target(subject) identity
+    pub subject: ObjectId,
+    /// @id 1 Zero-based index of the first slot of the host roster window; 300 in the current native ABI.
+    /// @source constant(roster_slot_first) narrow_u32
+    pub slot_first: u32,
+    /// @id 2 Number of consecutive slots in the host roster window; 128 in the current native ABI.
+    /// @source constant(roster_slot_count) narrow_u32
+    pub slot_count: u32,
+    /// @id 3 Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window.
+    /// @source reader(19) narrow_u32
+    pub passenger_count: u32,
+    /// @id 4 Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles.
+    /// @source roster_slot(passenger) handle_u64
+    pub passenger_subjects: [ObjectId; 128],
+    /// @statuses_of passenger_subjects Per-slot read outcome for passenger_subjects, in the same bounded window order: Present for an occupied subject, Missing for a slot beyond passenger_count, or the non-Present read status reported for that slot.
+    pub passenger_subject_statuses: [ReadStatus; 128],
+    /// @id 5 Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present.
+    /// @source computed(status) identity
+    pub status: ReadStatus,
+}

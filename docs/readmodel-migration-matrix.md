@@ -228,5 +228,15 @@ SuperWeapon stays deferred (no public stable instance subject handle); other
 nullable/array/string fields deferred. Phase2 residual roster/hooks/setters/
 read-query, C1 typed, consumer proof/preview.3 remain open.
 
+**Phase 2 roster migration (01:10):** PassengerRoster bounded list model
+(subject/slot_first300/slot_count128/passenger_count/[ObjectId;128] +
+per-slot statuses) and closed roster_slot generic family; real OreoPort
+cargo-then-garrison; SDK TryGetPassenger/GetPassengers forward generated;
+manual slot ids removed from TypedApi. 30/30 generator tests, readmodel19/19,
+real OreoPort17/17, roster fake-host68/68, Bindings/SDK0warn. No live muted
+probe this slice. Remaining handwritten: setters, hooks/decisions, and
+C# bridge for weapon/warhead/projectile/anim/mapcell families (Unsupported);
+C1 typed, Phase3/4, preview.3 open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

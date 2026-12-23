@@ -19,9 +19,9 @@ internal static class ReadModelContract
     /// <summary>SHA-256 of the canonical normalized ReadModel schema.</summary>
     public const string SchemaHash = ReadModelDescriptors.SchemaHash;
     /// <summary>Number of declared models.</summary>
-    public const int ModelCount = 12;
+    public const int ModelCount = 13;
     /// <summary>Total number of declared fields across all models.</summary>
-    public const int FieldCount = 160;
+    public const int FieldCount = 166;
 
     /// <summary>Returns the descriptor for a model name, or null when the model is unknown.</summary>
     public static ModelDescriptor? FindModel(string model)
@@ -66,6 +66,15 @@ internal static class ReadModelContract
             throw new InvalidOperationException("ReadModel fake-host field count mismatch for TransportSnapshot.");
         }
         VerifyModel("TransportSnapshot", ReadModelDescriptors.TransportSnapshotFieldDescriptors, TransportRecordFields.FieldCount);
+        if (ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors.Count != PassengerRosterRecordFields.FieldCount)
+        {
+            throw new InvalidOperationException("ReadModel field count mismatch for PassengerRosterSnapshot.");
+        }
+        if (FakePassengerRosterRecordHost.FieldCount != PassengerRosterRecordFields.FieldCount)
+        {
+            throw new InvalidOperationException("ReadModel fake-host field count mismatch for PassengerRosterSnapshot.");
+        }
+        VerifyModel("PassengerRosterSnapshot", ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors, PassengerRosterRecordFields.FieldCount);
         if (ReadModelDescriptors.ObjectTypeSnapshotFieldDescriptors.Count != ObjectTypeRecordFields.FieldCount)
         {
             throw new InvalidOperationException("ReadModel field count mismatch for ObjectTypeSnapshot.");
@@ -440,7 +449,7 @@ internal sealed class FakeTechnoRecordHost
     /// <summary>Per-field read outcome of optional field 'disguise_type_reference'. The value is authoritative only when this status is Present; when it is not Present, DisguiseTypeReference holds the default value and is never a successful read.</summary>
     public ReadStatus DisguiseTypeReferenceStatus { get; set; } = ReadStatus.Present;
 
-    /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>
+    /// <summary>Clears every declared field slot and restores every companion status (optional scalar or bounded-list per-slot) to its empty default.</summary>
     public void Reset()
     {
         Array.Clear(_values, 0, _values.Length);
@@ -573,6 +582,87 @@ internal sealed class FakeTransportRecordHost
         SpaceLeft,
         RosterSlotFirst,
         RosterSlotCount,
+        Status);
+
+    private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
+
+    private void Set<T>(int fieldId, T value) => _values[fieldId] = value;
+}
+
+/// <summary>Internal generated in-memory fake host for <see cref="PassengerRosterRecord"/> (the point-in-time DTO for <see cref="PassengerRoster"/>). One typed slot per declared field; for contract tests only, never for production reads and not public SDK surface.</summary>
+internal sealed class FakePassengerRosterRecordHost
+{
+    /// <summary>Stable model name.</summary>
+    public const string ModelName = "PassengerRosterSnapshot";
+
+    /// <summary>Number of generated field slots.</summary>
+    public const int FieldCount = PassengerRosterRecordFields.FieldCount;
+
+    private readonly object?[] _values = new object?[PassengerRosterRecordFields.FieldCount];
+
+    /// <summary>Stable handle of the transport or garrison building whose roster is read.</summary>
+    public ObjectId Subject
+    {
+        get => Get<ObjectId>(PassengerRosterRecordFields.Subject);
+        set => Set(PassengerRosterRecordFields.Subject, value);
+    }
+
+    /// <summary>Zero-based index of the first slot of the host roster window; 300 in the current native ABI.</summary>
+    public uint SlotFirst
+    {
+        get => Get<uint>(PassengerRosterRecordFields.SlotFirst);
+        set => Set(PassengerRosterRecordFields.SlotFirst, value);
+    }
+
+    /// <summary>Number of consecutive slots in the host roster window; 128 in the current native ABI.</summary>
+    public uint SlotCount
+    {
+        get => Get<uint>(PassengerRosterRecordFields.SlotCount);
+        set => Set(PassengerRosterRecordFields.SlotCount, value);
+    }
+
+    /// <summary>Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window.</summary>
+    public uint PassengerCount
+    {
+        get => Get<uint>(PassengerRosterRecordFields.PassengerCount);
+        set => Set(PassengerRosterRecordFields.PassengerCount, value);
+    }
+
+    /// <summary>Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles.</summary>
+    public IReadOnlyList<ObjectId> PassengerSubjects
+    {
+        get => Get<IReadOnlyList<ObjectId>>(PassengerRosterRecordFields.PassengerSubjects);
+        set => Set(PassengerRosterRecordFields.PassengerSubjects, value);
+    }
+
+    /// <summary>Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present.</summary>
+    public ReadStatus Status
+    {
+        get => Get<ReadStatus>(PassengerRosterRecordFields.Status);
+        set => Set(PassengerRosterRecordFields.Status, value);
+    }
+
+    /// <summary>Per-slot read outcomes for bounded list field 'passenger_subjects', in the same fixed window order. A slot value is authoritative only when its status is Present; non-Present slots carry the default element value and are never treated as a successful read.</summary>
+    public IReadOnlyList<ReadStatus> PassengerSubjectStatuses { get; set; } = Array.Empty<ReadStatus>();
+
+    /// <summary>Clears every declared field slot and restores every companion status (optional scalar or bounded-list per-slot) to its empty default.</summary>
+    public void Reset()
+    {
+        Array.Clear(_values, 0, _values.Length);
+        PassengerSubjectStatuses = Array.Empty<ReadStatus>();
+    }
+
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
+    public PassengerRosterRecord Build() => new PassengerRosterRecord(
+        Subject,
+        SlotFirst,
+        SlotCount,
+        PassengerCount,
+        PassengerSubjects,
+        PassengerSubjectStatuses,
         Status);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
@@ -1260,7 +1350,7 @@ internal sealed class FakeProjectileRecordHost
     /// <summary>Per-field read outcome of optional field 'owner'. The value is authoritative only when this status is Present; when it is not Present, Owner holds the default value and is never a successful read.</summary>
     public ReadStatus OwnerStatus { get; set; } = ReadStatus.Present;
 
-    /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>
+    /// <summary>Clears every declared field slot and restores every companion status (optional scalar or bounded-list per-slot) to its empty default.</summary>
     public void Reset()
     {
         Array.Clear(_values, 0, _values.Length);

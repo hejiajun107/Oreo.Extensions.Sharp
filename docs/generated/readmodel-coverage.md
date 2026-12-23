@@ -10,10 +10,10 @@ C# bindings generated from them. This table is generated; do not edit it by hand
 | Property | Value |
 | --- | --- |
 | ReadModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `d79b5c025586a8ee9ba4259a4d5a6fd049f1d379e896c19a7816598eb70ff5c6` |
+| Schema SHA-256 | `90b8f041a9cd7110a34d575fae7a2aa54120c12d7623f9bbc9d8419c1b1f5181` |
 | Domains | 12 |
-| Models | 12 |
-| Fields | 160 |
+| Models | 13 |
+| Fields | 166 |
 | Optional fields | 5 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
 | Value newtypes | 7 |
 | Enums | 1 (8 values) |
@@ -94,6 +94,21 @@ Semantic roster summary for one transport or garrison building.
 | 4 | `roster_slot_first` | `u32` | `uint` | `RosterSlotFirst` | no | `constant(roster_slot_first) narrow_u32` | constant | `narrow_u32` | Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty. |
 | 5 | `roster_slot_count` | `u32` | `uint` | `RosterSlotCount` | no | `constant(roster_slot_count) narrow_u32` | constant | `narrow_u32` | Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles. |
 | 6 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+
+#### `PassengerRosterSnapshot`
+
+Public API: live handle `PassengerRoster`; point-in-time DTO: `PassengerRosterRecord`.
+
+Bounded passenger roster for one transport or garrison building. The roster mirrors the authoritative passenger state behind [`TransportSnapshot::passenger_count`]: cargo passengers first in `CargoClass` list order, then building garrison occupants in vector order. It is one fixed-size list field rather than 128 scalar model fields: the generated filler reads at most the occupied prefix of the 128-slot host roster window and records an explicit per-slot status for every slot.
+
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable handle of the transport or garrison building whose roster is read. |
+| 1 | `slot_first` | `u32` | `uint` | `SlotFirst` | no | `constant(roster_slot_first) narrow_u32` | constant | `narrow_u32` | Zero-based index of the first slot of the host roster window; 300 in the current native ABI. |
+| 2 | `slot_count` | `u32` | `uint` | `SlotCount` | no | `constant(roster_slot_count) narrow_u32` | constant | `narrow_u32` | Number of consecutive slots in the host roster window; 128 in the current native ABI. |
+| 3 | `passenger_count` | `u32` | `uint` | `PassengerCount` | no | `reader(19) narrow_u32` | reader | `narrow_u32` | Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window. |
+| 4 | `passenger_subjects` | `ObjectId` | `IReadOnlyList<ObjectId>` | `PassengerSubjects` | no | `roster_slot(passenger) handle_u64` | roster_slot | `handle_u64` | Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles. |
+| 5 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present. |
 
 ### `object_type`
 

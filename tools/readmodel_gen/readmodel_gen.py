@@ -73,7 +73,7 @@ INTEGER_PRIMITIVES = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"}
 SOURCE_KINDS = (
     "target", "reader", "type_field", "art_presence", "weapon_field",
     "warhead_field", "projectile_field", "anim_field", "map_cell_field",
-    "house_credits", "constant", "custom", "deferred", "computed",
+    "house_credits", "constant", "roster_slot", "custom", "deferred", "computed",
 )
 CONVERSIONS = (
     "identity", "raw_i64", "raw_u64", "handle_u64", "f64_bits", "bool_nonzero",
@@ -209,6 +209,12 @@ FIELD_SOURCE_TABLES = {
     "map_cell_field": MAP_CELL_FIELDS,
 }
 CONSTANT_FIELDS = {"roster_slot_first", "roster_slot_count"}
+# Bounded fixed-size list support (RFC 0002 Phase 2 final roster residual).
+# A list field is declared `[ObjectId; N]` with `@source roster_slot(<family>)
+# handle_u64`; N is bounded by the documented 128-slot native roster window.
+ROSTER_FAMILIES = {"passenger"}
+ROSTER_READER_PROPERTY = 19
+MAX_ROSTER_SLOTS = 128
 # Field type -> expected conversion for source families whose semantics are
 # fixed by the engine value shape (Reader, type fields, constants, custom, deferred).
 TYPE_CONVERSIONS = {
@@ -242,6 +248,7 @@ CANONICAL_TYPE_NAMES: dict[str, str] = {
     "SuperWeaponSnapshot": "SuperWeapon",
     "MapCellSnapshot": "MapCell",
     "ConfigSectionSnapshot": "ConfigSection",
+    "PassengerRosterSnapshot": "PassengerRoster",
     # Fixture-only models (tools/readmodel_gen/fixtures); never shipped.
     "FixtureTechnoSnapshot": "FixtureTechno",
     "FixtureTransportSnapshot": "FixtureTransport",
@@ -263,6 +270,7 @@ HANDLE_FIELDS: dict[str, tuple[str, ...]] = {
     "SuperWeaponSnapshot": ("subject",),
     "MapCellSnapshot": ("cell_x", "cell_y"),
     "ConfigSectionSnapshot": ("section_name_hash",),
+    "PassengerRosterSnapshot": ("subject",),
     "FixtureTechnoSnapshot": ("subject",),
     "FixtureTransportSnapshot": ("subject",),
 }
@@ -383,7 +391,7 @@ class FieldSource:
             return f"reader({self.arg}) {self.conversion}"
         if self.kind in (
             "target", "type_field", "art_presence", "weapon_field", "warhead_field",
-            "projectile_field", "anim_field", "map_cell_field", "constant", "deferred",
+            "projectile_field", "anim_field", "map_cell_field", "constant", "roster_slot", "deferred",
         ):
             return f"{self.kind}({self.arg}) {self.conversion}"
         if self.kind == "computed":
@@ -410,6 +418,8 @@ class Field:
     doc: str
     source: FieldSource
     optional: bool = False
+    array_len: int | None = None
+    array_status_companion: str | None = None
 
 
 @dataclass(frozen=True)
@@ -1239,7 +1249,7 @@ def _parse_lib(lib_path: Path) -> tuple[str, int, list[str]]:
     return version, major, modules
 
 
-def _parse_source(line: str, rust_type: str, where: str) -> FieldSource:
+def _parse_source(line: str, rust_type: str, where: str, array_len: int | None = None) -> FieldSource:
     match = re.match(r"^@source\s+([a-z_]+)(?:\(([^)]*)\))?(?:\s+([a-z0-9_]+))?$", line.strip())
     if not match:
         raise GeneratorError(
@@ -1255,6 +1265,26 @@ def _parse_source(line: str, rust_type: str, where: str) -> FieldSource:
             f"{where}: @source {kind} must declare conversion from {', '.join(CONVERSIONS)} (found {conversion!r})"
         )
     arg = (raw_arg or "").strip()
+    if kind == "roster_slot":
+        if array_len is None:
+            raise GeneratorError(
+                f"{where}: roster_slot source is only valid on a fixed-size bounded list field `[ObjectId; N]`"
+            )
+        if arg not in ROSTER_FAMILIES:
+            raise GeneratorError(
+                f"{where}: roster_slot source must name one of {', '.join(sorted(ROSTER_FAMILIES))} (found {arg!r})"
+            )
+        if rust_type != "ObjectId" or conversion != "handle_u64":
+            raise GeneratorError(
+                f"{where}: roster_slot({arg}) requires [ObjectId; N] with conversion handle_u64 "
+                f"(found [{rust_type}; {array_len}] {conversion})"
+            )
+        return FieldSource(kind, arg, conversion)
+    if array_len is not None:
+        raise GeneratorError(
+            f"{where}: fixed-size bounded list fields `[ObjectId; N]` require `@source roster_slot(<family>) handle_u64` "
+            f"(found {kind})"
+        )
     expected = TYPE_CONVERSIONS.get(rust_type)
     if kind == "target":
         if arg not in TARGET_FIELD_TYPES:
@@ -1340,11 +1370,28 @@ def _parse_source(line: str, rust_type: str, where: str) -> FieldSource:
     return FieldSource(kind, arg, conversion)
 
 
-def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, FieldSource, str, bool]:
-    match = re.match(r"^pub\s+(\w+)\s*:\s*([\w:]+)\s*,?\s*$", declaration)
+def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, FieldSource, str, bool, int | None]:
+    match = re.match(r"^pub\s+(\w+)\s*:\s*(?:\[\s*([\w:]+)\s*;\s*(\d+)\s*\]|([\w:]+))\s*,?\s*$", declaration)
     if not match:
         raise GeneratorError(f"{where}: unsupported struct field line {declaration!r}")
-    name, rust_type = match.group(1), match.group(2)
+    name = match.group(1)
+    array_len: int | None = None
+    if match.group(2) is not None:
+        rust_type = match.group(2)
+        array_len = int(match.group(3))
+        if len(match.group(3)) > 1 and match.group(3).startswith("0"):
+            raise GeneratorError(f"{where}.{name}: bounded list length must be written without leading zeros")
+        if rust_type != "ObjectId":
+            raise GeneratorError(
+                f"{where}.{name}: fixed-size bounded list element type must be ObjectId (found {rust_type})"
+            )
+        if array_len < 1 or array_len > MAX_ROSTER_SLOTS:
+            raise GeneratorError(
+                f"{where}.{name}: bounded list length {array_len} is outside 1..={MAX_ROSTER_SLOTS} "
+                "(the declared roster window capacity)"
+            )
+    else:
+        rust_type = match.group(4)
     if not docs:
         raise GeneratorError(f"{where}.{name}: field is missing its `/// @id N <doc>` / `@source` documentation")
     tag = re.match(r"^@id\s+(\d+)(?:\s+(.*))?$", docs[0].strip())
@@ -1353,7 +1400,7 @@ def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, st
     field_id = int(tag.group(1))
     if len(docs) < 2 or not docs[1].strip().startswith("@source"):
         raise GeneratorError(f"{where}.{name}: field doc line 2 must be `@source <kind>(<args>) <conversion>`")
-    source = _parse_source(docs[1], rust_type, f"{where}.{name}")
+    source = _parse_source(docs[1], rust_type, f"{where}.{name}", array_len=array_len)
     optional = False
     doc_lines = [tag.group(2) or ""]
     for line in docs[2:]:
@@ -1372,7 +1419,36 @@ def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, st
     doc = _doc_text(doc_lines)
     if not doc:
         raise GeneratorError(f"{where}.{name}: field id {field_id} has no documentation text")
-    return field_id, name, rust_type, source, doc, optional
+    if optional and array_len is not None:
+        raise GeneratorError(f"{where}.{name}: bounded list fields declare explicit per-slot statuses and cannot be '@optional'")
+    return field_id, name, rust_type, source, doc, optional, array_len
+
+
+def _parse_statuses_companion(declaration: str, docs: list[str], where: str) -> tuple[str, str, str, str]:
+    """Parses the generated-filler companion status array of a bounded list field.
+
+    Syntax::
+
+        /// @statuses_of <list_field> <doc>
+        pub <list_field>_statuses: [ReadStatus; N],
+
+    Like the scalar `@status_of` companion, a `@statuses_of` array is storage
+    for per-element outcomes, not an independent model field.
+    """
+    match = re.match(r"^pub\s+(\w+)\s*:\s*\[\s*([\w:]+)\s*;\s*(\d+)\s*\]\s*,?\s*$", declaration)
+    if not match:
+        raise GeneratorError(f"{where}: unsupported companion status array line {declaration!r}")
+    name, rust_type, length_text = match.group(1), match.group(2), match.group(3)
+    tag = re.match(r"^@statuses_of\s+(\w+)(?:\s+(.*))?$", docs[0].strip())
+    if not tag:
+        raise GeneratorError(f"{where}.{name}: companion doc must start with '@statuses_of <list_field>'")
+    target = tag.group(1)
+    doc = _doc_text([tag.group(2) or ""] + docs[1:])
+    if not doc:
+        raise GeneratorError(f"{where}.{name}: companion status array has no documentation text")
+    if rust_type != "ReadStatus":
+        raise GeneratorError(f"{where}.{name}: companion status array element type must be ReadStatus (found {rust_type})")
+    return name, f"[{rust_type}; {int(length_text)}]", doc, target
 
 
 def _parse_status_companion(declaration: str, docs: list[str], where: str) -> tuple[str, str, str, str]:
@@ -1537,8 +1613,9 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
             if pending_docs[0].startswith("@"):
                 raise GeneratorError(f"{where}: model documentation must not start with a tag (found {pending_docs[0]!r})")
             mdoc = _doc_text(pending_docs)
-            raw_fields: list[tuple[int, str, str, FieldSource, str, bool]] = []
+            raw_fields: list[tuple[int, str, str, FieldSource, str, bool, int | None]] = []
             raw_companions: list[tuple[str, str, str, str, str]] = []
+            raw_status_arrays: list[tuple[str, str, str, str]] = []
             field_docs: list[str] = []
             field_attrs: list[str] = []
             while True:
@@ -1557,8 +1634,8 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
                 if fst.startswith("#["):
                     field_attrs.append(fst)
                     continue
-                if not re.match(r"^pub\s+\w+\s*:\s*[\w:]+\s*,?\s*$", fst):
-                    raise GeneratorError(f"{where}: unsupported struct field line {fst!r} (fields must be `pub name: Type,`)")
+                if not re.match(r"^pub\s+\w+\s*:\s*(?:\[[\w:\s;]+\]|[\w:]+)\s*,?\s*$", fst):
+                    raise GeneratorError(f"{where}: unsupported struct field line {fst!r} (fields must be `pub name: Type,` or `pub name: [Type; N],`)")
                 field_attrs = []
                 if field_docs and field_docs[0].strip().startswith("@status_of"):
                     if not raw_fields:
@@ -1567,10 +1644,29 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
                     raw_companions.append((raw_fields[-1][1], cname, ctype, cdoc, ctarget))
                     field_docs = []
                     continue
-                field_id, fname, frust_type, fsource, fdoc, foptional = _parse_field(fst, field_docs, where)
+                if field_docs and field_docs[0].strip().startswith("@statuses_of"):
+                    if not raw_fields or raw_fields[-1][6] is None:
+                        raise GeneratorError(f"{where}: companion status array must follow a bounded list field")
+                    preceding = raw_fields[-1][1]
+                    cname, ctype, cdoc, ctarget = _parse_statuses_companion(fst, field_docs, where)
+                    if ctarget != preceding:
+                        raise GeneratorError(
+                            f"{where}.{cname}: companion status array must immediately follow its bounded list field "
+                            f"(found @statuses_of {ctarget} after {preceding})"
+                        )
+                    singular = preceding[:-1] if preceding.endswith("s") else preceding
+                    if cname not in (preceding + "_statuses", singular + "_statuses"):
+                        raise GeneratorError(
+                            f"{where}.{cname}: companion status array must be named "
+                            f"'{preceding}_statuses' or '{singular}_statuses'"
+                        )
+                    raw_status_arrays.append((preceding, cname, ctype, cdoc))
+                    field_docs = []
+                    continue
+                field_id, fname, frust_type, fsource, fdoc, foptional, farray = _parse_field(fst, field_docs, where)
                 if not re.match(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", fname):
                     raise GeneratorError(f"{where}.{fname}: field name must be snake_case")
-                raw_fields.append((field_id, fname, frust_type, fsource, fdoc, foptional))
+                raw_fields.append((field_id, fname, frust_type, fsource, fdoc, foptional, farray))
                 field_docs = []
             if not raw_fields:
                 raise GeneratorError(f"{where}: model declares no fields")
@@ -1597,6 +1693,25 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
                     f"{where}: @optional field(s) {', '.join(missing_companions)} must declare a following "
                     "'@status_of <field>' ReadStatus companion field"
                 )
+            array_names = {item[1]: item[6] for item in raw_fields if item[6] is not None}
+            array_companions: dict[str, str] = {}
+            for preceding, cname, ctype, _cdoc in raw_status_arrays:
+                expected_len = array_names.get(preceding)
+                if expected_len is None:
+                    raise GeneratorError(f"{where}.{cname}: companion status array requires a bounded list field '{preceding}'")
+                if ctype != f"[ReadStatus; {expected_len}]":
+                    raise GeneratorError(
+                        f"{where}.{cname}: companion status array must have type [ReadStatus; {expected_len}] (found {ctype})"
+                    )
+                if preceding in array_companions:
+                    raise GeneratorError(f"{where}.{cname}: duplicate companion status array for '{preceding}'")
+                array_companions[preceding] = cname
+            missing_array_companions = sorted(set(array_names) - set(array_companions))
+            if missing_array_companions:
+                raise GeneratorError(
+                    f"{where}: bounded list field(s) {', '.join(missing_array_companions)} must declare a following "
+                    "'@statuses_of <field>' [ReadStatus; N] companion array"
+                )
             ids = [item[0] for item in raw_fields]
             if ids != list(range(len(raw_fields))):
                 raise GeneratorError(
@@ -1605,13 +1720,14 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
             if len({item[1] for item in raw_fields}) != len(raw_fields):
                 raise GeneratorError(f"{where}: duplicate field names")
             fields: list[Field] = []
-            for field_id, fname, frust_type, fsource, fdoc, foptional in raw_fields:
+            for field_id, fname, frust_type, fsource, fdoc, foptional, farray in raw_fields:
                 parts = [part for part in fname.split("_") if part]
                 cs_name = "".join(part[:1].upper() + part[1:] for part in parts)
                 param = cs_name[:1].lower() + cs_name[1:]
                 if param in CSHARP_KEYWORDS:
                     param = "@" + param
-                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc, fsource, foptional))
+                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc, fsource, foptional,
+                                    farray, array_companions.get(fname)))
             models.append(Model(name, module, module, mdoc, tuple(fields)))
             pending_docs, pending_attrs = [], []
             continue
@@ -1669,7 +1785,8 @@ def load_model(model_dir: Path | str) -> ReadModel:
                     f"{model.module}.rs:{model.name}.{f.name}: unknown or unsupported type '{f.type}' "
                     f"(allowed: Rust primitives {', '.join(sorted(primitives))}, declared newtypes, declared enums)"
                 )
-            csharp_type = primitives.get(f.type, f.type)
+            base_csharp_type = primitives.get(f.type, f.type)
+            csharp_type = f"IReadOnlyList<{base_csharp_type}>" if f.array_len is not None else base_csharp_type
             if f.cs_name == record_name:
                 raise GeneratorError(f"{model.name}.{f.name}: C# property '{f.cs_name}' would collide with the enclosing record name '{record_name}'")
             if f.cs_name in RESERVED_FIELD_NAMES:
@@ -1679,7 +1796,10 @@ def load_model(model_dir: Path | str) -> ReadModel:
             seen_cs.add(f.cs_name)
             if f.cs_name == record_name + "Fields":
                 raise GeneratorError(f"{model.name}.{f.name}: C# constant '{f.cs_name}' collides with its generated fields class")
-            resolved_fields.append(Field(f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc, f.source, f.optional))
+            resolved_fields.append(Field(
+                f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc, f.source, f.optional,
+                f.array_len, f.array_status_companion,
+            ))
         resolved_models.append(Model(model.name, model.domain, model.module, model.doc, tuple(resolved_fields)))
 
     # RFC 0002 R25/G11 source metadata validation. Every field carries one
@@ -1718,6 +1838,52 @@ def load_model(model_dir: Path | str) -> ReadModel:
                 f"{model.name}: each model must declare exactly one `status: ReadStatus` field "
                 "with `@source computed(status) identity`"
             )
+        list_fields = [f for f in model.fields if f.array_len is not None]
+        if len(list_fields) > 1:
+            raise GeneratorError(f"{model.name}: at most one bounded fixed-size list field is supported per model")
+        for field in list_fields:
+            if field.array_len is None or field.array_len < 1 or field.array_len > MAX_ROSTER_SLOTS:
+                raise GeneratorError(f"{model.name}.{field.name}: bounded list length outside 1..={MAX_ROSTER_SLOTS}")
+            if field.source.kind != "roster_slot" or field.type != "ObjectId" or field.source.conversion != "handle_u64":
+                raise GeneratorError(
+                    f"{model.name}.{field.name}: bounded list field must use @source roster_slot(<family>) handle_u64 on ObjectId"
+                )
+            if not field.array_status_companion:
+                raise GeneratorError(f"{model.name}.{field.name}: missing per-slot status companion array")
+            # The per-slot status companion is declared in Rust but is not an
+            # independent model field; generated C# exposes it as an explicit
+            # IReadOnlyList<ReadStatus> on the canonical handle and record.
+        if list_fields:
+            # A bounded roster model is a closed, self-describing shape: the
+            # generated canonical convenience methods need stable scalar
+            # metadata (window constants and authoritative count) alongside the
+            # list. Unknown shapes are rejected instead of guessed.
+            slot_first = by_name.get("slot_first")
+            slot_count = by_name.get("slot_count")
+            passenger_count = by_name.get("passenger_count")
+            if (
+                slot_first is None or slot_first.source.kind != "constant" or slot_first.source.arg != "roster_slot_first"
+                or slot_first.type != "u32" or slot_first.array_len is not None
+            ):
+                raise GeneratorError(
+                    f"{model.name}: bounded roster model must declare u32 `slot_first` with `@source constant(roster_slot_first) narrow_u32`"
+                )
+            if (
+                slot_count is None or slot_count.source.kind != "constant" or slot_count.source.arg != "roster_slot_count"
+                or slot_count.type != "u32" or slot_count.array_len is not None
+            ):
+                raise GeneratorError(
+                    f"{model.name}: bounded roster model must declare u32 `slot_count` with `@source constant(roster_slot_count) narrow_u32`"
+                )
+            if (
+                passenger_count is None or passenger_count.source.kind != "reader"
+                or passenger_count.source.arg != str(ROSTER_READER_PROPERTY)
+                or passenger_count.type != "u32" or passenger_count.array_len is not None
+            ):
+                raise GeneratorError(
+                    f"{model.name}: bounded roster model must declare u32 `passenger_count` with "
+                    f"`@source reader({ROSTER_READER_PROPERTY}) narrow_u32`"
+                )
 
     # RFC 0002 R21 central naming map + collision check. Every model must map
     # to exactly one canonical live-handle type and one explicit secondary
@@ -1788,6 +1954,8 @@ def build_schema(full: ReadModel) -> dict:
                 "source_id": f.source.custom_id,
                 "conversion": f.source.conversion,
             }
+            if f.array_len is not None:
+                item["array_len"] = f.array_len
             model_fields.append(item)
             fields_flat.append({"model": m.name, "domain": m.domain, **item})
         models.append({
@@ -1976,6 +2144,28 @@ def _optional_status_doc(field: Field) -> str:
     )
 
 
+def _is_array(field: Field) -> bool:
+    return field.array_len is not None
+
+
+def _array_status_cs_name(field: Field) -> str:
+    assert field.array_status_companion is not None
+    return _pascal(field.array_status_companion)
+
+
+def _array_status_param(field: Field) -> str:
+    assert field.array_status_companion is not None
+    return _lower_camel(field.array_status_companion)
+
+
+def _array_status_doc(field: Field) -> str:
+    return (
+        f"Per-slot read outcomes for bounded list field '{field.name}', in the same fixed window order. "
+        "A slot value is authoritative only when its status is Present; non-Present slots carry the default "
+        "element value and are never treated as a successful read."
+    )
+
+
 def _csharp_record_members(model: Model) -> list[dict]:
     """Returns the DTO constructor/property members in stable order.
 
@@ -1995,6 +2185,13 @@ def _csharp_record_members(model: Model) -> list[dict]:
                 "param_name": _optional_status_param(field), "doc": _optional_status_doc(field),
                 "optional_status": True,
             })
+        elif _is_array(field):
+            members.append({
+                "field": field, "cs_name": _array_status_cs_name(field),
+                "cs_type": "IReadOnlyList<ReadStatus>",
+                "param_name": _array_status_param(field), "doc": _array_status_doc(field),
+                "optional_status": False, "array_status": True,
+            })
     return members
 
 
@@ -2003,8 +2200,12 @@ def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
     canonical = canonical_type_name(model.name)
     record = record_type_name(model.name)
     members = _csharp_record_members(model)
+    has_array = any(_is_array(f) for f in model.fields)
+    record_usings = ["using System;"]
+    if has_array:
+        record_usings += ["using System.Collections.Generic;", "using System.Linq;"]
     lines = [
-        _header(model.module), "#nullable enable", "", "using System;", "",
+        _header(model.module), "#nullable enable", "", *record_usings, "",
         "namespace Oreo.Extensions.Bindings;", "",
     ]
     lines.append(
@@ -2032,7 +2233,13 @@ def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
     lines.append(f"    public bool Equals({record} other) =>")
     for index, member in enumerate(members):
         prefix = "        " if index == 0 else "        && "
-        lines.append(f"{prefix}{member['cs_name']} == other.{member['cs_name']}")
+        is_sequence = _is_array(member["field"]) or member.get("array_status", False)
+        if is_sequence:
+            lines.append(
+                f"{prefix}Enumerable.SequenceEqual({member['cs_name']}, other.{member['cs_name']})"
+            )
+        else:
+            lines.append(f"{prefix}{member['cs_name']} == other.{member['cs_name']}")
     lines[-1] += ";"
     lines.append("")
     lines.append("    /// <inheritdoc />")
@@ -2043,7 +2250,11 @@ def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
     lines.append("    {")
     lines.append("        var hash = new HashCode();")
     for member in members:
-        lines.append(f"        hash.Add({member['cs_name']});")
+        is_sequence = _is_array(member["field"]) or member.get("array_status", False)
+        if is_sequence:
+            lines.append(f"        foreach (var item in {member['cs_name']}) hash.Add(item);")
+        else:
+            lines.append(f"        hash.Add({member['cs_name']});")
     lines.append("        return hash.ToHashCode();")
     lines.append("    }")
     lines.append("")
@@ -2077,9 +2288,13 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
     record = record_type_name(model.name)
     handles = _handle_fields(model)
     handle_names = {field.name for field in handles}
+    list_fields = [f for f in model.fields if _is_array(f)]
+    canonical_usings = ["using System;"]
+    if list_fields:
+        canonical_usings.append("using System.Collections.Generic;")
+    canonical_usings.append("using Oreo.Extensions.Bindings.Generated;")
     lines = [
-        _header(model.module), "#nullable enable", "", "using System;",
-        "using Oreo.Extensions.Bindings.Generated;", "",
+        _header(model.module), "#nullable enable", "", *canonical_usings, "",
         "namespace Oreo.Extensions.Bindings;", "",
         f"/// <summary>Live read-only handle for one {_xml(canonical)}: {_xml(model.doc)}</summary>",
         "/// <remarks>",
@@ -2124,6 +2339,14 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
             )
             lines.append(f"    public ReadStatus {status_name} => ReadState().{status_name};")
             lines.append("")
+        elif _is_array(field):
+            status_name = _array_status_cs_name(field)
+            lines.append(
+                f"    /// <summary>{_xml(_array_status_doc(field))} Live read of the per-slot statuses at the access point; "
+                "check each slot status before treating that element as authoritative.</summary>"
+            )
+            lines.append(f"    public IReadOnlyList<ReadStatus> {status_name} => ReadState().{status_name};")
+            lines.append("")
     lines += [
         f"    /// <summary>Reads a point-in-time <see cref=\"{record}\"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>",
         f"    public {record} ReadState() => ReadModelRuntime.Read{canonical}({', '.join('_' + field.param_name for field in handles)});",
@@ -2131,6 +2354,28 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
         f"    /// <summary>Alias for <see cref=\"ReadState\"/>: returns a point-in-time <see cref=\"{record}\"/> copy frozen at the read time; it does not auto-update.</summary>",
         f"    public {record} ToRecord() => ReadState();",
         "",
+    ]
+    for list_field in list_fields:
+        # Generated canonical convenience methods for a bounded roster list.
+        # They use the same generic port/router descriptors as the snapshot
+        # filler but keep the legacy lazy per-slot read pattern so callers do
+        # not pay for unrelated slots and host failures propagate.
+        if list_field.type != "ObjectId":
+            raise GeneratorError(f"generated canonical roster methods require an ObjectId bounded list on {model.name}")
+        lines += [
+            f"    /// <summary>Reads one bounded roster element by zero-based index from the generated {_xml(canonical)} roster binding. "
+            "Negative indices and indices at or beyond the current authoritative passenger count return false without reading a slot; "
+            "indices inside the count but outside the fixed roster window throw InvalidOperationException. Host read failures propagate as InvalidOperationException and are never reported as an empty roster.</summary>",
+            "    public bool TryGetPassenger(int index, out ObjectId passenger) =>",
+            f"        ReadModelRuntime.TryGet{canonical}Passenger(_subject.Value, index, out passenger);",
+            "",
+            f"    /// <summary>Returns the occupied subject handles of this generated {_xml(canonical)} roster in window order. "
+            "The list is a point-in-time snapshot; slots with a zero subject or a non-Present per-slot status are skipped and host read failures propagate as InvalidOperationException.</summary>",
+            "    public IReadOnlyList<ObjectId> GetPassengers() =>",
+            f"        ReadModelRuntime.Get{canonical}Passengers(_subject.Value);",
+            "",
+        ]
+    lines += [
         "    /// <inheritdoc />",
         f"    public bool Equals({canonical} other) =>",
     ]
@@ -2190,7 +2435,8 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
     map_cell_fields = [(name, _pascal(name)) for name in MAP_CELL_FIELDS]
     constants = [("roster_slot_first", "RosterSlotFirst"), ("roster_slot_count", "RosterSlotCount")]
     lines = [
-        _header("ReadModelProvider"), "#nullable enable", "", "using System;", "using Oreo.Extensions.Bindings;", "",
+        _header("ReadModelProvider"), "#nullable enable", "", "using System;", "using System.Collections.Generic;",
+        "using Oreo.Extensions.Bindings;", "",
         "namespace Oreo.Extensions.Bindings.Generated;", "",
         "/// <summary>Internal typed payload kind carried by a <see cref=\"ValueSlot\"/> (generator/test scaffolding; not public SDK surface).</summary>",
         "internal enum ReadSlotKind : byte",
@@ -2376,6 +2622,8 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    ValueSlot ReadHouseCredits(ReadTarget target);",
         "    /// <summary>Reads a well-known adapter/engine constant.</summary>",
         "    ValueSlot ReadConstant(ReadTarget target, ReadConstantName name);",
+        "    /// <summary>Reads one zero-based element of the bounded subject roster window through the generic roster family.</summary>",
+        "    ValueSlot ReadRosterSlot(ReadTarget target, uint index);",
         "    /// <summary>Reads a registered custom source family value.</summary>",
         "    ValueSlot ReadCustom(ReadTarget target, uint customId, string arg);",
         "}",
@@ -2403,6 +2651,8 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    public Func<ReadTarget, ValueSlot>? OnHouseCredits { get; set; }",
         "    /// <summary>Optional handler for constant reads.</summary>",
         "    public Func<ReadTarget, ReadConstantName, ValueSlot>? OnConstant { get; set; }",
+        "    /// <summary>Optional handler for generic bounded roster slot reads.</summary>",
+        "    public Func<ReadTarget, uint, ValueSlot>? OnRosterSlot { get; set; }",
         "    /// <summary>Optional handler for registered custom source reads.</summary>",
         "    public Func<ReadTarget, uint, string, ValueSlot>? OnCustom { get; set; }",
         "",
@@ -2427,6 +2677,8 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    /// <inheritdoc />",
         "    public ValueSlot ReadConstant(ReadTarget target, ReadConstantName name) => OnConstant is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnConstant(target, name);",
         "    /// <inheritdoc />",
+        "    public ValueSlot ReadRosterSlot(ReadTarget target, uint index) => OnRosterSlot is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnRosterSlot(target, index);",
+        "    /// <inheritdoc />",
         "    public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) => OnCustom is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnCustom(target, customId, arg);",
         "}",
         "",
@@ -2448,6 +2700,86 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
             "",
         ]
     for model in full.models:
+        list_fields = [f for f in model.fields if _is_array(f)]
+        if not list_fields:
+            continue
+        list_field = list_fields[0]
+        count_field = next(f for f in model.fields if f.name == "passenger_count")
+        canonical = canonical_type_name(model.name)
+        capacity = list_field.array_len
+        count_desc = f"ReadModelDescriptors.{model.name}FieldDescriptors[{count_field.id}]"
+        slot_desc = f"ReadModelDescriptors.{model.name}FieldDescriptors[{list_field.id}]"
+        # Generated canonical roster helpers: lazy count-then-slot reads over
+        # the same closed generic port family and descriptors as the snapshot
+        # filler. They preserve the legacy per-call read pattern and failure
+        # propagation without any handwritten slot id arithmetic in the SDK.
+        lines += [
+            f"    // Generated bounded-roster helpers for {canonical}: count then one slot per lookup,",
+            "    // routed through the generic port/descriptor family, never a handwritten field map.",
+            f"    internal static bool TryGet{canonical}Passenger(ulong subject, int index, out ObjectId passenger)",
+            "    {",
+            "        passenger = default;",
+            "        if (index < 0) return false;",
+            "        var target = new ReadTarget(subject: subject);",
+            f"        uint count = Read{canonical}CountOrThrow(target);",
+            "        if ((long)index >= (long)count) return false;",
+            f'        if (index >= {capacity}) throw new InvalidOperationException($"{canonical}.Passenger[{{index}}] exceeds the {capacity}-slot host roster window.");',
+            f"        ulong value = Read{canonical}SlotOrThrow(target, (uint)index);",
+            "        if (value == 0UL) { passenger = default; return false; }",
+            "        passenger = new ObjectId(value);",
+            "        return true;",
+            "    }",
+            "",
+            f"    internal static IReadOnlyList<ObjectId> Get{canonical}Passengers(ulong subject)",
+            "    {",
+            "        var target = new ReadTarget(subject: subject);",
+            f"        uint count = Read{canonical}CountOrThrow(target);",
+            "        if (count == 0U) return Array.Empty<ObjectId>();",
+            f"        int slots = count < {capacity}U ? (int)count : {capacity};",
+            "        var passengers = new List<ObjectId>(slots);",
+            "        for (int index = 0; index < slots; index++)",
+            "        {",
+            f"            uint currentCount = Read{canonical}CountOrThrow(target);",
+            "            if ((long)index >= (long)currentCount) continue;",
+            f"            ulong value = Read{canonical}SlotOrThrow(target, (uint)index);",
+            "            if (value != 0UL) passengers.Add(new ObjectId(value));",
+            "        }",
+            "        return passengers.AsReadOnly();",
+            "    }",
+            "",
+            f"    private static uint Read{canonical}CountOrThrow(ReadTarget target)",
+            "    {",
+            f'        const string operation = "{canonical}.PassengerCount";',
+            "        if (_port is null) throw RosterReadRejected(operation);",
+            "        try",
+            "        {",
+            f"            return ReadSlotReader.ReadU32(ReadModelPortRouter.Read(_port, target, {count_desc}));",
+            "        }",
+            "        catch (ReadSlotException)",
+            "        {",
+            "            throw RosterReadRejected(operation);",
+            "        }",
+            "    }",
+            "",
+            f"    private static ulong Read{canonical}SlotOrThrow(ReadTarget target, uint index)",
+            "    {",
+            f'        string operation = "{canonical}.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";',
+            "        if (_port is null) throw RosterReadRejected(operation);",
+            "        try",
+            "        {",
+            f"            return ReadSlotReader.ReadU64(ReadModelPortRouter.ReadRosterSlot(_port, target, {slot_desc}, index));",
+            "        }",
+            "        catch (ReadSlotException)",
+            "        {",
+            "            throw RosterReadRejected(operation);",
+            "        }",
+            "    }",
+            "",
+            "    private static InvalidOperationException RosterReadRejected(string operation) =>",
+            '        new InvalidOperationException(operation + " failed: the host rejected the read (subject unavailable or property unsupported).");',
+            "",
+        ]
+    for model in full.models:
         canonical = canonical_type_name(model.name)
         record = record_type_name(model.name)
         handles = {field.name for field in _handle_fields(model)}
@@ -2456,10 +2788,16 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
             field = member["field"]
             if member["optional_status"]:
                 ctor_args.append("ReadStatus.HostUnavailable")
+            elif member.get("array_status"):
+                ctor_args.append(
+                    f"ReadModelFillers.FilledStatuses({field.array_len}, ReadStatus.HostUnavailable)"
+                )
             elif field.name in handles:
                 ctor_args.append(field.param_name)
             elif field.type == "ReadStatus" or field.name == "status":
                 ctor_args.append("ReadStatus.HostUnavailable")
+            elif _is_array(field):
+                ctor_args.append(f"new {field.type}[{field.array_len}]")
             else:
                 ctor_args.append("default")
         lines += [
@@ -2816,6 +3154,14 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         "        _ => throw new InvalidOperationException(\"Unknown generic constant: \" + arg + \".\"),",
         "    };",
         "",
+        "    /// <summary>Routes one bounded roster list element through the generic roster-slot port and applies its declared conversion. The descriptor must be a declared roster_slot list field; unknown families are rejected, never guessed.</summary>",
+        "    public static ValueSlot ReadRosterSlot(IReadModelPort port, ReadTarget target, FieldDescriptor field, uint index)",
+        "    {",
+        "        if (field.SourceKind != \"roster_slot\" || field.SourceArg != \"passenger\") return ValueSlot.FromStatus(ReadStatus.InvalidArgument);",
+        "        var raw = port.ReadRosterSlot(target, index);",
+        "        return ApplyConversion(raw, field.Conversion);",
+        "    }",
+        "",
         "    private static ValueSlot ApplyConversion(ValueSlot raw, string conversion)",
         "    {",
         "        if (raw.Status != ReadStatus.Present)",
@@ -2909,6 +3255,14 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         "/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist. Required field failures take the all-or-nothing fallback; optional field failures are recorded in the field's companion ReadStatus with a default value and do not fail the snapshot.</summary>",
         "internal static class ReadModelFillers",
         "{",
+        "    /// <summary>Builds a fixed-size per-slot status array filled with one outcome; used by unavailable records and failed required-field fallbacks.</summary>",
+        "    internal static ReadStatus[] FilledStatuses(int count, ReadStatus status)",
+        "    {",
+        "        var statuses = new ReadStatus[count];",
+        "        Array.Fill(statuses, status);",
+        "        return statuses;",
+        "    }",
+        "",
     ]
     for index, model in enumerate(full.models):
         canonical = canonical_type_name(model.name)
@@ -2922,6 +3276,40 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         lines.append("        {")
         for field in model.fields:
             if field.type == "ReadStatus":
+                continue
+            if _is_array(field):
+                length = field.array_len
+                status_param = _array_status_param(field)
+                descriptor = f"ReadModelDescriptors.{model.name}FieldDescriptors[{field.id}]"
+                lines += [
+                    f"            var {field.param_name} = new {field.type}[{length}];",
+                    f"            var {status_param} = new ReadStatus[{length}];",
+                    "            uint rosterReadLimit = passengerCount;",
+                    "            if (slotCount < rosterReadLimit) rosterReadLimit = slotCount;",
+                    f"            if (rosterReadLimit > {length}U) rosterReadLimit = {length}U;",
+                    f"            for (uint rosterIndex = 0U; rosterIndex < {length}U; rosterIndex++)",
+                    "            {",
+                    "                if (rosterIndex >= rosterReadLimit)",
+                    "                {",
+                    f"                    {field.param_name}[rosterIndex] = default;",
+                    f"                    {status_param}[rosterIndex] = ReadStatus.Missing;",
+                    "                    continue;",
+                    "                }",
+                    f"                var rosterSlot = ReadModelPortRouter.ReadRosterSlot(port, target, {descriptor}, rosterIndex);",
+                    f"                {field.param_name}[rosterIndex] = default;",
+                    f"                {status_param}[rosterIndex] = rosterSlot.Status;",
+                    "                if (rosterSlot.Status != ReadStatus.Present) continue;",
+                    "                try",
+                    "                {",
+                    f"                    {field.param_name}[rosterIndex] = new ObjectId(ReadSlotReader.ReadU64(rosterSlot));",
+                    f"                    {status_param}[rosterIndex] = ReadStatus.Present;",
+                    "                }",
+                    "                catch (ReadSlotException rosterFailure)",
+                    "                {",
+                    f"                    {status_param}[rosterIndex] = rosterFailure.Status;",
+                    "                }",
+                    "            }",
+                ]
                 continue
             read_call = _cs_read_call(field, full, model)
             if field.optional:
@@ -2958,6 +3346,12 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         for member in _csharp_record_members(model):
             if member["optional_status"]:
                 ctor_fail.append("failure.Status")
+            elif member.get("array_status"):
+                ctor_fail.append(
+                    f"ReadModelFillers.FilledStatuses({member['field'].array_len}, failure.Status)"
+                )
+            elif _is_array(member["field"]):
+                ctor_fail.append(f"new {member['field'].type}[{member['field'].array_len}]")
             else:
                 ctor_fail.append(_cs_fallback_expr(member["field"], handle_names))
         lines.append(f"            return new {record}({', '.join(ctor_fail)});")
@@ -3157,15 +3551,24 @@ def emit_contract_stubs(full: ReadModel, schema: dict, operations: OperationMode
                 f"    public ReadStatus {_optional_status_cs_name(field)} {{ get; set; }} = ReadStatus.Present;",
                 "",
             ]
-        if optional_fields:
+        array_fields = [field for field in model.fields if _is_array(field)]
+        for field in array_fields:
             lines += [
-                "    /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>",
+                f"    /// <summary>{_xml(_array_status_doc(field))}</summary>",
+                f"    public IReadOnlyList<ReadStatus> {_array_status_cs_name(field)} {{ get; set; }} = Array.Empty<ReadStatus>();",
+                "",
+            ]
+        if optional_fields or array_fields:
+            lines += [
+                "    /// <summary>Clears every declared field slot and restores every companion status (optional scalar or bounded-list per-slot) to its empty default.</summary>",
                 "    public void Reset()",
                 "    {",
                 "        Array.Clear(_values, 0, _values.Length);",
             ]
             for field in optional_fields:
                 lines.append(f"        {_optional_status_cs_name(field)} = ReadStatus.Present;")
+            for field in array_fields:
+                lines.append(f"        {_array_status_cs_name(field)} = Array.Empty<ReadStatus>();")
             lines += ["    }", ""]
         else:
             lines += [
@@ -4278,6 +4681,8 @@ def _rust_source_expr(source: FieldSource) -> str:
     if source.kind == "constant":
         variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
         return f"SourceSpec::constant(ConstantName::{variant}, Conversion::{conv})"
+    if source.kind == "roster_slot":
+        return f'SourceSpec::roster_slot("{source.arg}", Conversion::{conv})'
     if source.kind == "custom":
         return f'SourceSpec::custom({source.custom_id}, "{source.arg}", Conversion::{conv})'
     if source.kind == "deferred":
@@ -4441,6 +4846,27 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
         for field in model.fields:
             if field.type == "ReadStatus":
                 continue
+            if _is_array(field):
+                length = field.array_len
+                companion = field.array_status_companion
+                descriptor = f"{_rust_source_table_name(model)}[{field.id}].source"
+                lines += [
+                    f"    let mut {field.name} = [{field.type}(0); {length}];",
+                    f"    let mut {companion} = [ReadStatus::Missing; {length}];",
+                    f"    let roster_limit = passenger_count.min(slot_count).min({length}u32);",
+                    "    for roster_index in 0..roster_limit as usize {",
+                    f"        let roster_slot = adapter.read_roster_slot(&target, &{descriptor}, roster_index as u32);",
+                    "        if roster_slot.status != ReadStatus::Present {",
+                    f"            {companion}[roster_index] = roster_slot.status;",
+                    "            continue;",
+                    "        }",
+                    "        match roster_slot.to_u64() {",
+                    f"            Ok(value) => {{ {field.name}[roster_index] = {field.type}(value); {companion}[roster_index] = ReadStatus::Present; }}",
+                    f"            Err(status) => {companion}[roster_index] = status,",
+                    "        }",
+                    "    }",
+                ]
+                continue
             read_expr = _rust_read_expr(field, full, model)
             if field.optional:
                 newtype_names = {nt.name for nt in full.newtypes}
@@ -4475,15 +4901,21 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
                 lines.append(f"        {field.name},")
                 if field.optional:
                     lines.append(f"        {field.name}_status,")
+                if field.array_status_companion:
+                    lines.append(f"        {field.array_status_companion},")
         lines += ["    })", "}", ""]
         lines += [
             f"fn fallback_{stem}(target: ReadTarget, status: ReadStatus) -> {record} {{",
             f"    {record} {{",
         ]
         for field in model.fields:
-            lines.append(f"        {field.name}: {_rust_fallback_expr(field, full, handle_names)},")
-            if field.optional:
-                lines.append(f"        {field.name}_status: status,")
+            if _is_array(field):
+                lines.append(f"        {field.name}: [{field.type}(0); {field.array_len}],")
+                lines.append(f"        {field.array_status_companion}: [status; {field.array_len}],")
+            else:
+                lines.append(f"        {field.name}: {_rust_fallback_expr(field, full, handle_names)},")
+                if field.optional:
+                    lines.append(f"        {field.name}_status: status,")
         lines += ["    }", "}", ""]
         handle_params = ", ".join(f"{field.name}: {field.type}" for field in handles)
         lines += [

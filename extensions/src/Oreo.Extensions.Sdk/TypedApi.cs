@@ -599,11 +599,11 @@ public readonly struct Techno : IEquatable<Techno>
 
     /// <summary>
     /// Reads one loaded passenger or garrison occupant of this object by roster
-    /// index through the generic read-only host roster slots
-    /// (<see cref="OreoProperty.PassengerSlotFirst"/> +
-    /// <paramref name="index"/>). Slots follow the same authoritative state as
-    /// <see cref="PassengerCount"/>: cargo passengers first in CargoClass list
-    /// order, then a building's garrison occupants in their vector order.
+    /// index. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.PassengerRoster</c> roster binding, whose
+    /// bounded list source family resolves the host roster window generically
+    /// (cargo passengers first in CargoClass list order, then a building's
+    /// garrison occupants in their vector order).
     /// </summary>
     /// <param name="index">
     /// Zero-based roster index. Negative indices, and indices at or beyond
@@ -622,35 +622,33 @@ public readonly struct Techno : IEquatable<Techno>
     /// </returns>
     /// <remarks>
     /// <para>
-    /// The host exposes at most
-    /// <see cref="OreoProperty.PassengerSlotCount"/> (128) roster slots. An
-    /// index inside <see cref="PassengerCount"/> but outside that window is
-    /// not addressable and throws <see cref="InvalidOperationException"/>.
+    /// The generated roster model exposes a bounded fixed-size list of 128
+    /// slots (the native host roster window). An index inside
+    /// <see cref="PassengerCount"/> but outside that window is not addressable
+    /// and throws <see cref="InvalidOperationException"/>.
     /// </para>
     /// <para>
     /// Host read failures are not reported as an empty roster. An older host
-    /// without the roster properties, a refused read, or any other non-OK host
-    /// status for a slot throws <see cref="InvalidOperationException"/> from
-    /// the underlying host read, like other typed reads. Pending queued
-    /// commands are never overlaid on the read.
+    /// without the roster slots, a refused read, or any other failed slot or
+    /// count read throws <see cref="InvalidOperationException"/> from the
+    /// generated binding, like other typed reads. Pending queued commands are
+    /// never overlaid on the read.
     /// </para>
     /// </remarks>
     public bool TryGetPassenger(int index, out Techno passenger)
     {
         passenger = default;
+        // Preserve the legacy negative-index short circuit (no context or host
+        // access) and the unbound/default-Techno failure before forwarding.
         if (index < 0) return false;
-        long count = PassengerCount;
-        if (index >= count) return false;
-        if (index >= OreoProperty.PassengerSlotCount)
-            throw new InvalidOperationException(
-                $"Techno.Passenger[{index}] exceeds the {OreoProperty.PassengerSlotCount}-slot host roster window.");
-        long subject = Get(OreoProperty.PassengerSlotFirst + index, $"Techno.Passenger[{index}]");
-        if (subject == 0)
+        _ = Context;
+        var roster = new Bindings.PassengerRoster(new Bindings.ObjectId(Subject));
+        if (!roster.TryGetPassenger(index, out Bindings.ObjectId subject))
         {
             passenger = default;
             return false;
         }
-        passenger = new Techno(Context, unchecked((ulong)subject));
+        passenger = new Techno(Context, subject.Value);
         return true;
     }
 
@@ -658,14 +656,15 @@ public readonly struct Techno : IEquatable<Techno>
     /// Enumerates this object's loaded passengers and garrison occupants as
     /// bound <see cref="Techno"/> handles in roster order: cargo passengers
     /// first in CargoClass list order, then building garrison occupants in
-    /// vector order. The snapshot matches <see cref="PassengerCount"/> capped
-    /// at the <see cref="OreoProperty.PassengerSlotCount"/> (128) slots the
-    /// generic host roster exposes.
+    /// vector order. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.PassengerRoster</c> binding; the snapshot
+    /// is capped at the generated bounded roster list's 128 slots.
     /// </summary>
     /// <returns>
     /// A snapshot list of passengers bound to the same
     /// <see cref="ExtensionContext"/>; empty when <see cref="PassengerCount"/>
-    /// is zero. Slots that report no subject are skipped.
+    /// is zero. Slots that report no subject or a non-Present per-slot status
+    /// are skipped.
     /// </returns>
     /// <exception cref="InvalidOperationException">
     /// The host rejected the <see cref="PassengerCount"/> read or a roster
@@ -675,15 +674,14 @@ public readonly struct Techno : IEquatable<Techno>
     /// </exception>
     public IReadOnlyList<Techno> GetPassengers()
     {
-        long count = PassengerCount;
-        if (count <= 0) return Array.Empty<Techno>();
-        int slots = count < OreoProperty.PassengerSlotCount ? (int)count : OreoProperty.PassengerSlotCount;
-        var passengers = new List<Techno>(slots);
-        for (int index = 0; index < slots; index++)
-        {
-            if (TryGetPassenger(index, out Techno passenger))
-                passengers.Add(passenger);
-        }
+        // Preserve the legacy unbound/default-Techno failure before forwarding.
+        _ = Context;
+        var roster = new Bindings.PassengerRoster(new Bindings.ObjectId(Subject));
+        IReadOnlyList<Bindings.ObjectId> subjects = roster.GetPassengers();
+        if (subjects.Count == 0) return Array.Empty<Techno>();
+        var passengers = new List<Techno>(subjects.Count);
+        for (int index = 0; index < subjects.Count; index++)
+            passengers.Add(new Techno(Context, subjects[index].Value));
         return passengers.AsReadOnly();
     }
 

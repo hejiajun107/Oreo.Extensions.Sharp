@@ -57,6 +57,16 @@ pub static TRANSPORT_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("TransportSnapshot", "status", 6, SourceSpec::computed("status")),
 ];
 
+/// Source descriptors for every field of `PassengerRosterSnapshot` in stable field-id order.
+pub static PASSENGER_ROSTER_FIELD_SOURCES: &[FieldSource] = &[
+    FieldSource::new("PassengerRosterSnapshot", "subject", 0, SourceSpec::target("subject")),
+    FieldSource::new("PassengerRosterSnapshot", "slot_first", 1, SourceSpec::constant(ConstantName::RosterSlotFirst, Conversion::NarrowU32)),
+    FieldSource::new("PassengerRosterSnapshot", "slot_count", 2, SourceSpec::constant(ConstantName::RosterSlotCount, Conversion::NarrowU32)),
+    FieldSource::new("PassengerRosterSnapshot", "passenger_count", 3, SourceSpec::reader(19, Conversion::NarrowU32)),
+    FieldSource::new("PassengerRosterSnapshot", "passenger_subjects", 4, SourceSpec::roster_slot("passenger", Conversion::HandleU64)),
+    FieldSource::new("PassengerRosterSnapshot", "status", 5, SourceSpec::computed("status")),
+];
+
 /// Source descriptors for every field of `ObjectTypeSnapshot` in stable field-id order.
 pub static OBJECT_TYPE_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("ObjectTypeSnapshot", "type_name_hash", 0, SourceSpec::target("type_name_hash")),
@@ -220,6 +230,7 @@ pub static CONFIG_SECTION_FIELD_SOURCES: &[FieldSource] = &[
 pub static MODEL_SOURCES: &[ModelSource] = &[
     ModelSource { model: "TechnoSnapshot", fields: TECHNO_FIELD_SOURCES },
     ModelSource { model: "TransportSnapshot", fields: TRANSPORT_FIELD_SOURCES },
+    ModelSource { model: "PassengerRosterSnapshot", fields: PASSENGER_ROSTER_FIELD_SOURCES },
     ModelSource { model: "ObjectTypeSnapshot", fields: OBJECT_TYPE_FIELD_SOURCES },
     ModelSource { model: "ArtSnapshot", fields: ART_FIELD_SOURCES },
     ModelSource { model: "HouseSnapshot", fields: HOUSE_FIELD_SOURCES },

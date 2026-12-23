@@ -49,6 +49,8 @@ pub enum SourceKind {
     HouseCredits,
     /// A well-known adapter/engine roster constant.
     Constant,
+    /// One bounded index of a caller-provided subject roster window.
+    RosterSlot,
     /// A registered adapter-local custom source function.
     Custom,
     /// A field with no exported generic engine read path in this wave.
@@ -72,6 +74,7 @@ impl SourceKind {
             Self::ArtPresence => "art_presence",
             Self::HouseCredits => "house_credits",
             Self::Constant => "constant",
+            Self::RosterSlot => "roster_slot",
             Self::Custom => "custom",
             Self::Deferred => "deferred",
             Self::Computed => "computed",
@@ -559,6 +562,8 @@ pub enum SourceArg {
     ArtField(ArtField),
     /// Adapter/engine roster constant name.
     ConstantName(ConstantName),
+    /// Closed roster family name (currently only the passenger roster).
+    RosterFamily(&'static str),
     /// Registered custom source id and name.
     CustomName {
         /// Stable adapter custom-source id (FNV-1a 32-bit of the name).
@@ -637,6 +642,12 @@ impl SourceSpec {
     /// A well-known adapter/engine constant read.
     pub const fn constant(name: ConstantName, conversion: Conversion) -> Self {
         Self { kind: SourceKind::Constant, arg: SourceArg::ConstantName(name), conversion }
+    }
+
+    /// A bounded roster element family. Generated list fillers loop the
+    /// requested fixed array length through [`Adapter::read_roster_slot`].
+    pub const fn roster_slot(family: &'static str, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::RosterSlot, arg: SourceArg::RosterFamily(family), conversion }
     }
 
     /// A registered adapter-local custom source function.
@@ -896,6 +907,13 @@ pub trait EngineReadPort {
     fn read_house_credits(&self, target: ReadTarget) -> ValueSlot;
     /// Reads a well-known adapter/engine constant.
     fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot;
+    /// Reads one zero-based element of the adapter's bounded subject roster
+    /// window. `index` is relative to the roster window start; the real port
+    /// maps it onto the public engine roster semantics. Ports without a
+    /// roster implementation honestly report `Unsupported`.
+    fn read_roster_slot(&self, _target: ReadTarget, _index: u32) -> ValueSlot {
+        ValueSlot::unsupported()
+    }
     /// Reads a registered custom source family value for the target.
     fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot;
 }
@@ -922,6 +940,8 @@ pub trait CustomSourceContext {
     fn read_house_credits(&self, target: ReadTarget) -> ValueSlot;
     /// Generic constant read.
     fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot;
+    /// Generic bounded roster element read.
+    fn read_roster_slot(&self, target: ReadTarget, index: u32) -> ValueSlot;
     /// Generic custom-source read (allows a custom handler to compose another).
     fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot;
 }
@@ -1051,12 +1071,27 @@ impl<'a> Adapter<'a> {
             (SourceKind::ArtPresence, SourceArg::ArtField(field)) => self.port.read_art_presence(*target, field),
             (SourceKind::HouseCredits, SourceArg::None) => self.port.read_house_credits(*target),
             (SourceKind::Constant, SourceArg::ConstantName(name)) => self.port.read_constant(*target, name),
+            (SourceKind::RosterSlot, _) => return ValueSlot::invalid_argument(),
             (SourceKind::Custom, SourceArg::CustomName { id, name }) => self.read_custom_source(*target, id, name),
             (SourceKind::Deferred, _) => return ValueSlot::unsupported(),
             (SourceKind::Computed, _) => return ValueSlot::unsupported(),
             _ => return ValueSlot::invalid_argument(),
         };
         apply_conversion(raw, source.conversion)
+    }
+
+    /// Reads one element of a bounded roster list source through the engine
+    /// port and applies the declared element conversion. Scalar
+    /// [`Adapter::read_slot`] intentionally rejects roster list descriptors;
+    /// generated list fillers call this generic family once per fixed slot.
+    pub fn read_roster_slot(&self, target: &ReadTarget, source: &SourceSpec, index: u32) -> ValueSlot {
+        match (source.kind, source.arg) {
+            (SourceKind::RosterSlot, SourceArg::RosterFamily(_)) => {
+                let raw = self.port.read_roster_slot(*target, index);
+                apply_conversion(raw, source.conversion)
+            }
+            _ => ValueSlot::invalid_argument(),
+        }
     }
 
     fn read_custom_source(&self, target: ReadTarget, id: u32, arg: &str) -> ValueSlot {
@@ -1106,6 +1141,10 @@ impl CustomSourceContext for Adapter<'_> {
 
     fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot {
         self.port.read_constant(target, name)
+    }
+
+    fn read_roster_slot(&self, target: ReadTarget, index: u32) -> ValueSlot {
+        self.port.read_roster_slot(target, index)
     }
 
     fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot {
@@ -1202,10 +1241,11 @@ mod tests {
     use super::*;
     use crate::generated::snapshots::{
         collect_anim, collect_art, collect_config_section, collect_house, collect_map_cell,
-        collect_object_type, collect_projectile, collect_super_weapon, collect_techno,
-        collect_techno_batch, collect_transport, collect_warhead, collect_weapon, fill_techno,
+        collect_object_type, collect_passenger_roster, collect_projectile, collect_super_weapon,
+        collect_techno, collect_techno_batch, collect_transport, collect_warhead, collect_weapon,
+        fill_techno,
     };
-    use crate::generated::source_table::MODEL_SOURCES;
+    use crate::generated::source_table::{MODEL_SOURCES, PASSENGER_ROSTER_FIELD_SOURCES};
     use crate::ObjectId;
     use std::cell::RefCell;
     use std::collections::HashMap;
@@ -1222,6 +1262,7 @@ mod tests {
         Art { type_hash: u64, field: ArtField },
         Credits { house_id: u64 },
         Constant { subject: u64, name: ConstantName },
+        RosterSlot { subject: u64, index: u32 },
         Custom { subject: u64, id: u32 },
     }
 
@@ -1237,6 +1278,7 @@ mod tests {
         art: HashMap<ArtField, ValueSlot>,
         credits: ValueSlot,
         constants: HashMap<ConstantName, ValueSlot>,
+        roster: HashMap<u32, ValueSlot>,
         custom: HashMap<u32, ValueSlot>,
         fallback: Option<ReadStatus>,
     }
@@ -1255,6 +1297,7 @@ mod tests {
                 art: HashMap::new(),
                 credits: ValueSlot::missing(),
                 constants: HashMap::new(),
+                roster: HashMap::new(),
                 custom: HashMap::new(),
                 fallback: None,
             }
@@ -1309,6 +1352,11 @@ mod tests {
 
         fn constant(mut self, name: ConstantName, slot: ValueSlot) -> Self {
             self.constants.insert(name, slot);
+            self
+        }
+
+        fn roster_slot(mut self, index: u32, slot: ValueSlot) -> Self {
+            self.roster.insert(index, slot);
             self
         }
 
@@ -1429,6 +1477,15 @@ mod tests {
                 .copied()
                 .or_else(|| self.fallback.map(ValueSlot::status))
                 .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_roster_slot(&self, target: ReadTarget, index: u32) -> ValueSlot {
+            self.calls.borrow_mut().push(PortCall::RosterSlot { subject: target.subject, index });
+            self.roster
+                .get(&index)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(|| ValueSlot::gone())
         }
 
         fn read_custom(&self, target: ReadTarget, custom_id: u32, _arg: &str) -> ValueSlot {
@@ -1649,6 +1706,105 @@ mod tests {
         assert_eq!(collect_super_weapon(&adapter, ObjectId(7)).status, ReadStatus::Unsupported);
         assert_eq!(collect_config_section(&adapter, 0x88).status, ReadStatus::Unsupported);
         assert!(port.take_calls().is_empty(), "deferred fields never reach the engine port");
+    }
+
+    #[test]
+    fn bounded_roster_list_reads_only_occupied_prefix_and_records_per_slot_statuses() {
+        let port = MockPort::new()
+            .reader(19, ValueSlot::i64(4))
+            .constant(ConstantName::RosterSlotFirst, ValueSlot::i64(300))
+            .constant(ConstantName::RosterSlotCount, ValueSlot::i64(128))
+            .roster_slot(0, ValueSlot::u64(501))
+            .roster_slot(1, ValueSlot::u64(0))
+            .roster_slot(2, ValueSlot::i64(701))
+            .roster_slot(3, ValueSlot::u64(702));
+        let adapter = Adapter::new(&port);
+        let roster = collect_passenger_roster(&adapter, ObjectId(9001));
+        assert_eq!(roster.status, ReadStatus::Present);
+        assert_eq!(roster.subject, ObjectId(9001));
+        assert_eq!((roster.slot_first, roster.slot_count, roster.passenger_count), (300, 128, 4));
+        assert_eq!(roster.passenger_subjects.len(), 128, "one bounded list, not 128 scalar fields");
+        assert_eq!(roster.passenger_subject_statuses.len(), 128);
+        assert_eq!(
+            &roster.passenger_subjects[..5],
+            &[ObjectId(501), ObjectId(0), ObjectId(701), ObjectId(702), ObjectId(0)]
+        );
+        assert_eq!(
+            &roster.passenger_subject_statuses[..5],
+            &[ReadStatus::Present, ReadStatus::Present, ReadStatus::Present, ReadStatus::Present, ReadStatus::Missing]
+        );
+        assert!(roster.passenger_subject_statuses[5..].iter().all(|status| *status == ReadStatus::Missing));
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 7, "subject target is synthesized; 2 constants + count + 4 occupied slots");
+        let roster_calls: Vec<u32> = calls
+            .iter()
+            .filter_map(|call| match call {
+                PortCall::RosterSlot { subject: 9001, index } => Some(*index),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(roster_calls, vec![0, 1, 2, 3], "slots at/after passenger_count are never read from the host");
+    }
+
+    #[test]
+    fn bounded_roster_slot_failures_are_explicit_and_fallback_keeps_fixed_shape() {
+        let port = MockPort::new()
+            .reader(19, ValueSlot::i64(2))
+            .constant(ConstantName::RosterSlotFirst, ValueSlot::i64(300))
+            .constant(ConstantName::RosterSlotCount, ValueSlot::i64(128))
+            .roster_slot(0, ValueSlot::u64(501))
+            .roster_slot(1, ValueSlot::status(ReadStatus::AccessRefused));
+        let adapter = Adapter::new(&port);
+        let roster = collect_passenger_roster(&adapter, ObjectId(7));
+        assert_eq!(roster.status, ReadStatus::Present, "scalar metadata succeeded; the slot failure is explicit per slot");
+        assert_eq!(roster.passenger_subjects[0], ObjectId(501));
+        assert_eq!(roster.passenger_subject_statuses[0], ReadStatus::Present);
+        assert_eq!(roster.passenger_subjects[1], ObjectId(0));
+        assert_eq!(roster.passenger_subject_statuses[1], ReadStatus::AccessRefused);
+        assert_eq!(roster.passenger_subject_statuses[2], ReadStatus::Missing);
+        port.clear_calls();
+
+        // Negative signed subjects are rejected by handle_u64 conversion and
+        // never become a Present handle.
+        let negative = MockPort::new()
+            .reader(19, ValueSlot::i64(1))
+            .constant(ConstantName::RosterSlotFirst, ValueSlot::i64(300))
+            .constant(ConstantName::RosterSlotCount, ValueSlot::i64(128))
+            .roster_slot(0, ValueSlot::i64(-5));
+        let negative_adapter = Adapter::new(&negative);
+        let rejected = collect_passenger_roster(&negative_adapter, ObjectId(8));
+        assert_eq!(rejected.status, ReadStatus::Present);
+        assert_eq!(rejected.passenger_subjects[0], ObjectId(0));
+        assert_eq!(rejected.passenger_subject_statuses[0], ReadStatus::InvalidArgument);
+
+        // A failed required scalar read keeps the fixed array shape and marks
+        // every per-slot status with the aggregate failure.
+        let failed = MockPort::with_fallback(ReadStatus::HostUnavailable);
+        let failed_adapter = Adapter::new(&failed);
+        let fallback = collect_passenger_roster(&failed_adapter, ObjectId(9));
+        assert_eq!(fallback.status, ReadStatus::HostUnavailable);
+        assert_eq!(fallback.subject, ObjectId(9));
+        assert_eq!(fallback.passenger_subjects.len(), 128);
+        assert_eq!(fallback.passenger_subject_statuses, [ReadStatus::HostUnavailable; 128]);
+    }
+
+    #[test]
+    fn roster_slot_source_is_only_routed_through_the_list_family() {
+        let port = MockPort::new().roster_slot(0, ValueSlot::u64(501));
+        let adapter = Adapter::new(&port);
+        let source = &PASSENGER_ROSTER_FIELD_SOURCES[4].source;
+        assert_eq!(source.kind, SourceKind::RosterSlot);
+        assert_eq!(source.arg, SourceArg::RosterFamily("passenger"));
+        assert_eq!(adapter.read_slot(&ReadTarget::subject(1), source), ValueSlot::invalid_argument());
+        assert!(port.take_calls().is_empty(), "scalar read_slot never maps a bounded list field");
+        assert_eq!(
+            adapter.read_roster_slot(&ReadTarget::subject(1), source, 0),
+            ValueSlot::u64(501)
+        );
+        assert_eq!(port.take_calls(), vec![PortCall::RosterSlot { subject: 1, index: 0 }]);
+        let scalar = &crate::generated::source_table::TRANSPORT_FIELD_SOURCES[0].source;
+        assert_eq!(adapter.read_roster_slot(&ReadTarget::subject(1), scalar, 0), ValueSlot::invalid_argument());
+        assert_eq!(port.take_calls().len(), 1, "non-roster descriptors are rejected without a port call");
     }
 
     fn present_weapon_port() -> MockPort {
@@ -2152,8 +2308,8 @@ mod tests {
                 *counts.entry(field.source.kind).or_insert(0usize) += 1;
             }
         }
-        assert_eq!(MODEL_SOURCES.len(), 12);
-        assert_eq!(total, 160);
+        assert_eq!(MODEL_SOURCES.len(), 13);
+        assert_eq!(total, 166);
         let optional: Vec<(&str, &str)> = MODEL_SOURCES
             .iter()
             .flat_map(|model| model.fields.iter())
@@ -2172,7 +2328,7 @@ mod tests {
             "the four real-port-optional Techno fields plus the explicitly deferred projectile owner are optional"
         );
         assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(4));
-        assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(35));
+        assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(36));
         assert_eq!(counts.get(&SourceKind::TypeField).copied(), Some(10));
         assert_eq!(counts.get(&SourceKind::WeaponField).copied(), Some(12));
         assert_eq!(counts.get(&SourceKind::WarheadField).copied(), Some(12));
@@ -2181,8 +2337,9 @@ mod tests {
         assert_eq!(counts.get(&SourceKind::MapCellField).copied(), Some(21));
         assert_eq!(counts.get(&SourceKind::ArtPresence).copied(), Some(6));
         assert_eq!(counts.get(&SourceKind::HouseCredits).copied(), Some(1));
-        assert_eq!(counts.get(&SourceKind::Constant).copied(), Some(2));
-        assert_eq!(counts.get(&SourceKind::Target).copied(), Some(13));
-        assert_eq!(counts.get(&SourceKind::Computed).copied(), Some(12));
+        assert_eq!(counts.get(&SourceKind::Constant).copied(), Some(4));
+        assert_eq!(counts.get(&SourceKind::RosterSlot).copied(), Some(1));
+        assert_eq!(counts.get(&SourceKind::Target).copied(), Some(14));
+        assert_eq!(counts.get(&SourceKind::Computed).copied(), Some(13));
     }
 }

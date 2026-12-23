@@ -6,6 +6,7 @@
 use crate::generated::source_table::{
     TECHNO_FIELD_SOURCES,
     TRANSPORT_FIELD_SOURCES,
+    PASSENGER_ROSTER_FIELD_SOURCES,
     OBJECT_TYPE_FIELD_SOURCES,
     ART_FIELD_SOURCES,
     HOUSE_FIELD_SOURCES,
@@ -18,7 +19,7 @@ use crate::generated::source_table::{
     CONFIG_SECTION_FIELD_SOURCES,
 };
 use crate::provider::{Adapter, ReadTarget};
-use crate::{HouseId, ObjectId, TechnoSnapshot, TransportSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, WarheadSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
+use crate::{HouseId, ObjectId, TechnoSnapshot, TransportSnapshot, PassengerRosterSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, WarheadSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
 
 /// Fills one `TechnoSnapshot` from the generic source router. A failed required field keeps handle
 /// identity, defaults the remaining values and reports that failure as the aggregate status.
@@ -224,6 +225,71 @@ pub fn collect_transport(adapter: &Adapter<'_>, subject: ObjectId) -> TransportS
 /// Batch-collects `TransportSnapshot` values for many handles through one generated batch call.
 pub fn collect_transport_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -> Vec<TransportSnapshot> {
     handles.iter().map(|subject| collect_transport(adapter, *subject)).collect()
+}
+
+
+/// Fills one `PassengerRosterSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
+pub fn fill_passenger_roster(adapter: &Adapter<'_>, target: ReadTarget) -> PassengerRosterSnapshot {
+    match decode_passenger_roster(adapter, target) {
+        Ok(snapshot) => snapshot,
+        Err(status) => fallback_passenger_roster(target, status),
+    }
+}
+
+fn decode_passenger_roster(adapter: &Adapter<'_>, target: ReadTarget) -> Result<PassengerRosterSnapshot, ReadStatus> {
+    let subject = ObjectId(adapter.read_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[0].source).to_u64()?);
+    let slot_first = adapter.read_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[1].source).to_u32()?;
+    let slot_count = adapter.read_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[2].source).to_u32()?;
+    let passenger_count = adapter.read_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[3].source).to_u32()?;
+    let mut passenger_subjects = [ObjectId(0); 128];
+    let mut passenger_subject_statuses = [ReadStatus::Missing; 128];
+    let roster_limit = passenger_count.min(slot_count).min(128u32);
+    for roster_index in 0..roster_limit as usize {
+        let roster_slot = adapter.read_roster_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[4].source, roster_index as u32);
+        if roster_slot.status != ReadStatus::Present {
+            passenger_subject_statuses[roster_index] = roster_slot.status;
+            continue;
+        }
+        match roster_slot.to_u64() {
+            Ok(value) => { passenger_subjects[roster_index] = ObjectId(value); passenger_subject_statuses[roster_index] = ReadStatus::Present; }
+            Err(status) => passenger_subject_statuses[roster_index] = status,
+        }
+    }
+    Ok(PassengerRosterSnapshot {
+        subject,
+        slot_first,
+        slot_count,
+        passenger_count,
+        passenger_subjects,
+        passenger_subject_statuses,
+        status: ReadStatus::Present,
+    })
+}
+
+fn fallback_passenger_roster(target: ReadTarget, status: ReadStatus) -> PassengerRosterSnapshot {
+    PassengerRosterSnapshot {
+        subject: ObjectId(target.subject),
+        slot_first: 0,
+        slot_count: 0,
+        passenger_count: 0,
+        passenger_subjects: [ObjectId(0); 128],
+        passenger_subject_statuses: [status; 128],
+        status: status,
+    }
+}
+
+/// Collects one `PassengerRosterSnapshot` for the given stable handle(s) in a single adapter call.
+pub fn collect_passenger_roster(adapter: &Adapter<'_>, subject: ObjectId) -> PassengerRosterSnapshot {
+    fill_passenger_roster(adapter, ReadTarget::subject(subject.0))
+}
+
+/// Batch-collects `PassengerRosterSnapshot` values for many handles through one generated batch call.
+pub fn collect_passenger_roster_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -> Vec<PassengerRosterSnapshot> {
+    handles.iter().map(|subject| collect_passenger_roster(adapter, *subject)).collect()
 }
 
 

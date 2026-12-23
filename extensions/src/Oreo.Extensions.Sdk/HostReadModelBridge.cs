@@ -88,6 +88,28 @@ internal sealed class HostReadModelPort : IReadModelPort
     public ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field) =>
         ValueSlot.FromStatus(ReadStatus.Unsupported);
 
+    /// <summary>The current Host API exposes weapon fields through the typed
+    /// rules channel only; this bridge has no closed weapon-field Host read
+    /// yet, so it reports Unsupported rather than fabricating a value.</summary>
+    public ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field) =>
+        ValueSlot.FromStatus(ReadStatus.Unsupported);
+
+    /// <summary>No closed warhead-field Host read channel exists in this bridge yet.</summary>
+    public ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field) =>
+        ValueSlot.FromStatus(ReadStatus.Unsupported);
+
+    /// <summary>No closed projectile-field Host read channel exists in this bridge yet.</summary>
+    public ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field) =>
+        ValueSlot.FromStatus(ReadStatus.Unsupported);
+
+    /// <summary>No closed anim-field Host read channel exists in this bridge yet.</summary>
+    public ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field) =>
+        ValueSlot.FromStatus(ReadStatus.Unsupported);
+
+    /// <summary>No closed map-cell-field Host read channel exists in this bridge yet.</summary>
+    public ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field) =>
+        ValueSlot.FromStatus(ReadStatus.Unsupported);
+
     /// <summary>
     /// Reads whether the resolved ART entry provides a cameo-family option via
     /// the existing category-5 Host <c>IniValue</c> channel keyed by
@@ -156,6 +178,26 @@ internal sealed class HostReadModelPort : IReadModelPort
         ReadConstantName.RosterSlotCount => ValueSlot.PresentI64(RosterSlotCountConstant),
         _ => ValueSlot.FromStatus(ReadStatus.InvalidArgument),
     };
+
+    /// <summary>
+    /// Reads one bounded passenger roster slot through the legacy Host
+    /// <c>Get</c> property id <c>PassengerSlotFirst + index</c> (300 + index,
+    /// ids 300..427). The generic port only accepts the 128-slot window; any
+    /// index outside it is rejected without issuing a host callback. Host
+    /// outcomes keep their native status mapping (Present/Gone/Unsupported/
+    /// AccessRefused/...) and are never turned into a zero subject.
+    /// </summary>
+    public ValueSlot ReadRosterSlot(ReadTarget target, uint index)
+    {
+        if (index >= (uint)RosterSlotCountConstant)
+            return ValueSlot.FromStatus(ReadStatus.InvalidArgument);
+        int status = _context.HostGetRawProperty(
+            target.Subject,
+            RosterSlotFirstConstant + (int)index,
+            out long subject);
+        if (status == 0) return ValueSlot.PresentI64(subject);
+        return ValueSlot.FromStatus(MapHostGetStatus(status));
+    }
 
     /// <summary>No registered custom source families exist in this bridge.</summary>
     public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) =>

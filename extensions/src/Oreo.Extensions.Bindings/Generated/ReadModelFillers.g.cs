@@ -334,6 +334,14 @@ internal static class ReadModelPortRouter
         _ => throw new InvalidOperationException("Unknown generic constant: " + arg + "."),
     };
 
+    /// <summary>Routes one bounded roster list element through the generic roster-slot port and applies its declared conversion. The descriptor must be a declared roster_slot list field; unknown families are rejected, never guessed.</summary>
+    public static ValueSlot ReadRosterSlot(IReadModelPort port, ReadTarget target, FieldDescriptor field, uint index)
+    {
+        if (field.SourceKind != "roster_slot" || field.SourceArg != "passenger") return ValueSlot.FromStatus(ReadStatus.InvalidArgument);
+        var raw = port.ReadRosterSlot(target, index);
+        return ApplyConversion(raw, field.Conversion);
+    }
+
     private static ValueSlot ApplyConversion(ValueSlot raw, string conversion)
     {
         if (raw.Status != ReadStatus.Present)
@@ -427,6 +435,14 @@ internal static class ReadModelPortRouter
 /// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist. Required field failures take the all-or-nothing fallback; optional field failures are recorded in the field's companion ReadStatus with a default value and do not fail the snapshot.</summary>
 internal static class ReadModelFillers
 {
+    /// <summary>Builds a fixed-size per-slot status array filled with one outcome; used by unavailable records and failed required-field fallbacks.</summary>
+    internal static ReadStatus[] FilledStatuses(int count, ReadStatus status)
+    {
+        var statuses = new ReadStatus[count];
+        Array.Fill(statuses, status);
+        return statuses;
+    }
+
     /// <summary>Fills a <see cref="TechnoRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static TechnoRecord FillTechno(IReadModelPort port, ReadTarget target)
     {
@@ -533,6 +549,50 @@ internal static class ReadModelFillers
         catch (ReadSlotException failure)
         {
             return new TransportRecord(new ObjectId(target.Subject), default, default, default, default, default, failure.Status);
+        }
+    }
+
+    /// <summary>Fills a <see cref="PassengerRosterRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
+    internal static PassengerRosterRecord FillPassengerRoster(IReadModelPort port, ReadTarget target)
+    {
+        try
+        {
+            var subject = new ObjectId(ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[0])));
+            var slotFirst = ReadSlotReader.ReadU32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[1]));
+            var slotCount = ReadSlotReader.ReadU32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[2]));
+            var passengerCount = ReadSlotReader.ReadU32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[3]));
+            var passengerSubjects = new ObjectId[128];
+            var passengerSubjectStatuses = new ReadStatus[128];
+            uint rosterReadLimit = passengerCount;
+            if (slotCount < rosterReadLimit) rosterReadLimit = slotCount;
+            if (rosterReadLimit > 128U) rosterReadLimit = 128U;
+            for (uint rosterIndex = 0U; rosterIndex < 128U; rosterIndex++)
+            {
+                if (rosterIndex >= rosterReadLimit)
+                {
+                    passengerSubjects[rosterIndex] = default;
+                    passengerSubjectStatuses[rosterIndex] = ReadStatus.Missing;
+                    continue;
+                }
+                var rosterSlot = ReadModelPortRouter.ReadRosterSlot(port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[4], rosterIndex);
+                passengerSubjects[rosterIndex] = default;
+                passengerSubjectStatuses[rosterIndex] = rosterSlot.Status;
+                if (rosterSlot.Status != ReadStatus.Present) continue;
+                try
+                {
+                    passengerSubjects[rosterIndex] = new ObjectId(ReadSlotReader.ReadU64(rosterSlot));
+                    passengerSubjectStatuses[rosterIndex] = ReadStatus.Present;
+                }
+                catch (ReadSlotException rosterFailure)
+                {
+                    passengerSubjectStatuses[rosterIndex] = rosterFailure.Status;
+                }
+            }
+            return new PassengerRosterRecord(subject, slotFirst, slotCount, passengerCount, passengerSubjects, passengerSubjectStatuses, ReadStatus.Present);
+        }
+        catch (ReadSlotException failure)
+        {
+            return new PassengerRosterRecord(new ObjectId(target.Subject), default, default, default, new ObjectId[128], ReadModelFillers.FilledStatuses(128, failure.Status), failure.Status);
         }
     }
 

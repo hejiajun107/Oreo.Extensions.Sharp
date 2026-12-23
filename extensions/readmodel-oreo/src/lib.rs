@@ -678,6 +678,30 @@ impl EngineReadPort for OreoPort<'_> {
         }
     }
 
+    fn read_roster_slot(&self, target: ReadTarget, index: u32) -> ValueSlot {
+        // Same public passenger-role semantics as the legacy Host Get roster
+        // window (properties 300..=427): cargo passengers first in CargoClass
+        // list order, then building garrison occupants in vector order.
+        // Out-of-range, empty and zero subject slots are Gone, matching the
+        // native Host's "absent slot" status; a missing entity is Gone too.
+        let Some(entity) = self.entity(target.subject) else {
+            return ValueSlot::gone();
+        };
+        let role = entity.passenger_role();
+        let cargo = role.cargo().map(|cargo| cargo.passengers());
+        let cargo_len = cargo.map_or(0, |passengers| passengers.len());
+        let slot = index as usize;
+        let passenger = if slot < cargo_len {
+            cargo.and_then(|passengers| passengers.get(slot)).copied()
+        } else {
+            role.occupants().ids().get(slot - cargo_len).copied()
+        };
+        match passenger {
+            Some(id) if id != 0 => ValueSlot::u64(id),
+            Some(_) | None => ValueSlot::gone(),
+        }
+    }
+
     fn read_custom(&self, _target: ReadTarget, _custom_id: u32, _arg: &str) -> ValueSlot {
         ValueSlot::unsupported()
     }
@@ -691,10 +715,11 @@ pub mod collect {
         collect_config_section_batch, collect_house, collect_house_batch, collect_map_cell,
         collect_map_cell_batch, collect_object_type, collect_object_type_batch, collect_projectile,
         collect_projectile_batch, collect_super_weapon, collect_super_weapon_batch,
-        collect_techno, collect_techno_batch, collect_transport, collect_transport_batch,
-        collect_warhead, collect_warhead_batch, collect_weapon, collect_weapon_batch, fill_anim,
-        fill_art, fill_config_section, fill_house, fill_map_cell, fill_object_type, fill_projectile,
-        fill_super_weapon, fill_techno, fill_transport, fill_warhead, fill_weapon,
+        collect_passenger_roster, collect_passenger_roster_batch, collect_techno,
+        collect_techno_batch, collect_transport, collect_transport_batch, collect_warhead,
+        collect_warhead_batch, collect_weapon, collect_weapon_batch, fill_anim, fill_art,
+        fill_config_section, fill_house, fill_map_cell, fill_object_type, fill_passenger_roster,
+        fill_projectile, fill_super_weapon, fill_techno, fill_transport, fill_warhead, fill_weapon,
     };
 }
 
@@ -710,12 +735,14 @@ mod tests {
     use super::*;
     use oreo_ext_readmodel::generated::source_table::{
         ANIM_FIELD_SOURCES, ART_FIELD_SOURCES, MAP_CELL_FIELD_SOURCES,
-        OBJECT_TYPE_FIELD_SOURCES, PROJECTILE_FIELD_SOURCES, TECHNO_FIELD_SOURCES,
-        TRANSPORT_FIELD_SOURCES, WARHEAD_FIELD_SOURCES, WEAPON_FIELD_SOURCES,
+        OBJECT_TYPE_FIELD_SOURCES, PASSENGER_ROSTER_FIELD_SOURCES, PROJECTILE_FIELD_SOURCES,
+        TECHNO_FIELD_SOURCES, TRANSPORT_FIELD_SOURCES, WARHEAD_FIELD_SOURCES,
+        WEAPON_FIELD_SOURCES,
     };
     use oreo_ext_readmodel::generated::snapshots::{
-        collect_anim, collect_art, collect_map_cell, collect_object_type, collect_projectile,
-        collect_techno, collect_transport, collect_warhead, collect_weapon,
+        collect_anim, collect_art, collect_map_cell, collect_object_type,
+        collect_passenger_roster, collect_projectile, collect_techno, collect_transport,
+        collect_warhead, collect_weapon,
     };
     use oreo_ext_readmodel::provider::{
         AnimField, Conversion, MapCellField, ProjectileField, SlotValue, SourceSpec,
@@ -1083,6 +1110,145 @@ SizeLimit=-2.25\n";
                 .to_u32(),
             Ok(0)
         );
+    }
+
+    #[test]
+    fn real_passenger_roster_reads_cargo_then_garrison_through_public_role_apis() {
+        let (rules, mut sim, carrier, _rider) = fixture();
+        // Carrier: two cargo passengers followed by four garrison occupant
+        // entries, including a zero subject between real occupants.
+        {
+            let cargo = sim
+                .entities_mut_for_test()
+                .get_mut_for_test(carrier)
+                .expect("fixture carrier")
+                .passenger_role()
+                .cargo()
+                .expect("fixture cargo")
+                .clone();
+            let mut role = PassengerRole::transport(cargo);
+            role.set_occupants_for_test(vec![701, 702, 0, 703], -1);
+            sim.entities_mut_for_test()
+                .get_mut_for_test(carrier)
+                .expect("fixture carrier")
+                .set_passenger_role_for_test(role);
+        }
+        // Real structure with a garrison-only role (empty cargo).
+        let mut building = GameEntity::test_default_of_category(
+            1005,
+            "MTNK",
+            "Russians",
+            14,
+            14,
+            EntityCategory::Structure,
+        );
+        let russians = sim.interner().get("Russians").expect("Russians interned");
+        building.set_owner_for_test(russians);
+        building.set_type_ref_for_test(sim.interner().get("MTNK").expect("MTNK interned"));
+        let mut garrison_role = PassengerRole::transport(PassengerCargo::new(0, 0.0));
+        garrison_role.set_occupants_for_test(vec![801, 802], -1);
+        building.set_passenger_role_for_test(garrison_role);
+        let building = sim.entities_mut_for_test().insert(building);
+
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let target = ReadTarget::subject(carrier);
+
+        // The bounded list source resolves each slot through the public
+        // passenger role (the same cargo-then-garrison order as Host Get).
+        assert_eq!(
+            adapter
+                .read_roster_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[4].source, 0)
+                .value,
+            Some(SlotValue::U64(501))
+        );
+        assert_eq!(
+            adapter
+                .read_roster_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[4].source, 2)
+                .value,
+            Some(SlotValue::U64(701))
+        );
+        assert_eq!(
+            adapter
+                .read_roster_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[4].source, 4)
+                .status,
+            ReadStatus::Gone,
+            "zero subject occupant is an absent slot"
+        );
+        assert_eq!(
+            adapter
+                .read_roster_slot(&target, &PASSENGER_ROSTER_FIELD_SOURCES[4].source, 5)
+                .value,
+            Some(SlotValue::U64(703))
+        );
+        assert_eq!(
+            port.read_roster_slot(target, 6).status,
+            ReadStatus::Gone,
+            "past the passenger count is an absent slot"
+        );
+        assert_eq!(port.read_roster_slot(target, 127).status, ReadStatus::Gone);
+        assert_eq!(
+            port.read_roster_slot(ReadTarget::subject(999_999), 0),
+            ValueSlot::gone(),
+            "missing carrier subject is Gone"
+        );
+
+        let roster = collect_passenger_roster(&adapter, ObjectId(carrier));
+        assert_eq!(roster.status, ReadStatus::Present);
+        assert_eq!(roster.subject, ObjectId(carrier));
+        assert_eq!((roster.slot_first, roster.slot_count), (300, 128));
+        assert_eq!(roster.passenger_count, 6, "2 cargo + 4 occupant entries (including zero)");
+        assert_eq!(
+            &roster.passenger_subjects[..7],
+            &[
+                ObjectId(501),
+                ObjectId(502),
+                ObjectId(701),
+                ObjectId(702),
+                ObjectId(0),
+                ObjectId(703),
+                ObjectId(0),
+            ]
+        );
+        assert_eq!(
+            &roster.passenger_subject_statuses[..7],
+            &[
+                ReadStatus::Present,
+                ReadStatus::Present,
+                ReadStatus::Present,
+                ReadStatus::Present,
+                ReadStatus::Gone,
+                ReadStatus::Present,
+                ReadStatus::Missing,
+            ]
+        );
+        assert!(roster.passenger_subject_statuses[7..].iter().all(|status| *status == ReadStatus::Missing));
+
+        // Garrison-only structure: occupants follow an empty cargo hold.
+        let structure_roster = collect_passenger_roster(&adapter, ObjectId(building));
+        assert_eq!(structure_roster.status, ReadStatus::Present);
+        assert_eq!(structure_roster.passenger_count, 2);
+        assert_eq!(
+            &structure_roster.passenger_subjects[..2],
+            &[ObjectId(801), ObjectId(802)]
+        );
+        assert_eq!(
+            &structure_roster.passenger_subject_statuses[..3],
+            &[ReadStatus::Present, ReadStatus::Present, ReadStatus::Missing]
+        );
+
+        // Cargo-only fixture (two passengers) still resolves the occupied prefix.
+        let (rules, sim, cargo_only, _rider) = fixture();
+        let cargo_port = OreoPort::new(&sim, &rules);
+        let cargo_roster = collect_passenger_roster(&cargo_port.adapter(), ObjectId(cargo_only));
+        assert_eq!(cargo_roster.status, ReadStatus::Present);
+        assert_eq!(cargo_roster.passenger_count, 2);
+        assert_eq!(
+            &cargo_roster.passenger_subjects[..2],
+            &[ObjectId(501), ObjectId(502)]
+        );
+        assert!(cargo_roster.passenger_subject_statuses[2..].iter().all(|status| *status == ReadStatus::Missing));
+        assert_eq!(cargo_port.read_roster_slot(ReadTarget::subject(cargo_only), 2), ValueSlot::gone());
     }
 
     #[test]

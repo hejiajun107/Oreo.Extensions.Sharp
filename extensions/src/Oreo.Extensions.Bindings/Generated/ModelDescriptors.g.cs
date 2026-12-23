@@ -37,7 +37,7 @@ internal static class ReadModelDescriptors
     /// <summary>Breaking-change major of the ReadModel contract.</summary>
     public const int ModelMajor = 1;
     /// <summary>SHA-256 of the canonical normalized ReadModel schema.</summary>
-    public const string SchemaHash = "d79b5c025586a8ee9ba4259a4d5a6fd049f1d379e896c19a7816598eb70ff5c6";
+    public const string SchemaHash = "90b8f041a9cd7110a34d575fae7a2aa54120c12d7623f9bbc9d8419c1b1f5181";
 
     /// <summary>Descriptors for every field of <see cref="TechnoSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> TechnoSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
@@ -88,6 +88,17 @@ internal static class ReadModelDescriptors
         new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotFirst", 4, "u32", "uint", "constant(roster_slot_first) narrow_u32", "constant", "roster_slot_first", "narrow_u32", 0u, false, "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."),
         new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotCount", 5, "u32", "uint", "constant(roster_slot_count) narrow_u32", "constant", "roster_slot_count", "narrow_u32", 0u, false, "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."),
         new FieldDescriptor("TransportSnapshot", "transport", "Status", 6, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, false, "Snapshot-level read outcome; field values are authoritative only when Present."),
+    };
+
+    /// <summary>Descriptors for every field of <see cref="PassengerRosterSnapshot"/> in stable field-id order.</summary>
+    public static IReadOnlyList<FieldDescriptor> PassengerRosterSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
+    {
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, false, "Stable handle of the transport or garrison building whose roster is read."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "SlotFirst", 1, "u32", "uint", "constant(roster_slot_first) narrow_u32", "constant", "roster_slot_first", "narrow_u32", 0u, false, "Zero-based index of the first slot of the host roster window; 300 in the current native ABI."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "SlotCount", 2, "u32", "uint", "constant(roster_slot_count) narrow_u32", "constant", "roster_slot_count", "narrow_u32", 0u, false, "Number of consecutive slots in the host roster window; 128 in the current native ABI."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "PassengerCount", 3, "u32", "uint", "reader(19) narrow_u32", "reader", "19", "narrow_u32", 0u, false, "Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "PassengerSubjects", 4, "ObjectId", "IReadOnlyList<ObjectId>", "roster_slot(passenger) handle_u64", "roster_slot", "passenger", "handle_u64", 0u, false, "Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "Status", 5, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, false, "Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="ObjectTypeSnapshot"/> in stable field-id order.</summary>
@@ -303,6 +314,12 @@ internal static class ReadModelDescriptors
         new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotFirst", 4, "u32", "uint", "constant(roster_slot_first) narrow_u32", "constant", "roster_slot_first", "narrow_u32", 0u, false, "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."),
         new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotCount", 5, "u32", "uint", "constant(roster_slot_count) narrow_u32", "constant", "roster_slot_count", "narrow_u32", 0u, false, "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."),
         new FieldDescriptor("TransportSnapshot", "transport", "Status", 6, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, false, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, false, "Stable handle of the transport or garrison building whose roster is read."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "SlotFirst", 1, "u32", "uint", "constant(roster_slot_first) narrow_u32", "constant", "roster_slot_first", "narrow_u32", 0u, false, "Zero-based index of the first slot of the host roster window; 300 in the current native ABI."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "SlotCount", 2, "u32", "uint", "constant(roster_slot_count) narrow_u32", "constant", "roster_slot_count", "narrow_u32", 0u, false, "Number of consecutive slots in the host roster window; 128 in the current native ABI."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "PassengerCount", 3, "u32", "uint", "reader(19) narrow_u32", "reader", "19", "narrow_u32", 0u, false, "Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "PassengerSubjects", 4, "ObjectId", "IReadOnlyList<ObjectId>", "roster_slot(passenger) handle_u64", "roster_slot", "passenger", "handle_u64", 0u, false, "Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles."),
+        new FieldDescriptor("PassengerRosterSnapshot", "transport", "Status", 5, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, false, "Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present."),
         new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, false, "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
         new FieldDescriptor("ObjectTypeSnapshot", "object_type", "PassengerCapacity", 1, "i32", "int", "type_field(passengers) narrow_i32", "type_field", "passengers", "narrow_i32", 0u, false, "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
         new FieldDescriptor("ObjectTypeSnapshot", "object_type", "SizeLimit", 2, "f64", "double", "type_field(size_limit) f64_bits", "type_field", "size_limit", "f64_bits", 0u, false, "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."),
@@ -429,6 +446,7 @@ internal static class ReadModelDescriptors
     {
         new ModelDescriptor("TechnoSnapshot", "techno", 34, TechnoSnapshotFieldDescriptors),
         new ModelDescriptor("TransportSnapshot", "transport", 7, TransportSnapshotFieldDescriptors),
+        new ModelDescriptor("PassengerRosterSnapshot", "transport", 6, PassengerRosterSnapshotFieldDescriptors),
         new ModelDescriptor("ObjectTypeSnapshot", "object_type", 12, ObjectTypeSnapshotFieldDescriptors),
         new ModelDescriptor("ArtSnapshot", "art", 8, ArtSnapshotFieldDescriptors),
         new ModelDescriptor("HouseSnapshot", "house", 3, HouseSnapshotFieldDescriptors),

@@ -250,6 +250,24 @@ finished when it builds, is tested and unblocks its consumer.
 > subject handle; filtered identity-less views only). Other deferred:
 > nullable/array/string fields; Phase2 roster/hooks/setters/read-query,
 > C1 typed, consumer proof/preview.3 remain open.
+>
+> **Phase 2 roster migration (01:10):** final read-only residual migrated:
+> bounded list ReadModel `PassengerRosterSnapshot` (6 fields incl fixed
+> `[ObjectId;128]` + per-slot status array; new `roster_slot` closed generic
+> source family) → canonical `PassengerRoster`/Record; real OreoPort reads
+> public cargo-then-garrison order (absent/out-of-range/zero→Gone); SDK
+> `TryGetPassenger/GetPassengers` forward to generated binding with public
+> signatures/cap128/negative-index/zero/failure semantics preserved and all
+> manual slot constants/arithmetic removed. Model now **13 models / 166
+> fields / 45 generated outputs**, schema `90b8f041…`. Verified `--check`,
+> **30/30** generator tests, readmodel **19/19**, real OreoPort **17/17**
+> (incl. real cargo+garrison + garrison-only fixtures), fake-host roster
+> harness **68/68**, Bindings/SDK builds 0 warnings, freeze/ABI untouched,
+> zero Oreo edits. HostReadModelPort additions for weapon/warhead/projectile/
+> anim/mapcell families are honest Unsupported (C# TypeField/native bridge
+> still open); no live muted probe this slice (nonempty roster covered by
+> real OreoPort/fake-host). Hooks/decision callbacks, setters, C1 typed,
+> Phase3/4 and preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

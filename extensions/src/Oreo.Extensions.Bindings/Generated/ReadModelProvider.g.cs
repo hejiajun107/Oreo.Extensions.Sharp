@@ -2,6 +2,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions.Bindings.Generated;
@@ -340,6 +341,8 @@ internal interface IReadModelPort
     ValueSlot ReadHouseCredits(ReadTarget target);
     /// <summary>Reads a well-known adapter/engine constant.</summary>
     ValueSlot ReadConstant(ReadTarget target, ReadConstantName name);
+    /// <summary>Reads one zero-based element of the bounded subject roster window through the generic roster family.</summary>
+    ValueSlot ReadRosterSlot(ReadTarget target, uint index);
     /// <summary>Reads a registered custom source family value.</summary>
     ValueSlot ReadCustom(ReadTarget target, uint customId, string arg);
 }
@@ -367,6 +370,8 @@ internal sealed class FakeReadModelPort : IReadModelPort
     public Func<ReadTarget, ValueSlot>? OnHouseCredits { get; set; }
     /// <summary>Optional handler for constant reads.</summary>
     public Func<ReadTarget, ReadConstantName, ValueSlot>? OnConstant { get; set; }
+    /// <summary>Optional handler for generic bounded roster slot reads.</summary>
+    public Func<ReadTarget, uint, ValueSlot>? OnRosterSlot { get; set; }
     /// <summary>Optional handler for registered custom source reads.</summary>
     public Func<ReadTarget, uint, string, ValueSlot>? OnCustom { get; set; }
 
@@ -391,6 +396,8 @@ internal sealed class FakeReadModelPort : IReadModelPort
     /// <inheritdoc />
     public ValueSlot ReadConstant(ReadTarget target, ReadConstantName name) => OnConstant is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnConstant(target, name);
     /// <inheritdoc />
+    public ValueSlot ReadRosterSlot(ReadTarget target, uint index) => OnRosterSlot is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnRosterSlot(target, index);
+    /// <inheritdoc />
     public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) => OnCustom is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnCustom(target, customId, arg);
 }
 
@@ -407,6 +414,9 @@ internal static class ReadModelRuntime
 
     /// <summary>Reads the current Transport record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
     internal static TransportRecord ReadTransport(ObjectId subject) => _port is null ? UnavailableTransport(subject) : ReadModelFillers.FillTransport(_port, new ReadTarget(subject: subject.Value));
+
+    /// <summary>Reads the current PassengerRoster record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static PassengerRosterRecord ReadPassengerRoster(ObjectId subject) => _port is null ? UnavailablePassengerRoster(subject) : ReadModelFillers.FillPassengerRoster(_port, new ReadTarget(subject: subject.Value));
 
     /// <summary>Reads the current ObjectType record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
     internal static ObjectTypeRecord ReadObjectType(ulong typeNameHash) => _port is null ? UnavailableObjectType(typeNameHash) : ReadModelFillers.FillObjectType(_port, new ReadTarget(typeNameHash: typeNameHash));
@@ -438,11 +448,78 @@ internal static class ReadModelRuntime
     /// <summary>Reads the current ConfigSection record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
     internal static ConfigSectionRecord ReadConfigSection(ulong sectionNameHash) => _port is null ? UnavailableConfigSection(sectionNameHash) : ReadModelFillers.FillConfigSection(_port, new ReadTarget(sectionNameHash: sectionNameHash));
 
+    // Generated bounded-roster helpers for PassengerRoster: count then one slot per lookup,
+    // routed through the generic port/descriptor family, never a handwritten field map.
+    internal static bool TryGetPassengerRosterPassenger(ulong subject, int index, out ObjectId passenger)
+    {
+        passenger = default;
+        if (index < 0) return false;
+        var target = new ReadTarget(subject: subject);
+        uint count = ReadPassengerRosterCountOrThrow(target);
+        if ((long)index >= (long)count) return false;
+        if (index >= 128) throw new InvalidOperationException($"PassengerRoster.Passenger[{index}] exceeds the 128-slot host roster window.");
+        ulong value = ReadPassengerRosterSlotOrThrow(target, (uint)index);
+        if (value == 0UL) { passenger = default; return false; }
+        passenger = new ObjectId(value);
+        return true;
+    }
+
+    internal static IReadOnlyList<ObjectId> GetPassengerRosterPassengers(ulong subject)
+    {
+        var target = new ReadTarget(subject: subject);
+        uint count = ReadPassengerRosterCountOrThrow(target);
+        if (count == 0U) return Array.Empty<ObjectId>();
+        int slots = count < 128U ? (int)count : 128;
+        var passengers = new List<ObjectId>(slots);
+        for (int index = 0; index < slots; index++)
+        {
+            uint currentCount = ReadPassengerRosterCountOrThrow(target);
+            if ((long)index >= (long)currentCount) continue;
+            ulong value = ReadPassengerRosterSlotOrThrow(target, (uint)index);
+            if (value != 0UL) passengers.Add(new ObjectId(value));
+        }
+        return passengers.AsReadOnly();
+    }
+
+    private static uint ReadPassengerRosterCountOrThrow(ReadTarget target)
+    {
+        const string operation = "PassengerRoster.PassengerCount";
+        if (_port is null) throw RosterReadRejected(operation);
+        try
+        {
+            return ReadSlotReader.ReadU32(ReadModelPortRouter.Read(_port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[3]));
+        }
+        catch (ReadSlotException)
+        {
+            throw RosterReadRejected(operation);
+        }
+    }
+
+    private static ulong ReadPassengerRosterSlotOrThrow(ReadTarget target, uint index)
+    {
+        string operation = "PassengerRoster.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+        if (_port is null) throw RosterReadRejected(operation);
+        try
+        {
+            return ReadSlotReader.ReadU64(ReadModelPortRouter.ReadRosterSlot(_port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[4], index));
+        }
+        catch (ReadSlotException)
+        {
+            throw RosterReadRejected(operation);
+        }
+    }
+
+    private static InvalidOperationException RosterReadRejected(string operation) =>
+        new InvalidOperationException(operation + " failed: the host rejected the read (subject unavailable or property unsupported).");
+
     /// <summary>Builds a TechnoRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static TechnoRecord UnavailableTechno(ObjectId subject) => new TechnoRecord(subject, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable, default, default, default, default, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, default, default, default);
 
     /// <summary>Builds a TransportRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static TransportRecord UnavailableTransport(ObjectId subject) => new TransportRecord(subject, default, default, default, default, default, ReadStatus.HostUnavailable);
+
+    /// <summary>Builds a PassengerRosterRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
+    internal static PassengerRosterRecord UnavailablePassengerRoster(ObjectId subject) => new PassengerRosterRecord(subject, default, default, default, new ObjectId[128], ReadModelFillers.FilledStatuses(128, ReadStatus.HostUnavailable), ReadStatus.HostUnavailable);
 
     /// <summary>Builds a ObjectTypeRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static ObjectTypeRecord UnavailableObjectType(ulong typeNameHash) => new ObjectTypeRecord(typeNameHash, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable);

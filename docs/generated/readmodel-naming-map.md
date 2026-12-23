@@ -14,6 +14,7 @@ declared, and generation fails on any missing entry or generated-name collision.
 | --- | --- | --- | --- | --- |
 | `TechnoSnapshot` | `techno` | `Techno` | `TechnoRecord` | `subject` |
 | `TransportSnapshot` | `transport` | `Transport` | `TransportRecord` | `subject` |
+| `PassengerRosterSnapshot` | `transport` | `PassengerRoster` | `PassengerRosterRecord` | `subject` |
 | `ObjectTypeSnapshot` | `object_type` | `ObjectType` | `ObjectTypeRecord` | `type_name_hash` |
 | `ArtSnapshot` | `art` | `Art` | `ArtRecord` | `type_name_hash` |
 | `HouseSnapshot` | `house` | `House` | `HouseRecord` | `house_id` |
@@ -48,8 +49,8 @@ A non-status data field may declare `/// @optional` in its Rust ReadModel doc ta
 
 | Surface | Visibility | Members |
 | --- | --- | --- |
-| Canonical domain live handles | `public` | `Techno`, `Transport`, `ObjectType`, `Art`, `House`, `Weapon`, `Warhead`, `Projectile`, `Anim`, `SuperWeapon`, `MapCell`, `ConfigSection` |
-| Point-in-time DTOs | `public` (explicit secondary names) | `TechnoRecord`, `TransportRecord`, `ObjectTypeRecord`, `ArtRecord`, `HouseRecord`, `WeaponRecord`, `WarheadRecord`, `ProjectileRecord`, `AnimRecord`, `SuperWeaponRecord`, `MapCellRecord`, `ConfigSectionRecord` |
+| Canonical domain live handles | `public` | `Techno`, `Transport`, `PassengerRoster`, `ObjectType`, `Art`, `House`, `Weapon`, `Warhead`, `Projectile`, `Anim`, `SuperWeapon`, `MapCell`, `ConfigSection` |
+| Point-in-time DTOs | `public` (explicit secondary names) | `TechnoRecord`, `TransportRecord`, `PassengerRosterRecord`, `ObjectTypeRecord`, `ArtRecord`, `HouseRecord`, `WeaponRecord`, `WarheadRecord`, `ProjectileRecord`, `AnimRecord`, `SuperWeaponRecord`, `MapCellRecord`, `ConfigSectionRecord` |
 | Semantic handles and status | `public` | `ObjectId`, `HouseId`, `TypeId`, `WeaponTypeId`, `ProjectileTypeId`, `AnimTypeId`, `SuperWeaponTypeId`, `ReadStatus` |
 | Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records and callback delegates, operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` |
 | Field id tables | `internal` | `<Record>Fields` |

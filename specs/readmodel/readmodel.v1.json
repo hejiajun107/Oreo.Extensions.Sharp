@@ -2,7 +2,7 @@
   "schema": "oreo.readmodel.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "d79b5c025586a8ee9ba4259a4d5a6fd049f1d379e896c19a7816598eb70ff5c6",
+  "schema_hash": "90b8f041a9cd7110a34d575fae7a2aa54120c12d7623f9bbc9d8419c1b1f5181",
   "domains": [
     {
       "name": "techno",
@@ -17,7 +17,8 @@
       "module": "transport",
       "doc": "Roster summary for a transport or garrison building. Phase 1 declares only the identity and aggregate counts. Individual roster entries (ordered passenger subject handles and their per-pair CanEnter relation) move into this domain in a later phase; they are not declared as fixed manual slot ids.",
       "models": [
-        "TransportSnapshot"
+        "TransportSnapshot",
+        "PassengerRosterSnapshot"
       ]
     },
     {
@@ -694,6 +695,104 @@
           "csharp_type": "ReadStatus",
           "optional": false,
           "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
+        }
+      ]
+    },
+    {
+      "name": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "doc": "Bounded passenger roster for one transport or garrison building. The roster mirrors the authoritative passenger state behind [`TransportSnapshot::passenger_count`]: cargo passengers first in `CargoClass` list order, then building garrison occupants in vector order. It is one fixed-size list field rather than 128 scalar model fields: the generated filler reads at most the occupied prefix of the 128-slot host roster window and records an explicit per-slot status for every slot.",
+      "canonical_name": "PassengerRoster",
+      "record_name": "PassengerRosterRecord",
+      "handle_fields": [
+        "subject"
+      ],
+      "field_count": 6,
+      "fields": [
+        {
+          "id": 0,
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "optional": false,
+          "doc": "Stable handle of the transport or garrison building whose roster is read.",
+          "source": "target(subject) identity",
+          "source_kind": "target",
+          "source_arg": "subject",
+          "source_id": 0,
+          "conversion": "identity"
+        },
+        {
+          "id": 1,
+          "name": "slot_first",
+          "field": "SlotFirst",
+          "type": "u32",
+          "csharp_type": "uint",
+          "optional": false,
+          "doc": "Zero-based index of the first slot of the host roster window; 300 in the current native ABI.",
+          "source": "constant(roster_slot_first) narrow_u32",
+          "source_kind": "constant",
+          "source_arg": "roster_slot_first",
+          "source_id": 0,
+          "conversion": "narrow_u32"
+        },
+        {
+          "id": 2,
+          "name": "slot_count",
+          "field": "SlotCount",
+          "type": "u32",
+          "csharp_type": "uint",
+          "optional": false,
+          "doc": "Number of consecutive slots in the host roster window; 128 in the current native ABI.",
+          "source": "constant(roster_slot_count) narrow_u32",
+          "source_kind": "constant",
+          "source_arg": "roster_slot_count",
+          "source_id": 0,
+          "conversion": "narrow_u32"
+        },
+        {
+          "id": 3,
+          "name": "passenger_count",
+          "field": "PassengerCount",
+          "type": "u32",
+          "csharp_type": "uint",
+          "optional": false,
+          "doc": "Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window.",
+          "source": "reader(19) narrow_u32",
+          "source_kind": "reader",
+          "source_arg": "19",
+          "source_id": 0,
+          "conversion": "narrow_u32"
+        },
+        {
+          "id": 4,
+          "name": "passenger_subjects",
+          "field": "PassengerSubjects",
+          "type": "ObjectId",
+          "csharp_type": "IReadOnlyList<ObjectId>",
+          "optional": false,
+          "doc": "Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles.",
+          "source": "roster_slot(passenger) handle_u64",
+          "source_kind": "roster_slot",
+          "source_arg": "passenger",
+          "source_id": 0,
+          "conversion": "handle_u64",
+          "array_len": 128
+        },
+        {
+          "id": 5,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "optional": false,
+          "doc": "Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present.",
           "source": "computed(status) identity",
           "source_kind": "computed",
           "source_arg": "status",
@@ -3158,6 +3257,103 @@
       "conversion": "identity"
     },
     {
+      "model": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "id": 0,
+      "name": "subject",
+      "field": "Subject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "optional": false,
+      "doc": "Stable handle of the transport or garrison building whose roster is read.",
+      "source": "target(subject) identity",
+      "source_kind": "target",
+      "source_arg": "subject",
+      "source_id": 0,
+      "conversion": "identity"
+    },
+    {
+      "model": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "id": 1,
+      "name": "slot_first",
+      "field": "SlotFirst",
+      "type": "u32",
+      "csharp_type": "uint",
+      "optional": false,
+      "doc": "Zero-based index of the first slot of the host roster window; 300 in the current native ABI.",
+      "source": "constant(roster_slot_first) narrow_u32",
+      "source_kind": "constant",
+      "source_arg": "roster_slot_first",
+      "source_id": 0,
+      "conversion": "narrow_u32"
+    },
+    {
+      "model": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "id": 2,
+      "name": "slot_count",
+      "field": "SlotCount",
+      "type": "u32",
+      "csharp_type": "uint",
+      "optional": false,
+      "doc": "Number of consecutive slots in the host roster window; 128 in the current native ABI.",
+      "source": "constant(roster_slot_count) narrow_u32",
+      "source_kind": "constant",
+      "source_arg": "roster_slot_count",
+      "source_id": 0,
+      "conversion": "narrow_u32"
+    },
+    {
+      "model": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "id": 3,
+      "name": "passenger_count",
+      "field": "PassengerCount",
+      "type": "u32",
+      "csharp_type": "uint",
+      "optional": false,
+      "doc": "Authoritative number of passengers carried (loaded cargo plus garrison occupants); roster reads are limited to this count and to the fixed window.",
+      "source": "reader(19) narrow_u32",
+      "source_kind": "reader",
+      "source_arg": "19",
+      "source_id": 0,
+      "conversion": "narrow_u32"
+    },
+    {
+      "model": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "id": 4,
+      "name": "passenger_subjects",
+      "field": "PassengerSubjects",
+      "type": "ObjectId",
+      "csharp_type": "IReadOnlyList<ObjectId>",
+      "optional": false,
+      "doc": "Ordered passenger subject handles for the bounded roster window; entries at or beyond passenger_count (or empty/absent slots) are zero, and slots whose status is not Present are never authoritative handles.",
+      "source": "roster_slot(passenger) handle_u64",
+      "source_kind": "roster_slot",
+      "source_arg": "passenger",
+      "source_id": 0,
+      "conversion": "handle_u64",
+      "array_len": 128
+    },
+    {
+      "model": "PassengerRosterSnapshot",
+      "domain": "transport",
+      "id": 5,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "optional": false,
+      "doc": "Snapshot-level read outcome of the scalar roster metadata; field values are authoritative only when Present and each element additionally requires its per-slot status to be Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
+    },
+    {
       "model": "ObjectTypeSnapshot",
       "domain": "object_type",
       "id": 0,
@@ -5205,8 +5401,8 @@
       "map",
       "config"
     ],
-    "model_count": 12,
-    "field_count": 160,
+    "model_count": 13,
+    "field_count": 166,
     "value_type_count": 7,
     "enum_count": 1
   }
