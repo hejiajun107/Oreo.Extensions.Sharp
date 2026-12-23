@@ -262,5 +262,11 @@ default19/19 and AllPacks42/42, 0 warnings/errors, new pack pins. Pending:
 explicit-Empty binary persistence, epoch reload API, generator-emitted typed
 schemas, Phase4 consumer proof/preview.3.
 
+**C1 explicit-Empty persistence (05:00):** trailing IniFile.feature_state +
+layout id 0xE621A2A9; new saves preserve Empty/Value/order, old saves values
+intact/cleared keys Missing; tests extension_ini21, save_codec10, roundtrip1,
+migration13 pass + same3 known baseline failures as clean HEAD. WASM layout
+pin/new-target fixture/epoch reload test and rebuilt-exe gates pending.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

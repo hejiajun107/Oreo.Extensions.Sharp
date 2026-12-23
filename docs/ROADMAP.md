@@ -335,6 +335,20 @@ finished when it builds, is tested and unblocks its consumer.
 > `300b5d6e…` unregistered). Still pending: explicit-Empty binary save/reload
 > persistence, epoch reload API, generator-emitted typed schemas, Phase4
 > Mars/AttachEffect consumer proof, `ext_native.rs` split, next preview.
+>
+> **C1 explicit-Empty binary persistence (05:00):** Oreo snapshot serialization
+> now carries a trailing `IniFile.feature_state` for feature-authored key
+> order + explicit-empty keys; decoder validates/reattaches it and older saves
+> decode through previous layouts with values intact (cleared keys read
+> `Missing`). Traced layout id bumped to `0xE621_A2A9`; native entries/CRC/
+> SaveToPipe payload untouched. Verified: extension_ini **21/21**, save_codec
+> **10/10**, ini roundtrip **1/1**, `snapshot::migration` **13 passed / 3
+> baseline WAIVED failures identical to clean HEAD** (those 3 are in the known
+> 11-test baseline; clean HEAD probe reproduced identically). Follow-ups:
+> regenerate browser/WASM `VERA20K_SNAPSHOT_LAYOUT`, add a new-target frozen
+> fixture, scenario/epoch reload test; **rebuild exe and rerun natural/full
+> fastloop for persistence source** is pending (current `dac7aacd…`/
+> `848ba2f0…` are pre-persistence C1 candidate).
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
