@@ -39,6 +39,12 @@ finished when it builds, is tested and unblocks its consumer.
       TurretFacing, ArmorType, DoorOpen and Animating; Host `Get` reuses the
       existing ext_modules `Reader` (focused Rust contract test passes;
       non-OK Reader statuses remain host status 4).
+- [x] Type-level metadata slice for selection filters and boarding:
+      `PassengerCapacity` (raw signed `Passengers=`), `SizeLimit` (binary64
+      bits), `TypeInsignificant`, `TypeDontScore`, declared as custom
+      append-only IDs 251–254 above the wasm property range 0–250; real rules
+      fixture test passes (positive/negative capacity, SizeLimit=2.5 bits,
+      flags, unflagged defaults). Runtime probe/rebuild for this slice pending.
 - [x] Real muted hidden probe on rebuilt debug exe validated the new read-only
       properties and C1 alpha: absent feature section reads `Missing` in a
       simulation hook; a `[Oreo.Extensions.*]` section in a map-layer INI

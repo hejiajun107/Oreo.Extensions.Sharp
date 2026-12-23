@@ -405,6 +405,26 @@
           "name": "Animating",
           "type": "int",
           "expr": "37"
+        },
+        {
+          "name": "PassengerCapacity",
+          "type": "int",
+          "expr": "251"
+        },
+        {
+          "name": "SizeLimitBits",
+          "type": "int",
+          "expr": "252"
+        },
+        {
+          "name": "TypeInsignificant",
+          "type": "int",
+          "expr": "253"
+        },
+        {
+          "name": "TypeDontScore",
+          "type": "int",
+          "expr": "254"
         }
       ]
     },

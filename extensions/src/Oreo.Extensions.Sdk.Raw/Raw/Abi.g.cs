@@ -98,6 +98,10 @@ public static class OreoProperty
     public const int Armor = 29;
     public const int DoorOpen = 36;
     public const int Animating = 37;
+    public const int PassengerCapacity = 251;
+    public const int SizeLimitBits = 252;
+    public const int TypeInsignificant = 253;
+    public const int TypeDontScore = 254;
 }
 
 public static class OreoAction

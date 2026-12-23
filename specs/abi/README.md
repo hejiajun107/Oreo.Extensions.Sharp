@@ -14,7 +14,7 @@ SDK, the Rust engine crates, or samples.
 
 - `version` / ABI 1.0 metadata and target assembly namespace.
 - `enums` (`OreoStatus`), `constants` (`OreoAbi`, `OreoHostCapabilities`,
-  `OreoProperty`, `OreoAction`) → 85 numeric IDs.
+`OreoProperty`, `OreoAction`) → 101 numeric IDs.
 - `structs`: all 42 C# ABI declarations — 22 wire structs (`[StructLayout]`,
   exact Rust↔C# layout) and 20 managed-only Hook Call views.
 - `rust_layout`: for the 20 Rust-present wire structs: Rust field names, sizes,

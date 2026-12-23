@@ -381,6 +381,40 @@ public readonly struct Techno : IEquatable<Techno>
     /// </summary>
     public bool Animating => Get(OreoProperty.Animating, "Techno.Animating") != 0;
 
+    /// <summary>
+    /// Read-only generic host property <c>PassengerCapacity</c> (property 251):
+    /// the resolved type's raw signed <c>Passengers=</c> value, i.e. the
+    /// transport hold capacity. Negative and zero native values are preserved
+    /// as authored; this is the type capacity, not the loaded rider count
+    /// reported by <see cref="PassengerCount"/>. The host returns 0 when the
+    /// object's type cannot be resolved.
+    /// </summary>
+    public int PassengerCapacity => checked((int)Get(OreoProperty.PassengerCapacity, "Techno.PassengerCapacity"));
+
+    /// <summary>
+    /// Read-only generic host property <c>SizeLimit</c> (property 252): the
+    /// resolved type's <c>SizeLimit=</c> binary64 value, decoded from the raw
+    /// IEEE-754 bits that Host Get returns (<c>OreoProperty.SizeLimitBits</c>).
+    /// The host returns 0 (+0.0) when the object's type cannot be resolved.
+    /// </summary>
+    public double SizeLimit => BitConverter.Int64BitsToDouble(Get(OreoProperty.SizeLimitBits, "Techno.SizeLimit"));
+
+    /// <summary>
+    /// Read-only generic host property <c>TypeInsignificant</c> (property 253):
+    /// true when the resolved type authors <c>Insignificant=yes</c>; false for
+    /// an unflagged type or when the type cannot be resolved. This reads type
+    /// metadata, not a per-object flag.
+    /// </summary>
+    public bool TypeInsignificant => Get(OreoProperty.TypeInsignificant, "Techno.TypeInsignificant") != 0;
+
+    /// <summary>
+    /// Read-only generic host property <c>TypeDontScore</c> (property 254): true
+    /// when the resolved type authors <c>DontScore=yes</c>; false for an
+    /// unflagged type or when the type cannot be resolved. This reads type
+    /// metadata, not end-of-match score state.
+    /// </summary>
+    public bool TypeDontScore => Get(OreoProperty.TypeDontScore, "Techno.TypeDontScore") != 0;
+
     public MapCell Cell => MapCell.FromReference(Get(OreoProperty.Cell, "Techno.Cell"));
 
     public House Owner
