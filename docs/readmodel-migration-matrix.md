@@ -289,5 +289,15 @@ in muted 120-frame clients; typed config overrides Valid. Limits: no
 independent readback of effective multiplier/animation; single-client only;
 no LAN/save/replay/CoreCLR parity; minimal tracer not full Kratos/Mars UI.
 
+**Phase4 Mars UnitFilterBar pure-core generated-binding proof (06:23, scoped):**
+artifact pack dd60a7d4 compiles unmodified Mars UnitFilterBarCore/Presenter/
+CameoResolver/UiPalette read-only + probe reads generated Bindings.Techno/Art
+live; debug89026bbd/release9b8424ef exit0/audio0/clean, 62/62 identical tagged
+lines, four Techno/Art Present; Mars grouping/filtering/layout/cameo-priority/
+presenter cache/pure deselect intent output real. Not proven: rendered or
+click-driven UI, local-player identity binding, GroupAs merging, real cameo
+assets/draw, engine Deselect/selection/highlight/brightness/commands; adapter
+supplied local owner, opaque keys/cameo names, viewport. Partial G5 only.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

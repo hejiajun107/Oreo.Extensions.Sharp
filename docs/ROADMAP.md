@@ -396,6 +396,25 @@ finished when it builds, is tested and unblocks its consumer.
 > NativeAOT only (no LAN/save/replay/CoreCLR parity); minimal tracer, not
 > full Kratos AttachEffect. Mars UI, new-family C# bridges, ext_native split,
 > preview still open.
+>
+> **Phase 4 Mars UnitFilterBar pure-core generated-binding proof (06:23,
+> scoped):** artifact-only NativeAOT pack `dd60a7d4…` compiled unmodified
+> Mars `UnitFilterBarCore/Presenter/CameoResolver/UiPalette` read-only with a
+> probe component using generated `Bindings.Techno`/`Art` on live objects;
+> debug `89026bbd…` + release `9b8424ef…` both exit0/audio0/clean, **62/62
+> tagged lines identical**, all four Techno/Art records `Present`. Real Mars
+> code produced validated defaults (3×3, 60×48, gap2, border8), layout
+> (`184×148` panel `(0,1276,200,164)`, cells), grouping/filtering
+> (ownerCase0002→0 groups because canonical insignificant1 hidden;
+> ownerCase0000→1 group/cell cameo CameoShp; ownerCase0001→2 groups in
+> first-seen order with cells/CameoShp/BlackFill), presenter refresh/reset
+> cache counts1/0/1, and pure `SelectDeselectHandles` intent `[0x17d]`/
+> `[0x168]` with executed0/engineSelectionChanged0. **Not proven:** rendered
+> or click-driven UI, actual selection/local-player ownership binding,
+> GroupAs merging, real cameo files/draw, DontScore true-hide path, engine
+> Deselect/highlight/brightness/commands; adapter supplied local owner,
+> opaque key/cameo names, viewport. Mars repo untouched. This is a partial
+> G5 consumer proof, not full Mars feature delivery.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
