@@ -131,6 +131,23 @@ finished when it builds, is tested and unblocks its consumer.
 > port tests**, Bindings build 0 warnings, freeze OK. Remaining: real
 > host/C# bridge invoking the Rust port, Phase 2 migration, active-structure
 > animating=true path, Operation wiring/C1 typed, consumer proof, preview.3.
+>
+> **First real generated C# host bridge (21:49):** SDK now references
+> `Oreo.Extensions.Bindings` and binds a handwritten thin `HostReadModelPort`
+> over existing Host callbacks (no engine edits): generic Reader Get,
+> category-5 ART presence, House Money/credits, roster constants; arbitrary
+> type-hash numeric fields remain honest `Unsupported`. Managed fake-host
+> harness **87/87 PASS**; generation-fixed SDK nupkg bundles Bindings DLL;
+> all 28 non-pack samples build. Real muted NativeAOT probe on both existing
+> debug `cc9e23c7…` and release `8a35982d…`: canonical
+> `Oreo.Extensions.Bindings.Techno/Art/Transport/House` values match legacy
+> Host reads and statuses exactly (**137/137 checks PASS each**, exit0/180
+> frames/audio0/clean unload), including CAPOWR armor8/insignificant Present,
+> AMCV capacity9/SizeLimit3.5/spaceLeft9/Door Present0/Animating Unsupported,
+> Art cameo flags and credits 5000. Still handwritten legacy APIs remain
+> untouched; TypeField/custom C# sources Unsupported; last-wins process-wide
+> port binding; Phase 2 migration, Rust-port invocation from C#, Operation
+> wiring, C1 typed, consumer proof and preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

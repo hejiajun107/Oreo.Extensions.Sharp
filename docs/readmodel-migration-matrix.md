@@ -165,5 +165,14 @@ explicit (DoorOpen Unsupported, non-turret/non-structure Unsupported, turreted
 carrier Present). 20 Python + 11 Rust router + 10 real port tests pass;
 Bindings build/freeze OK. Host/C# bridge and migration remain open.
 
+**First host/C# bridge update (21:49):** SDK references generated
+`Oreo.Extensions.Bindings`; thin handwritten `HostReadModelPort` forwards
+generic Host Get/category-5/Money/constants to generated canonical handles.
+Fake-host harness 87/87; managed SDK package bundles Bindings; real muted
+NativeAOT probes on debug/release **137/137 checks PASS each** (canonical
+Techno/Art/Transport/House values/statuses equal legacy). TypeField/custom in
+C# remain Unsupported; old TypedApi/verbs/hooks/D21 still handwritten and
+not migrated. Phase 2–4 and preview.3 remain open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

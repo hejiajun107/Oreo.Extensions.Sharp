@@ -123,6 +123,7 @@ public sealed unsafe partial class ExtensionContext
     {
         _host = host;
         ObjectHost = objectHost;
+        HostReadModelBridge.Bind(this);
     }
 
     /// <summary>Per-pack automatic object extension stores; null when this context has none.</summary>

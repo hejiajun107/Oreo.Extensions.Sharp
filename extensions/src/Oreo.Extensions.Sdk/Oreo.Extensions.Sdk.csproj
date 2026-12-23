@@ -7,9 +7,10 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>Oreo.Extensions.Sdk</AssemblyName>
     <RootNamespace>Oreo.Extensions</RootNamespace>
-    <!-- NuGet preview package metadata. The Raw bindings assembly is bundled
-         into this runtime package so consumers reference only the SDK (the
-         generator is the separate analyzer package). -->
+    <!-- NuGet preview package metadata. The Raw ABI and generated Bindings
+         assemblies are bundled into this runtime package so consumers
+         reference only the SDK (the generator is the separate analyzer
+         package). -->
     <PackageId>Oreo.Extensions.Sdk</PackageId>
     <Version>0.1.0-preview.2</Version>
     <Authors>Oreo.Extensions.Sharp contributors</Authors>
@@ -20,13 +21,14 @@
     <PackageTags>oreo;csharp;extensions;sdk;nativeaot;coreclr</PackageTags>
     <IncludeSymbols>false</IncludeSymbols>
     <IsPackable>true</IsPackable>
-    <!-- Raw is bundled as lib/net10.0/Oreo.Extensions.Sdk.Raw.dll above;
-         suppress the project-to-project package dependency. -->
+    <!-- Raw and Bindings are bundled as lib/net10.0/*.dll above; suppress the
+         project-to-project package dependencies. -->
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <TargetsForTfmSpecificBuildOutput>$(TargetsForTfmSpecificBuildOutput);CopyProjectReferencesToPackage</TargetsForTfmSpecificBuildOutput>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Oreo.Extensions.Sdk.Raw\Oreo.Extensions.Sdk.Raw.csproj" />
+    <ProjectReference Include="..\Oreo.Extensions.Bindings\Oreo.Extensions.Bindings.csproj" />
   </ItemGroup>
   <Target Name="CopyProjectReferencesToPackage" DependsOnTargets="ResolveReferences">
     <ItemGroup>
