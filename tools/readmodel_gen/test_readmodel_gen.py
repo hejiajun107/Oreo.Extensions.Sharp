@@ -1202,7 +1202,7 @@ class ArchitectureGuardTests(unittest.TestCase):
                 continue
             self.assertNotRegex(content, r"\bpublic\s+(?:readonly\s+)?(?:sealed\s+)?(?:static\s+)?(?:struct|class|record|enum)\s+\w*Snapshot\w*", rel)
             self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+\w*Fields\b", rel)
-            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookIds|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelPort|FakeReadModelPort|ReadModelRuntime|ReadModelFillers|ReadModelPortRouter|ReadSlotReader|ReadSlotException|ReadSlotKind|ValueSlot|ReadTarget|ReadTypeField|ReadWeaponField|ReadWarheadField|ReadArtField|ReadConstantName)\b", rel)
+            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelPort|FakeReadModelPort|ReadModelRuntime|ReadModelFillers|ReadModelPortRouter|ReadSlotReader|ReadSlotException|ReadSlotKind|ValueSlot|ReadTarget|ReadTypeField|ReadWeaponField|ReadWarheadField|ReadArtField|ReadConstantName)\b", rel)
         # Internal scaffolding is present and internal.
         stubs = outputs[CONTRACT_STUBS]
         for snippet in (
@@ -1225,6 +1225,10 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertIn("internal static class ReadModelDescriptors", outputs[READ_DESCRIPTORS])
         for rel in (OP_ACTIONS, OP_COMMANDS, OP_QUERIES, OP_COMMON, OP_HOOKS):
             content = outputs[rel]
+            if rel == OP_HOOKS:
+                # HookIds is the one generated public id table: generated pack
+                # dispatch uses it as the canonical EventModel id source.
+                content = content.replace("public static class HookIds", "internal static class HookIds")
             self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+\w*(?:Ids|Descriptors|Params|Guards|Descriptor)\b", rel)
         for snippet in (
             "internal static class LocalActionIds", "internal static class LocalActionDescriptors",
@@ -1233,7 +1237,7 @@ class ArchitectureGuardTests(unittest.TestCase):
             "internal sealed record ParamDescriptor",
         ):
             self.assertIn(snippet, outputs[OP_ACTIONS] + outputs[OP_COMMANDS] + outputs[OP_QUERIES] + outputs[OP_COMMON])
-        for snippet in ("internal static class HookIds", "internal sealed record HookDescriptor", "internal static class HookDescriptors"):
+        for snippet in ("public static class HookIds", "internal sealed record HookDescriptor", "internal static class HookDescriptors"):
             self.assertIn(snippet, outputs[OP_HOOKS])
         # Public operation surface remains public: typed requests/receipts/results, host boundaries, proxies, hook DTOs/delegates.
         for snippet in (
@@ -2031,6 +2035,201 @@ class BoundedRosterGeneratorTests(unittest.TestCase):
         self.assertIn("role.occupants().ids().get(slot - cargo_len)", oreo)
         self.assertIn("Some(id) if id != 0 => ValueSlot::u64(id)", oreo)
         self.assertIn("Some(_) | None => ValueSlot::gone()", oreo)
+
+
+def _cs_block(text: str, header: str) -> str:
+    """Returns the brace-delimited body starting at the first `header`."""
+    start = text.index(header)
+    open_brace = text.index("{", start + len(header) - 1)
+    depth = 0
+    for index in range(open_brace, len(text)):
+        if text[index] == "{":
+            depth += 1
+        elif text[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_brace + 1:index]
+    raise AssertionError(f"unclosed C# block for {header!r}")
+
+
+class HookCallbackArchitectureTests(unittest.TestCase):
+    """Architecture guard for the five EventModel hooks migrated to Bindings.
+
+    The generated Oreo.Extensions.Bindings.Events records/delegates/ids are the
+    single source for callback payload and result fields. The generator decodes
+    the raw ABI into those generated records and applies their results; legacy
+    mod-facing *Call types are thin SDK adapters with no copied field layout.
+    """
+
+    HOOKS = (
+        ("FrameEnd", 1, "FrameEndHookPayload", None, "FrameEndHookCallback"),
+        ("ObjectCreated", 4, "ObjectCreatedHookPayload", None, "ObjectCreatedHookCallback"),
+        ("TechnoUpdate", 6, "TechnoUpdateHookPayload", None, "TechnoUpdateHookCallback"),
+        (
+            "TechnoReceiveDamage", 16, "TechnoReceiveDamageHookPayload", "TechnoReceiveDamageHookResult",
+            "TechnoReceiveDamageHookCallback",
+        ),
+        ("TakeDamage", 17, "TakeDamageHookPayload", "TakeDamageHookResult", "TakeDamageHookCallback"),
+    )
+    PAYLOAD_FIELDS = {
+        "FrameEndHookPayload": [],
+        "ObjectCreatedHookPayload": [("ObjectId", "Subject"), ("uint", "Category"), ("HouseId", "Owner")],
+        "TechnoUpdateHookPayload": [("ObjectId", "Subject")],
+        "TechnoReceiveDamageHookPayload": [
+            ("ObjectId", "Subject"), ("ObjectId", "Attacker"), ("WarheadRef", "Warhead"), ("long", "Damage"),
+            ("int", "Distance"), ("bool", "IgnoreDefenses"), ("bool", "PreventPassengerEscape"),
+            ("HouseId", "AttackingHouse"),
+        ],
+        "TakeDamageHookPayload": [
+            ("ObjectId", "Subject"), ("ObjectId", "Attacker"), ("WarheadRef", "Warhead"), ("long", "Damage"),
+        ],
+    }
+    RESULT_FIELDS = [("long", "Damage"), ("bool", "Handled"), ("bool", "HasResult")]
+    LEGACY_CALLS = ("TechnoUpdateCall", "ObjectCreatedCall", "TechnoReceiveDamageCall", "TakeDamageCall")
+    LEGACY_CALL_FIELDS = {
+        "TechnoReceiveDamageCall": [
+            ("ulong", "Subject"), ("ulong", "Attacker"), ("ulong", "Warhead"), ("long", "Damage"),
+            ("int", "Distance"), ("bool", "IgnoreDefenses"), ("bool", "PreventPassengerEscape"),
+            ("ulong", "AttackingHouse"), ("bool", "Handled"),
+        ],
+        "TakeDamageCall": [
+            ("ulong", "Subject"), ("ulong", "Attacker"), ("ulong", "Warhead"), ("long", "Damage"), ("bool", "Handled"),
+        ],
+        "TechnoUpdateCall": [("ulong", "Subject")],
+        "ObjectCreatedCall": [("ulong", "Subject"), ("uint", "Category"), ("ulong", "Owner")],
+    }
+
+    def test_generated_hook_bindings_are_single_source_for_payload_result_ids_and_callbacks(self) -> None:
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        hooks = outputs[OP_HOOKS]
+        self.assertIn("public static class HookIds", hooks)
+        for name, hook_id, payload, result, callback in self.HOOKS:
+            self.assertIn(f"public const uint {name} = {hook_id}u;", hooks)
+            self.assertIn(f"public sealed record {payload}(", hooks)
+            if self.PAYLOAD_FIELDS[payload]:
+                payload_body = _cs_block(hooks, f"public sealed record {payload}(")
+                props = re.findall(r"public\s+([\w<>.?]+)\s+(\w+)\s*\{\s*get;\s*set;\s*\}", payload_body)
+                self.assertEqual(props, self.PAYLOAD_FIELDS[payload], payload)
+                self.assertIn(f"public {payload}() : this(", payload_body)
+            else:
+                self.assertIn(f"public sealed record {payload}();", hooks)
+            if result is not None:
+                self.assertIn(f"public sealed record {result}(", hooks)
+                result_body = _cs_block(hooks, f"public sealed record {result}(")
+                props = re.findall(r"public\s+([\w<>.?]+)\s+(\w+)\s*\{\s*get;\s*set;\s*\}", result_body)
+                self.assertEqual(props, self.RESULT_FIELDS, result)
+                self.assertIn(f"public {result}() : this(", result_body)
+                self.assertIn(f"public delegate void {callback}({payload} payload, {result} result);", hooks)
+            else:
+                self.assertIn(f"public delegate void {callback}({payload} payload);", hooks)
+
+    def test_generator_decodes_generated_payloads_and_applies_generated_results(self) -> None:
+        source = (ROOT / "extensions/src/Oreo.Extensions.Generators/OreoExtensionGenerator.cs").read_text(encoding="utf-8")
+        for name, _, payload, result, _ in self.HOOKS:
+            self.assertIn(f"case HookIds.{name}:", source)
+            self.assertNotIn(f"case OreoAbi.Hook{name}:", source)
+        for legacy in self.LEGACY_CALLS:
+            self.assertNotIn(legacy, source, f"generator still hand-binds legacy {legacy}")
+        for legacy in self.LEGACY_CALLS:
+            self.assertNotIn(legacy, source, f"generator must not construct legacy {legacy}")
+        for constructor in (
+            "new FrameEndHookPayload()",
+            "new ObjectCreatedHookPayload(new ObjectId(p.Subject), p.Category, new HouseId(p.Owner))",
+            "new TechnoUpdateHookPayload(new ObjectId(p.Subject))",
+            "new TechnoReceiveDamageHookPayload(",
+            "new TakeDamageHookPayload(",
+        ):
+            self.assertIn(constructor, source)
+        for callback in (
+            "b.OnFrameEnd(payload); b.OnFrame(frame);",
+            "b.OnObjectCreated(payload);",
+            "b.OnTechnoUpdate(payload);",
+            "b.OnTechnoReceiveDamage(payload, result);",
+            "b.OnTakeDamage(payload, result);",
+        ):
+            self.assertIn(callback, source)
+        self.assertIn("using Oreo.Extensions.Bindings.Events;", source)
+        self.assertIn("using Oreo.Extensions.Bindings;", source)
+        # Result application is explicit managed/semantic translation, not a copied wire layout.
+        self.assertIn("handledEver |= result.Handled || result.HasResult", source)
+        self.assertIn("native->Handled = 1;", source)
+
+    def test_legacy_call_types_are_frozen_raw_abi_with_one_bounded_generated_bridge(self) -> None:
+        sdk_dir = ROOT / "extensions/src/Oreo.Extensions.Sdk"
+        sdk_sources = {path.name: path.read_text(encoding="utf-8") for path in sdk_dir.glob("*.cs")}
+        self.assertIn("LegacyHookBridge.cs", sdk_sources)
+        bridge = sdk_sources["LegacyHookBridge.cs"]
+        component = sdk_sources["Component.cs"]
+        # The frozen managed *Call DTOs stay only in the generated Raw ABI
+        # assembly; handwritten SDK/generator code must not redeclare their
+        # field layouts or add another copy.
+        all_sources = dict(sdk_sources)
+        all_sources["Oreo.Extensions.Generators/OreoExtensionGenerator.cs"] = (
+            ROOT / "extensions/src/Oreo.Extensions.Generators/OreoExtensionGenerator.cs"
+        ).read_text(encoding="utf-8")
+        for call_name in self.LEGACY_CALL_FIELDS:
+            declarations = [
+                name for name, text in all_sources.items()
+                if re.search(rf"\b(?:public|internal|private)\s+(?:readonly\s+)?(?:struct|class|record)\s+{call_name}\b", text)
+            ]
+            self.assertEqual(declarations, [], f"{call_name} must not be redeclared outside frozen Raw ABI")
+
+        # One internal bridge translates generated records to/from the frozen
+        # legacy Raw call fields; it exposes no public DTO surface.
+        self.assertIn("internal static class LegacyHookBridge", bridge)
+        self.assertNotRegex(bridge, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|struct|record)\s+")
+        self.assertNotRegex(bridge, r"\bpublic\s+[\w<>.?]+\s+\w+\s*;", "bridge must not declare field layouts")
+        for payload_name in ("TechnoReceiveDamageHookPayload", "TakeDamageHookPayload", "TechnoUpdateHookPayload", "ObjectCreatedHookPayload"):
+            self.assertIn(payload_name, bridge)
+        for result_name in ("TechnoReceiveDamageHookResult", "TakeDamageHookResult"):
+            self.assertIn(result_name, bridge)
+        for call_name in self.LEGACY_CALL_FIELDS:
+            self.assertIn(call_name, bridge)
+        # Every generated payload field is translated through the bridge (with
+        # Damage carried by the generated result for decision hooks).
+        for payload_name in ("TechnoReceiveDamageHookPayload", "TakeDamageHookPayload", "TechnoUpdateHookPayload", "ObjectCreatedHookPayload"):
+            for _, field in self.PAYLOAD_FIELDS[payload_name]:
+                if payload_name in ("TechnoReceiveDamageHookPayload", "TakeDamageHookPayload") and field == "Damage":
+                    continue
+                self.assertIn(f"payload.{field}", bridge, f"bridge misses {payload_name}.{field}")
+        for field in ("Damage", "Handled"):
+            self.assertIn(f"result.{field}", bridge, f"bridge misses result.{field}")
+        self.assertIn("LegacyHookBridge.ApplyLegacy", component)
+
+        # Existing component override signatures stay usable, and the canonical
+        # generated-record callbacks bridge to them.
+        self.assertIn("public virtual void OnFrame(long frame) { }", component)
+        for signature in (
+            "public virtual void OnFrameEnd(FrameEndHookPayload payload) { }",
+            "public virtual void OnTechnoReceiveDamage(TechnoReceiveDamageHookPayload payload, TechnoReceiveDamageHookResult result)",
+            "public virtual void OnTakeDamage(TakeDamageHookPayload payload, TakeDamageHookResult result)",
+            "public virtual void OnTechnoUpdate(TechnoUpdateHookPayload payload)",
+            "public virtual void OnObjectCreated(ObjectCreatedHookPayload payload)",
+            "public virtual void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call) { }",
+            "public virtual void OnTakeDamage(ref TakeDamageCall call) { }",
+            "public virtual void OnTechnoUpdate(ref TechnoUpdateCall call) { }",
+            "public virtual void OnObjectCreated(ref ObjectCreatedCall call) { }",
+        ):
+            self.assertIn(signature, component, signature)
+
+    def test_raw_abi_schema_remains_frozen_with_wire_and_managed_call_structs(self) -> None:
+        abi = (ROOT / "extensions/src/Oreo.Extensions.Sdk.Raw/Raw/Abi.g.cs").read_text(encoding="utf-8")
+        schema = json.loads((ROOT / "specs/abi/native-abi.v1.json").read_text(encoding="utf-8"))
+        for call_name, expected_fields in self.LEGACY_CALL_FIELDS.items():
+            self.assertIn(f"public struct {call_name}", abi)
+            self.assertIn(call_name, schema["structs"])
+            entry = schema["structs"][call_name]
+            self.assertEqual(entry["layout"], "managed")
+            self.assertEqual([(field["type"], field["name"]) for field in entry["fields"]], expected_fields, call_name)
+            body = _cs_block(abi, f"public struct {call_name}")
+            raw_fields = re.findall(r"\bpublic\s+([\w<>.?]+)\s+(\w+)\s*;", body)
+            self.assertEqual(raw_fields, expected_fields, call_name)
+        for wire in (
+            "TechnoReceiveDamagePayload", "TechnoReceiveDamageResult", "TakeDamagePayload", "TakeDamageResult",
+            "SubjectHookPayload", "ObjectCreatedPayload",
+        ):
+            self.assertIn(f"public struct {wire}", abi)
+            self.assertIn(wire, schema["structs"])
 
 
 if __name__ == "__main__":

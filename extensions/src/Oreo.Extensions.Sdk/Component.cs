@@ -2,6 +2,9 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Text;
+using Oreo.Extensions.Bindings;
+using Oreo.Extensions.Bindings.Events;
+using Oreo.Extensions.Bindings.Operations;
 
 namespace Oreo.Extensions;
 
@@ -36,11 +39,34 @@ public abstract class OreoExtensionBase
 
     public virtual void OnRegister(ExtensionContext context) { }
     public virtual void OnFrame(long frame) { }
+    /// <summary>Canonical generated FrameEnd event callback. The frame counter and context stay on the handwritten dispatch boundary; the generated payload is empty.</summary>
+    public virtual void OnFrameEnd(FrameEndHookPayload payload) { }
     public virtual void OnScenarioStart() { }
     public virtual void OnScenarioEnd() { }
+    /// <summary>Canonical generated TechnoReceiveDamage decision callback. The default bridges to the legacy <see cref="OnTechnoReceiveDamage(ref TechnoReceiveDamageCall)"/> override.</summary>
+    public virtual void OnTechnoReceiveDamage(TechnoReceiveDamageHookPayload payload, TechnoReceiveDamageHookResult result)
+    {
+        var legacy = LegacyHookBridge.ToLegacy(payload, result);
+        OnTechnoReceiveDamage(ref legacy);
+        LegacyHookBridge.ApplyLegacy(legacy, payload, result);
+    }
     public virtual void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call) { }
+    /// <summary>Canonical generated TakeDamage decision callback. The default bridges to the legacy <see cref="OnTakeDamage(ref TakeDamageCall)"/> override.</summary>
+    public virtual void OnTakeDamage(TakeDamageHookPayload payload, TakeDamageHookResult result)
+    {
+        var legacy = LegacyHookBridge.ToLegacy(payload, result);
+        OnTakeDamage(ref legacy);
+        LegacyHookBridge.ApplyLegacy(legacy, payload, result);
+    }
     public virtual void OnTakeDamage(ref TakeDamageCall call) { }
     public virtual void OnTechnoFireAt(ref TechnoFireAtCall call) { }
+    /// <summary>Canonical generated TechnoUpdate event callback. The default bridges to the legacy <see cref="OnTechnoUpdate(ref TechnoUpdateCall)"/> override.</summary>
+    public virtual void OnTechnoUpdate(TechnoUpdateHookPayload payload)
+    {
+        var legacy = LegacyHookBridge.ToLegacy(payload);
+        OnTechnoUpdate(ref legacy);
+        LegacyHookBridge.ApplyLegacy(legacy, payload);
+    }
     public virtual void OnTechnoUpdate(ref TechnoUpdateCall call) { }
     public virtual void OnTechnoLateUpdate(ref TechnoLateUpdateCall call) { }
     public virtual void OnAnimUpdate(ref AnimUpdateCall call) { }
@@ -55,6 +81,13 @@ public abstract class OreoExtensionBase
     public virtual void OnLaunch(ref LaunchCall call) { }
     public virtual void OnLogicUpdate(ref LogicUpdateCall call) { }
     public virtual void OnLogicLateUpdate(ref LogicLateUpdateCall call) { }
+    /// <summary>Canonical generated ObjectCreated event callback. The default bridges to the legacy <see cref="OnObjectCreated(ref ObjectCreatedCall)"/> override.</summary>
+    public virtual void OnObjectCreated(ObjectCreatedHookPayload payload)
+    {
+        var legacy = LegacyHookBridge.ToLegacy(payload);
+        OnObjectCreated(ref legacy);
+        LegacyHookBridge.ApplyLegacy(legacy, payload);
+    }
     public virtual void OnObjectCreated(ref ObjectCreatedCall call) { }
     public virtual void OnObjectDestroyed(ref ObjectDestroyedCall call) { }
     public virtual void OnBulletDetonate(ref BulletDetonateCall call) { }

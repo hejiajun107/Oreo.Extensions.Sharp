@@ -52,11 +52,11 @@ A non-status data field may declare `/// @optional` in its Rust ReadModel doc ta
 | Canonical domain live handles | `public` | `Techno`, `Transport`, `PassengerRoster`, `ObjectType`, `Art`, `House`, `Weapon`, `Warhead`, `Projectile`, `Anim`, `SuperWeapon`, `MapCell`, `ConfigSection` |
 | Point-in-time DTOs | `public` (explicit secondary names) | `TechnoRecord`, `TransportRecord`, `PassengerRosterRecord`, `ObjectTypeRecord`, `ArtRecord`, `HouseRecord`, `WeaponRecord`, `WarheadRecord`, `ProjectileRecord`, `AnimRecord`, `SuperWeaponRecord`, `MapCellRecord`, `ConfigSectionRecord` |
 | Semantic handles and status | `public` | `ObjectId`, `HouseId`, `TypeId`, `WeaponTypeId`, `ProjectileTypeId`, `AnimTypeId`, `SuperWeaponTypeId`, `ReadStatus` |
-| Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records and callback delegates, operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` |
+| Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records, callback delegates, hook ids and operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` (`HookIds`) |
 | Field id tables | `internal` | `<Record>Fields` |
 | Descriptors and contract self-checks | `internal` | `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`, `ReadModelContract`, `OperationContract`, `OperationDescriptor`, `ParamDescriptor`, `HookDescriptor` |
 | Generic read port, router, fillers and fake hosts | `internal` (test-only scaffolding) | `IReadModelPort`, `ReadModelRuntime`, `ReadModelFillers`, `ReadModelPortRouter`, `ReadSlotReader`, `ValueSlot`, `ReadTarget`, `FakeReadModelPort`, `Fake<Record>Host`, `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost` |
-| Operation/hook ids, param tables, descriptors, guards | `internal` | `LocalActionIds`, `LocalActionDescriptors`, `ReplicatedCommandIds`, `ReplicatedCommandDescriptors`, `ReadQueryIds`, `ReadQueryDescriptors`, `HookIds`, `HookDescriptors`, `*OpParams`, `OperationGuards` |
+| Operation ids, param tables, descriptors, guards and hook descriptors | `internal` | `LocalActionIds`, `LocalActionDescriptors`, `ReplicatedCommandIds`, `ReplicatedCommandDescriptors`, `ReadQueryIds`, `ReadQueryDescriptors`, `HookDescriptors`, `*OpParams`, `OperationGuards` |
 
 ## Collision and naming rules
 

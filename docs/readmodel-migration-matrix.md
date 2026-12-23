@@ -238,5 +238,13 @@ probe this slice. Remaining handwritten: setters, hooks/decisions, and
 C# bridge for weapon/warhead/projectile/anim/mapcell families (Unsupported);
 C1 typed, Phase3/4, preview.3 open.
 
+**Phase 2 modeled hook/EventModel migration (01:31):** 5 modeled hooks
+(FrameEnd/ObjectCreated/TechnoUpdate/TechnoReceiveDamage/TakeDamage) migrate
+to generated Bindings Events payloads/results/delegates/HookIds; generator
+dispatch uses generated records; SDK keeps legacy *Call overrides via bounded
+LegacyHookBridge; frozen ABI schema/Raw unchanged. 34/34 tests, 70/70
+sample/pack builds, fake hook harness126/126 PASS. Unmodeled hooks, setters,
+new-family C# bridges, C1 typed, Phase3/4/preview.3 remain open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

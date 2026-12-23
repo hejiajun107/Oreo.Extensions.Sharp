@@ -4092,7 +4092,7 @@ def emit_hooks(full: OperationModel, schema: dict) -> str:
         "// Generated typed hook/event/decision signatures. Generated; do not edit.",
         "",
         f"/// <summary>Stable ids for EventModel hooks (append-only within OperationModel major {full.major}); numeric values reuse the frozen bootstrap hook ids.</summary>",
-        "internal static class HookIds",
+        "public static class HookIds",
         "{",
     ]
     for h in full.hooks:
@@ -4162,6 +4162,13 @@ def _emit_hook_record(type_name: str, fields: tuple[HookField, ...], summary: st
         return [f"/// <summary>{summary}</summary>", f"public sealed record {type_name}();", ""]
     params = ", ".join(f"{f.csharp_type} {f.param_name}" for f in fields)
     lines = [f"/// <summary>{summary}</summary>", f"public sealed record {type_name}({params})", "{"]
+    # Parameterless construction keeps the generated DTO a complete defaultable
+    # value type surface: the legacy mod-facing *Call adapters in the SDK can
+    # lazily create all-zero generated records for default(struct) without
+    # duplicating the generated field list.
+    defaults = ", ".join(f"default({f.csharp_type})" for f in fields)
+    lines.append(f"    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>")
+    lines.append(f"    public {type_name}() : this({defaults}) {{ }}")
     for f in fields:
         lines.append(f"    /// <summary>{_xml(f.doc)}</summary>")
         lines.append(f"    public {f.csharp_type} {f.cs_name} {{ get; set; }} = {f.param_name};")
@@ -4610,11 +4617,11 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "| Canonical domain live handles | `public` | " + ", ".join(f"`{canonical_type_name(m.name)}`" for m in full.models) + " |",
         "| Point-in-time DTOs | `public` (explicit secondary names) | " + ", ".join(f"`{record_type_name(m.name)}`" for m in full.models) + " |",
         "| Semantic handles and status | `public` | " + ", ".join(f"`{nt.name}`" for nt in full.newtypes) + ", `ReadStatus` |",
-        "| Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records and callback delegates, operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` |",
+        "| Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records, callback delegates, hook ids and operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` (`HookIds`) |",
         "| Field id tables | `internal` | `<Record>Fields` |",
         "| Descriptors and contract self-checks | `internal` | `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`, `ReadModelContract`, `OperationContract`, `OperationDescriptor`, `ParamDescriptor`, `HookDescriptor` |",
         "| Generic read port, router, fillers and fake hosts | `internal` (test-only scaffolding) | `IReadModelPort`, `ReadModelRuntime`, `ReadModelFillers`, `ReadModelPortRouter`, `ReadSlotReader`, `ValueSlot`, `ReadTarget`, `FakeReadModelPort`, `Fake<Record>Host`, `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost` |",
-        "| Operation/hook ids, param tables, descriptors, guards | `internal` | `LocalActionIds`, `LocalActionDescriptors`, `ReplicatedCommandIds`, `ReplicatedCommandDescriptors`, `ReadQueryIds`, `ReadQueryDescriptors`, `HookIds`, `HookDescriptors`, `*OpParams`, `OperationGuards` |",
+        "| Operation ids, param tables, descriptors, guards and hook descriptors | `internal` | `LocalActionIds`, `LocalActionDescriptors`, `ReplicatedCommandIds`, `ReplicatedCommandDescriptors`, `ReadQueryIds`, `ReadQueryDescriptors`, `HookDescriptors`, `*OpParams`, `OperationGuards` |",
         "",
         "## Collision and naming rules",
         "",

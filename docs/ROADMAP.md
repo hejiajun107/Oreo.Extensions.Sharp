@@ -268,6 +268,22 @@ finished when it builds, is tested and unblocks its consumer.
 > still open); no live muted probe this slice (nonempty roster covered by
 > real OreoPort/fake-host). Hooks/decision callbacks, setters, C1 typed,
 > Phase3/4 and preview.3 remain open.
+>
+> **Phase 2 modeled hook/EventModel migration (01:31):** all 5 modeled hooks
+> (FrameEnd, ObjectCreated, TechnoUpdate, TechnoReceiveDamage, TakeDamage)
+> now use generated `Oreo.Extensions.Bindings.Events` payload/result/delegate
+> and `HookIds` in `OreoExtensionGenerator` dispatch (native ABI decode →
+> generated records → generated result writeback). SDK keeps legacy
+> `ref *Call` overrides + `OnFrame(long)` plus adds canonical record
+> overloads; one bounded internal `LegacyHookBridge` translates records ↔
+> frozen Raw `*Call` fields. Decision baselines/Handled/HasResult/chain/D11
+> latch preserved. **ABI schema/Raw restored unchanged** (no struct removed);
+> freeze/abi_gen checks OK. Verified: 45 generated outputs `--check`, **34/34**
+> generator/architecture tests, Bindings/SDK/Generators builds (0 errors),
+> **70/70** sample/pack projects build, managed fake-host hook harness
+> **126/126 PASS**. Unmodeled hooks remain handwritten residual; C1 typed,
+> setters, C# bridges for new field families, Phase3/4, natural/fastloop and
+> preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

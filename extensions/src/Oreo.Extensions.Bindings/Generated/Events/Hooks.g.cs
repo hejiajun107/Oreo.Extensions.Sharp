@@ -11,7 +11,7 @@ namespace Oreo.Extensions.Bindings.Events;
 // Generated typed hook/event/decision signatures. Generated; do not edit.
 
 /// <summary>Stable ids for EventModel hooks (append-only within OperationModel major 1); numeric values reuse the frozen bootstrap hook ids.</summary>
-internal static class HookIds
+public static class HookIds
 {
     /// <summary>TechnoReceiveDamage (Decision, hook id 16).</summary>
     public const uint TechnoReceiveDamage = 16u;
@@ -53,6 +53,8 @@ internal static class HookDescriptors
 /// <summary>Typed payload for the TechnoReceiveDamage decision hook (hook id 16, category Techno). Payload for the TechnoReceiveDamage decision hook (existing Hook 16). Fields mirror the bootstrap callsite payload; the handwritten engine decides when and how often the decision chain runs.</summary>
 public sealed record TechnoReceiveDamageHookPayload(ObjectId subject, ObjectId attacker, WarheadRef warhead, long damage, int distance, bool ignoreDefenses, bool preventPassengerEscape, HouseId attackingHouse)
 {
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoReceiveDamageHookPayload() : this(default(ObjectId), default(ObjectId), default(WarheadRef), default(long), default(int), default(bool), default(bool), default(HouseId)) { }
     /// <summary>Stable handle of the Techno receiving damage.</summary>
     public ObjectId Subject { get; set; } = subject;
     /// <summary>Stable handle of the attacking object; zero when the damage has no attacker.</summary>
@@ -74,6 +76,8 @@ public sealed record TechnoReceiveDamageHookPayload(ObjectId subject, ObjectId a
 /// <summary>Typed result for the TechnoReceiveDamage decision hook (hook id 16). Properties are mutable so a handwritten callback can edit the decision result in place; the handwritten engine applies the decision-chain outcome.</summary>
 public sealed record TechnoReceiveDamageHookResult(long damage, bool handled, bool hasResult)
 {
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoReceiveDamageHookResult() : this(default(long), default(bool), default(bool)) { }
     /// <summary>Damage value after decision hooks; starts at the incoming damage.</summary>
     public long Damage { get; set; } = damage;
     /// <summary>True when a hook handled the damage decision.</summary>
@@ -88,6 +92,8 @@ public delegate void TechnoReceiveDamageHookCallback(TechnoReceiveDamageHookPayl
 /// <summary>Typed payload for the TakeDamage decision hook (hook id 17, category Techno). Payload for the TakeDamage decision hook (existing Hook 17). Fields mirror the bootstrap callsite payload; the handwritten engine owns decision-chain timing and application.</summary>
 public sealed record TakeDamageHookPayload(ObjectId subject, ObjectId attacker, WarheadRef warhead, long damage)
 {
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TakeDamageHookPayload() : this(default(ObjectId), default(ObjectId), default(WarheadRef), default(long)) { }
     /// <summary>Stable handle of the Techno taking damage.</summary>
     public ObjectId Subject { get; set; } = subject;
     /// <summary>Stable handle of the attacking object; zero when the damage has no attacker.</summary>
@@ -101,6 +107,8 @@ public sealed record TakeDamageHookPayload(ObjectId subject, ObjectId attacker, 
 /// <summary>Typed result for the TakeDamage decision hook (hook id 17). Properties are mutable so a handwritten callback can edit the decision result in place; the handwritten engine applies the decision-chain outcome.</summary>
 public sealed record TakeDamageHookResult(long damage, bool handled, bool hasResult)
 {
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TakeDamageHookResult() : this(default(long), default(bool), default(bool)) { }
     /// <summary>Damage value after decision hooks; starts at the incoming damage.</summary>
     public long Damage { get; set; } = damage;
     /// <summary>True when a hook handled the damage decision.</summary>
@@ -115,6 +123,8 @@ public delegate void TakeDamageHookCallback(TakeDamageHookPayload payload, TakeD
 /// <summary>Typed payload for the TechnoUpdate event hook (hook id 6, category Techno). Payload for the TechnoUpdate event hook (existing Hook 6). The handwritten engine dispatches it per Techno update and keeps callsite timing; type-bound filtering stays in the handwritten dispatch.</summary>
 public sealed record TechnoUpdateHookPayload(ObjectId subject)
 {
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoUpdateHookPayload() : this(default(ObjectId)) { }
     /// <summary>Stable handle of the Techno being updated.</summary>
     public ObjectId Subject { get; set; } = subject;
 }
@@ -125,6 +135,8 @@ public delegate void TechnoUpdateHookCallback(TechnoUpdateHookPayload payload);
 /// <summary>Typed payload for the ObjectCreated event hook (hook id 4, category Global). Payload for the ObjectCreated event hook (existing Hook 4). The handwritten engine dispatches it when an object is created and keeps callsite timing.</summary>
 public sealed record ObjectCreatedHookPayload(ObjectId subject, uint category, HouseId owner)
 {
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public ObjectCreatedHookPayload() : this(default(ObjectId), default(uint), default(HouseId)) { }
     /// <summary>Stable handle of the newly created object.</summary>
     public ObjectId Subject { get; set; } = subject;
     /// <summary>Object category code of the created object.</summary>
