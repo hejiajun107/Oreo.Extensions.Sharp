@@ -300,6 +300,25 @@ finished when it builds, is tested and unblocks its consumer.
 > revalidation. Rebuilt packs/assemblies have new hashes (see internal
 > nightly evidence); old CoreCLR pins are superseded. C1 typed, Phase4
 > consumer proof, preview.3 and remaining residuals are still open.
+>
+> **Phase 3 C1 typed functional config (02:50):** engine now distinguishes
+> extension feature-key **Missing / Empty(explicit `Key=`) / Value(raw)**
+> through normal/Ares parsing, `$Include`, `$Inherits`, child sections,
+> rules/lang/mode/map overlays and processed projection via a feature-only
+> side channel; native entries/CRC/SaveToPipe layout unchanged, categories
+> 0–3 keep native empty-dropping. New `ExtensionIniState`/
+> `RuleSet::extension_ini_state`; Host IniValue category4 encodes explicit
+> Empty as one-byte NUL marker (missing=0, values raw UTF-8) with no ABI
+> change. SDK adds additive `OreoFeatureIniStatus.Empty` + `FeatureIni.cs`
+> typed schema/key helpers (`Bool/Int/Long/Enum/String`, defaults/required/
+> ranges/enums/empty policies, explicit `Empty/Invalid/Host*` statuses;
+> invalid/host failures never fall back to defaults). Verified: extension_ini
+> **20/20**, real Host contract **3/3**, ini parser regressions **104/104**,
+> save_codec **10/10**, check lib+tests exit0, managed harness **111/111**,
+> generator 34/34, freeze/ABI unchanged, SDK build 0 warnings. **Not yet
+> rebuilt into exe/clients or tested on real muted client**; save/reload of
+> explicit Empty marker and scenario/epoch reload API remain pending; typed
+> schemas are handwritten SDK descriptors not yet generator-emitted.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

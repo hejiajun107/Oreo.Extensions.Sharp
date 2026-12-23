@@ -246,5 +246,14 @@ LegacyHookBridge; frozen ABI schema/Raw unchanged. 34/34 tests, 70/70
 sample/pack builds, fake hook harness126/126 PASS. Unmodeled hooks, setters,
 new-family C# bridges, C1 typed, Phase3/4/preview.3 remain open.
 
+**Phase 3 C1 typed (02:50):** feature INI missing-vs-explicit-empty engine
+side channel + `ExtensionIniState`; Host category4 NUL Empty marker (ABI
+unchanged); SDK typed FeatureIni schema/range/enum/default/empty policies
+and additive OreoFeatureIniStatus.Empty. Tests extension_ini20/20, real Host
+contract3/3, ini regressions104/104, save_codec10/10, managed harness111/111,
+generator34/34, freeze/ABI OK. Not yet rebuilt into exe or real muted tested;
+explicit-Empty save/reload persistence, epoch reload API and generator-emitted
+typed schemas remain open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

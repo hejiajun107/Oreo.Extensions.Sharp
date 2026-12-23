@@ -990,20 +990,23 @@ public sealed class VariablesFacade
 }
 
 /// <summary>
-/// Round 86 (C1 alpha): outcome of
-/// <see cref="ExtensionContext.TryReadFeatureIni"/>. A functional feature
-/// read is read-only and returns raw final-merged strings; it performs no
-/// typed validation.
+/// Round 86: outcome of <see cref="ExtensionContext.TryReadFeatureIni"/>.
+/// A functional feature read is read-only and returns raw final-merged
+/// strings; it performs no typed validation. Round 86 C1 adds
+/// <see cref="Empty"/> so a missing key and an explicitly authored empty
+/// value (<c>Key=</c>) are distinct. Typed validation and defaults are
+/// provided separately by <see cref="FeatureIniSchema"/>,
+/// <see cref="FeatureKey{T}"/> and <see cref="TypedFeatureSection"/>.
 /// </summary>
 public enum OreoFeatureIniStatus
 {
     /// <summary>The key is present and <c>value</c> is its final merged non-empty raw text.</summary>
     Found,
     /// <summary>
-    /// The section or key was not authored in the final merged rules. In this
-    /// alpha slice an authored explicit empty value is also reported as
-    /// <see cref="Missing"/> because the INI parser does not retain empty
-    /// values; missing-versus-empty is not yet distinguished.
+    /// The section or key was not authored in the final merged rules. An
+    /// explicitly authored empty value is reported as <see cref="Empty"/>
+    /// instead, including when a later layer's empty value cleared an earlier
+    /// non-empty one.
     /// </summary>
     Missing,
     /// <summary>
@@ -1024,6 +1027,15 @@ public enum OreoFeatureIniStatus
     InvalidArgument,
     /// <summary>The host returned an unrecognized status or a malformed/inconsistent value.</summary>
     HostError,
+    /// <summary>
+    /// Round 86 C1: the key is authored with an explicit empty value
+    /// (<c>Key=</c>, including surrounding whitespace or a trailing comment
+    /// that leaves no value text), or a later layer's empty value cleared an
+    /// earlier non-empty one. <c>value</c> is <c>""</c>. This is distinct from
+    /// <see cref="Missing"/>. Categories 0-3 of the extension INI channel
+    /// still report authored empty values as <see cref="Missing"/>.
+    /// </summary>
+    Empty,
 }
 
 /// <summary>
@@ -1073,6 +1085,11 @@ public sealed unsafe partial class ExtensionContext
     private const string LowerFeatureSectionPrefix = "oreo.extensions.";
     private const uint FeatureIniCategory = 4;
     private const uint TypeTextCategory = 5;
+    // Round 86 C1: category-4 explicit-empty wire text. The Host answers this
+    // one-byte NUL for an authored empty feature value (a raw INI value can
+    // never contain NUL); missing still answers 0. Internal to the existing
+    // IniValue callback: no Host ABI layout changes.
+    private const string FeatureIniExplicitEmptyWire = "\0";
 
     private static char AsciiLower(char value) =>
         value is >= 'A' and <= 'Z' ? (char)(value + ('a' - 'A')) : value;
@@ -1119,7 +1136,7 @@ public sealed unsafe partial class ExtensionContext
     }
 
     /// <summary>
-    /// Round 86 (C1 alpha): official read-only reader for extension
+    /// Round 86: official read-only reader for extension
     /// functional feature settings. Feature values must be authored in the
     /// final merged rules under an <c>[Oreo.Extensions.&lt;...&gt;]</c>
     /// section, for example <c>[Oreo.Extensions.Mars.UI.UnitFilterBar]</c> or
@@ -1142,20 +1159,29 @@ public sealed unsafe partial class ExtensionContext
     /// </para>
     /// <para>
     /// <paramref name="key"/> is matched ASCII case-insensitively by the
-    /// engine and must be non-empty. A found value is the final merged
-    /// non-empty raw string, verbatim apart from the INI parser's surrounding
-    /// whitespace/comment removal (lists keep their raw comma text, booleans
-    /// and numbers stay strings). No type, range or enumeration validation is
-    /// performed. The result is read-only and shared for the loaded rules; it
-    /// is not re-read from disk per call.
+    /// engine and must be non-empty. <see cref="OreoFeatureIniStatus.Found"/>
+    /// returns the final merged non-empty raw string, verbatim apart from the
+    /// INI parser's surrounding whitespace/comment removal (lists keep their
+    /// raw comma text, booleans and numbers stay strings). No type, range or
+    /// enumeration validation is performed here. The result is read-only and
+    /// shared for the loaded rules; it is not re-read from disk per call.
     /// </para>
     /// <para>
-    /// Alpha limitation: a missing key and an explicitly authored empty value
-    /// (<c>Key=</c>) both answer <see cref="OreoFeatureIniStatus.Missing"/>,
-    /// because the INI parser does not retain empty values. An empty value in
-    /// a later layer also does not clear an earlier non-empty value. Full C1
-    /// typed validation, explicit-empty distinction and scenario/epoch reload
-    /// rules are not yet provided.
+    /// Round 86 C1: missing and explicit empty are distinct. An authored
+    /// <c>Key=</c> (including a whitespace-only or comment-only value) answers
+    /// <see cref="OreoFeatureIniStatus.Empty"/> with <c>value == ""</c>. An
+    /// explicit empty in a later language/game-mode/map layer clears an
+    /// earlier non-empty value and answers Empty; a later non-empty value
+    /// revives it. As with raw values, which later layer wins among
+    /// case-variant spellings follows the engine's stored last-occurrence
+    /// order: the last stored exact spelling supplies the final state.
+    /// </para>
+    /// <para>
+    /// For typed validation (bool/int/long/range/enum/string), required and
+    /// default policies, use <see cref="FeatureIniSchema"/> with
+    /// <see cref="FeatureKey{T}"/> and
+    /// <see cref="FeatureIniSchema.Bind"/>. Scenario/epoch reload rules are
+    /// still not provided: the result is read-only for the loaded rules.
     /// </para>
     /// <para>
     /// <paramref name="value"/> is <c>""</c> unless the status is
@@ -1180,6 +1206,11 @@ public sealed unsafe partial class ExtensionContext
             FeatureSectionHash(section),
             key,
             out value);
+        if (status == OreoIniReadStatus.Found && string.Equals(value, FeatureIniExplicitEmptyWire, StringComparison.Ordinal))
+        {
+            value = "";
+            return OreoFeatureIniStatus.Empty;
+        }
         return status switch
         {
             OreoIniReadStatus.Found => OreoFeatureIniStatus.Found,
