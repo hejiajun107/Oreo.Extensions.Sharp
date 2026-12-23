@@ -19,8 +19,11 @@ use crate::generated::source_table::{
 use crate::provider::{Adapter, ReadTarget};
 use crate::{HouseId, ObjectId, TechnoSnapshot, TransportSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
 
-/// Fills one `TechnoSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `TechnoSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_techno(adapter: &Adapter<'_>, target: ReadTarget) -> TechnoSnapshot {
     match decode_techno(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -45,12 +48,21 @@ fn decode_techno(adapter: &Adapter<'_>, target: ReadTarget) -> Result<TechnoSnap
     let size_limit = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[13].source).to_f64()?;
     let armor_type = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[14].source).to_u8()?;
     let facing = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[15].source).to_u8()?;
-    let turret_facing = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[16].source).to_u8()?;
+    let (turret_facing, turret_facing_status) = match adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[16].source).to_u8() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (0, status),
+    };
     let insignificant = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[17].source).to_bool()?;
     let dont_score = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[18].source).to_bool()?;
     let cloaked = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[19].source).to_bool()?;
-    let door_open = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[20].source).to_bool()?;
-    let animating = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[21].source).to_bool()?;
+    let (door_open, door_open_status) = match adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[20].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (false, status),
+    };
+    let (animating, animating_status) = match adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[21].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (false, status),
+    };
     Ok(TechnoSnapshot {
         subject,
         type_name_hash,
@@ -69,11 +81,14 @@ fn decode_techno(adapter: &Adapter<'_>, target: ReadTarget) -> Result<TechnoSnap
         armor_type,
         facing,
         turret_facing,
+        turret_facing_status,
         insignificant,
         dont_score,
         cloaked,
         door_open,
+        door_open_status,
         animating,
+        animating_status,
         status: ReadStatus::Present,
     })
 }
@@ -97,11 +112,14 @@ fn fallback_techno(target: ReadTarget, status: ReadStatus) -> TechnoSnapshot {
         armor_type: 0,
         facing: 0,
         turret_facing: 0,
+        turret_facing_status: status,
         insignificant: false,
         dont_score: false,
         cloaked: false,
         door_open: false,
+        door_open_status: status,
         animating: false,
+        animating_status: status,
         status: status,
     }
 }
@@ -117,8 +135,11 @@ pub fn collect_techno_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -> Vec<
 }
 
 
-/// Fills one `TransportSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `TransportSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_transport(adapter: &Adapter<'_>, target: ReadTarget) -> TransportSnapshot {
     match decode_transport(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -167,8 +188,11 @@ pub fn collect_transport_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -> V
 }
 
 
-/// Fills one `ObjectTypeSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `ObjectTypeSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_object_type(adapter: &Adapter<'_>, target: ReadTarget) -> ObjectTypeSnapshot {
     match decode_object_type(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -232,8 +256,11 @@ pub fn collect_object_type_batch(adapter: &Adapter<'_>, handles: &[u64]) -> Vec<
 }
 
 
-/// Fills one `ArtSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `ArtSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_art(adapter: &Adapter<'_>, target: ReadTarget) -> ArtSnapshot {
     match decode_art(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -285,8 +312,11 @@ pub fn collect_art_batch(adapter: &Adapter<'_>, handles: &[u64]) -> Vec<ArtSnaps
 }
 
 
-/// Fills one `HouseSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `HouseSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_house(adapter: &Adapter<'_>, target: ReadTarget) -> HouseSnapshot {
     match decode_house(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -323,8 +353,11 @@ pub fn collect_house_batch(adapter: &Adapter<'_>, handles: &[HouseId]) -> Vec<Ho
 }
 
 
-/// Fills one `WeaponSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `WeaponSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_weapon(adapter: &Adapter<'_>, target: ReadTarget) -> WeaponSnapshot {
     match decode_weapon(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -367,8 +400,11 @@ pub fn collect_weapon_batch(adapter: &Adapter<'_>, handles: &[u64]) -> Vec<Weapo
 }
 
 
-/// Fills one `ProjectileSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `ProjectileSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_projectile(adapter: &Adapter<'_>, target: ReadTarget) -> ProjectileSnapshot {
     match decode_projectile(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -408,8 +444,11 @@ pub fn collect_projectile_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -> 
 }
 
 
-/// Fills one `AnimSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `AnimSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_anim(adapter: &Adapter<'_>, target: ReadTarget) -> AnimSnapshot {
     match decode_anim(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -446,8 +485,11 @@ pub fn collect_anim_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -> Vec<An
 }
 
 
-/// Fills one `SuperWeaponSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `SuperWeaponSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_super_weapon(adapter: &Adapter<'_>, target: ReadTarget) -> SuperWeaponSnapshot {
     match decode_super_weapon(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -487,8 +529,11 @@ pub fn collect_super_weapon_batch(adapter: &Adapter<'_>, handles: &[ObjectId]) -
 }
 
 
-/// Fills one `MapCellSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `MapCellSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_map_cell(adapter: &Adapter<'_>, target: ReadTarget) -> MapCellSnapshot {
     match decode_map_cell(adapter, target) {
         Ok(snapshot) => snapshot,
@@ -525,8 +570,11 @@ pub fn collect_map_cell_batch(adapter: &Adapter<'_>, handles: &[(u16, u16)]) -> 
 }
 
 
-/// Fills one `ConfigSectionSnapshot` from the generic source router; on the first failed field the snapshot
-/// keeps its handle identity, defaults other fields and reports that failure status.
+/// Fills one `ConfigSectionSnapshot` from the generic source router. A failed required field keeps handle
+/// identity, defaults the remaining values and reports that failure as the aggregate status.
+/// A failed `@optional` field instead stores its own non-Present `*_status` with a default
+/// value and does not abort the snapshot; aggregate `status` stays `Present` when all
+/// required fields succeeded.
 pub fn fill_config_section(adapter: &Adapter<'_>, target: ReadTarget) -> ConfigSectionSnapshot {
     match decode_config_section(adapter, target) {
         Ok(snapshot) => snapshot,

@@ -34,6 +34,10 @@ Optional path overrides for fixture runs: `--model-dir <dir>` (default
   `/// @id N <doc>` followed by exactly one
   `/// @source <kind>(<args>) <conversion>` tag. Field ids must be unique,
   contiguous from 0 in declaration order, and are append-only within a major.
+  A non-status data field may add `/// @optional` after `@source`; it must then
+  be immediately followed by a companion storage field
+  `/// @status_of <field> <doc>` + `pub <field>_status: ReadStatus,`. Companion
+  status storage is not an independent model field (no field id or `@source`).
   `@source` is the single source metadata declaration for each field: closed
   families `target`, `reader`, `type_field`, `art_presence`, `house_credits`,
   `constant`, `custom`, `deferred`, `computed`; closed conversions `identity`,
@@ -49,6 +53,15 @@ Optional path overrides for fixture runs: `--model-dir <dir>` (default
   per-field provider trait/class. New fields using an existing source family
   require zero provider edits; genuine adapter-derived gaps register one small
   custom source function via `Adapter::register_custom`.
+* Optional fields are explicit, never inferred: each carries `optional: true`
+  in the schema, Rust `FieldSource.optional`, C# `FieldDescriptor.Optional`
+  and the coverage docs. Generated Rust snapshots store the field's own
+  `<field>_status: ReadStatus`; generated C# records and live handles expose
+  `<Field>Status`. An optional read failure (for example `Unsupported` from a
+  real Reader) stores the default value plus that non-Present status and does
+  not abort the snapshot. Aggregate `status` is `Present` when all required
+  fields succeed; a required failure keeps the existing all-or-nothing
+  fallback and optional companion statuses then mirror that failure status.
 * `operation_model/` — `mod.rs` (`OP_MODEL_VERSION` / `OP_MODEL_MAJOR`),
   `ids.rs` (`pub const NAME: u32 = N;` ids + ranges; operation/hook tags
   reference these constants by name), `common.rs` (shared newtypes/enums),
@@ -168,6 +181,8 @@ deleted, and `--check` ignores them.
 * `ReplicatedDeterministicAction` and `PresentationOnly` exist in the
   execution-class vocabulary but are not yet accepted by the Phase 1
   generator.
-* Strings/arrays/optional value payloads and per-field presence status are not
-  yet modelled; `ReadStatus` is carried as a snapshot-level field.
+* Strings/arrays and optional value payloads are not yet modelled. Per-field
+  presence status is modelled only for fields explicitly declared `@optional`
+  (currently Techno `turret_facing`, `door_open`, `animating`); required
+  fields still use the all-or-nothing snapshot fallback.
 * No engine binary is rebuilt and no real client is run by this chain.

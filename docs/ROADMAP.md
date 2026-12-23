@@ -115,6 +115,22 @@ finished when it builds, is tested and unblocks its consumer.
 > align semantics, no fake defaults). No host/C# wiring invokes `OreoPort`
 > yet; existing Host Get/SDK/ABI/generator untouched. Phase 2 migration,
 > Operation wiring, C1 typed, consumer proof and preview.3 remain open.
+>
+> **Optional per-field status landed (20:50+):** ReadModel syntax now supports
+> `@optional` + explicit `@status_of` companion storage; Techno
+> `turret_facing`, `door_open`, `animating` are optional with generated
+> `TurretFacingStatus`/`DoorOpenStatus`/`AnimatingStatus` on Rust snapshots,
+> C# records and live handles. Optional read failures stay local (default
+> value only when status != Present), required fields keep all-or-nothing
+> fallback, and aggregate `Present` means all required fields succeeded.
+> Real `OreoPort` fixture now yields **TechnoSnapshot Present** (e.g. health
+> 150, required fields populated; turreted carrier TurretFacingStatus Present,
+> DoorOpenStatus Unsupported; non-structure AnimatingStatus Unsupported;
+> structure AnimatingStatus Present). Verified: generator 41 outputs
+> `--check`, **20 Python tests**, **11 Rust router tests**, **10 real Oreo
+> port tests**, Bindings build 0 warnings, freeze OK. Remaining: real
+> host/C# bridge invoking the Rust port, Phase 2 migration, active-structure
+> animating=true path, Operation wiring/C1 typed, consumer proof, preview.3.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

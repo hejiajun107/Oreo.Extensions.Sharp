@@ -25,12 +25,12 @@ pub static TECHNO_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("TechnoSnapshot", "size_limit", 13, SourceSpec::reader(252, Conversion::F64Bits)),
     FieldSource::new("TechnoSnapshot", "armor_type", 14, SourceSpec::reader(29, Conversion::NarrowU8)),
     FieldSource::new("TechnoSnapshot", "facing", 15, SourceSpec::reader(27, Conversion::NarrowU8)),
-    FieldSource::new("TechnoSnapshot", "turret_facing", 16, SourceSpec::reader(28, Conversion::NarrowU8)),
+    FieldSource::new("TechnoSnapshot", "turret_facing", 16, SourceSpec::reader(28, Conversion::NarrowU8)).optional(),
     FieldSource::new("TechnoSnapshot", "insignificant", 17, SourceSpec::reader(253, Conversion::BoolNonzero)),
     FieldSource::new("TechnoSnapshot", "dont_score", 18, SourceSpec::reader(254, Conversion::BoolNonzero)),
     FieldSource::new("TechnoSnapshot", "cloaked", 19, SourceSpec::reader(25, Conversion::BoolNonzero)),
-    FieldSource::new("TechnoSnapshot", "door_open", 20, SourceSpec::reader(36, Conversion::BoolNonzero)),
-    FieldSource::new("TechnoSnapshot", "animating", 21, SourceSpec::reader(37, Conversion::BoolNonzero)),
+    FieldSource::new("TechnoSnapshot", "door_open", 20, SourceSpec::reader(36, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("TechnoSnapshot", "animating", 21, SourceSpec::reader(37, Conversion::BoolNonzero)).optional(),
     FieldSource::new("TechnoSnapshot", "status", 22, SourceSpec::computed("status")),
 ];
 

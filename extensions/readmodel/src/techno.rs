@@ -59,9 +59,12 @@ pub struct TechnoSnapshot {
     /// @id 15 Body facing byte (0..255, where 256 steps make a full turn).
     /// @source reader(27) narrow_u8
     pub facing: u8,
-    /// @id 16 Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing.
+    /// @id 16 Turret facing byte (0..255) when TurretFacingStatus is Present. Reader 28 returns Unsupported when the resolved type has no turret, or when a non-structure has no barrel facing; a structure reports its body facing. When TurretFacingStatus is not Present this value is the default 0, never a successful zero.
     /// @source reader(28) narrow_u8
+    /// @optional
     pub turret_facing: u8,
+    /// @status_of turret_facing Per-field outcome of reading optional turret_facing. Present only when the value is authoritative; otherwise this is the Reader failure status (for example Unsupported for a non-turret subject) and turret_facing is the default 0.
+    pub turret_facing_status: ReadStatus,
     /// @id 17 True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag.
     /// @source reader(253) bool_nonzero
     pub insignificant: bool,
@@ -71,13 +74,19 @@ pub struct TechnoSnapshot {
     /// @id 19 True while the object's cloak is active (cloaked or cloaking).
     /// @source reader(25) bool_nonzero
     pub cloaked: bool,
-    /// @id 20 True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=).
+    /// @id 20 True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=) when DoorOpenStatus is Present. Reader 36 has no public Oreo export yet, so real ports report Unsupported; when DoorOpenStatus is not Present this value is the default false, never a successful false.
     /// @source reader(36) bool_nonzero
+    /// @optional
     pub door_open: bool,
-    /// @id 21 True for a building whose working body animation is active; false otherwise.
+    /// @status_of door_open Per-field outcome of reading optional door_open. Present only when the value is authoritative; real Oreo ports report Unsupported because Reader 36 has no public export, and door_open is then the default false.
+    pub door_open_status: ReadStatus,
+    /// @id 21 True for a building whose working body animation is active when AnimatingStatus is Present. Reader 37 is defined only for structures; non-structures report Unsupported. When AnimatingStatus is not Present this value is the default false, never a successful false.
     /// @source reader(37) bool_nonzero
+    /// @optional
     pub animating: bool,
-    /// @id 22 Snapshot-level read outcome; field values are authoritative only when Present.
+    /// @status_of animating Per-field outcome of reading optional animating. Present only when the value is authoritative; non-structures report Unsupported from Reader 37 and animating is then the default false.
+    pub animating_status: ReadStatus,
+    /// @id 22 Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.
     /// @source computed(status) identity
     pub status: ReadStatus,
 }

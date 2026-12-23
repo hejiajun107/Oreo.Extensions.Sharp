@@ -155,5 +155,15 @@ read export) and alignment of turret-facing/animating docs are still open.
 Host/C# wiring to invoke the Rust port, Phase 2 migration, preview.3 remain
 open; no host-facing public surface is claimed generated/complete yet.
 
+**Optional-status update (20:50+):** R7 per-field presence is now generated
+for optional Techno fields (`turret_facing`, `door_open`, `animating`):
+schema `optional: true`, companions in Rust/C# records/live handles, local
+optional failure without aborting aggregate Present, explicit non-Present
+status before trusting default values. Real Oreo port tests now report
+`TechnoSnapshot` Present with required fields real and optional statuses
+explicit (DoorOpen Unsupported, non-turret/non-structure Unsupported, turreted
+carrier Present). 20 Python + 11 Rust router + 10 real port tests pass;
+Bindings build/freeze OK. Host/C# bridge and migration remain open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

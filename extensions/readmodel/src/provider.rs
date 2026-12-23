@@ -318,12 +318,22 @@ pub struct FieldSource {
     pub id: u32,
     /// Closed source descriptor for this field.
     pub source: SourceSpec,
+    /// True when the field declares `@optional`: a failed read stores the
+    /// field's own non-Present status with a default value instead of failing
+    /// the whole snapshot. Required fields stay `false`.
+    pub optional: bool,
 }
 
 impl FieldSource {
     /// Const constructor used by generated static tables.
     pub const fn new(model: &'static str, field: &'static str, id: u32, source: SourceSpec) -> Self {
-        Self { model, field, id, source }
+        Self { model, field, id, source, optional: false }
+    }
+
+    /// Const marker used by generated static tables for `@optional` fields.
+    pub const fn optional(mut self) -> Self {
+        self.optional = true;
+        self
     }
 }
 
@@ -967,6 +977,9 @@ mod tests {
         assert!(snapshot.cloaked);
         assert!(snapshot.door_open);
         assert!(!snapshot.animating);
+        assert_eq!(snapshot.turret_facing_status, ReadStatus::Present);
+        assert_eq!(snapshot.door_open_status, ReadStatus::Present);
+        assert_eq!(snapshot.animating_status, ReadStatus::Present);
         let calls = port.take_calls();
         assert_eq!(calls.len(), 21);
         assert!(calls.iter().all(|call| matches!(call, PortCall::Reader { subject: 0x100, property, .. } if matches!(*property, 1 | 2 | 3 | 4 | 5 | 15 | 17 | 18 | 19 | 20 | 25 | 26 | 27 | 28 | 29 | 36 | 37 | 251 | 252 | 253 | 254))));
@@ -1141,15 +1154,24 @@ mod tests {
 
     #[test]
     fn status_aggregation_reports_first_failure_and_stops_reading() {
-        let missing_door = present_techno_port().reader(36, ValueSlot::missing());
-        let adapter = Adapter::new(&missing_door);
+        // A required field failure (Insignificant, reader 253) keeps the existing
+        // all-or-nothing fallback: defaults, aggregate failure and no later reads.
+        let missing_required = present_techno_port().reader(253, ValueSlot::missing());
+        let adapter = Adapter::new(&missing_required);
         let snapshot = collect_techno(&adapter, ObjectId(0x200));
         assert_eq!(snapshot.status, ReadStatus::Missing);
         assert_eq!(snapshot.subject, ObjectId(0x200));
+        assert_eq!(snapshot.health, 0);
+        assert_eq!(snapshot.turret_facing, 0);
+        assert_eq!(snapshot.turret_facing_status, ReadStatus::Missing);
+        assert_eq!(snapshot.door_open, false);
+        assert_eq!(snapshot.door_open_status, ReadStatus::Missing);
         assert_eq!(snapshot.animating, false);
-        let calls = missing_door.take_calls();
-        assert_eq!(calls.len(), 20);
-        assert!(!calls.iter().any(|call| matches!(call, PortCall::Reader { property: 37, .. })));
+        assert_eq!(snapshot.animating_status, ReadStatus::Missing);
+        let calls = missing_required.take_calls();
+        assert_eq!(calls.len(), 17, "required failure at reader 253 stops before later fields");
+        assert_eq!(calls.last(), Some(&PortCall::Reader { subject: 0x200, type_hash: 0, property: 253 }));
+        assert!(!calls.iter().any(|call| matches!(call, PortCall::Reader { property: 254 | 36 | 37, .. })));
 
         let missing_cost = MockPort::new()
             .type_field(TypeField::Passengers, ValueSlot::i64(2))
@@ -1162,6 +1184,46 @@ mod tests {
         let calls = missing_cost.take_calls();
         assert_eq!(calls.len(), 3);
         assert_eq!(calls.last(), Some(&PortCall::TypeField { type_hash: 0xbeef, field: TypeField::Cost }));
+    }
+
+    #[test]
+    fn optional_techno_fields_record_their_own_status_without_fallback() {
+        // Optional failures of different kinds stay local: the required fields
+        // are still Present and every declared field is read.
+        let port = present_techno_port()
+            .reader(28, ValueSlot::i64(999))
+            .reader(36, ValueSlot::missing())
+            .reader(37, ValueSlot::unsupported());
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_techno(&adapter, ObjectId(0x300));
+        assert_eq!(snapshot.status, ReadStatus::Present, "required fields all succeeded");
+        assert_eq!(snapshot.subject, ObjectId(0x300));
+        assert_eq!(snapshot.health, 350);
+        assert_eq!(snapshot.strength, 1000);
+        assert_eq!(snapshot.owner, crate::HouseId(77));
+        assert_eq!(snapshot.facing, 128);
+        assert!(snapshot.cloaked);
+        assert_eq!(snapshot.turret_facing, 0, "overflow stores the default u8");
+        assert_eq!(snapshot.turret_facing_status, ReadStatus::Overflow);
+        assert_eq!(snapshot.door_open, false, "missing optional stores default false");
+        assert_eq!(snapshot.door_open_status, ReadStatus::Missing);
+        assert_eq!(snapshot.animating, false, "unsupported optional stores default false");
+        assert_eq!(snapshot.animating_status, ReadStatus::Unsupported);
+        assert_eq!(port.take_calls().len(), 21, "optional failures never abort the remaining reads");
+
+        // Unsupported is recorded per field, never as a successful default.
+        let unsupported = present_techno_port()
+            .reader(28, ValueSlot::unsupported())
+            .reader(36, ValueSlot::unsupported())
+            .reader(37, ValueSlot::unsupported());
+        let unsupported_adapter = Adapter::new(&unsupported);
+        let snapshot = collect_techno(&unsupported_adapter, ObjectId(0x301));
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.health, 350);
+        assert_eq!(snapshot.turret_facing_status, ReadStatus::Unsupported);
+        assert_eq!(snapshot.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(snapshot.animating_status, ReadStatus::Unsupported);
+        assert_eq!((snapshot.turret_facing, snapshot.door_open, snapshot.animating), (0, false, false));
     }
 
     // The single fixture custom-source handler used to prove G11 registration:
@@ -1209,6 +1271,21 @@ mod tests {
         }
         assert_eq!(MODEL_SOURCES.len(), 11);
         assert_eq!(total, 75);
+        let optional: Vec<(&str, &str)> = MODEL_SOURCES
+            .iter()
+            .flat_map(|model| model.fields.iter())
+            .filter(|field| field.optional)
+            .map(|field| (field.model, field.field))
+            .collect();
+        assert_eq!(
+            optional,
+            vec![
+                ("TechnoSnapshot", "turret_facing"),
+                ("TechnoSnapshot", "door_open"),
+                ("TechnoSnapshot", "animating"),
+            ],
+            "only the three real-port-optional Techno fields are marked optional"
+        );
         assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(9));
         assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(24));
         assert_eq!(counts.get(&SourceKind::TypeField).copied(), Some(10));

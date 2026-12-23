@@ -10,10 +10,11 @@ C# bindings generated from them. This table is generated; do not edit it by hand
 | Property | Value |
 | --- | --- |
 | ReadModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `50227c206db7742fa2c44c5300564b104643eb37bf86f19c6b4b5d6eb32f8312` |
+| Schema SHA-256 | `b8b7e114a9796505f9631e48fb1d860003ab205aacefba6fd653772e37542c2f` |
 | Domains | 11 |
 | Models | 11 |
 | Fields | 75 |
+| Optional fields | 3 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
 | Value newtypes | 7 |
 | Enums | 1 (8 values) |
 | Rust generated outputs | `extensions/readmodel/src/generated/` (`mod.rs`, `source_table.rs`, `snapshots.rs`) |
@@ -37,31 +38,31 @@ Public API: live handle `Techno`; point-in-time DTO: `TechnoRecord`.
 
 Semantic snapshot for one Techno.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | `target(subject) identity` | target | `identity` | Stable subject handle of this Techno. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `reader(26) raw_u64` | reader | `raw_u64` | FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key. |
-| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | `reader(1) handle_u64` | reader | `handle_u64` | Stable handle of the owning house; zero when unowned. |
-| 3 | `category` | `u8` | `byte` | `Category` | `reader(2) narrow_u8` | reader | `narrow_u8` | Object category code of the resolved type. |
-| 4 | `health` | `i32` | `int` | `Health` | `reader(3) narrow_i32` | reader | `narrow_i32` | Current hit points (integer health, non-negative). |
-| 5 | `strength` | `i32` | `int` | `Strength` | `reader(4) narrow_i32` | reader | `narrow_i32` | Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved. |
-| 6 | `health_percent` | `i64` | `long` | `HealthPercent` | `reader(5) raw_i64` | reader | `raw_i64` | Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small. |
-| 7 | `experience_percent` | `i64` | `long` | `ExperiencePercent` | `reader(15) raw_i64` | reader | `raw_i64` | Veterancy value in percent (100 = veteran, 200 = elite). |
-| 8 | `storage` | `i64` | `long` | `Storage` | `reader(17) raw_i64` | reader | `raw_i64` | Miner hold or slave cargo, in bales. |
-| 9 | `transport_subject` | `ObjectId` | `ObjectId` | `TransportSubject` | `reader(18) handle_u64` | reader | `handle_u64` | Subject handle of the transport or garrison building carrying this object; zero when this object is not transported. |
-| 10 | `passenger_count` | `u32` | `uint` | `PassengerCount` | `reader(19) narrow_u32` | reader | `narrow_u32` | Loaded cargo passenger count plus any building garrison occupants. |
-| 11 | `transport_space_left` | `u32` | `uint` | `TransportSpaceLeft` | `reader(20) narrow_u32` | reader | `narrow_u32` | Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative. |
-| 12 | `passenger_capacity` | `i32` | `int` | `PassengerCapacity` | `reader(251) narrow_i32` | reader | `narrow_i32` | Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored. |
-| 13 | `size_limit` | `f64` | `double` | `SizeLimit` | `reader(252) f64_bits` | reader | `f64_bits` | Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved. |
-| 14 | `armor_type` | `u8` | `byte` | `ArmorType` | `reader(29) narrow_u8` | reader | `narrow_u8` | Resolved type's bound armor index (not an armor multiplier). |
-| 15 | `facing` | `u8` | `byte` | `Facing` | `reader(27) narrow_u8` | reader | `narrow_u8` | Body facing byte (0..255, where 256 steps make a full turn). |
-| 16 | `turret_facing` | `u8` | `byte` | `TurretFacing` | `reader(28) narrow_u8` | reader | `narrow_u8` | Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing. |
-| 17 | `insignificant` | `bool` | `bool` | `Insignificant` | `reader(253) bool_nonzero` | reader | `bool_nonzero` | True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag. |
-| 18 | `dont_score` | `bool` | `bool` | `DontScore` | `reader(254) bool_nonzero` | reader | `bool_nonzero` | True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state. |
-| 19 | `cloaked` | `bool` | `bool` | `Cloaked` | `reader(25) bool_nonzero` | reader | `bool_nonzero` | True while the object's cloak is active (cloaked or cloaking). |
-| 20 | `door_open` | `bool` | `bool` | `DoorOpen` | `reader(36) bool_nonzero` | reader | `bool_nonzero` | True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=). |
-| 21 | `animating` | `bool` | `bool` | `Animating` | `reader(37) bool_nonzero` | reader | `bool_nonzero` | True for a building whose working body animation is active; false otherwise. |
-| 22 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this Techno. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `reader(26) raw_u64` | reader | `raw_u64` | FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key. |
+| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | no | `reader(1) handle_u64` | reader | `handle_u64` | Stable handle of the owning house; zero when unowned. |
+| 3 | `category` | `u8` | `byte` | `Category` | no | `reader(2) narrow_u8` | reader | `narrow_u8` | Object category code of the resolved type. |
+| 4 | `health` | `i32` | `int` | `Health` | no | `reader(3) narrow_i32` | reader | `narrow_i32` | Current hit points (integer health, non-negative). |
+| 5 | `strength` | `i32` | `int` | `Strength` | no | `reader(4) narrow_i32` | reader | `narrow_i32` | Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved. |
+| 6 | `health_percent` | `i64` | `long` | `HealthPercent` | no | `reader(5) raw_i64` | reader | `raw_i64` | Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small. |
+| 7 | `experience_percent` | `i64` | `long` | `ExperiencePercent` | no | `reader(15) raw_i64` | reader | `raw_i64` | Veterancy value in percent (100 = veteran, 200 = elite). |
+| 8 | `storage` | `i64` | `long` | `Storage` | no | `reader(17) raw_i64` | reader | `raw_i64` | Miner hold or slave cargo, in bales. |
+| 9 | `transport_subject` | `ObjectId` | `ObjectId` | `TransportSubject` | no | `reader(18) handle_u64` | reader | `handle_u64` | Subject handle of the transport or garrison building carrying this object; zero when this object is not transported. |
+| 10 | `passenger_count` | `u32` | `uint` | `PassengerCount` | no | `reader(19) narrow_u32` | reader | `narrow_u32` | Loaded cargo passenger count plus any building garrison occupants. |
+| 11 | `transport_space_left` | `u32` | `uint` | `TransportSpaceLeft` | no | `reader(20) narrow_u32` | reader | `narrow_u32` | Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative. |
+| 12 | `passenger_capacity` | `i32` | `int` | `PassengerCapacity` | no | `reader(251) narrow_i32` | reader | `narrow_i32` | Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored. |
+| 13 | `size_limit` | `f64` | `double` | `SizeLimit` | no | `reader(252) f64_bits` | reader | `f64_bits` | Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved. |
+| 14 | `armor_type` | `u8` | `byte` | `ArmorType` | no | `reader(29) narrow_u8` | reader | `narrow_u8` | Resolved type's bound armor index (not an armor multiplier). |
+| 15 | `facing` | `u8` | `byte` | `Facing` | no | `reader(27) narrow_u8` | reader | `narrow_u8` | Body facing byte (0..255, where 256 steps make a full turn). |
+| 16 | `turret_facing` | `u8` | `byte` | `TurretFacing` | yes | `reader(28) narrow_u8` | reader | `narrow_u8` | Turret facing byte (0..255) when TurretFacingStatus is Present. Reader 28 returns Unsupported when the resolved type has no turret, or when a non-structure has no barrel facing; a structure reports its body facing. When TurretFacingStatus is not Present this value is the default 0, never a successful zero. |
+| 17 | `insignificant` | `bool` | `bool` | `Insignificant` | no | `reader(253) bool_nonzero` | reader | `bool_nonzero` | True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag. |
+| 18 | `dont_score` | `bool` | `bool` | `DontScore` | no | `reader(254) bool_nonzero` | reader | `bool_nonzero` | True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state. |
+| 19 | `cloaked` | `bool` | `bool` | `Cloaked` | no | `reader(25) bool_nonzero` | reader | `bool_nonzero` | True while the object's cloak is active (cloaked or cloaking). |
+| 20 | `door_open` | `bool` | `bool` | `DoorOpen` | yes | `reader(36) bool_nonzero` | reader | `bool_nonzero` | True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=) when DoorOpenStatus is Present. Reader 36 has no public Oreo export yet, so real ports report Unsupported; when DoorOpenStatus is not Present this value is the default false, never a successful false. |
+| 21 | `animating` | `bool` | `bool` | `Animating` | yes | `reader(37) bool_nonzero` | reader | `bool_nonzero` | True for a building whose working body animation is active when AnimatingStatus is Present. Reader 37 is defined only for structures; non-structures report Unsupported. When AnimatingStatus is not Present this value is the default false, never a successful false. |
+| 22 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present. |
 
 ### `transport`
 
@@ -73,15 +74,15 @@ Public API: live handle `Transport`; point-in-time DTO: `TransportRecord`.
 
 Semantic roster summary for one transport or garrison building.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | `target(subject) identity` | target | `identity` | Stable handle of the transport or garrison building. |
-| 1 | `passenger_count` | `u32` | `uint` | `PassengerCount` | `reader(19) narrow_u32` | reader | `narrow_u32` | Number of passengers currently carried: loaded cargo plus building garrison occupants. |
-| 2 | `capacity` | `i32` | `int` | `Capacity` | `reader(251) narrow_i32` | reader | `narrow_i32` | Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored. |
-| 3 | `space_left` | `u32` | `uint` | `SpaceLeft` | `reader(20) narrow_u32` | reader | `narrow_u32` | Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative. |
-| 4 | `roster_slot_first` | `u32` | `uint` | `RosterSlotFirst` | `constant(roster_slot_first) narrow_u32` | constant | `narrow_u32` | Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty. |
-| 5 | `roster_slot_count` | `u32` | `uint` | `RosterSlotCount` | `constant(roster_slot_count) narrow_u32` | constant | `narrow_u32` | Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles. |
-| 6 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable handle of the transport or garrison building. |
+| 1 | `passenger_count` | `u32` | `uint` | `PassengerCount` | no | `reader(19) narrow_u32` | reader | `narrow_u32` | Number of passengers currently carried: loaded cargo plus building garrison occupants. |
+| 2 | `capacity` | `i32` | `int` | `Capacity` | no | `reader(251) narrow_i32` | reader | `narrow_i32` | Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored. |
+| 3 | `space_left` | `u32` | `uint` | `SpaceLeft` | no | `reader(20) narrow_u32` | reader | `narrow_u32` | Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative. |
+| 4 | `roster_slot_first` | `u32` | `uint` | `RosterSlotFirst` | no | `constant(roster_slot_first) narrow_u32` | constant | `narrow_u32` | Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty. |
+| 5 | `roster_slot_count` | `u32` | `uint` | `RosterSlotCount` | no | `constant(roster_slot_count) narrow_u32` | constant | `narrow_u32` | Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles. |
+| 6 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `object_type`
 
@@ -93,20 +94,20 @@ Public API: live handle `ObjectType`; point-in-time DTO: `ObjectTypeRecord`.
 
 Resolved numeric metadata for one object type.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned type name; stable type lookup key. |
-| 1 | `passenger_capacity` | `i32` | `int` | `PassengerCapacity` | `type_field(passengers) narrow_i32` | type_field | `narrow_i32` | Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored. |
-| 2 | `size_limit` | `f64` | `double` | `SizeLimit` | `type_field(size_limit) f64_bits` | type_field | `f64_bits` | SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable. |
-| 3 | `cost` | `i32` | `int` | `Cost` | `type_field(cost) narrow_i32` | type_field | `narrow_i32` | Authored Cost= value in credits. |
-| 4 | `strength` | `i32` | `int` | `Strength` | `type_field(strength) narrow_i32` | type_field | `narrow_i32` | Authored Strength= maximum hit points. |
-| 5 | `speed` | `i32` | `int` | `Speed` | `type_field(speed) narrow_i32` | type_field | `narrow_i32` | Authored Speed= movement speed as resolved from rules. |
-| 6 | `sight` | `i32` | `int` | `Sight` | `type_field(sight) narrow_i32` | type_field | `narrow_i32` | Authored Sight= sight range in cells. |
-| 7 | `tech_level` | `i32` | `int` | `TechLevel` | `type_field(tech_level) narrow_i32` | type_field | `narrow_i32` | Authored TechLevel= as resolved from rules. |
-| 8 | `points` | `i32` | `int` | `Points` | `type_field(points) narrow_i32` | type_field | `narrow_i32` | Authored Points= score value. |
-| 9 | `insignificant` | `bool` | `bool` | `Insignificant` | `type_field(insignificant) bool_nonzero` | type_field | `bool_nonzero` | True when the type authors Insignificant=yes. |
-| 10 | `dont_score` | `bool` | `bool` | `DontScore` | `type_field(dont_score) bool_nonzero` | type_field | `bool_nonzero` | True when the type authors DontScore=yes. |
-| 11 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned type name; stable type lookup key. |
+| 1 | `passenger_capacity` | `i32` | `int` | `PassengerCapacity` | no | `type_field(passengers) narrow_i32` | type_field | `narrow_i32` | Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored. |
+| 2 | `size_limit` | `f64` | `double` | `SizeLimit` | no | `type_field(size_limit) f64_bits` | type_field | `f64_bits` | SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable. |
+| 3 | `cost` | `i32` | `int` | `Cost` | no | `type_field(cost) narrow_i32` | type_field | `narrow_i32` | Authored Cost= value in credits. |
+| 4 | `strength` | `i32` | `int` | `Strength` | no | `type_field(strength) narrow_i32` | type_field | `narrow_i32` | Authored Strength= maximum hit points. |
+| 5 | `speed` | `i32` | `int` | `Speed` | no | `type_field(speed) narrow_i32` | type_field | `narrow_i32` | Authored Speed= movement speed as resolved from rules. |
+| 6 | `sight` | `i32` | `int` | `Sight` | no | `type_field(sight) narrow_i32` | type_field | `narrow_i32` | Authored Sight= sight range in cells. |
+| 7 | `tech_level` | `i32` | `int` | `TechLevel` | no | `type_field(tech_level) narrow_i32` | type_field | `narrow_i32` | Authored TechLevel= as resolved from rules. |
+| 8 | `points` | `i32` | `int` | `Points` | no | `type_field(points) narrow_i32` | type_field | `narrow_i32` | Authored Points= score value. |
+| 9 | `insignificant` | `bool` | `bool` | `Insignificant` | no | `type_field(insignificant) bool_nonzero` | type_field | `bool_nonzero` | True when the type authors Insignificant=yes. |
+| 10 | `dont_score` | `bool` | `bool` | `DontScore` | no | `type_field(dont_score) bool_nonzero` | type_field | `bool_nonzero` | True when the type authors DontScore=yes. |
+| 11 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `art`
 
@@ -118,16 +119,16 @@ Public API: live handle `Art`; point-in-time DTO: `ArtRecord`.
 
 Resolved ART cameo presence flags for one object type.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned type name; stable type lookup key. |
-| 1 | `has_cameo` | `bool` | `bool` | `HasCameo` | `art_presence(cameo) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides a primary cameo identifier (Cameo=). |
-| 2 | `has_alt_cameo` | `bool` | `bool` | `HasAltCameo` | `art_presence(alt_cameo) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides an alternate cameo identifier (AltCameo=). |
-| 3 | `has_cameo_pcx` | `bool` | `bool` | `HasCameoPcx` | `art_presence(cameo_pcx) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=). |
-| 4 | `has_alt_cameo_pcx` | `bool` | `bool` | `HasAltCameoPcx` | `art_presence(alt_cameo_pcx) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=). |
-| 5 | `has_cameo_picture` | `bool` | `bool` | `HasCameoPicture` | `art_presence(cameo_picture) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed. |
-| 6 | `has_alt_cameo_picture` | `bool` | `bool` | `HasAltCameoPicture` | `art_presence(alt_cameo_picture) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed. |
-| 7 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned type name; stable type lookup key. |
+| 1 | `has_cameo` | `bool` | `bool` | `HasCameo` | no | `art_presence(cameo) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides a primary cameo identifier (Cameo=). |
+| 2 | `has_alt_cameo` | `bool` | `bool` | `HasAltCameo` | no | `art_presence(alt_cameo) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides an alternate cameo identifier (AltCameo=). |
+| 3 | `has_cameo_pcx` | `bool` | `bool` | `HasCameoPcx` | no | `art_presence(cameo_pcx) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=). |
+| 4 | `has_alt_cameo_pcx` | `bool` | `bool` | `HasAltCameoPcx` | no | `art_presence(alt_cameo_pcx) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=). |
+| 5 | `has_cameo_picture` | `bool` | `bool` | `HasCameoPicture` | no | `art_presence(cameo_picture) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed. |
+| 6 | `has_alt_cameo_picture` | `bool` | `bool` | `HasAltCameoPicture` | no | `art_presence(alt_cameo_picture) bool_nonzero` | art_presence | `bool_nonzero` | True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed. |
+| 7 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `house`
 
@@ -139,11 +140,11 @@ Public API: live handle `House`; point-in-time DTO: `HouseRecord`.
 
 Semantic economy snapshot for one house.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `house_id` | `HouseId` | `HouseId` | `HouseId` | `target(house_id) identity` | target | `identity` | Stable handle of this house. |
-| 1 | `credits` | `i64` | `long` | `Credits` | `house_credits raw_i64` | house_credits | `raw_i64` | Current authoritative credits balance, in credits. |
-| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `house_id` | `HouseId` | `HouseId` | `HouseId` | no | `target(house_id) identity` | target | `identity` | Stable handle of this house. |
+| 1 | `credits` | `i64` | `long` | `Credits` | no | `house_credits raw_i64` | house_credits | `raw_i64` | Current authoritative credits balance, in credits. |
+| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `weapon`
 
@@ -155,13 +156,13 @@ Public API: live handle `Weapon`; point-in-time DTO: `WeaponRecord`.
 
 Resolved descriptor for one weapon type.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned weapon type name; stable lookup key. |
-| 1 | `damage` | `i32` | `int` | `Damage` | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored Damage= value per hit. |
-| 2 | `range` | `i32` | `int` | `Range` | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored Range= value as resolved from rules. |
-| 3 | `rof` | `i32` | `int` | `Rof` | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored ROF= reload delay as resolved from rules. |
-| 4 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `target(type_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the interned weapon type name; stable lookup key. |
+| 1 | `damage` | `i32` | `int` | `Damage` | no | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored Damage= value per hit. |
+| 2 | `range` | `i32` | `int` | `Range` | no | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored Range= value as resolved from rules. |
+| 3 | `rof` | `i32` | `int` | `Rof` | no | `deferred(no_exported_weapon_rules_read_api) narrow_i32` | deferred | `narrow_i32` | Authored ROF= reload delay as resolved from rules. |
+| 4 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `projectile`
 
@@ -173,12 +174,12 @@ Public API: live handle `Projectile`; point-in-time DTO: `ProjectileRecord`.
 
 Semantic identity snapshot for one projectile.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | `target(subject) identity` | target | `identity` | Stable subject handle of this projectile. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `deferred(no_exported_projectile_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached. |
-| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | `deferred(no_exported_projectile_owner_read_api) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this projectile; zero when unowned. |
-| 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this projectile. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_exported_projectile_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached. |
+| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | no | `deferred(no_exported_projectile_owner_read_api) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this projectile; zero when unowned. |
+| 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `anim`
 
@@ -190,11 +191,11 @@ Public API: live handle `Anim`; point-in-time DTO: `AnimRecord`.
 
 Semantic identity snapshot for one anim.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | `target(subject) identity` | target | `identity` | Stable subject handle of this anim. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `deferred(no_exported_anim_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned anim type name; stable lookup key. |
-| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this anim. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_exported_anim_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned anim type name; stable lookup key. |
+| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `superweapon`
 
@@ -206,12 +207,12 @@ Public API: live handle `SuperWeapon`; point-in-time DTO: `SuperWeaponRecord`.
 
 Semantic identity snapshot for one superweapon instance.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | `target(subject) identity` | target | `identity` | Stable subject handle of this superweapon instance. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | `deferred(no_exported_superweapon_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. |
-| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | `deferred(no_exported_superweapon_owner_read_api) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this superweapon; zero when unowned. |
-| 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this superweapon instance. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_exported_superweapon_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. |
+| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | no | `deferred(no_exported_superweapon_owner_read_api) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this superweapon; zero when unowned. |
+| 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `map`
 
@@ -223,11 +224,11 @@ Public API: live handle `MapCell`; point-in-time DTO: `MapCellRecord`.
 
 Semantic snapshot for one map cell's coordinates.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `cell_x` | `u16` | `ushort` | `CellX` | `target(cell_x) identity` | target | `identity` | Cell X coordinate, in map cells from the west edge. |
-| 1 | `cell_y` | `u16` | `ushort` | `CellY` | `target(cell_y) identity` | target | `identity` | Cell Y coordinate, in map cells from the north edge. |
-| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `cell_x` | `u16` | `ushort` | `CellX` | no | `target(cell_x) identity` | target | `identity` | Cell X coordinate, in map cells from the west edge. |
+| 1 | `cell_y` | `u16` | `ushort` | `CellY` | no | `target(cell_y) identity` | target | `identity` | Cell Y coordinate, in map cells from the north edge. |
+| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
 
 ### `config`
 
@@ -239,11 +240,11 @@ Public API: live handle `ConfigSection`; point-in-time DTO: `ConfigSectionRecord
 
 Semantic summary for one merged functional-config section.
 
-| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |
-| ---: | --- | --- | --- | --- | --- | --- | --- | --- |
-| 0 | `section_name_hash` | `u64` | `ulong` | `SectionNameHash` | `target(section_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key. |
-| 1 | `entry_count` | `u32` | `uint` | `EntryCount` | `deferred(no_exported_config_section_read_api) narrow_u32` | deferred | `narrow_u32` | Number of merged keys present in the section; 0 is a present-but-empty section, not Missing. |
-| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | `computed(status) identity` | computed | `identity` | Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section). |
+| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
+| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 0 | `section_name_hash` | `u64` | `ulong` | `SectionNameHash` | no | `target(section_name_hash) identity` | target | `identity` | FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key. |
+| 1 | `entry_count` | `u32` | `uint` | `EntryCount` | no | `deferred(no_exported_config_section_read_api) narrow_u32` | deferred | `narrow_u32` | Number of merged keys present in the section; 0 is a present-but-empty section, not Missing. |
+| 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section). |
 
 ## Value newtypes
 

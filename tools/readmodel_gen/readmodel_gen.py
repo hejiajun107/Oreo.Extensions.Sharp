@@ -301,6 +301,7 @@ class Field:
     csharp_type: str
     doc: str
     source: FieldSource
+    optional: bool = False
 
 
 @dataclass(frozen=True)
@@ -1220,7 +1221,7 @@ def _parse_source(line: str, rust_type: str, where: str) -> FieldSource:
     return FieldSource(kind, arg, conversion)
 
 
-def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, FieldSource, str]:
+def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, FieldSource, str, bool]:
     match = re.match(r"^pub\s+(\w+)\s*:\s*([\w:]+)\s*,?\s*$", declaration)
     if not match:
         raise GeneratorError(f"{where}: unsupported struct field line {declaration!r}")
@@ -1234,10 +1235,50 @@ def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, st
     if len(docs) < 2 or not docs[1].strip().startswith("@source"):
         raise GeneratorError(f"{where}.{name}: field doc line 2 must be `@source <kind>(<args>) <conversion>`")
     source = _parse_source(docs[1], rust_type, f"{where}.{name}")
-    doc = _doc_text(([tag.group(2) or ""] + docs[2:]))
+    optional = False
+    doc_lines = [tag.group(2) or ""]
+    for line in docs[2:]:
+        stripped = line.strip()
+        if stripped == "@optional":
+            if optional:
+                raise GeneratorError(f"{where}.{name}: duplicate '@optional' tag")
+            optional = True
+            continue
+        if stripped.startswith("@"):
+            raise GeneratorError(
+                f"{where}.{name}: unknown field doc tag {stripped!r}; allowed field tags are "
+                "'@id', '@source' and '@optional'"
+            )
+        doc_lines.append(line)
+    doc = _doc_text(doc_lines)
     if not doc:
         raise GeneratorError(f"{where}.{name}: field id {field_id} has no documentation text")
-    return field_id, name, rust_type, source, doc
+    return field_id, name, rust_type, source, doc, optional
+
+
+def _parse_status_companion(declaration: str, docs: list[str], where: str) -> tuple[str, str, str, str]:
+    """Parses the generated-filler companion status declaration of an @optional field.
+
+    Syntax::
+
+        /// @status_of <optional_field> <doc>
+        pub <optional_field>_status: ReadStatus,
+
+    Companion status fields are storage for per-field optional outcomes; they are
+    not independent model fields and carry no field id or @source descriptor.
+    """
+    match = re.match(r"^pub\s+(\w+)\s*:\s*([\w:]+)\s*,?\s*$", declaration)
+    if not match:
+        raise GeneratorError(f"{where}: unsupported companion status field line {declaration!r}")
+    name, rust_type = match.group(1), match.group(2)
+    tag = re.match(r"^@status_of\s+(\w+)(?:\s+(.*))?$", docs[0].strip())
+    if not tag:
+        raise GeneratorError(f"{where}.{name}: companion doc must start with '@status_of <optional_field>'")
+    target = tag.group(1)
+    doc = _doc_text([tag.group(2) or ""] + docs[1:])
+    if not doc:
+        raise GeneratorError(f"{where}.{name}: companion status field has no documentation text")
+    return name, rust_type, doc, target
 
 
 def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtype], list[EnumDef], list[Model]]:
@@ -1377,7 +1418,8 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
             if pending_docs[0].startswith("@"):
                 raise GeneratorError(f"{where}: model documentation must not start with a tag (found {pending_docs[0]!r})")
             mdoc = _doc_text(pending_docs)
-            raw_fields: list[tuple[int, str, str, FieldSource, str]] = []
+            raw_fields: list[tuple[int, str, str, FieldSource, str, bool]] = []
+            raw_companions: list[tuple[str, str, str, str, str]] = []
             field_docs: list[str] = []
             field_attrs: list[str] = []
             while True:
@@ -1399,13 +1441,43 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
                 if not re.match(r"^pub\s+\w+\s*:\s*[\w:]+\s*,?\s*$", fst):
                     raise GeneratorError(f"{where}: unsupported struct field line {fst!r} (fields must be `pub name: Type,`)")
                 field_attrs = []
-                field_id, fname, frust_type, fsource, fdoc = _parse_field(fst, field_docs, where)
+                if field_docs and field_docs[0].strip().startswith("@status_of"):
+                    if not raw_fields:
+                        raise GeneratorError(f"{where}: companion status field must follow its @optional field")
+                    cname, ctype, cdoc, ctarget = _parse_status_companion(fst, field_docs, where)
+                    raw_companions.append((raw_fields[-1][1], cname, ctype, cdoc, ctarget))
+                    field_docs = []
+                    continue
+                field_id, fname, frust_type, fsource, fdoc, foptional = _parse_field(fst, field_docs, where)
                 if not re.match(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", fname):
                     raise GeneratorError(f"{where}.{fname}: field name must be snake_case")
-                raw_fields.append((field_id, fname, frust_type, fsource, fdoc))
+                raw_fields.append((field_id, fname, frust_type, fsource, fdoc, foptional))
                 field_docs = []
             if not raw_fields:
                 raise GeneratorError(f"{where}: model declares no fields")
+            optional_names = {item[1] for item in raw_fields if item[5]}
+            companions: dict[str, str] = {}
+            for preceding, cname, ctype, _cdoc, ctarget in raw_companions:
+                if ctype != "ReadStatus":
+                    raise GeneratorError(f"{where}.{cname}: companion status field must have type ReadStatus (found {ctype})")
+                if ctarget != preceding:
+                    raise GeneratorError(
+                        f"{where}.{cname}: companion status must immediately follow its optional field "
+                        f"(found @status_of {ctarget} after {preceding})"
+                    )
+                if ctarget not in optional_names:
+                    raise GeneratorError(f"{where}.{cname}: '@status_of {ctarget}' requires {ctarget} to be marked '@optional'")
+                if cname != ctarget + "_status":
+                    raise GeneratorError(f"{where}.{cname}: companion status field must be named '{ctarget}_status'")
+                if ctarget in companions:
+                    raise GeneratorError(f"{where}.{cname}: duplicate companion status for optional field '{ctarget}'")
+                companions[ctarget] = cname
+            missing_companions = sorted(optional_names - set(companions))
+            if missing_companions:
+                raise GeneratorError(
+                    f"{where}: @optional field(s) {', '.join(missing_companions)} must declare a following "
+                    "'@status_of <field>' ReadStatus companion field"
+                )
             ids = [item[0] for item in raw_fields]
             if ids != list(range(len(raw_fields))):
                 raise GeneratorError(
@@ -1414,13 +1486,13 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
             if len({item[1] for item in raw_fields}) != len(raw_fields):
                 raise GeneratorError(f"{where}: duplicate field names")
             fields: list[Field] = []
-            for field_id, fname, frust_type, fsource, fdoc in raw_fields:
+            for field_id, fname, frust_type, fsource, fdoc, foptional in raw_fields:
                 parts = [part for part in fname.split("_") if part]
                 cs_name = "".join(part[:1].upper() + part[1:] for part in parts)
                 param = cs_name[:1].lower() + cs_name[1:]
                 if param in CSHARP_KEYWORDS:
                     param = "@" + param
-                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc, fsource))
+                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc, fsource, foptional))
             models.append(Model(name, module, module, mdoc, tuple(fields)))
             pending_docs, pending_attrs = [], []
             continue
@@ -1488,7 +1560,7 @@ def load_model(model_dir: Path | str) -> ReadModel:
             seen_cs.add(f.cs_name)
             if f.cs_name == record_name + "Fields":
                 raise GeneratorError(f"{model.name}.{f.name}: C# constant '{f.cs_name}' collides with its generated fields class")
-            resolved_fields.append(Field(f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc, f.source))
+            resolved_fields.append(Field(f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc, f.source, f.optional))
         resolved_models.append(Model(model.name, model.domain, model.module, model.doc, tuple(resolved_fields)))
 
     # RFC 0002 R25/G11 source metadata validation. Every field carries one
@@ -1513,6 +1585,14 @@ def load_model(model_dir: Path | str) -> ReadModel:
                 raise GeneratorError(
                     f"{model.name}.{field.name}: live-handle field must declare `@source target({field.name}) identity`"
                 )
+            if field.optional:
+                if field.name in handle_names:
+                    raise GeneratorError(f"{model.name}.{field.name}: live-handle field cannot be '@optional'")
+                if field.type == "ReadStatus" or field.name == "status" or field.source.kind in ("target", "computed"):
+                    raise GeneratorError(
+                        f"{model.name}.{field.name}: only non-status data fields can be '@optional' "
+                        "(status fields are synthesized, never optional reads)"
+                    )
         status_fields = [f for f in model.fields if f.type == "ReadStatus"]
         if len(status_fields) != 1 or status_fields[0].name != "status" or status_fields[0].source.kind != "computed":
             raise GeneratorError(
@@ -1581,6 +1661,7 @@ def build_schema(full: ReadModel) -> dict:
                 "field": f.cs_name,
                 "type": f.type,
                 "csharp_type": f.csharp_type,
+                "optional": f.optional,
                 "doc": f.doc,
                 "source": f.source.canonical,
                 "source_kind": f.source.kind,
@@ -1761,10 +1842,48 @@ def _handle_value_expr(field: Field) -> str:
     return f"_{field.param_name}.Value" if field.type not in PRIMITIVES else f"_{field.param_name}"
 
 
+def _optional_status_cs_name(field: Field) -> str:
+    return field.cs_name + "Status"
+
+
+def _optional_status_param(field: Field) -> str:
+    return field.param_name + "Status"
+
+
+def _optional_status_doc(field: Field) -> str:
+    return (
+        f"Per-field read outcome of optional field '{field.name}'. The value is authoritative only when this status "
+        f"is Present; when it is not Present, {field.cs_name} holds the default value and is never a successful read."
+    )
+
+
+def _csharp_record_members(model: Model) -> list[dict]:
+    """Returns the DTO constructor/property members in stable order.
+
+    Each declared field appears in field-id order; an optional field is
+    immediately followed by its synthesized ``ReadStatus <Field>Status``
+    companion property. The aggregate ``status`` field remains last.
+    """
+    members: list[dict] = []
+    for field in model.fields:
+        members.append({
+            "field": field, "cs_name": field.cs_name, "cs_type": field.csharp_type,
+            "param_name": field.param_name, "doc": field.doc, "optional_status": False,
+        })
+        if field.optional:
+            members.append({
+                "field": field, "cs_name": _optional_status_cs_name(field), "cs_type": "ReadStatus",
+                "param_name": _optional_status_param(field), "doc": _optional_status_doc(field),
+                "optional_status": True,
+            })
+    return members
+
+
 def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
     """Emits the explicit secondary point-in-time DTO `<Canonical>Record` + internal field-id table."""
     canonical = canonical_type_name(model.name)
     record = record_type_name(model.name)
+    members = _csharp_record_members(model)
     lines = [
         _header(model.module), "#nullable enable", "", "using System;", "",
         "namespace Oreo.Extensions.Bindings;", "",
@@ -1778,23 +1897,23 @@ def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
     lines.append("{")
     lines.append("    /// <summary>Initializes every declared field in stable field-id order.</summary>")
     lines.append(f"    public {record}(")
-    for index, field in enumerate(model.fields):
-        suffix = "," if index + 1 < len(model.fields) else ")"
-        lines.append(f"        {field.csharp_type} {field.param_name}{suffix}")
+    for index, member in enumerate(members):
+        suffix = "," if index + 1 < len(members) else ")"
+        lines.append(f"        {member['cs_type']} {member['param_name']}{suffix}")
     lines.append("    {")
-    for field in model.fields:
-        lines.append(f"        {field.cs_name} = {field.param_name};")
+    for member in members:
+        lines.append(f"        {member['cs_name']} = {member['param_name']};")
     lines.append("    }")
     lines.append("")
-    for field in model.fields:
-        lines.append(f"    /// <summary>{_xml(field.doc)}</summary>")
-        lines.append(f"    public {field.csharp_type} {field.cs_name} {{ get; }}")
+    for member in members:
+        lines.append(f"    /// <summary>{_xml(member['doc'])}</summary>")
+        lines.append(f"    public {member['cs_type']} {member['cs_name']} {{ get; }}")
         lines.append("")
     lines.append("    /// <inheritdoc />")
     lines.append(f"    public bool Equals({record} other) =>")
-    for index, field in enumerate(model.fields):
+    for index, member in enumerate(members):
         prefix = "        " if index == 0 else "        && "
-        lines.append(f"{prefix}{field.cs_name} == other.{field.cs_name}")
+        lines.append(f"{prefix}{member['cs_name']} == other.{member['cs_name']}")
     lines[-1] += ";"
     lines.append("")
     lines.append("    /// <inheritdoc />")
@@ -1804,8 +1923,8 @@ def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
     lines.append("    public override int GetHashCode()")
     lines.append("    {")
     lines.append("        var hash = new HashCode();")
-    for field in model.fields:
-        lines.append(f"        hash.Add({field.cs_name});")
+    for member in members:
+        lines.append(f"        hash.Add({member['cs_name']});")
     lines.append("        return hash.ToHashCode();")
     lines.append("    }")
     lines.append("")
@@ -1878,6 +1997,14 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
             lines.append(f"    /// <summary>{_xml(field.doc)} Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>")
             lines.append(f"    public {field.csharp_type} {field.cs_name} => ReadState().{field.cs_name};")
         lines.append("")
+        if field.optional:
+            status_name = _optional_status_cs_name(field)
+            lines.append(
+                f"    /// <summary>{_xml(_optional_status_doc(field))} Live read of the per-field status at the access point; "
+                "check it before treating the optional value as authoritative.</summary>"
+            )
+            lines.append(f"    public ReadStatus {status_name} => ReadState().{status_name};")
+            lines.append("")
     lines += [
         f"    /// <summary>Reads a point-in-time <see cref=\"{record}\"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>",
         f"    public {record} ReadState() => ReadModelRuntime.Read{canonical}({', '.join('_' + field.param_name for field in handles)});",
@@ -2121,8 +2248,11 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         record = record_type_name(model.name)
         handles = {field.name for field in _handle_fields(model)}
         ctor_args: list[str] = []
-        for field in model.fields:
-            if field.name in handles:
+        for member in _csharp_record_members(model):
+            field = member["field"]
+            if member["optional_status"]:
+                ctor_args.append("ReadStatus.HostUnavailable")
+            elif field.name in handles:
                 ctor_args.append(field.param_name)
             elif field.type == "ReadStatus" or field.name == "status":
                 ctor_args.append("ReadStatus.HostUnavailable")
@@ -2165,7 +2295,8 @@ def _descriptor_line(model: Model, field: Field) -> str:
         f"{_cs_string(field.cs_name)}, {field.id}, {_cs_string(field.type)}, "
         f"{_cs_string(field.csharp_type)}, {_cs_string(field.source.canonical)}, "
         f"{_cs_string(field.source.kind)}, {_cs_string(field.source.arg)}, "
-        f"{_cs_string(field.source.conversion)}, {field.source.custom_id}u, {_cs_string(field.doc)}),"
+        f"{_cs_string(field.source.conversion)}, {field.source.custom_id}u, "
+        f"{'true' if field.optional else 'false'}, {_cs_string(field.doc)}),"
     )
 
 
@@ -2506,7 +2637,7 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         "    }",
         "}",
         "",
-        "/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist.</summary>",
+        "/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist. Required field failures take the all-or-nothing fallback; optional field failures are recorded in the field's companion ReadStatus with a default value and do not fail the snapshot.</summary>",
         "internal static class ReadModelFillers",
         "{",
     ]
@@ -2515,7 +2646,7 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         record = record_type_name(model.name)
         handles = handle_field_names(model)
         handle_names = set(handles)
-        lines.append(f"    /// <summary>Fills a <see cref=\"{record}\"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>")
+        lines.append(f"    /// <summary>Fills a <see cref=\"{record}\"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>")
         lines.append(f"    internal static {record} Fill{canonical}(IReadModelPort port, ReadTarget target)")
         lines.append("    {")
         lines.append("        try")
@@ -2523,15 +2654,43 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         for field in model.fields:
             if field.type == "ReadStatus":
                 continue
-            lines.append(f"            var {field.param_name} = {_cs_read_call(field, full, model)};")
+            read_call = _cs_read_call(field, full, model)
+            if field.optional:
+                status_param = _optional_status_param(field)
+                lines += [
+                    f"            {field.csharp_type} {field.param_name} = default;",
+                    f"            ReadStatus {status_param};",
+                    "            try",
+                    "            {",
+                    f"                {field.param_name} = {read_call};",
+                    f"                {status_param} = ReadStatus.Present;",
+                    "            }",
+                    "            catch (ReadSlotException optionalFailure)",
+                    "            {",
+                    f"                {field.param_name} = default;",
+                    f"                {status_param} = optionalFailure.Status;",
+                    "            }",
+                ]
+            else:
+                lines.append(f"            var {field.param_name} = {read_call};")
         ctor_try = []
-        for field in model.fields:
-            ctor_try.append("ReadStatus.Present" if field.type == "ReadStatus" else field.param_name)
+        for member in _csharp_record_members(model):
+            if member["optional_status"]:
+                ctor_try.append(member["param_name"])
+            elif member["field"].type == "ReadStatus":
+                ctor_try.append("ReadStatus.Present")
+            else:
+                ctor_try.append(member["param_name"])
         lines.append(f"            return new {record}({', '.join(ctor_try)});")
         lines.append("        }")
         lines.append("        catch (ReadSlotException failure)")
         lines.append("        {")
-        ctor_fail = [_cs_fallback_expr(field, handle_names) for field in model.fields]
+        ctor_fail = []
+        for member in _csharp_record_members(model):
+            if member["optional_status"]:
+                ctor_fail.append("failure.Status")
+            else:
+                ctor_fail.append(_cs_fallback_expr(member["field"], handle_names))
         lines.append(f"            return new {record}({', '.join(ctor_fail)});")
         lines.append("        }")
         lines.append("    }")
@@ -2565,8 +2724,9 @@ def emit_descriptors(full: ReadModel, schema: dict) -> str:
         '/// <param name="SourceArg">Closed source argument (property id, field name, constant or custom source name).</param>',
         '/// <param name="Conversion">Conversion/narrowing semantics applied to the raw read slot.</param>',
         '/// <param name="SourceId">Stable custom source id when SourceKind is custom; otherwise 0.</param>',
+        '/// <param name="Optional">True when the field declares @optional and carries a companion per-field ReadStatus; optional failures never fail the aggregate snapshot.</param>',
         '/// <param name="Doc">Semantic documentation of the field.</param>',
-        "internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Source, string SourceKind, string SourceArg, string Conversion, uint SourceId, string Doc);",
+        "internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Source, string SourceKind, string SourceArg, string Conversion, uint SourceId, bool Optional, string Doc);",
         "",
         f"/// <summary>Internal generated descriptor tables for ReadModel {_xml(full.version)} (not public SDK surface).</summary>",
         "internal static class ReadModelDescriptors",
@@ -2721,19 +2881,40 @@ def emit_contract_stubs(full: ReadModel, schema: dict, operations: OperationMode
                 "    }",
                 "",
             ]
+        optional_fields = [field for field in model.fields if field.optional]
+        for field in optional_fields:
+            lines += [
+                f"    /// <summary>{_xml(_optional_status_doc(field))}</summary>",
+                f"    public ReadStatus {_optional_status_cs_name(field)} {{ get; set; }} = ReadStatus.Present;",
+                "",
+            ]
+        if optional_fields:
+            lines += [
+                "    /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>",
+                "    public void Reset()",
+                "    {",
+                "        Array.Clear(_values, 0, _values.Length);",
+            ]
+            for field in optional_fields:
+                lines.append(f"        {_optional_status_cs_name(field)} = ReadStatus.Present;")
+            lines += ["    }", ""]
+        else:
+            lines += [
+                "    /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>",
+                "    public void Reset() => Array.Clear(_values, 0, _values.Length);",
+                "",
+            ]
         lines += [
             "    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>",
             "    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;",
             "",
-            "    /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>",
-            "    public void Reset() => Array.Clear(_values, 0, _values.Length);",
-            "",
-            "    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>",
+            "    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>",
             f"    public {record} Build() => new {record}(",
         ]
-        for index, field in enumerate(model.fields):
-            suffix = "," if index + 1 < len(model.fields) else ");"
-            lines.append(f"        {field.cs_name}{suffix}")
+        members = _csharp_record_members(model)
+        for index, member in enumerate(members):
+            suffix = "," if index + 1 < len(members) else ");"
+            lines.append(f"        {member['cs_name']}{suffix}")
         lines += [
             "",
             "    private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;",
@@ -3497,6 +3678,7 @@ def emit_coverage(full: ReadModel, schema: dict) -> str:
         f"| Domains | {len(full.domains)} |",
         f"| Models | {len(full.models)} |",
         f"| Fields | {len(schema['fields'])} |",
+        f"| Optional fields | {sum(1 for f in schema['fields'] if f['optional'])} (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |",
         f"| Value newtypes | {len(full.newtypes)} |",
         f"| Enums | {len(full.enums)} ({sum(len(e.values) for e in full.enums)} values) |",
         f"| Rust generated outputs | `{RUST_GENERATED_RELDIR}/` (`mod.rs`, `source_table.rs`, `snapshots.rs`) |",
@@ -3528,12 +3710,12 @@ def emit_coverage(full: ReadModel, schema: dict) -> str:
             lines.append("")
             lines.append(_md(model.doc))
             lines.append("")
-            lines.append("| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |")
-            lines.append("| ---: | --- | --- | --- | --- | --- | --- | --- | --- |")
+            lines.append("| Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |")
+            lines.append("| ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
             for field in model.fields:
                 lines.append(
                     f"| {field.id} | `{field.name}` | `{field.type}` | `{field.csharp_type}` | "
-                    f"`{field.cs_name}` | `{_md(field.source.canonical)}` | {field.source.kind} | "
+                    f"`{field.cs_name}` | {'yes' if field.optional else 'no'} | `{_md(field.source.canonical)}` | {field.source.kind} | "
                     f"`{field.source.conversion}` | {_md(field.doc)} |"
                 )
             lines.append("")
@@ -3740,6 +3922,15 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "* **No public setters or raw pointers.** Generated canonical handles expose read-only properties only. C# writes go through generated operations/commands (`LocalDeferredAction`, `ReplicatedPlayerCommand`) or hook decision results; handwritten engine code owns the actual effect, queue/safe-point, replication and timing rules.",
         "* **Generic port, not per-field provider.** Generated live handles call generated fillers through the internal generic `IReadModelPort` (`ReadModelRuntime.Port`) and closed source descriptors; there is no `IReadModelProvider` with per-model methods. Until an engine adapter port is bound, live reads return a record with `ReadStatus.HostUnavailable` and default values. Nothing here claims real engine integration is complete.",
         "",
+        "## Optional fields (R7)",
+        "",
+        "A non-status data field may declare `/// @optional` in its Rust ReadModel doc tag block. Optional fields must also declare a following `/// @status_of <field>` `ReadStatus` companion storage field (for example `pub turret_facing_status: ReadStatus`); companion storage is not an independent model field and carries no field id or `@source`. Each `@optional` field is reported as `optional: true` in the machine schema, Rust `FieldSource.optional`, C# `FieldDescriptor.Optional` and the coverage table.",
+        "",
+        "* Optional read failures (including `Unsupported`, `Missing`, `Overflow` or conversion failure) do **not** abort the snapshot: the field value is the default/zero value and its companion `*_status` / `<Field>Status` carries the actual non-Present status. Optional success records `Present`.",
+        "* The aggregate snapshot `status` is `Present` when every required field succeeded, even if some optional field statuses are non-Present. A consumer must inspect the companion status before treating an optional value as authoritative; the default stored value is never a successful read.",
+        "* If a required field fails, the existing all-or-nothing fallback is retained: aggregate `status` is that failure, handle identity is preserved, data values are defaults and optional companion statuses also carry that failure status.",
+        "* Required fields remain required; optionality is never inferred from a `deferred` source or a default value. `target`, `computed`, status fields and live-handle fields cannot be optional.",
+        "",
         "## Public vs internal generated surface",
         "",
         "| Surface | Visibility | Members |",
@@ -3832,9 +4023,13 @@ def emit_rust_source_table(full: ReadModel, schema: dict) -> str:
             f"pub static {table}: &[FieldSource] = &[",
         ]
         for field in model.fields:
-            lines.append(
-                f'    FieldSource::new("{model.name}", "{field.name}", {field.id}, {_rust_source_expr(field.source)}),'
+            field_expr = (
+                f'FieldSource::new("{model.name}", "{field.name}", {field.id}, '
+                f"{_rust_source_expr(field.source)})"
             )
+            if field.optional:
+                field_expr += ".optional()"
+            lines.append(f"    {field_expr},")
         lines += ["];", ""]
     lines += [
         "/// Every declared ReadModel model and its field source descriptors, in declaration order.",
@@ -3944,8 +4139,11 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
         handles = _handle_fields(model)
         handle_names = {field.name for field in handles}
         lines += [
-            f"/// Fills one `{record}` from the generic source router; on the first failed field the snapshot",
-            f"/// keeps its handle identity, defaults other fields and reports that failure status.",
+            f"/// Fills one `{record}` from the generic source router. A failed required field keeps handle",
+            f"/// identity, defaults the remaining values and reports that failure as the aggregate status.",
+            f"/// A failed `@optional` field instead stores its own non-Present `*_status` with a default",
+            f"/// value and does not abort the snapshot; aggregate `status` stays `Present` when all",
+            f"/// required fields succeeded.",
             f"pub fn fill_{stem}(adapter: &Adapter<'_>, target: ReadTarget) -> {record} {{",
             f"    match decode_{stem}(adapter, target) {{",
             "        Ok(snapshot) => snapshot,",
@@ -3958,13 +4156,28 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
         for field in model.fields:
             if field.type == "ReadStatus":
                 continue
-            lines.append(f"    let {field.name} = {_rust_read_expr(field, full, model)};")
+            read_expr = _rust_read_expr(field, full, model)
+            if field.optional:
+                if not read_expr.endswith("?"):
+                    raise GeneratorError(f"generated Rust optional read for {model.name}.{field.name} must end with '?'")
+                read_expr = read_expr[:-1]
+                default = _rust_default_expr(field, full)
+                lines += [
+                    f"    let ({field.name}, {field.name}_status) = match {read_expr} {{",
+                    f"        Ok(value) => (value, ReadStatus::Present),",
+                    f"        Err(status) => ({default}, status),",
+                    "    };",
+                ]
+            else:
+                lines.append(f"    let {field.name} = {read_expr};")
         lines.append(f"    Ok({record} {{")
         for field in model.fields:
             if field.type == "ReadStatus":
                 lines.append("        status: ReadStatus::Present,")
             else:
                 lines.append(f"        {field.name},")
+                if field.optional:
+                    lines.append(f"        {field.name}_status,")
         lines += ["    })", "}", ""]
         lines += [
             f"fn fallback_{stem}(target: ReadTarget, status: ReadStatus) -> {record} {{",
@@ -3972,6 +4185,8 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
         ]
         for field in model.fields:
             lines.append(f"        {field.name}: {_rust_fallback_expr(field, full, handle_names)},")
+            if field.optional:
+                lines.append(f"        {field.name}_status: status,")
         lines += ["    }", "}", ""]
         handle_params = ", ".join(f"{field.name}: {field.type}" for field in handles)
         lines += [

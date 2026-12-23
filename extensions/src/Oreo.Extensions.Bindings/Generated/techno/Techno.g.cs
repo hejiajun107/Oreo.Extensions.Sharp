@@ -74,8 +74,11 @@ public readonly struct Techno : IEquatable<Techno>
     /// <summary>Body facing byte (0..255, where 256 steps make a full turn). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public byte Facing => ReadState().Facing;
 
-    /// <summary>Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Turret facing byte (0..255) when TurretFacingStatus is Present. Reader 28 returns Unsupported when the resolved type has no turret, or when a non-structure has no barrel facing; a structure reports its body facing. When TurretFacingStatus is not Present this value is the default 0, never a successful zero. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public byte TurretFacing => ReadState().TurretFacing;
+
+    /// <summary>Per-field read outcome of optional field 'turret_facing'. The value is authoritative only when this status is Present; when it is not Present, TurretFacing holds the default value and is never a successful read. Live read of the per-field status at the access point; check it before treating the optional value as authoritative.</summary>
+    public ReadStatus TurretFacingStatus => ReadState().TurretFacingStatus;
 
     /// <summary>True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public bool Insignificant => ReadState().Insignificant;
@@ -86,13 +89,19 @@ public readonly struct Techno : IEquatable<Techno>
     /// <summary>True while the object's cloak is active (cloaked or cloaking). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public bool Cloaked => ReadState().Cloaked;
 
-    /// <summary>True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=) when DoorOpenStatus is Present. Reader 36 has no public Oreo export yet, so real ports report Unsupported; when DoorOpenStatus is not Present this value is the default false, never a successful false. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public bool DoorOpen => ReadState().DoorOpen;
 
-    /// <summary>True for a building whose working body animation is active; false otherwise. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Per-field read outcome of optional field 'door_open'. The value is authoritative only when this status is Present; when it is not Present, DoorOpen holds the default value and is never a successful read. Live read of the per-field status at the access point; check it before treating the optional value as authoritative.</summary>
+    public ReadStatus DoorOpenStatus => ReadState().DoorOpenStatus;
+
+    /// <summary>True for a building whose working body animation is active when AnimatingStatus is Present. Reader 37 is defined only for structures; non-structures report Unsupported. When AnimatingStatus is not Present this value is the default false, never a successful false. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public bool Animating => ReadState().Animating;
 
-    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Per-field read outcome of optional field 'animating'. The value is authoritative only when this status is Present; when it is not Present, Animating holds the default value and is never a successful read. Live read of the per-field status at the access point; check it before treating the optional value as authoritative.</summary>
+    public ReadStatus AnimatingStatus => ReadState().AnimatingStatus;
+
+    /// <summary>Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
 
     /// <summary>Reads a point-in-time <see cref="TechnoRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>

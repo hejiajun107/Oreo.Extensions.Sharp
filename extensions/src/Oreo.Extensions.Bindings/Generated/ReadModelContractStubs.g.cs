@@ -293,7 +293,7 @@ internal sealed class FakeTechnoRecordHost
         set => Set(TechnoRecordFields.Facing, value);
     }
 
-    /// <summary>Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing.</summary>
+    /// <summary>Turret facing byte (0..255) when TurretFacingStatus is Present. Reader 28 returns Unsupported when the resolved type has no turret, or when a non-structure has no barrel facing; a structure reports its body facing. When TurretFacingStatus is not Present this value is the default 0, never a successful zero.</summary>
     public byte TurretFacing
     {
         get => Get<byte>(TechnoRecordFields.TurretFacing);
@@ -321,34 +321,49 @@ internal sealed class FakeTechnoRecordHost
         set => Set(TechnoRecordFields.Cloaked, value);
     }
 
-    /// <summary>True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=).</summary>
+    /// <summary>True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=) when DoorOpenStatus is Present. Reader 36 has no public Oreo export yet, so real ports report Unsupported; when DoorOpenStatus is not Present this value is the default false, never a successful false.</summary>
     public bool DoorOpen
     {
         get => Get<bool>(TechnoRecordFields.DoorOpen);
         set => Set(TechnoRecordFields.DoorOpen, value);
     }
 
-    /// <summary>True for a building whose working body animation is active; false otherwise.</summary>
+    /// <summary>True for a building whose working body animation is active when AnimatingStatus is Present. Reader 37 is defined only for structures; non-structures report Unsupported. When AnimatingStatus is not Present this value is the default false, never a successful false.</summary>
     public bool Animating
     {
         get => Get<bool>(TechnoRecordFields.Animating);
         set => Set(TechnoRecordFields.Animating, value);
     }
 
-    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    /// <summary>Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.</summary>
     public ReadStatus Status
     {
         get => Get<ReadStatus>(TechnoRecordFields.Status);
         set => Set(TechnoRecordFields.Status, value);
     }
 
+    /// <summary>Per-field read outcome of optional field 'turret_facing'. The value is authoritative only when this status is Present; when it is not Present, TurretFacing holds the default value and is never a successful read.</summary>
+    public ReadStatus TurretFacingStatus { get; set; } = ReadStatus.Present;
+
+    /// <summary>Per-field read outcome of optional field 'door_open'. The value is authoritative only when this status is Present; when it is not Present, DoorOpen holds the default value and is never a successful read.</summary>
+    public ReadStatus DoorOpenStatus { get; set; } = ReadStatus.Present;
+
+    /// <summary>Per-field read outcome of optional field 'animating'. The value is authoritative only when this status is Present; when it is not Present, Animating holds the default value and is never a successful read.</summary>
+    public ReadStatus AnimatingStatus { get; set; } = ReadStatus.Present;
+
+    /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>
+    public void Reset()
+    {
+        Array.Clear(_values, 0, _values.Length);
+        TurretFacingStatus = ReadStatus.Present;
+        DoorOpenStatus = ReadStatus.Present;
+        AnimatingStatus = ReadStatus.Present;
+    }
+
     /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
     public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
 
-    /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
-    public void Reset() => Array.Clear(_values, 0, _values.Length);
-
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public TechnoRecord Build() => new TechnoRecord(
         Subject,
         TypeNameHash,
@@ -367,11 +382,14 @@ internal sealed class FakeTechnoRecordHost
         ArmorType,
         Facing,
         TurretFacing,
+        TurretFacingStatus,
         Insignificant,
         DontScore,
         Cloaked,
         DoorOpen,
+        DoorOpenStatus,
         Animating,
+        AnimatingStatus,
         Status);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
@@ -439,13 +457,13 @@ internal sealed class FakeTransportRecordHost
         set => Set(TransportRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public TransportRecord Build() => new TransportRecord(
         Subject,
         PassengerCount,
@@ -555,13 +573,13 @@ internal sealed class FakeObjectTypeRecordHost
         set => Set(ObjectTypeRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public ObjectTypeRecord Build() => new ObjectTypeRecord(
         TypeNameHash,
         PassengerCapacity,
@@ -648,13 +666,13 @@ internal sealed class FakeArtRecordHost
         set => Set(ArtRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public ArtRecord Build() => new ArtRecord(
         TypeNameHash,
         HasCameo,
@@ -702,13 +720,13 @@ internal sealed class FakeHouseRecordHost
         set => Set(HouseRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public HouseRecord Build() => new HouseRecord(
         HouseId,
         Credits,
@@ -765,13 +783,13 @@ internal sealed class FakeWeaponRecordHost
         set => Set(WeaponRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public WeaponRecord Build() => new WeaponRecord(
         TypeNameHash,
         Damage,
@@ -823,13 +841,13 @@ internal sealed class FakeProjectileRecordHost
         set => Set(ProjectileRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public ProjectileRecord Build() => new ProjectileRecord(
         Subject,
         TypeNameHash,
@@ -873,13 +891,13 @@ internal sealed class FakeAnimRecordHost
         set => Set(AnimRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public AnimRecord Build() => new AnimRecord(
         Subject,
         TypeNameHash,
@@ -929,13 +947,13 @@ internal sealed class FakeSuperWeaponRecordHost
         set => Set(SuperWeaponRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public SuperWeaponRecord Build() => new SuperWeaponRecord(
         Subject,
         TypeNameHash,
@@ -979,13 +997,13 @@ internal sealed class FakeMapCellRecordHost
         set => Set(MapCellRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public MapCellRecord Build() => new MapCellRecord(
         CellX,
         CellY,
@@ -1028,13 +1046,13 @@ internal sealed class FakeConfigSectionRecordHost
         set => Set(ConfigSectionRecordFields.Status, value);
     }
 
-    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
-    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
-
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
-    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>
+    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
+    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
+
+    /// <summary>Builds the point-in-time record from every field slot in stable field-id order, followed by optional companion statuses and the aggregate status.</summary>
     public ConfigSectionRecord Build() => new ConfigSectionRecord(
         SectionNameHash,
         EntryCount,

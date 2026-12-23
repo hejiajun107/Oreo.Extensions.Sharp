@@ -34,6 +34,15 @@ ReadModel version `1.0.0` (major `1`). The schema SHA-256 is recorded in `specs/
 * **No public setters or raw pointers.** Generated canonical handles expose read-only properties only. C# writes go through generated operations/commands (`LocalDeferredAction`, `ReplicatedPlayerCommand`) or hook decision results; handwritten engine code owns the actual effect, queue/safe-point, replication and timing rules.
 * **Generic port, not per-field provider.** Generated live handles call generated fillers through the internal generic `IReadModelPort` (`ReadModelRuntime.Port`) and closed source descriptors; there is no `IReadModelProvider` with per-model methods. Until an engine adapter port is bound, live reads return a record with `ReadStatus.HostUnavailable` and default values. Nothing here claims real engine integration is complete.
 
+## Optional fields (R7)
+
+A non-status data field may declare `/// @optional` in its Rust ReadModel doc tag block. Optional fields must also declare a following `/// @status_of <field>` `ReadStatus` companion storage field (for example `pub turret_facing_status: ReadStatus`); companion storage is not an independent model field and carries no field id or `@source`. Each `@optional` field is reported as `optional: true` in the machine schema, Rust `FieldSource.optional`, C# `FieldDescriptor.Optional` and the coverage table.
+
+* Optional read failures (including `Unsupported`, `Missing`, `Overflow` or conversion failure) do **not** abort the snapshot: the field value is the default/zero value and its companion `*_status` / `<Field>Status` carries the actual non-Present status. Optional success records `Present`.
+* The aggregate snapshot `status` is `Present` when every required field succeeded, even if some optional field statuses are non-Present. A consumer must inspect the companion status before treating an optional value as authoritative; the default stored value is never a successful read.
+* If a required field fails, the existing all-or-nothing fallback is retained: aggregate `status` is that failure, handle identity is preserved, data values are defaults and optional companion statuses also carry that failure status.
+* Required fields remain required; optionality is never inferred from a `deferred` source or a default value. `target`, `computed`, status fields and live-handle fields cannot be optional.
+
 ## Public vs internal generated surface
 
 | Surface | Visibility | Members |

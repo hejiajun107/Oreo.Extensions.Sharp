@@ -27,11 +27,14 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         byte armorType,
         byte facing,
         byte turretFacing,
+        ReadStatus turretFacingStatus,
         bool insignificant,
         bool dontScore,
         bool cloaked,
         bool doorOpen,
+        ReadStatus doorOpenStatus,
         bool animating,
+        ReadStatus animatingStatus,
         ReadStatus status)
     {
         Subject = subject;
@@ -51,11 +54,14 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         ArmorType = armorType;
         Facing = facing;
         TurretFacing = turretFacing;
+        TurretFacingStatus = turretFacingStatus;
         Insignificant = insignificant;
         DontScore = dontScore;
         Cloaked = cloaked;
         DoorOpen = doorOpen;
+        DoorOpenStatus = doorOpenStatus;
         Animating = animating;
+        AnimatingStatus = animatingStatus;
         Status = status;
     }
 
@@ -107,8 +113,11 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
     /// <summary>Body facing byte (0..255, where 256 steps make a full turn).</summary>
     public byte Facing { get; }
 
-    /// <summary>Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing.</summary>
+    /// <summary>Turret facing byte (0..255) when TurretFacingStatus is Present. Reader 28 returns Unsupported when the resolved type has no turret, or when a non-structure has no barrel facing; a structure reports its body facing. When TurretFacingStatus is not Present this value is the default 0, never a successful zero.</summary>
     public byte TurretFacing { get; }
+
+    /// <summary>Per-field read outcome of optional field 'turret_facing'. The value is authoritative only when this status is Present; when it is not Present, TurretFacing holds the default value and is never a successful read.</summary>
+    public ReadStatus TurretFacingStatus { get; }
 
     /// <summary>True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag.</summary>
     public bool Insignificant { get; }
@@ -119,13 +128,19 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
     /// <summary>True while the object's cloak is active (cloaked or cloaking).</summary>
     public bool Cloaked { get; }
 
-    /// <summary>True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=).</summary>
+    /// <summary>True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=) when DoorOpenStatus is Present. Reader 36 has no public Oreo export yet, so real ports report Unsupported; when DoorOpenStatus is not Present this value is the default false, never a successful false.</summary>
     public bool DoorOpen { get; }
 
-    /// <summary>True for a building whose working body animation is active; false otherwise.</summary>
+    /// <summary>Per-field read outcome of optional field 'door_open'. The value is authoritative only when this status is Present; when it is not Present, DoorOpen holds the default value and is never a successful read.</summary>
+    public ReadStatus DoorOpenStatus { get; }
+
+    /// <summary>True for a building whose working body animation is active when AnimatingStatus is Present. Reader 37 is defined only for structures; non-structures report Unsupported. When AnimatingStatus is not Present this value is the default false, never a successful false.</summary>
     public bool Animating { get; }
 
-    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    /// <summary>Per-field read outcome of optional field 'animating'. The value is authoritative only when this status is Present; when it is not Present, Animating holds the default value and is never a successful read.</summary>
+    public ReadStatus AnimatingStatus { get; }
+
+    /// <summary>Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.</summary>
     public ReadStatus Status { get; }
 
     /// <inheritdoc />
@@ -147,11 +162,14 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         && ArmorType == other.ArmorType
         && Facing == other.Facing
         && TurretFacing == other.TurretFacing
+        && TurretFacingStatus == other.TurretFacingStatus
         && Insignificant == other.Insignificant
         && DontScore == other.DontScore
         && Cloaked == other.Cloaked
         && DoorOpen == other.DoorOpen
+        && DoorOpenStatus == other.DoorOpenStatus
         && Animating == other.Animating
+        && AnimatingStatus == other.AnimatingStatus
         && Status == other.Status;
 
     /// <inheritdoc />
@@ -178,11 +196,14 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         hash.Add(ArmorType);
         hash.Add(Facing);
         hash.Add(TurretFacing);
+        hash.Add(TurretFacingStatus);
         hash.Add(Insignificant);
         hash.Add(DontScore);
         hash.Add(Cloaked);
         hash.Add(DoorOpen);
+        hash.Add(DoorOpenStatus);
         hash.Add(Animating);
+        hash.Add(AnimatingStatus);
         hash.Add(Status);
         return hash.ToHashCode();
     }
@@ -232,7 +253,7 @@ internal static class TechnoRecordFields
     public const int ArmorType = 14;
     /// <summary>Field id 15: Body facing byte (0..255, where 256 steps make a full turn).</summary>
     public const int Facing = 15;
-    /// <summary>Field id 16: Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing.</summary>
+    /// <summary>Field id 16: Turret facing byte (0..255) when TurretFacingStatus is Present. Reader 28 returns Unsupported when the resolved type has no turret, or when a non-structure has no barrel facing; a structure reports its body facing. When TurretFacingStatus is not Present this value is the default 0, never a successful zero.</summary>
     public const int TurretFacing = 16;
     /// <summary>Field id 17: True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag.</summary>
     public const int Insignificant = 17;
@@ -240,10 +261,10 @@ internal static class TechnoRecordFields
     public const int DontScore = 18;
     /// <summary>Field id 19: True while the object's cloak is active (cloaked or cloaking).</summary>
     public const int Cloaked = 19;
-    /// <summary>Field id 20: True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=).</summary>
+    /// <summary>Field id 20: True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=) when DoorOpenStatus is Present. Reader 36 has no public Oreo export yet, so real ports report Unsupported; when DoorOpenStatus is not Present this value is the default false, never a successful false.</summary>
     public const int DoorOpen = 20;
-    /// <summary>Field id 21: True for a building whose working body animation is active; false otherwise.</summary>
+    /// <summary>Field id 21: True for a building whose working body animation is active when AnimatingStatus is Present. Reader 37 is defined only for structures; non-structures report Unsupported. When AnimatingStatus is not Present this value is the default false, never a successful false.</summary>
     public const int Animating = 21;
-    /// <summary>Field id 22: Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    /// <summary>Field id 22: Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.</summary>
     public const int Status = 22;
 }

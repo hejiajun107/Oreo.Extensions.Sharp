@@ -227,7 +227,7 @@ internal static class ReadModelRuntime
     internal static ConfigSectionRecord ReadConfigSection(ulong sectionNameHash) => _port is null ? UnavailableConfigSection(sectionNameHash) : ReadModelFillers.FillConfigSection(_port, new ReadTarget(sectionNameHash: sectionNameHash));
 
     /// <summary>Builds a TechnoRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
-    internal static TechnoRecord UnavailableTechno(ObjectId subject) => new TechnoRecord(subject, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable);
+    internal static TechnoRecord UnavailableTechno(ObjectId subject) => new TechnoRecord(subject, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable, default, default, default, default, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, ReadStatus.HostUnavailable);
 
     /// <summary>Builds a TransportRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static TransportRecord UnavailableTransport(ObjectId subject) => new TransportRecord(subject, default, default, default, default, default, ReadStatus.HostUnavailable);

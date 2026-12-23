@@ -307,10 +307,10 @@ internal static class ReadModelPortRouter
     }
 }
 
-/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist.</summary>
+/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist. Required field failures take the all-or-nothing fallback; optional field failures are recorded in the field's companion ReadStatus with a default value and do not fail the snapshot.</summary>
 internal static class ReadModelFillers
 {
-    /// <summary>Fills a <see cref="TechnoRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="TechnoRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static TechnoRecord FillTechno(IReadModelPort port, ReadTarget target)
     {
         try
@@ -331,21 +331,54 @@ internal static class ReadModelFillers
             var sizeLimit = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[13]));
             var armorType = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[14]));
             var facing = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[15]));
-            var turretFacing = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[16]));
+            byte turretFacing = default;
+            ReadStatus turretFacingStatus;
+            try
+            {
+                turretFacing = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[16]));
+                turretFacingStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                turretFacing = default;
+                turretFacingStatus = optionalFailure.Status;
+            }
             var insignificant = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[17]));
             var dontScore = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[18]));
             var cloaked = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[19]));
-            var doorOpen = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[20]));
-            var animating = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[21]));
-            return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, insignificant, dontScore, cloaked, doorOpen, animating, ReadStatus.Present);
+            bool doorOpen = default;
+            ReadStatus doorOpenStatus;
+            try
+            {
+                doorOpen = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[20]));
+                doorOpenStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                doorOpen = default;
+                doorOpenStatus = optionalFailure.Status;
+            }
+            bool animating = default;
+            ReadStatus animatingStatus;
+            try
+            {
+                animating = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[21]));
+                animatingStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                animating = default;
+                animatingStatus = optionalFailure.Status;
+            }
+            return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present);
         }
         catch (ReadSlotException failure)
         {
-            return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status);
+            return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status);
         }
     }
 
-    /// <summary>Fills a <see cref="TransportRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="TransportRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static TransportRecord FillTransport(IReadModelPort port, ReadTarget target)
     {
         try
@@ -364,7 +397,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="ObjectTypeRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="ObjectTypeRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static ObjectTypeRecord FillObjectType(IReadModelPort port, ReadTarget target)
     {
         try
@@ -388,7 +421,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="ArtRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="ArtRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static ArtRecord FillArt(IReadModelPort port, ReadTarget target)
     {
         try
@@ -408,7 +441,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="HouseRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="HouseRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static HouseRecord FillHouse(IReadModelPort port, ReadTarget target)
     {
         try
@@ -423,7 +456,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="WeaponRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="WeaponRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static WeaponRecord FillWeapon(IReadModelPort port, ReadTarget target)
     {
         try
@@ -440,7 +473,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="ProjectileRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="ProjectileRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static ProjectileRecord FillProjectile(IReadModelPort port, ReadTarget target)
     {
         try
@@ -456,7 +489,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="AnimRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="AnimRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static AnimRecord FillAnim(IReadModelPort port, ReadTarget target)
     {
         try
@@ -471,7 +504,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="SuperWeaponRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="SuperWeaponRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static SuperWeaponRecord FillSuperWeapon(IReadModelPort port, ReadTarget target)
     {
         try
@@ -487,7 +520,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="MapCellRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="MapCellRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static MapCellRecord FillMapCell(IReadModelPort port, ReadTarget target)
     {
         try
@@ -502,7 +535,7 @@ internal static class ReadModelFillers
         }
     }
 
-    /// <summary>Fills a <see cref="ConfigSectionRecord"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>
+    /// <summary>Fills a <see cref="ConfigSectionRecord"/> from the generic port/routed source descriptors. Required failures yield defaults with the failing aggregate status and preserved handle identities; optional failures keep the aggregate Present when required fields succeed and record their own non-Present companion status with a default value.</summary>
     internal static ConfigSectionRecord FillConfigSection(IReadModelPort port, ReadTarget target)
     {
         try

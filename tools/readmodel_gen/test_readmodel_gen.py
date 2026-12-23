@@ -180,6 +180,9 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(len(read_schema["domains"]), 11)
         self.assertEqual(len(read_schema["models"]), 11)
         self.assertEqual(len(read_schema["fields"]), 75)
+        optional_fields = [field for field in read_schema["fields"] if field["optional"]]
+        self.assertEqual([field["name"] for field in optional_fields], ["turret_facing", "door_open", "animating"])
+        self.assertTrue(all(field["optional"] is False for field in read_schema["fields"] if field not in optional_fields))
         self.assertEqual(len(read_schema["types"]), 8)  # 7 newtypes + ReadStatus
         self.assertEqual(len(read_schema["enums"]), 1)
         self.assertEqual(len(read_schema["enums"][0]["values"]), 8)
@@ -418,14 +421,14 @@ class FixtureReadFieldTests(unittest.TestCase):
             old_schema = json.loads(base[READMODEL_SCHEMA])
             new_schema = json.loads(new[READMODEL_SCHEMA])
             self.assertIn(
-                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "ArmorType", 4, "u8", "byte", "reader(29) narrow_u8", "reader", "29", "narrow_u8", 0u, "Resolved type\'s bound armor index."),',
+                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "ArmorType", 4, "u8", "byte", "reader(29) narrow_u8", "reader", "29", "narrow_u8", 0u, false, "Resolved type\'s bound armor index."),',
                 new[READ_DESCRIPTORS],
             )
 
             # Schema: canonical source metadata appears on every field; appended field is exact.
             expected_field = {
                 "id": 4, "name": "armor_type", "field": "ArmorType", "type": "u8", "csharp_type": "byte",
-                "doc": "Resolved type's bound armor index.", "source": "reader(29) narrow_u8",
+                "doc": "Resolved type's bound armor index.", "optional": False, "source": "reader(29) narrow_u8",
                 "source_kind": "reader", "source_arg": "29", "source_id": 0, "conversion": "narrow_u8",
             }
             self.assertEqual(new_schema["models"][0]["fields"][:4], old_schema["models"][0]["fields"])
@@ -439,7 +442,7 @@ class FixtureReadFieldTests(unittest.TestCase):
 
             # Coverage docs gain the canonical source columns/row.
             self.assertIn(
-                "| 4 | `armor_type` | `u8` | `byte` | `ArmorType` | `reader(29) narrow_u8` | reader | `narrow_u8` | Resolved type's bound armor index. |",
+                "| 4 | `armor_type` | `u8` | `byte` | `ArmorType` | no | `reader(29) narrow_u8` | reader | `narrow_u8` | Resolved type's bound armor index. |",
                 new[READMODEL_DOCS],
             )
             self.assertIn("| Fields | 8 |", new[READMODEL_DOCS])
@@ -512,23 +515,108 @@ class FixtureReadFieldTests(unittest.TestCase):
 
             expected_field = {
                 "id": 4, "name": "fixture_gap_value", "field": "FixtureGapValue", "type": "i32", "csharp_type": "int",
-                "doc": "Fixture-only adapter-derived gap value.", "source": 'custom("fixture_gap") narrow_i32',
+                "doc": "Fixture-only adapter-derived gap value.", "optional": False, "source": 'custom("fixture_gap") narrow_i32',
                 "source_kind": "custom", "source_arg": "fixture_gap", "source_id": 1602472233, "conversion": "narrow_i32",
             }
             new_schema = json.loads(new[READMODEL_SCHEMA])
             self.assertEqual(new_schema["models"][0]["fields"][4], expected_field)
             self.assertEqual(new_schema["fields"][4], {"model": "FixtureTechnoSnapshot", "domain": "techno", **expected_field})
             self.assertIn(
-                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "FixtureGapValue", 4, "i32", "int", "custom(\\"fixture_gap\\") narrow_i32", "custom", "fixture_gap", "narrow_i32", 1602472233u, "Fixture-only adapter-derived gap value."),',
+                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "FixtureGapValue", 4, "i32", "int", "custom(\\"fixture_gap\\") narrow_i32", "custom", "fixture_gap", "narrow_i32", 1602472233u, false, "Fixture-only adapter-derived gap value."),',
                 new[READ_DESCRIPTORS],
             )
             self.assertIn(
-                "| 4 | `fixture_gap_value` | `i32` | `int` | `FixtureGapValue` | `custom(\"fixture_gap\") narrow_i32` | custom | `narrow_i32` | Fixture-only adapter-derived gap value. |",
+                "| 4 | `fixture_gap_value` | `i32` | `int` | `FixtureGapValue` | no | `custom(\"fixture_gap\") narrow_i32` | custom | `narrow_i32` | Fixture-only adapter-derived gap value. |",
                 new[READMODEL_DOCS],
             )
             self.assertIn('FieldSource::new("FixtureTechnoSnapshot", "fixture_gap_value", 4, SourceSpec::custom(1602472233, "fixture_gap", Conversion::NarrowI32))', new[RUST_SOURCE_TABLE])
             self.assertIn("let fixture_gap_value = adapter.read_slot(&target, &FIXTURE_TECHNO_FIELD_SOURCES[4].source).to_i32()?;", new[RUST_SNAPSHOTS])
 
+            compile_generated_bindings(self, out_root)
+            compile_rust_fixture(self, fixtures / "provider" / "fixture_read_provider.rs", tmp / "fixture_read_provider.rlib")
+
+    def test_optional_field_generates_companion_status_and_local_failure_semantics(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-optional-") as td:
+            tmp = Path(td)
+            fixtures, source, base = self._baseline(tmp)
+            before = snapshot_tree(fixtures)
+
+            techno = source / "techno.rs"
+            text = techno.read_text(encoding="utf-8")
+            added_fields = (
+                "    /// @id 4 Fixture-only optional door state; Unsupported is never a successful false.\n"
+                "    /// @source reader(36) bool_nonzero\n"
+                "    /// @optional\n"
+                "    pub door_open: bool,\n"
+                "    /// @status_of door_open Per-field outcome of optional fixture door_open.\n"
+                "    pub door_open_status: ReadStatus,\n"
+                "}\n"
+            )
+            techno.write_text(text.rstrip()[:-1] + added_fields, encoding="utf-8", newline="\n")
+            after = snapshot_tree(fixtures)
+            changed_inputs = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
+            self.assertEqual(changed_inputs, {"readmodel/src/techno.rs"})
+
+            out_root = tmp / "out"
+            result = run_cli("--model-dir", source, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            new = gen.generate_outputs(source)
+            self.assertEqual(changed_paths(base, new), {
+                READ_TECHNO, READ_TECHNO_LIVE, READ_PROVIDER, READ_FILLERS, READ_DESCRIPTORS, CONTRACT_STUBS,
+                READMODEL_SCHEMA, READMODEL_DOCS, RUST_SOURCE_TABLE, RUST_SNAPSHOTS,
+            })
+            for rel in changed_paths(base, new):
+                self.assertEqual((out_root / rel).read_bytes(), new[rel].encode("utf-8"), rel)
+
+            # Schema/descriptors/docs carry optional: true for the declared field only.
+            schema = json.loads(new[READMODEL_SCHEMA])
+            field = schema["models"][0]["fields"][4]
+            self.assertEqual(field["name"], "door_open")
+            self.assertTrue(field["optional"])
+            self.assertFalse(schema["models"][0]["fields"][2]["optional"])
+            self.assertEqual(len(schema["fields"]), 8, "companion status storage is not an independent model field")
+            self.assertIn(
+                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "DoorOpen", 4, "bool", "bool", "reader(36) bool_nonzero", "reader", "36", "bool_nonzero", 0u, true, "Fixture-only optional door state; Unsupported is never a successful false."),',
+                new[READ_DESCRIPTORS],
+            )
+            self.assertIn("| Optional |", new[READMODEL_DOCS])
+            self.assertIn(
+                "| 4 | `door_open` | `bool` | `bool` | `DoorOpen` | yes | `reader(36) bool_nonzero` | reader | `bool_nonzero` | Fixture-only optional door state; Unsupported is never a successful false. |",
+                new[READMODEL_DOCS],
+            )
+
+            # C# DTO, live handle, unavailable factory and filler expose explicit companion statuses.
+            self.assertIn("        ReadStatus doorOpenStatus)", new[READ_TECHNO])
+            self.assertIn("    public ReadStatus DoorOpenStatus { get; }", new[READ_TECHNO])
+            self.assertIn("    public bool DoorOpen => ReadState().DoorOpen;", new[READ_TECHNO_LIVE])
+            self.assertIn("    public ReadStatus DoorOpenStatus => ReadState().DoorOpenStatus;", new[READ_TECHNO_LIVE])
+            self.assertIn(
+                "UnavailableFixtureTechno(ObjectId subject) => new FixtureTechnoRecord(subject, default, default, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable);",
+                new[READ_PROVIDER],
+            )
+            self.assertIn("            bool doorOpen = default;", new[READ_FILLERS])
+            self.assertIn("            ReadStatus doorOpenStatus;", new[READ_FILLERS])
+            self.assertIn("                doorOpen = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.FixtureTechnoSnapshotFieldDescriptors[4]));", new[READ_FILLERS])
+            self.assertIn("                doorOpenStatus = optionalFailure.Status;", new[READ_FILLERS])
+            self.assertIn("return new FixtureTechnoRecord(subject, typeNameHash, health, ReadStatus.Present, doorOpen, doorOpenStatus);", new[READ_FILLERS])
+            self.assertIn("return new FixtureTechnoRecord(new ObjectId(target.Subject), default, default, failure.Status, default, failure.Status);", new[READ_FILLERS])
+            self.assertIn("    public ReadStatus DoorOpenStatus { get; set; } = ReadStatus.Present;", new[CONTRACT_STUBS])
+            self.assertIn("        DoorOpenStatus", new[CONTRACT_STUBS])
+
+            # Rust source descriptor carries optional and the generated filler records local status.
+            self.assertIn(
+                'FieldSource::new("FixtureTechnoSnapshot", "door_open", 4, SourceSpec::reader(36, Conversion::BoolNonzero)).optional(),',
+                new[RUST_SOURCE_TABLE],
+            )
+            self.assertIn(
+                "let (door_open, door_open_status) = match adapter.read_slot(&target, &FIXTURE_TECHNO_FIELD_SOURCES[4].source).to_bool() {",
+                new[RUST_SNAPSHOTS],
+            )
+            self.assertIn("Err(status) => (false, status),", new[RUST_SNAPSHOTS])
+            self.assertIn("        door_open_status: status,", new[RUST_SNAPSHOTS])
+
+            # Generated C# compiles with zero warnings and the generated Rust
+            # snapshots compile against the handwritten fixture provider.
             compile_generated_bindings(self, out_root)
             compile_rust_fixture(self, fixtures / "provider" / "fixture_read_provider.rs", tmp / "fixture_read_provider.rlib")
 
@@ -868,6 +956,38 @@ class GeneratorValidationTests(unittest.TestCase):
             with self.assertRaises(gen.GeneratorError) as ctx:
                 gen.generate_outputs(source)
             self.assertIn("field ids must be unique and contiguous", str(ctx.exception))
+
+    def test_rejects_malformed_optional_declarations(self) -> None:
+        health_decl = "    /// @source reader(3) narrow_i32\n    pub health: i32,\n"
+        cases = [
+            (
+                health_decl,
+                "    /// @source reader(3) narrow_i32\n    /// @optional\n    pub health: i32,\n",
+                "@optional field(s) health must declare a following '@status_of <field>' ReadStatus companion field",
+            ),
+            (
+                health_decl,
+                "    /// @source reader(3) narrow_i32\n    /// @bogus\n    pub health: i32,\n",
+                "unknown field doc tag '@bogus'",
+            ),
+            (
+                "    pub health: i32,\n",
+                "    pub health: i32,\n    /// @status_of health Companion without optionality.\n    pub health_status: ReadStatus,\n",
+                "'@status_of health' requires health to be marked '@optional'",
+            ),
+        ]
+        for before, after, expected_error in cases:
+            with self.subTest(expected=expected_error):
+                with tempfile.TemporaryDirectory(prefix="readmodel-invalid-optional-") as td:
+                    fixtures = copy_fixture_tree(Path(td) / "fixtures")
+                    source = fixtures / "readmodel" / "src"
+                    techno = source / "techno.rs"
+                    text = techno.read_text(encoding="utf-8")
+                    self.assertIn(before, text)
+                    techno.write_text(text.replace(before, after, 1), encoding="utf-8", newline="\n")
+                    with self.assertRaises(gen.GeneratorError) as ctx:
+                        gen.generate_outputs(source)
+                    self.assertIn(expected_error, str(ctx.exception))
 
     def test_rejects_invalid_operation_range_and_receipt_mismatch(self) -> None:
         with tempfile.TemporaryDirectory(prefix="readmodel-invalid-op-") as td:

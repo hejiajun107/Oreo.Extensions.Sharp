@@ -619,10 +619,35 @@ SizeLimit=-2.25\n";
         // Unsupported fields keep their failure status rather than a fake zero.
         assert_eq!(field(20).status, ReadStatus::Unsupported, "DoorOpen (36)");
         assert_eq!(field(21).status, ReadStatus::Unsupported, "Animating on a vehicle");
-        // Therefore the generated whole-Techno filler falls back honestly.
+        // Optional per-field statuses let the real Techno snapshot succeed on its
+        // required fields without hiding the unsupported optional reads.
         let techno = collect_techno(&adapter, ObjectId(carrier));
-        assert_eq!(techno.status, ReadStatus::Unsupported);
+        assert_eq!(techno.status, ReadStatus::Present);
         assert_eq!(techno.subject, ObjectId(carrier));
+        assert_eq!(techno.type_name_hash, type_name_hash("MTNK"));
+        assert_eq!(techno.owner, HouseId(house_reference(russian_index)));
+        assert_eq!(techno.category, 1, "Vehicle category code");
+        assert_eq!(techno.health, 150);
+        assert_eq!(techno.strength, 300);
+        assert_eq!(techno.health_percent, 50);
+        assert_eq!(techno.experience_percent, 100);
+        assert_eq!(techno.storage, 0);
+        assert_eq!(techno.transport_subject, ObjectId(0));
+        assert_eq!(techno.passenger_count, 2);
+        assert_eq!(techno.transport_space_left, 4);
+        assert_eq!(techno.passenger_capacity, 7);
+        assert_eq!(techno.size_limit, 10.5);
+        assert_eq!(techno.armor_type, 4);
+        assert_eq!(techno.facing, 0x40);
+        assert_eq!(techno.turret_facing, 0xC0);
+        assert_eq!(techno.turret_facing_status, ReadStatus::Present);
+        assert!(techno.insignificant);
+        assert!(techno.dont_score);
+        assert!(!techno.cloaked);
+        assert!(!techno.door_open);
+        assert_eq!(techno.door_open_status, ReadStatus::Unsupported);
+        assert!(!techno.animating);
+        assert_eq!(techno.animating_status, ReadStatus::Unsupported);
 
         let transport = collect_transport(&adapter, ObjectId(carrier));
         assert_eq!(transport.status, ReadStatus::Present);
@@ -653,6 +678,105 @@ SizeLimit=-2.25\n";
                 .to_u32(),
             Ok(0)
         );
+    }
+
+    #[test]
+    fn real_techno_optional_statuses_follow_reader_semantics_for_variants() {
+        let (rules, mut sim, carrier, rider) = fixture();
+        let russians = sim.interner().get("Russians").expect("Russians interned");
+
+        // NEGV authors no Turret= and is not a structure: Reader 28 and 37 are
+        // both Unsupported, never successful zero/false.
+        let mut negv = GameEntity::test_default(1003, "NEGV", "Russians", 10, 10);
+        negv.set_owner_for_test(russians);
+        negv.set_type_ref_for_test(sim.interner().get("NEGV").expect("NEGV interned"));
+        let negv = sim.entities_mut_for_test().insert(negv);
+
+        // A structure has a working-body state, so Reader 37 is Present. Its
+        // default test body is not Active, so the supported value is false.
+        let mut structure = GameEntity::test_default_of_category(
+            1004,
+            "MTNK",
+            "Russians",
+            12,
+            12,
+            EntityCategory::Structure,
+        );
+        structure.set_owner_for_test(russians);
+        structure.set_type_ref_for_test(sim.interner().get("MTNK").expect("MTNK interned"));
+        let structure = sim.entities_mut_for_test().insert(structure);
+
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(negv), 28).status,
+            ReadStatus::Unsupported,
+            "TurretFacing without a turret"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(negv), 37).status,
+            ReadStatus::Unsupported,
+            "Animating on a non-structure"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(structure), 37).status,
+            ReadStatus::Present,
+            "Animating is defined for structures"
+        );
+
+        // Turreted vehicle with a barrel facing: TurretFacing is Present; the
+        // other two optional fields are explicitly Unsupported.
+        let techno = collect_techno(&adapter, ObjectId(carrier));
+        assert_eq!(techno.status, ReadStatus::Present);
+        assert_eq!(techno.health, 150);
+        assert_eq!(techno.turret_facing, 0xC0);
+        assert_eq!(techno.turret_facing_status, ReadStatus::Present);
+        assert_eq!(techno.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(techno.animating_status, ReadStatus::Unsupported);
+
+        // Turreted vehicle without a barrel facing: required fields still
+        // Present, TurretFacing explicitly Unsupported with default 0.
+        let rider_snapshot = collect_techno(&adapter, ObjectId(rider));
+        assert_eq!(rider_snapshot.status, ReadStatus::Present);
+        assert_eq!(rider_snapshot.health, 100);
+        assert_eq!(rider_snapshot.strength, 300);
+        assert_eq!(rider_snapshot.experience_percent, 200);
+        assert_eq!(rider_snapshot.transport_subject, ObjectId(4242));
+        assert_eq!(rider_snapshot.turret_facing, 0);
+        assert_eq!(rider_snapshot.turret_facing_status, ReadStatus::Unsupported);
+        assert_eq!(rider_snapshot.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(rider_snapshot.animating_status, ReadStatus::Unsupported);
+
+        // Non-turret vehicle: all required fields Present; all three optional
+        // reads are Unsupported with default values, never fake successes.
+        let negv_snapshot = collect_techno(&adapter, ObjectId(negv));
+        assert_eq!(negv_snapshot.status, ReadStatus::Present);
+        assert_eq!(negv_snapshot.type_name_hash, type_name_hash("NEGV"));
+        assert_eq!(negv_snapshot.health, 100);
+        assert_eq!(negv_snapshot.strength, 50);
+        assert_eq!(negv_snapshot.health_percent, 200);
+        assert_eq!(negv_snapshot.armor_type, 0, "NEGV authors no Armor= override");
+        assert_eq!(negv_snapshot.facing, 0);
+        assert_eq!(negv_snapshot.turret_facing, 0);
+        assert_eq!(negv_snapshot.turret_facing_status, ReadStatus::Unsupported);
+        assert_eq!(negv_snapshot.door_open, false);
+        assert_eq!(negv_snapshot.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(negv_snapshot.animating, false);
+        assert_eq!(negv_snapshot.animating_status, ReadStatus::Unsupported);
+
+        // Structure: Animating is Present (false for the default non-active
+        // body); TurretFacing is Present because the type has a turret and a
+        // structure reports its body facing; DoorOpen stays Unsupported.
+        let structure_snapshot = collect_techno(&adapter, ObjectId(structure));
+        assert_eq!(structure_snapshot.status, ReadStatus::Present);
+        assert_eq!(structure_snapshot.health, 100);
+        assert_eq!(structure_snapshot.strength, 300);
+        assert_eq!(structure_snapshot.animating, false);
+        assert_eq!(structure_snapshot.animating_status, ReadStatus::Present);
+        assert_eq!(structure_snapshot.turret_facing, 0);
+        assert_eq!(structure_snapshot.turret_facing_status, ReadStatus::Present);
+        assert_eq!(structure_snapshot.door_open, false);
+        assert_eq!(structure_snapshot.door_open_status, ReadStatus::Unsupported);
     }
 
     #[test]
