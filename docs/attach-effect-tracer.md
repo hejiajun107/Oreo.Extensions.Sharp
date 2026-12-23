@@ -13,6 +13,12 @@ feature and not yet runtime-validated.
 - `[OreoExtension]` / `[OreoHookBinding]` / `[OreoGlobal]` dispatch on the
   existing `HookTechnoReceiveDamage` decision hook to observe a real damaging
   hit without cancelling it.
+- C1 alpha feature settings: on register the tracer reads optional raw keys
+  from `[Oreo.Extensions.Demo.AttachEffect]` through
+  `ExtensionContext.TryReadFeatureIni` (`Enabled`, `DurationFrames`,
+  `FirepowerFixedPoint`, `AnimationIndex`); missing keys keep documented
+  defaults and host/access errors are logged. Typed validation and
+  missing-vs-explicit-empty distinction are still pending full C1.
 - `OnTechnoUpdate` deterministic per-object tick to apply a timed generic
   stat modifier `Techno.Modify(ModifierStat.FirepowerMultiplier,
   ModifierOp.Multiply, …)` and attach an animation through
@@ -25,9 +31,10 @@ feature and not yet runtime-validated.
 These are the real platform gaps exposed by the tracer; they should be solved as
 general primitives, not as AttachEffect-specific hooks:
 
-1. **C1 functional INI** — effect definitions (duration, warhead/weapon trigger,
-   stat values, animation, stacking policy) are constants in the tracer because
-   extensions cannot yet read their own final merged configuration sections.
+1. **C1 functional INI (full)** — the tracer now reads raw values from
+   `[Oreo.Extensions.Demo.AttachEffect]`, but typed schema/range validation,
+   missing-vs-explicit-empty distinction, reload/epoch rules and
+   warhead/weapon-trigger matching are still missing; defaults remain in code.
 2. **Type/ART/object read model** — a generic way to match warheads/weapons by
    string ID and read type metadata without hard-coded indices.
 3. **Multiple effect kinds/instances and stack policy** — the tracer owns one

@@ -69,7 +69,8 @@ finished when it builds, is tested and unblocks its consumer.
 
 - [x] First compile-verified tracer (`extensions/samples/AttachEffectDemo`)
       composing per-object state, damage notification, timed firepower
-      modifier and attached animation from existing public primitives.
+      modifier, attached animation and C1 alpha raw feature settings from
+      existing public primitives.
 - [ ] Runtime-validate the tracer through NativeAOT/CoreCLR packs and muted
       twins, save/load and replay; record gaps.
 - [ ] General simulation extension modules and deterministic phase callbacks.

@@ -29,15 +29,69 @@ public sealed partial class AttachEffectState : OreoObjectExtension
 [OreoGlobal]
 public partial class AttachEffectTracerComponent : OreoExtensionBase
 {
-    private const int EffectFrames = 300;
-    private const long FirepowerOneAndHalf = 98_304; // 1.5 in 16.16 fixed point
+    private const string FeatureSection = "Oreo.Extensions.Demo.AttachEffect";
+    private const int DefaultEffectFrames = 300;
+    private const long DefaultFirepower = 98_304; // 1.5 in 16.16 fixed point
 
     private ExtensionContext? _context;
+    private bool _enabled = true;
+    private int _effectFrames = DefaultEffectFrames;
+    private long _firepower = DefaultFirepower;
+    private int _animationIndex;
 
     public override void OnRegister(ExtensionContext context)
     {
         _context = context;
-        context.Log("[AE-TRACER] registered: timed firepower effect tracer (300 frames, no INI yet)");
+        // C1 alpha: optional raw feature settings from the final merged rules.
+        // Missing keys keep the defaults; host/access errors are logged and
+        // leave defaults in place. Typed/schema validation is still the
+        // extension's responsibility until the C1 typed layer lands.
+        ReadSetting(context, "Enabled", value => _enabled = ParseBool(value));
+        ReadSetting(context, "DurationFrames", value =>
+        {
+            if (int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var frames) && frames > 0)
+                _effectFrames = frames;
+        });
+        ReadSetting(context, "FirepowerFixedPoint", value =>
+        {
+            if (long.TryParse(value, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var fixedPoint) && fixedPoint > 0)
+                _firepower = fixedPoint;
+        });
+        ReadSetting(context, "AnimationIndex", value =>
+        {
+            if (int.TryParse(value, System.Globalization.NumberStyles.Integer,
+                    System.Globalization.CultureInfo.InvariantCulture, out var index) && index >= 0)
+                _animationIndex = index;
+        });
+        context.Log("[AE-TRACER] registered section=" + FeatureSection
+            + " enabled=" + (_enabled ? 1 : 0)
+            + " frames=" + _effectFrames.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " firepower=" + _firepower.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            + " anim=" + _animationIndex.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static bool ParseBool(string value)
+    {
+        return value.Equals("yes", StringComparison.OrdinalIgnoreCase)
+            || value.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || value == "1";
+    }
+
+    private static void ReadSetting(ExtensionContext context, string key, Action<string> apply)
+    {
+        try
+        {
+            var status = context.TryReadFeatureIni(FeatureSection, key, out var value);
+            if (status == OreoFeatureIniStatus.Found) apply(value);
+            else if (status != OreoFeatureIniStatus.Missing)
+                context.Log("[AE-TRACER] config status=" + status + " key=" + key);
+        }
+        catch (InvalidOperationException)
+        {
+            // Optional setting: keep the default.
+        }
     }
 
     /// <summary>
@@ -48,12 +102,12 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
     public override void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call)
     {
         var context = _context;
-        if (context == null || call.Subject == 0 || call.Damage <= 0) return;
+        if (context == null || !_enabled || call.Subject == 0 || call.Damage <= 0) return;
         try
         {
             var state = context.Techno(call.Subject).Ext<AttachEffectState>();
             if (state.RemainingFrames > 0) return;
-            state.RemainingFrames = EffectFrames;
+            state.RemainingFrames = _effectFrames;
             state.Stacks = 1;
             state.PendingAttach = 1;
             state.TotalAttached += 1;
@@ -82,10 +136,10 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
                 // Generic stat modifier for the declared duration. Attaching an
                 // animation is another existing generic action.
                 tank.Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Multiply,
-                    FirepowerOneAndHalf, frames: EffectFrames, group: 0x41, source: tank);
-                tank.AttachAnimation(AnimType.FromIndex(0));
+                    _firepower, frames: _effectFrames, group: 0x41, source: tank);
+                tank.AttachAnimation(AnimType.FromIndex(_animationIndex));
                 context.Log("[AE-TRACER] attach subject=0x" + call.Subject.ToString("x16")
-                    + " frames=" + EffectFrames.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    + " frames=" + _effectFrames.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
 
             if (state.RemainingFrames <= 0) return;
