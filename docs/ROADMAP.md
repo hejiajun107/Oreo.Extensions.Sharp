@@ -83,6 +83,11 @@ finished when it builds, is tested and unblocks its consumer.
       composing per-object state, damage notification, timed firepower
       modifier, attached animation and C1 alpha raw feature settings from
       existing public primitives.
+- [x] `Pack.AttachEffectDemo` NativeAOT test pack loaded in a real muted
+      hidden client: registered, applied C1 map-layer overrides
+      (`frames=123`, `firepower=131072`), ran 120 frames and shut down cleanly.
+      Damage-triggered attach/tick/expire and LAN/save/replay/CoreCLR parity
+      remain unverified.
 - [ ] Runtime-validate the tracer through NativeAOT/CoreCLR packs and muted
       twins, save/load and replay; record gaps.
 - [ ] General simulation extension modules and deterministic phase callbacks.

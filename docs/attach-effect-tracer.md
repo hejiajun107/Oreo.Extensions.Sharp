@@ -56,10 +56,16 @@ general primitives, not as AttachEffect-specific hooks:
    armor/speed/ROF/multiplier queries are wired, but adding an arbitrary new
    stat stage must not become an AttachEffect-specific engine change. A generic
    stage-contribution contract and deterministic ordering remain design work.
-7. **Runtime proof** — the tracer has only been compiled (`dotnet build -c
-   Release`: success, 0 warnings/0 errors). It has not yet been packed/loaded
-   in a muted real client, nor exercised through twin LAN/save/replay/NativeAOT
-   /CoreCLR. Those checks are required before claiming any AttachEffect parity.
+7. **Runtime proof** — the component compiles (`dotnet build -c Release`) and
+   `extensions/samples/Pack.AttachEffectDemo` packages it as a NativeAOT test
+   pack. The pack was loaded in a real muted hidden client: it registered,
+   read C1 overrides from a map-layer `[Oreo.Extensions.Demo.AttachEffect]`
+   section (`enabled=1 frames=123 firepower=131072 anim=0`), ran to the
+   requested 120 frames and shut down cleanly with audio0. **No damaging hit
+   occurred in that probe**, so the actual attach → timed modifier →
+   animation → expiry path and twin LAN/save/replay/CoreCLR parity are still
+   unverified. Those checks are required before claiming any AttachEffect
+   parity.
 
 ## Next iteration
 
