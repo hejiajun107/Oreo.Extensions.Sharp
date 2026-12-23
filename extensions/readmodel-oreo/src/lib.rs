@@ -16,6 +16,7 @@ use oreo_ext_readmodel::provider::{
 use vera20k_core::map::entities::EntityCategory;
 use vera20k_core::rules::object_type::ObjectType;
 use vera20k_core::rules::ruleset::RuleSet;
+use vera20k_core::sim::combat::TargetKind;
 use vera20k_core::sim::game_entity::GameEntity;
 use vera20k_core::sim::world::Simulation;
 
@@ -26,6 +27,15 @@ const HOUSE_REF_BIT: u64 = 1 << 47;
 const ROSTER_SLOT_FIRST: i64 = 300;
 /// Number of ReadModel roster slots (native Host ABI: 128).
 const ROSTER_SLOT_COUNT: i64 = 128;
+/// Native appendix-8 reference kind for a packed type handle (`REF_TYPE = 1`,
+/// stored in bits 48..52).
+const TYPE_REF_KIND: i64 = 1;
+/// `vera20k_wasm_ext::NAME_TECHNO_TYPE` (appendix 8.1): the name kind carried
+/// in bits 32..47 of a TechnoType reference.
+const NAME_TECHNO_TYPE: i32 = 0;
+/// Native appendix-8 reference kind for a packed cell (`REF_CELL = 2`, stored
+/// in bits 48..52).
+const CELL_REF_KIND: i64 = 2;
 
 /// FNV-1a 64-bit hash of a type name, matching `ScriptManager.HashTypeName`
 /// and the Host `TypeNameHash` property (26).
@@ -43,6 +53,19 @@ pub fn type_name_hash(name: &str) -> u64 {
 #[must_use]
 pub fn house_reference(index: usize) -> u64 {
     HOUSE_REF_BIT | index as u64
+}
+
+/// Native packed TechnoType reference: `(REF_TYPE << 48) | (kind << 32) | id`.
+/// This is the Host `Type` (0) / `DisguiseType` (23) encoding and the
+/// `TypeReference` family; it is separate from the FNV-1a type-name hash.
+fn techno_type_reference(id: u32) -> i64 {
+    (TYPE_REF_KIND << 48) | (i64::from(NAME_TECHNO_TYPE) << 32) | i64::from(id)
+}
+
+/// Native packed cell reference: `(REF_CELL << 48) | (x << 16) | y`, the Host
+/// `Cell` (9) / cell-target encoding decoded by `MapCell.FromReference`.
+fn cell_reference(x: u16, y: u16) -> i64 {
+    (CELL_REF_KIND << 48) | (i64::from(x) << 16) | i64::from(y)
 }
 
 /// Reads ReadModel fields for one Oreo simulation and its immutable rules.
@@ -112,15 +135,26 @@ impl EngineReadPort for OreoPort<'_> {
         // subject. Any id outside this closed set is unsupported as well.
         if !matches!(
             property_id,
-            1 | 2
+            0 | 1
+                | 2
                 | 3
                 | 4
                 | 5
+                | 6
+                | 7
+                | 8
+                | 9
+                | 12
+                | 13
+                | 14
                 | 15
+                | 16
                 | 17
                 | 18
                 | 19
                 | 20
+                | 23
+                | 24
                 | 25
                 | 26
                 | 27
@@ -139,6 +173,14 @@ impl EngineReadPort for OreoPort<'_> {
         };
         let frame = self.sim.session().binary_frame();
         match property_id {
+            // Host `Type`: packed TechnoType reference of the resolved type, or
+            // 0 when no type handle resolves (a successful Present zero).
+            0 => ValueSlot::i64(
+                self.sim
+                    .interner()
+                    .type_handle(entity.type_ref(), self.rules)
+                    .map_or(0, |handle| techno_type_reference(handle.0)),
+            ),
             // Owner: native house reference over the registration index.
             1 => match self.sim.houses().index_of(entity.owner()) {
                 Some(index) => ValueSlot::u64(house_reference(index)),
@@ -164,6 +206,37 @@ impl EngineReadPort for OreoPort<'_> {
                 Some(_) => ValueSlot::i64(0),
                 None => ValueSlot::missing(),
             },
+            // Host `X` (6): cell X * 256 plus the sub-cell lepton offset in
+            // signed 64-bit arithmetic (not the raw cell index).
+            6 => ValueSlot::i64(
+                i64::from(entity.position.rx()) * 256
+                    + i64::from(entity.position.sub_x().to_num::<i32>()),
+            ),
+            // Host `Y` (7): cell Y * 256 plus the sub-cell lepton offset.
+            7 => ValueSlot::i64(
+                i64::from(entity.position.ry()) * 256
+                    + i64::from(entity.position.sub_y().to_num::<i32>()),
+            ),
+            // Host `Z` (8): the retained exact Z in leptons, or 0 when the
+            // position keeps none. Deliberately not terrain/ground-resampled.
+            8 => ValueSlot::i64(i64::from(entity.position.exact_z_leptons().unwrap_or(0))),
+            // Host `Cell` (9): packed cell reference of the current cell.
+            9 => ValueSlot::i64(cell_reference(
+                entity.position.rx(),
+                entity.position.ry(),
+            )),
+            // Host `Mission` (12): raw signed current selector, including -1 for
+            // no mission. Not normalized to 255 and not enum-validated here.
+            12 => ValueSlot::i64(i64::from(entity.mission.current().raw())),
+            // Host `Target` (13): 0 none, raw subject id for an entity target,
+            // or packed cell reference for a cell target.
+            13 => ValueSlot::i64(match entity.attack_target.target() {
+                None => 0,
+                Some(TargetKind::Entity(target)) => target as i64,
+                Some(TargetKind::Cell(x, y)) => cell_reference(x, y),
+            }),
+            // Host `Rank` (14): the veterancy rank value in percent (0/100/200).
+            14 => ValueSlot::i64(i64::from(entity.veterancy.rank())),
             // Legacy Host `Experience`: raw veterancy float * 100 truncated
             // toward zero. Exact ranks give 0 rookie, 100 veteran, 200 elite;
             // partial progress keeps its percentage (e.g. 0.5 -> 50).
@@ -171,6 +244,10 @@ impl EngineReadPort for OreoPort<'_> {
                 let raw = f32::from_bits(entity.veterancy.raw().bits());
                 ValueSlot::i64((f64::from(raw) * 100.0) as i64)
             }
+            // Host `Ammo` (16): current ammo, or a successful 0 when the
+            // object has no ammo store (Host semantics; Reader 16 would say
+            // Unsupported). Negative native counts are preserved.
+            16 => ValueSlot::i64(entity.ammo().map_or(0, |ammo| i64::from(ammo.current()))),
             // Miner hold in bales, else slave cargo in bales.
             17 => {
                 let bales = match entity.miner() {
@@ -204,6 +281,39 @@ impl EngineReadPort for OreoPort<'_> {
                     i64::from(capacity) - i64::from(role.occupants().count().max(0))
                 };
                 ValueSlot::i64(cargo.unwrap_or_else(garrison).max(0))
+            }
+            // Reader `DisguiseType` (23): packed TechnoType reference of the
+            // current disguise, 0 when undisguised. A disguised type that no
+            // longer resolves to a TechnoType (for example a Mirage disguised
+            // as terrain) is Unsupported, never a successful 0.
+            23 => match entity
+                .seldom
+                .disguise
+                .as_ref()
+                .filter(|disguise| disguise.is_disguised())
+            {
+                None => ValueSlot::u64(0),
+                Some(disguise) => match disguise
+                    .type_id()
+                    .and_then(|ty| self.sim.interner().type_handle(ty, self.rules))
+                {
+                    Some(handle) => ValueSlot::u64(techno_type_reference(handle.0) as u64),
+                    None => ValueSlot::unsupported(),
+                },
+            },
+            // Reader `DisguiseOwner` (24): packed house reference of the
+            // current disguise, or a successful 0 when undisguised or when the
+            // disguise names no resolvable registered house.
+            24 => {
+                let reference = entity
+                    .seldom
+                    .disguise
+                    .as_ref()
+                    .filter(|disguise| disguise.is_disguised())
+                    .and_then(|disguise| disguise.house())
+                    .and_then(|house| self.sim.houses().index_of(house))
+                    .map_or(0, |index| house_reference(index));
+                ValueSlot::u64(reference)
             }
             // Host `Cloaked` (25): cloaking (1) or fully cloaked (2), via the
             // public CloakRuntime state accessor.
@@ -376,6 +486,8 @@ mod tests {
     use oreo_ext_readmodel::provider::{Conversion, SlotValue, SourceSpec};
     use oreo_ext_readmodel::{HouseId, ObjectId, ReadStatus};
     use vera20k_core::rules::ini_parser::IniFile;
+    use vera20k_core::sim::ammo::TechnoAmmo;
+    use vera20k_core::sim::cloak_disguise::DisguiseRuntime;
     use vera20k_core::sim::game_entity::GameEntity;
     use vera20k_core::sim::house_state::HouseState;
     use vera20k_core::sim::movement::FacingClass;
@@ -648,6 +760,52 @@ SizeLimit=-2.25\n";
         assert_eq!(techno.door_open_status, ReadStatus::Unsupported);
         assert!(!techno.animating);
         assert_eq!(techno.animating_status, ReadStatus::Unsupported);
+        // Scalar fields migrated from legacy Host Get / Reader semantics.
+        let mtnk_handle = sim
+            .interner()
+            .type_handle(sim.interner().get("MTNK").expect("MTNK interned"), &rules)
+            .expect("MTNK rule handle");
+        assert_eq!(techno.type_reference, techno_type_reference(mtnk_handle.0));
+        assert_eq!(techno.x, 6 * 256 + 128, "Host X = rx*256 + sub_x");
+        assert_eq!(techno.y, 6 * 256 + 128, "Host Y = ry*256 + sub_y");
+        assert_eq!(techno.z, 0, "no exact Z retained is a Present zero");
+        assert_eq!(
+            techno.cell_reference,
+            (2_i64 << 48) | (6 << 16) | 6,
+            "packed cell reference"
+        );
+        assert_eq!(techno.target_reference, 0, "no attack target");
+        assert_eq!(techno.mission, -1, "raw no-mission selector stays -1");
+        assert_eq!(techno.rank, 100, "veteran rank value");
+        assert_eq!(techno.ammo, 0, "no ammo store is a Present zero");
+        assert_eq!(techno.disguise_type_reference, 0, "undisguised");
+        assert_eq!(techno.disguise_type_reference_status, ReadStatus::Present);
+        assert_eq!(techno.disguise_owner, HouseId(0), "undisguised owner ref 0");
+        for (property, expected) in [
+            (0, techno.type_reference),
+            (6, techno.x),
+            (7, techno.y),
+            (8, techno.z),
+            (9, techno.cell_reference),
+            (12, techno.mission),
+            (13, techno.target_reference),
+            (14, techno.rank),
+            (16, techno.ammo),
+        ] {
+            assert_eq!(
+                port.read_reader_property(target, property).value,
+                Some(SlotValue::I64(expected)),
+                "reader {property} raw slot"
+            );
+        }
+        assert_eq!(
+            port.read_reader_property(target, 23).value,
+            Some(SlotValue::U64(0))
+        );
+        assert_eq!(
+            port.read_reader_property(target, 24).value,
+            Some(SlotValue::U64(0))
+        );
 
         let transport = collect_transport(&adapter, ObjectId(carrier));
         assert_eq!(transport.status, ReadStatus::Present);
@@ -664,6 +822,7 @@ SizeLimit=-2.25\n";
             adapter.read_slot(&rider_target, &TECHNO_FIELD_SOURCES[index].source)
         };
         assert_eq!(rider_field(7).to_i64(), Ok(200), "elite ExperiencePercent");
+        assert_eq!(rider_field(31).to_i64(), Ok(200), "elite Rank value");
         assert_eq!(rider_field(9).to_u64(), Ok(4242), "inside transport id");
         assert_eq!(rider_field(10).to_u32(), Ok(0));
         assert_eq!(rider_field(11).to_u32(), Ok(0));
@@ -777,6 +936,140 @@ SizeLimit=-2.25\n";
         assert_eq!(structure_snapshot.turret_facing_status, ReadStatus::Present);
         assert_eq!(structure_snapshot.door_open, false);
         assert_eq!(structure_snapshot.door_open_status, ReadStatus::Unsupported);
+    }
+
+    #[test]
+    fn real_techno_scalar_fields_cover_targets_ammo_disguise_and_exact_z() {
+        let (rules, mut sim, _carrier, _rider) = fixture();
+        let russians = sim.interner().get("Russians").expect("Russians interned");
+        let americans = sim.interner().get("Americans").expect("Americans interned");
+        let negv_type = sim.interner().get("NEGV").expect("NEGV interned");
+        let mtnk_type = sim.interner().get("MTNK").expect("MTNK interned");
+        let mtnk_ref = techno_type_reference(
+            sim.interner()
+                .type_handle(mtnk_type, &rules)
+                .expect("MTNK rule handle")
+                .0,
+        );
+        let negv_ref = techno_type_reference(
+            sim.interner()
+                .type_handle(negv_type, &rules)
+                .expect("NEGV rule handle")
+                .0,
+        );
+
+        // Entity target, positive ammo, retained negative exact Z and a
+        // non-center cell: X/Y are leptons, not cell indices.
+        let mut attacker = GameEntity::test_default(2001, "MTNK", "Russians", 2, 3);
+        attacker.set_owner_for_test(russians);
+        attacker.set_type_ref_for_test(mtnk_type);
+        attacker.attack_target.set_for_test(Some(TargetKind::Entity(501)));
+        attacker.install_ammo_for_test(Some(TechnoAmmo::new(20)));
+        attacker.position.set_exact_z_leptons_for_test(Some(-321));
+        let attacker = sim.entities_mut_for_test().insert(attacker);
+
+        // Cell target, negative native ammo count preserved, no exact Z -> 0.
+        let mut sheller = GameEntity::test_default(2002, "MTNK", "Russians", 4, 5);
+        sheller.set_owner_for_test(russians);
+        sheller.set_type_ref_for_test(mtnk_type);
+        sheller.attack_target.set_for_test(Some(TargetKind::Cell(12, 34)));
+        sheller.install_ammo_for_test(Some(TechnoAmmo::new(-3)));
+        let sheller = sim.entities_mut_for_test().insert(sheller);
+
+        // Disguised as NEGV under house Americans.
+        let mut spy = GameEntity::test_default(2003, "MTNK", "Russians", 7, 8);
+        spy.set_owner_for_test(russians);
+        spy.set_type_ref_for_test(mtnk_type);
+        spy.seldom
+            .disguise
+            .get_or_insert_with(|| DisguiseRuntime::new(0))
+            .acquire(0, Some(negv_type), Some(americans));
+        let spy = sim.entities_mut_for_test().insert(spy);
+
+        // Disguised with no resolvable disguise type (for example a Mirage
+        // disguised as terrain): Reader 23 is Unsupported while the owner
+        // stays Present and the aggregate snapshot still succeeds.
+        let mut terrain_disguise = GameEntity::test_default(2004, "MTNK", "Russians", 9, 10);
+        terrain_disguise.set_owner_for_test(russians);
+        terrain_disguise.set_type_ref_for_test(mtnk_type);
+        terrain_disguise
+            .seldom
+            .disguise
+            .get_or_insert_with(|| DisguiseRuntime::new(0))
+            .acquire(0, None, Some(americans));
+        let terrain_disguise = sim.entities_mut_for_test().insert(terrain_disguise);
+
+        // Disguised type with no house: DisguiseOwner reports a Present 0.
+        let mut houseless_disguise = GameEntity::test_default(2005, "MTNK", "Russians", 11, 12);
+        houseless_disguise.set_owner_for_test(russians);
+        houseless_disguise.set_type_ref_for_test(mtnk_type);
+        houseless_disguise
+            .seldom
+            .disguise
+            .get_or_insert_with(|| DisguiseRuntime::new(0))
+            .acquire(0, Some(negv_type), None);
+        let houseless_disguise = sim.entities_mut_for_test().insert(houseless_disguise);
+
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+
+        let a = collect_techno(&adapter, ObjectId(attacker));
+        assert_eq!(a.status, ReadStatus::Present);
+        assert_eq!((a.x, a.y), (2 * 256 + 128, 3 * 256 + 128));
+        assert_eq!(a.z, -321, "retained exact Z is signed leptons");
+        assert_eq!(a.cell_reference, (2_i64 << 48) | (2 << 16) | 3);
+        assert_eq!(a.target_reference, 501, "entity target is the subject id");
+        assert_eq!(a.ammo, 20);
+        assert_eq!(a.mission, -1);
+        assert_eq!(a.rank, 0, "default rookie rank value");
+        assert_eq!(a.type_reference, mtnk_ref);
+        assert_eq!(a.disguise_type_reference, 0);
+        assert_eq!(a.disguise_type_reference_status, ReadStatus::Present);
+        assert_eq!(a.disguise_owner, HouseId(0));
+
+        let s = collect_techno(&adapter, ObjectId(sheller));
+        assert_eq!(s.status, ReadStatus::Present);
+        assert_eq!((s.x, s.y, s.z), (4 * 256 + 128, 5 * 256 + 128, 0));
+        assert_eq!(
+            s.target_reference,
+            (2_i64 << 48) | (12 << 16) | 34,
+            "cell target is a packed cell reference"
+        );
+        assert_eq!(s.ammo, -3, "negative native ammo count preserved");
+
+        let d = collect_techno(&adapter, ObjectId(spy));
+        assert_eq!(d.status, ReadStatus::Present);
+        assert_eq!(d.disguise_type_reference, negv_ref as u64);
+        assert_eq!(d.disguise_type_reference_status, ReadStatus::Present);
+        assert_eq!(
+            d.disguise_owner,
+            HouseId(house_reference(0)),
+            "Americans is registration index 0"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(spy), 23).value,
+            Some(SlotValue::U64(negv_ref as u64))
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(spy), 24).value,
+            Some(SlotValue::U64(house_reference(0)))
+        );
+
+        let u = collect_techno(&adapter, ObjectId(terrain_disguise));
+        assert_eq!(u.status, ReadStatus::Present, "optional 23 failure stays local");
+        assert_eq!(u.disguise_type_reference, 0, "default, never a successful zero");
+        assert_eq!(u.disguise_type_reference_status, ReadStatus::Unsupported);
+        assert_eq!(u.disguise_owner, HouseId(house_reference(0)));
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(terrain_disguise), 23).status,
+            ReadStatus::Unsupported
+        );
+
+        let h = collect_techno(&adapter, ObjectId(houseless_disguise));
+        assert_eq!(h.status, ReadStatus::Present);
+        assert_eq!(h.disguise_type_reference, negv_ref as u64);
+        assert_eq!(h.disguise_type_reference_status, ReadStatus::Present);
+        assert_eq!(h.disguise_owner, HouseId(0));
     }
 
     #[test]

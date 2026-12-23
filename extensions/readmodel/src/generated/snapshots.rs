@@ -63,6 +63,20 @@ fn decode_techno(adapter: &Adapter<'_>, target: ReadTarget) -> Result<TechnoSnap
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => (false, status),
     };
+    let (disguise_type_reference, disguise_type_reference_status) = match adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[23].source).to_u64() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (0, status),
+    };
+    let disguise_owner = HouseId(adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[24].source).to_u64()?);
+    let cell_reference = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[25].source).to_i64()?;
+    let x = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[26].source).to_i64()?;
+    let y = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[27].source).to_i64()?;
+    let z = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[28].source).to_i64()?;
+    let target_reference = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[29].source).to_i64()?;
+    let mission = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[30].source).to_i64()?;
+    let rank = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[31].source).to_i64()?;
+    let ammo = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[32].source).to_i64()?;
+    let type_reference = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[33].source).to_i64()?;
     Ok(TechnoSnapshot {
         subject,
         type_name_hash,
@@ -90,6 +104,18 @@ fn decode_techno(adapter: &Adapter<'_>, target: ReadTarget) -> Result<TechnoSnap
         animating,
         animating_status,
         status: ReadStatus::Present,
+        disguise_type_reference,
+        disguise_type_reference_status,
+        disguise_owner,
+        cell_reference,
+        x,
+        y,
+        z,
+        target_reference,
+        mission,
+        rank,
+        ammo,
+        type_reference,
     })
 }
 
@@ -121,6 +147,18 @@ fn fallback_techno(target: ReadTarget, status: ReadStatus) -> TechnoSnapshot {
         animating: false,
         animating_status: status,
         status: status,
+        disguise_type_reference: 0,
+        disguise_type_reference_status: status,
+        disguise_owner: HouseId(0),
+        cell_reference: 0,
+        x: 0,
+        y: 0,
+        z: 0,
+        target_reference: 0,
+        mission: 0,
+        rank: 0,
+        ammo: 0,
+        type_reference: 0,
     }
 }
 

@@ -372,15 +372,23 @@ public readonly struct Techno : IEquatable<Techno>
     /// <summary>Object category code of the resolved type. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
     public int Category => ReadBindings("Techno.Category").Category;
 
-    public long X => Get(OreoProperty.X, "Techno.X");
-    public long Y => Get(OreoProperty.Y, "Techno.Y");
-    public long Z => Get(OreoProperty.Z, "Techno.Z");
+    /// <summary>World X coordinate in leptons as Host property <c>X</c>: cell X * 256 plus the sub-cell offset. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>X</c>.</summary>
+    public long X => ReadBindings("Techno.X").X;
+
+    /// <summary>World Y coordinate in leptons as Host property <c>Y</c>: cell Y * 256 plus the sub-cell offset. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>Y</c>.</summary>
+    public long Y => ReadBindings("Techno.Y").Y;
+
+    /// <summary>Exact stored Z coordinate in leptons as Host property <c>Z</c>, or 0 when the position retains none. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>Z</c>.</summary>
+    public long Z => ReadBindings("Techno.Z").Z;
 
     /// <summary>True while the object's cloak is active (cloaked or cloaking). Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
     public bool Cloaked => ReadBindings("Techno.Cloaked").Cloaked;
 
-    public long TargetReference => Get(OreoProperty.Target, "Techno.TargetReference");
-    public TypeReference TypeReference => new TypeReference(Get(OreoProperty.Type, "Techno.TypeReference"));
+    /// <summary>Attack target reference as Host property <c>Target</c>: 0 for none, a raw subject id for an entity target, or a packed cell reference for a cell target. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>TargetReference</c>.</summary>
+    public long TargetReference => ReadBindings("Techno.TargetReference").TargetReference;
+
+    /// <summary>Opaque packed TechnoType reference as Host property <c>Type</c> (0 when no type handle resolves). Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>TypeReference</c>.</summary>
+    public TypeReference TypeReference => new TypeReference(ReadBindings("Techno.TypeReference").TypeReference);
 
     /// <summary>FNV-1a 64-bit hash of the interned type name. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
     public ulong TypeNameHash => ReadBindings("Techno.TypeNameHash").TypeNameHash;
@@ -428,15 +436,34 @@ public readonly struct Techno : IEquatable<Techno>
     /// unsigned raw value, 0 when undisguised. The host returns the disguised
     /// type's packed type reference (the same encoding family as
     /// <see cref="TypeReference"/>), not property 26's FNV-1a name hash.
+    /// Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field
+    /// <c>DisguiseTypeReference</c>: the value is returned only when
+    /// <c>DisguiseTypeReferenceStatus</c> is Present; any other status (for
+    /// example Unsupported for a Mirage disguised as terrain) throws
+    /// <see cref="InvalidOperationException"/> like the old refused host read,
+    /// never a silent 0.
     /// </summary>
-    public ulong DisguiseTypeReference => unchecked((ulong)Get(OreoProperty.DisguiseType, "Techno.DisguiseTypeReference"));
+    public ulong DisguiseTypeReference
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.DisguiseTypeReference");
+            RequirePresent(state.DisguiseTypeReferenceStatus, "Techno.DisguiseTypeReference");
+            return state.DisguiseTypeReference;
+        }
+    }
 
     /// <summary>
     /// Read-only generic host property <c>DisguiseOwner</c> (property 24): the
     /// house the current disguise belongs to. Undisguised (a zero reference)
-    /// decodes like <see cref="Owner"/>.
+    /// decodes like <see cref="Owner"/>, to registration index 0. Forwards to
+    /// the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> handle
+    /// field <c>DisguiseOwner</c> and decodes it with the frozen raw house
+    /// reference mapping.
     /// </summary>
-    public House DisguiseOwner => House.FromPackedReference(Context, Get(OreoProperty.DisguiseOwner, "Techno.DisguiseOwner"));
+    public House DisguiseOwner =>
+        House.FromPackedReference(Context, (long)ReadBindings("Techno.DisguiseOwner").DisguiseOwner.Value);
 
     /// <summary>
     /// Read-only body facing byte (0..255, as map facings store it). Forwards
@@ -632,7 +659,12 @@ public readonly struct Techno : IEquatable<Techno>
         return passengers.AsReadOnly();
     }
 
-    public MapCell Cell => MapCell.FromReference(Get(OreoProperty.Cell, "Techno.Cell"));
+    /// <summary>
+    /// Current map cell. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> packed <c>CellReference</c>
+    /// field and decodes it with the frozen raw cell reference mapping.
+    /// </summary>
+    public MapCell Cell => MapCell.FromReference(ReadBindings("Techno.Cell").CellReference);
 
     /// <summary>
     /// Owning house. The getter forwards live to the generated canonical
@@ -654,7 +686,7 @@ public readonly struct Techno : IEquatable<Techno>
     {
         get
         {
-            int raw = checked((int)Get(OreoProperty.Mission, "Techno.Mission"));
+            int raw = checked((int)ReadBindings("Techno.Mission").Mission);
             if (raw < 0 || raw > 255 || !Enum.IsDefined(typeof(MissionType), (byte)raw))
                 throw new InvalidOperationException($"Engine returned unknown mission id {raw}.");
             return (MissionType)raw;
@@ -671,7 +703,7 @@ public readonly struct Techno : IEquatable<Techno>
     {
         get
         {
-            int raw = checked((int)Get(OreoProperty.Rank, "Techno.Rank"));
+            int raw = checked((int)ReadBindings("Techno.Rank").Rank);
             if (!Enum.IsDefined(typeof(VeterancyRank), raw))
                 throw new InvalidOperationException($"Engine returned unknown rank id {raw}.");
             return (VeterancyRank)raw;
@@ -698,7 +730,7 @@ public readonly struct Techno : IEquatable<Techno>
     /// </summary>
     public int Ammo
     {
-        get => checked((int)Get(OreoProperty.Ammo, "Techno.Ammo"));
+        get => checked((int)ReadBindings("Techno.Ammo").Ammo);
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);

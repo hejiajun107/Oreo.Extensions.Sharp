@@ -104,6 +104,42 @@ public readonly struct Techno : IEquatable<Techno>
     /// <summary>Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
 
+    /// <summary>Packed TechnoType reference of the current disguise when DisguiseTypeReferenceStatus is Present, in the Host type-reference encoding `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType); 0 when undisguised. Reader 23 returns Unsupported for a Mirage disguised as terrain (no name kind holds terrain types), so a legal subject can have no value; that failure is never a successful 0. When DisguiseTypeReferenceStatus is not Present this value is the default 0. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ulong DisguiseTypeReference => ReadState().DisguiseTypeReference;
+
+    /// <summary>Per-field read outcome of optional field 'disguise_type_reference'. The value is authoritative only when this status is Present; when it is not Present, DisguiseTypeReference holds the default value and is never a successful read. Live read of the per-field status at the access point; check it before treating the optional value as authoritative.</summary>
+    public ReadStatus DisguiseTypeReferenceStatus => ReadState().DisguiseTypeReferenceStatus;
+
+    /// <summary>Packed native house reference `(1 &lt;&lt; 47) | registration_index` of the current disguise's house, or 0 when undisguised or when the disguise has no resolvable house. Host Reader 24 reports 0 as a successful Present read, never Unsupported; the SDK maps the raw reference to a House value. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public HouseId DisguiseOwner => ReadState().DisguiseOwner;
+
+    /// <summary>Packed map-cell reference of the object's current cell as Host `Cell` (9): `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` from `position.rx()` and `position.ry()`. The SDK maps this reference to a MapCell through the frozen raw encoding; it is not a linear cell index. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long CellReference => ReadState().CellReference;
+
+    /// <summary>World X coordinate in leptons as Host `X` (6): `position.rx() * 256 + position.sub_x()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long X => ReadState().X;
+
+    /// <summary>World Y coordinate in leptons as Host `Y` (7): `position.ry() * 256 + position.sub_y()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long Y => ReadState().Y;
+
+    /// <summary>Exact stored Z coordinate in leptons as Host `Z` (8): `position.exact_z_leptons()` or 0 when the position retains no exact Z. It is not recomputed from terrain, bridge or ground height. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long Z => ReadState().Z;
+
+    /// <summary>Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long TargetReference => ReadState().TargetReference;
+
+    /// <summary>Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long Mission => ReadState().Mission;
+
+    /// <summary>Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long Rank => ReadState().Rank;
+
+    /// <summary>Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long Ammo => ReadState().Ammo;
+
+    /// <summary>Packed TechnoType reference as Host `Type` (0): `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType), or 0 when no type handle resolves for the subject. Separate from type_name_hash (id 1, FNV-1a name hash); raw i64 in the same reference family as disguise_type_reference. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public long TypeReference => ReadState().TypeReference;
+
     /// <summary>Reads a point-in-time <see cref="TechnoRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>
     public TechnoRecord ReadState() => ReadModelRuntime.ReadTechno(_subject);
 

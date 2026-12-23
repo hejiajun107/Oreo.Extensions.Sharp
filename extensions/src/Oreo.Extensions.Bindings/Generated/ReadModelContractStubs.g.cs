@@ -21,7 +21,7 @@ internal static class ReadModelContract
     /// <summary>Number of declared models.</summary>
     public const int ModelCount = 11;
     /// <summary>Total number of declared fields across all models.</summary>
-    public const int FieldCount = 75;
+    public const int FieldCount = 86;
 
     /// <summary>Returns the descriptor for a model name, or null when the model is unknown.</summary>
     public static ModelDescriptor? FindModel(string model)
@@ -342,6 +342,83 @@ internal sealed class FakeTechnoRecordHost
         set => Set(TechnoRecordFields.Status, value);
     }
 
+    /// <summary>Packed TechnoType reference of the current disguise when DisguiseTypeReferenceStatus is Present, in the Host type-reference encoding `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType); 0 when undisguised. Reader 23 returns Unsupported for a Mirage disguised as terrain (no name kind holds terrain types), so a legal subject can have no value; that failure is never a successful 0. When DisguiseTypeReferenceStatus is not Present this value is the default 0.</summary>
+    public ulong DisguiseTypeReference
+    {
+        get => Get<ulong>(TechnoRecordFields.DisguiseTypeReference);
+        set => Set(TechnoRecordFields.DisguiseTypeReference, value);
+    }
+
+    /// <summary>Packed native house reference `(1 &lt;&lt; 47) | registration_index` of the current disguise's house, or 0 when undisguised or when the disguise has no resolvable house. Host Reader 24 reports 0 as a successful Present read, never Unsupported; the SDK maps the raw reference to a House value.</summary>
+    public HouseId DisguiseOwner
+    {
+        get => Get<HouseId>(TechnoRecordFields.DisguiseOwner);
+        set => Set(TechnoRecordFields.DisguiseOwner, value);
+    }
+
+    /// <summary>Packed map-cell reference of the object's current cell as Host `Cell` (9): `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` from `position.rx()` and `position.ry()`. The SDK maps this reference to a MapCell through the frozen raw encoding; it is not a linear cell index.</summary>
+    public long CellReference
+    {
+        get => Get<long>(TechnoRecordFields.CellReference);
+        set => Set(TechnoRecordFields.CellReference, value);
+    }
+
+    /// <summary>World X coordinate in leptons as Host `X` (6): `position.rx() * 256 + position.sub_x()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.</summary>
+    public long X
+    {
+        get => Get<long>(TechnoRecordFields.X);
+        set => Set(TechnoRecordFields.X, value);
+    }
+
+    /// <summary>World Y coordinate in leptons as Host `Y` (7): `position.ry() * 256 + position.sub_y()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.</summary>
+    public long Y
+    {
+        get => Get<long>(TechnoRecordFields.Y);
+        set => Set(TechnoRecordFields.Y, value);
+    }
+
+    /// <summary>Exact stored Z coordinate in leptons as Host `Z` (8): `position.exact_z_leptons()` or 0 when the position retains no exact Z. It is not recomputed from terrain, bridge or ground height.</summary>
+    public long Z
+    {
+        get => Get<long>(TechnoRecordFields.Z);
+        set => Set(TechnoRecordFields.Z, value);
+    }
+
+    /// <summary>Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle.</summary>
+    public long TargetReference
+    {
+        get => Get<long>(TechnoRecordFields.TargetReference);
+        set => Set(TechnoRecordFields.TargetReference, value);
+    }
+
+    /// <summary>Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.</summary>
+    public long Mission
+    {
+        get => Get<long>(TechnoRecordFields.Mission);
+        set => Set(TechnoRecordFields.Mission, value);
+    }
+
+    /// <summary>Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.</summary>
+    public long Rank
+    {
+        get => Get<long>(TechnoRecordFields.Rank);
+        set => Set(TechnoRecordFields.Rank, value);
+    }
+
+    /// <summary>Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion.</summary>
+    public long Ammo
+    {
+        get => Get<long>(TechnoRecordFields.Ammo);
+        set => Set(TechnoRecordFields.Ammo, value);
+    }
+
+    /// <summary>Packed TechnoType reference as Host `Type` (0): `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType), or 0 when no type handle resolves for the subject. Separate from type_name_hash (id 1, FNV-1a name hash); raw i64 in the same reference family as disguise_type_reference.</summary>
+    public long TypeReference
+    {
+        get => Get<long>(TechnoRecordFields.TypeReference);
+        set => Set(TechnoRecordFields.TypeReference, value);
+    }
+
     /// <summary>Per-field read outcome of optional field 'turret_facing'. The value is authoritative only when this status is Present; when it is not Present, TurretFacing holds the default value and is never a successful read.</summary>
     public ReadStatus TurretFacingStatus { get; set; } = ReadStatus.Present;
 
@@ -351,6 +428,9 @@ internal sealed class FakeTechnoRecordHost
     /// <summary>Per-field read outcome of optional field 'animating'. The value is authoritative only when this status is Present; when it is not Present, Animating holds the default value and is never a successful read.</summary>
     public ReadStatus AnimatingStatus { get; set; } = ReadStatus.Present;
 
+    /// <summary>Per-field read outcome of optional field 'disguise_type_reference'. The value is authoritative only when this status is Present; when it is not Present, DisguiseTypeReference holds the default value and is never a successful read.</summary>
+    public ReadStatus DisguiseTypeReferenceStatus { get; set; } = ReadStatus.Present;
+
     /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>
     public void Reset()
     {
@@ -358,6 +438,7 @@ internal sealed class FakeTechnoRecordHost
         TurretFacingStatus = ReadStatus.Present;
         DoorOpenStatus = ReadStatus.Present;
         AnimatingStatus = ReadStatus.Present;
+        DisguiseTypeReferenceStatus = ReadStatus.Present;
     }
 
     /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
@@ -390,7 +471,19 @@ internal sealed class FakeTechnoRecordHost
         DoorOpenStatus,
         Animating,
         AnimatingStatus,
-        Status);
+        Status,
+        DisguiseTypeReference,
+        DisguiseTypeReferenceStatus,
+        DisguiseOwner,
+        CellReference,
+        X,
+        Y,
+        Z,
+        TargetReference,
+        Mission,
+        Rank,
+        Ammo,
+        TypeReference);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
 

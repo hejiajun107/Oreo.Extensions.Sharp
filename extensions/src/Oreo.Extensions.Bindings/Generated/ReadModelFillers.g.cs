@@ -370,11 +370,33 @@ internal static class ReadModelFillers
                 animating = default;
                 animatingStatus = optionalFailure.Status;
             }
-            return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present);
+            ulong disguiseTypeReference = default;
+            ReadStatus disguiseTypeReferenceStatus;
+            try
+            {
+                disguiseTypeReference = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[23]));
+                disguiseTypeReferenceStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                disguiseTypeReference = default;
+                disguiseTypeReferenceStatus = optionalFailure.Status;
+            }
+            var disguiseOwner = new HouseId(ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[24])));
+            var cellReference = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[25]));
+            var x = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[26]));
+            var y = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[27]));
+            var z = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[28]));
+            var targetReference = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[29]));
+            var mission = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[30]));
+            var rank = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[31]));
+            var ammo = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[32]));
+            var typeReference = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[33]));
+            return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present, disguiseTypeReference, disguiseTypeReferenceStatus, disguiseOwner, cellReference, x, y, z, targetReference, mission, rank, ammo, typeReference);
         }
         catch (ReadSlotException failure)
         {
-            return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status);
+            return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status, default, failure.Status, default, default, default, default, default, default, default, default, default, default);
         }
     }
 

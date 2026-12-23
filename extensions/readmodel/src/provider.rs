@@ -921,6 +921,10 @@ mod tests {
     fn present_techno_port() -> MockPort {
         let mut port = MockPort::new();
         let type_hash = 0x0123_4567_89ab_cdef_u64;
+        let disguise_type_ref = 0x0001_0000_0000_0042_i64;
+        let disguise_owner_ref = (1_i64 << 47) | 7;
+        let type_ref = 0x0001_0000_0000_0011_i64;
+        let cell_ref = (2_i64 << 48) | (12 << 16) | 34;
         for (property, value) in [
             (26, ValueSlot::i64(type_hash as i64)),
             (1, ValueSlot::i64(77)),
@@ -943,6 +947,17 @@ mod tests {
             (25, ValueSlot::i64(1)),
             (36, ValueSlot::i64(1)),
             (37, ValueSlot::i64(0)),
+            (23, ValueSlot::i64(disguise_type_ref)),
+            (24, ValueSlot::i64(disguise_owner_ref)),
+            (9, ValueSlot::i64(cell_ref)),
+            (6, ValueSlot::i64(12 * 256 + 128)),
+            (7, ValueSlot::i64(34 * 256 + 64)),
+            (8, ValueSlot::i64(-256)),
+            (13, ValueSlot::i64(0x200)),
+            (12, ValueSlot::i64(-1)),
+            (14, ValueSlot::i64(100)),
+            (16, ValueSlot::i64(20)),
+            (0, ValueSlot::i64(type_ref)),
         ] {
             port = port.reader(property, value);
         }
@@ -980,9 +995,21 @@ mod tests {
         assert_eq!(snapshot.turret_facing_status, ReadStatus::Present);
         assert_eq!(snapshot.door_open_status, ReadStatus::Present);
         assert_eq!(snapshot.animating_status, ReadStatus::Present);
+        assert_eq!(snapshot.disguise_type_reference, 0x0001_0000_0000_0042_u64);
+        assert_eq!(snapshot.disguise_type_reference_status, ReadStatus::Present);
+        assert_eq!(snapshot.disguise_owner, crate::HouseId((1_u64 << 47) | 7));
+        assert_eq!(snapshot.cell_reference, (2_i64 << 48) | (12 << 16) | 34);
+        assert_eq!(snapshot.x, 12 * 256 + 128);
+        assert_eq!(snapshot.y, 34 * 256 + 64);
+        assert_eq!(snapshot.z, -256, "signed exact Z preserved");
+        assert_eq!(snapshot.target_reference, 0x200);
+        assert_eq!(snapshot.mission, -1, "raw no-mission selector is not normalized");
+        assert_eq!(snapshot.rank, 100);
+        assert_eq!(snapshot.ammo, 20);
+        assert_eq!(snapshot.type_reference, 0x0001_0000_0000_0011_i64);
         let calls = port.take_calls();
-        assert_eq!(calls.len(), 21);
-        assert!(calls.iter().all(|call| matches!(call, PortCall::Reader { subject: 0x100, property, .. } if matches!(*property, 1 | 2 | 3 | 4 | 5 | 15 | 17 | 18 | 19 | 20 | 25 | 26 | 27 | 28 | 29 | 36 | 37 | 251 | 252 | 253 | 254))));
+        assert_eq!(calls.len(), 32);
+        assert!(calls.iter().all(|call| matches!(call, PortCall::Reader { subject: 0x100, property, .. } if matches!(*property, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 36 | 37 | 251 | 252 | 253 | 254))));
     }
 
     #[test]
@@ -997,8 +1024,8 @@ mod tests {
         let calls = port.take_calls();
         let first = calls.iter().filter(|call| matches!(call, PortCall::Reader { subject: 10, .. })).count();
         let second = calls.iter().filter(|call| matches!(call, PortCall::Reader { subject: 20, .. })).count();
-        assert_eq!((first, second), (21, 21));
-        assert_eq!(calls.len(), 42, "one batch call must stay bounded to 21 generic reads per Techno target");
+        assert_eq!((first, second), (32, 32));
+        assert_eq!(calls.len(), 64, "one batch call must stay bounded to 32 generic reads per Techno target");
         // Direct fill_* is the same generic router path for an explicit target.
         let direct = fill_techno(&adapter, ReadTarget::subject(30));
         assert_eq!(direct.subject, ObjectId(30));
@@ -1209,7 +1236,7 @@ mod tests {
         assert_eq!(snapshot.door_open_status, ReadStatus::Missing);
         assert_eq!(snapshot.animating, false, "unsupported optional stores default false");
         assert_eq!(snapshot.animating_status, ReadStatus::Unsupported);
-        assert_eq!(port.take_calls().len(), 21, "optional failures never abort the remaining reads");
+        assert_eq!(port.take_calls().len(), 32, "optional failures never abort the remaining reads");
 
         // Unsupported is recorded per field, never as a successful default.
         let unsupported = present_techno_port()
@@ -1270,7 +1297,7 @@ mod tests {
             }
         }
         assert_eq!(MODEL_SOURCES.len(), 11);
-        assert_eq!(total, 75);
+        assert_eq!(total, 86);
         let optional: Vec<(&str, &str)> = MODEL_SOURCES
             .iter()
             .flat_map(|model| model.fields.iter())
@@ -1283,11 +1310,12 @@ mod tests {
                 ("TechnoSnapshot", "turret_facing"),
                 ("TechnoSnapshot", "door_open"),
                 ("TechnoSnapshot", "animating"),
+                ("TechnoSnapshot", "disguise_type_reference"),
             ],
-            "only the three real-port-optional Techno fields are marked optional"
+            "only the four real-port-optional Techno fields are marked optional"
         );
         assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(9));
-        assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(24));
+        assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(35));
         assert_eq!(counts.get(&SourceKind::TypeField).copied(), Some(10));
         assert_eq!(counts.get(&SourceKind::ArtPresence).copied(), Some(6));
         assert_eq!(counts.get(&SourceKind::HouseCredits).copied(), Some(1));

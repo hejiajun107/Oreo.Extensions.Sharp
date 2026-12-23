@@ -165,6 +165,21 @@ finished when it builds, is tested and unblocks its consumer.
 > `host_get` branches still frozen data sources. Process-wide last-wins port
 > and required aggregate all-or-nothing caveats documented; Phase 3/4 and
 > preview.3 remain open.
+>
+> **Phase 2 residual scalar migration (23:03):** appended `TechnoSnapshot`
+> ids 23–33 (no reorder): disguise type(reference optional)/owner, packed
+> cell ref, X/Y/Z leptons/exact-Z, TargetReference, Mission raw, Rank, Ammo,
+> TypeReference; **all 11 now read from real OreoPort via existing public
+> APIs** (no engine edits). `TypedApi` getters forward to generated bindings
+> preserving exact enum validation/messages, checked casts, raw values,
+> optional disguise status gating and House/Cell wrappers; residual
+> `OreoProperty` refs 32→21 (distinct 22→15). Verified: generator 41 outputs
+> `--check`, 21/21 tests, readmodel 11/11, real OreoPort **11/11**, SDK build
+> 0 warnings; fake-host **361/361**, real muted debug/release probes
+> **284/284 PASS each** (exit0/180/audio0/clean). Deferred read-only residual:
+> only `TryGetPassenger/GetPassengers` roster accessors; handwritten verbs,
+> hooks/D21, writes, and frozen engine `host_get` branches remain. Phase 2
+> not yet fully closed; Phase 3/4/preview.3 open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

@@ -3,8 +3,10 @@
 //!
 //! Phase 1 skeleton: core identity, health/armor, economy hold, transport
 //! summary, facing, and the public type/presence flags already known to the
-//! engine. Weapons, ammo, mission/target, disguise and modifier details are
-//! added to this model in later phases, never as separate manual bindings.
+//! engine. RFC 0002 Phase 2 read-only migration adds the legacy scalar Host Get
+//! fields (position and cell, mission, target, rank, ammo, and packed type,
+//! cell and disguise references) under their frozen conversions. Weapon and
+//! modifier details remain for later phases, never as separate manual bindings.
 
 use crate::{HouseId, ObjectId, ReadStatus};
 
@@ -89,4 +91,40 @@ pub struct TechnoSnapshot {
     /// @id 22 Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.
     /// @source computed(status) identity
     pub status: ReadStatus,
+    /// @id 23 Packed TechnoType reference of the current disguise when DisguiseTypeReferenceStatus is Present, in the Host type-reference encoding `(1 << 48) | (kind << 32) | type_id` with kind 0 (TechnoType); 0 when undisguised. Reader 23 returns Unsupported for a Mirage disguised as terrain (no name kind holds terrain types), so a legal subject can have no value; that failure is never a successful 0. When DisguiseTypeReferenceStatus is not Present this value is the default 0.
+    /// @source reader(23) raw_u64
+    /// @optional
+    pub disguise_type_reference: u64,
+    /// @status_of disguise_type_reference Per-field outcome of reading optional disguise_type_reference. Present only when the value is authoritative; otherwise this is the Reader failure status (Unsupported for a Mirage disguised as terrain or a disguised type that no longer resolves) and disguise_type_reference is the default 0.
+    pub disguise_type_reference_status: ReadStatus,
+    /// @id 24 Packed native house reference `(1 << 47) | registration_index` of the current disguise's house, or 0 when undisguised or when the disguise has no resolvable house. Host Reader 24 reports 0 as a successful Present read, never Unsupported; the SDK maps the raw reference to a House value.
+    /// @source reader(24) handle_u64
+    pub disguise_owner: HouseId,
+    /// @id 25 Packed map-cell reference of the object's current cell as Host `Cell` (9): `(2 << 48) | (x << 16) | y` from `position.rx()` and `position.ry()`. The SDK maps this reference to a MapCell through the frozen raw encoding; it is not a linear cell index.
+    /// @source reader(9) raw_i64
+    pub cell_reference: i64,
+    /// @id 26 World X coordinate in leptons as Host `X` (6): `position.rx() * 256 + position.sub_x()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.
+    /// @source reader(6) raw_i64
+    pub x: i64,
+    /// @id 27 World Y coordinate in leptons as Host `Y` (7): `position.ry() * 256 + position.sub_y()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.
+    /// @source reader(7) raw_i64
+    pub y: i64,
+    /// @id 28 Exact stored Z coordinate in leptons as Host `Z` (8): `position.exact_z_leptons()` or 0 when the position retains no exact Z. It is not recomputed from terrain, bridge or ground height.
+    /// @source reader(8) raw_i64
+    pub z: i64,
+    /// @id 29 Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 << 48) | (x << 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle.
+    /// @source reader(13) raw_i64
+    pub target_reference: i64,
+    /// @id 30 Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.
+    /// @source reader(12) raw_i64
+    pub mission: i64,
+    /// @id 31 Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.
+    /// @source reader(14) raw_i64
+    pub rank: i64,
+    /// @id 32 Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion.
+    /// @source reader(16) raw_i64
+    pub ammo: i64,
+    /// @id 33 Packed TechnoType reference as Host `Type` (0): `(1 << 48) | (kind << 32) | type_id` with kind 0 (TechnoType), or 0 when no type handle resolves for the subject. Separate from type_name_hash (id 1, FNV-1a name hash); raw i64 in the same reference family as disguise_type_reference.
+    /// @source reader(0) raw_i64
+    pub type_reference: i64,
 }

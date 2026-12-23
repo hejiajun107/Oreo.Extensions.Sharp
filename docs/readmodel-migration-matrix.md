@@ -182,5 +182,15 @@ disguise fields, Cell/X/Y/Z/Target/TypeReference, Mission/Rank/Ammo, roster
 slots, all handwritten verbs/hooks/D21; frozen engine `host_get` branches
 remain as data sources. Not full Phase 2/G3 yet.
 
+**Phase 2 residual scalar migration (23:03):** 11 more legacy getters
+(X/Y/Z, Cell, TypeReference, TargetReference, DisguiseTypeReference/Owner,
+Mission, Rank, Ammo) moved to appended ReadModel ids23–33, real OreoPort
+(public APIs only) and generated forwarding with prior enum/checked/exception
+semantics; TypedApi OreoProperty refs 32→21 (distinct22→15). Verification:
+21/21 generator tests, real port11/11, fake-host361/361, real muted
+debug/release284/284 each. Only roster TryGetPassenger/GetPassengers remains
+as deferred read-only; handwritten verbs/hooks/D21/writes and frozen engine
+host_get branches remain. Phase2 partial; Phase3/4/preview.3 open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

@@ -35,7 +35,19 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         ReadStatus doorOpenStatus,
         bool animating,
         ReadStatus animatingStatus,
-        ReadStatus status)
+        ReadStatus status,
+        ulong disguiseTypeReference,
+        ReadStatus disguiseTypeReferenceStatus,
+        HouseId disguiseOwner,
+        long cellReference,
+        long x,
+        long y,
+        long z,
+        long targetReference,
+        long mission,
+        long rank,
+        long ammo,
+        long typeReference)
     {
         Subject = subject;
         TypeNameHash = typeNameHash;
@@ -63,6 +75,18 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         Animating = animating;
         AnimatingStatus = animatingStatus;
         Status = status;
+        DisguiseTypeReference = disguiseTypeReference;
+        DisguiseTypeReferenceStatus = disguiseTypeReferenceStatus;
+        DisguiseOwner = disguiseOwner;
+        CellReference = cellReference;
+        X = x;
+        Y = y;
+        Z = z;
+        TargetReference = targetReference;
+        Mission = mission;
+        Rank = rank;
+        Ammo = ammo;
+        TypeReference = typeReference;
     }
 
     /// <summary>Stable subject handle of this Techno.</summary>
@@ -143,6 +167,42 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
     /// <summary>Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.</summary>
     public ReadStatus Status { get; }
 
+    /// <summary>Packed TechnoType reference of the current disguise when DisguiseTypeReferenceStatus is Present, in the Host type-reference encoding `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType); 0 when undisguised. Reader 23 returns Unsupported for a Mirage disguised as terrain (no name kind holds terrain types), so a legal subject can have no value; that failure is never a successful 0. When DisguiseTypeReferenceStatus is not Present this value is the default 0.</summary>
+    public ulong DisguiseTypeReference { get; }
+
+    /// <summary>Per-field read outcome of optional field 'disguise_type_reference'. The value is authoritative only when this status is Present; when it is not Present, DisguiseTypeReference holds the default value and is never a successful read.</summary>
+    public ReadStatus DisguiseTypeReferenceStatus { get; }
+
+    /// <summary>Packed native house reference `(1 &lt;&lt; 47) | registration_index` of the current disguise's house, or 0 when undisguised or when the disguise has no resolvable house. Host Reader 24 reports 0 as a successful Present read, never Unsupported; the SDK maps the raw reference to a House value.</summary>
+    public HouseId DisguiseOwner { get; }
+
+    /// <summary>Packed map-cell reference of the object's current cell as Host `Cell` (9): `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` from `position.rx()` and `position.ry()`. The SDK maps this reference to a MapCell through the frozen raw encoding; it is not a linear cell index.</summary>
+    public long CellReference { get; }
+
+    /// <summary>World X coordinate in leptons as Host `X` (6): `position.rx() * 256 + position.sub_x()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.</summary>
+    public long X { get; }
+
+    /// <summary>World Y coordinate in leptons as Host `Y` (7): `position.ry() * 256 + position.sub_y()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.</summary>
+    public long Y { get; }
+
+    /// <summary>Exact stored Z coordinate in leptons as Host `Z` (8): `position.exact_z_leptons()` or 0 when the position retains no exact Z. It is not recomputed from terrain, bridge or ground height.</summary>
+    public long Z { get; }
+
+    /// <summary>Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle.</summary>
+    public long TargetReference { get; }
+
+    /// <summary>Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.</summary>
+    public long Mission { get; }
+
+    /// <summary>Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.</summary>
+    public long Rank { get; }
+
+    /// <summary>Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion.</summary>
+    public long Ammo { get; }
+
+    /// <summary>Packed TechnoType reference as Host `Type` (0): `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType), or 0 when no type handle resolves for the subject. Separate from type_name_hash (id 1, FNV-1a name hash); raw i64 in the same reference family as disguise_type_reference.</summary>
+    public long TypeReference { get; }
+
     /// <inheritdoc />
     public bool Equals(TechnoRecord other) =>
         Subject == other.Subject
@@ -170,7 +230,19 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         && DoorOpenStatus == other.DoorOpenStatus
         && Animating == other.Animating
         && AnimatingStatus == other.AnimatingStatus
-        && Status == other.Status;
+        && Status == other.Status
+        && DisguiseTypeReference == other.DisguiseTypeReference
+        && DisguiseTypeReferenceStatus == other.DisguiseTypeReferenceStatus
+        && DisguiseOwner == other.DisguiseOwner
+        && CellReference == other.CellReference
+        && X == other.X
+        && Y == other.Y
+        && Z == other.Z
+        && TargetReference == other.TargetReference
+        && Mission == other.Mission
+        && Rank == other.Rank
+        && Ammo == other.Ammo
+        && TypeReference == other.TypeReference;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is TechnoRecord other && Equals(other);
@@ -205,6 +277,18 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         hash.Add(Animating);
         hash.Add(AnimatingStatus);
         hash.Add(Status);
+        hash.Add(DisguiseTypeReference);
+        hash.Add(DisguiseTypeReferenceStatus);
+        hash.Add(DisguiseOwner);
+        hash.Add(CellReference);
+        hash.Add(X);
+        hash.Add(Y);
+        hash.Add(Z);
+        hash.Add(TargetReference);
+        hash.Add(Mission);
+        hash.Add(Rank);
+        hash.Add(Ammo);
+        hash.Add(TypeReference);
         return hash.ToHashCode();
     }
 
@@ -219,7 +303,7 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
 internal static class TechnoRecordFields
 {
     /// <summary>Number of declared fields in this model.</summary>
-    public const int FieldCount = 23;
+    public const int FieldCount = 34;
 
     /// <summary>Field id 0: Stable subject handle of this Techno.</summary>
     public const int Subject = 0;
@@ -267,4 +351,26 @@ internal static class TechnoRecordFields
     public const int Animating = 21;
     /// <summary>Field id 22: Snapshot-level read outcome for required fields; Present when every required field succeeded. Optional field values are authoritative only when their own `*_status` field is Present.</summary>
     public const int Status = 22;
+    /// <summary>Field id 23: Packed TechnoType reference of the current disguise when DisguiseTypeReferenceStatus is Present, in the Host type-reference encoding `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType); 0 when undisguised. Reader 23 returns Unsupported for a Mirage disguised as terrain (no name kind holds terrain types), so a legal subject can have no value; that failure is never a successful 0. When DisguiseTypeReferenceStatus is not Present this value is the default 0.</summary>
+    public const int DisguiseTypeReference = 23;
+    /// <summary>Field id 24: Packed native house reference `(1 &lt;&lt; 47) | registration_index` of the current disguise's house, or 0 when undisguised or when the disguise has no resolvable house. Host Reader 24 reports 0 as a successful Present read, never Unsupported; the SDK maps the raw reference to a House value.</summary>
+    public const int DisguiseOwner = 24;
+    /// <summary>Field id 25: Packed map-cell reference of the object's current cell as Host `Cell` (9): `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` from `position.rx()` and `position.ry()`. The SDK maps this reference to a MapCell through the frozen raw encoding; it is not a linear cell index.</summary>
+    public const int CellReference = 25;
+    /// <summary>Field id 26: World X coordinate in leptons as Host `X` (6): `position.rx() * 256 + position.sub_x()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.</summary>
+    public const int X = 26;
+    /// <summary>Field id 27: World Y coordinate in leptons as Host `Y` (7): `position.ry() * 256 + position.sub_y()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate.</summary>
+    public const int Y = 27;
+    /// <summary>Field id 28: Exact stored Z coordinate in leptons as Host `Z` (8): `position.exact_z_leptons()` or 0 when the position retains no exact Z. It is not recomputed from terrain, bridge or ground height.</summary>
+    public const int Z = 28;
+    /// <summary>Field id 29: Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle.</summary>
+    public const int TargetReference = 29;
+    /// <summary>Field id 30: Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.</summary>
+    public const int Mission = 30;
+    /// <summary>Field id 31: Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.</summary>
+    public const int Rank = 31;
+    /// <summary>Field id 32: Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion.</summary>
+    public const int Ammo = 32;
+    /// <summary>Field id 33: Packed TechnoType reference as Host `Type` (0): `(1 &lt;&lt; 48) | (kind &lt;&lt; 32) | type_id` with kind 0 (TechnoType), or 0 when no type handle resolves for the subject. Separate from type_name_hash (id 1, FNV-1a name hash); raw i64 in the same reference family as disguise_type_reference.</summary>
+    public const int TypeReference = 33;
 }

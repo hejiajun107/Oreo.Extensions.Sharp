@@ -32,6 +32,17 @@ pub static TECHNO_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("TechnoSnapshot", "door_open", 20, SourceSpec::reader(36, Conversion::BoolNonzero)).optional(),
     FieldSource::new("TechnoSnapshot", "animating", 21, SourceSpec::reader(37, Conversion::BoolNonzero)).optional(),
     FieldSource::new("TechnoSnapshot", "status", 22, SourceSpec::computed("status")),
+    FieldSource::new("TechnoSnapshot", "disguise_type_reference", 23, SourceSpec::reader(23, Conversion::RawU64)).optional(),
+    FieldSource::new("TechnoSnapshot", "disguise_owner", 24, SourceSpec::reader(24, Conversion::HandleU64)),
+    FieldSource::new("TechnoSnapshot", "cell_reference", 25, SourceSpec::reader(9, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "x", 26, SourceSpec::reader(6, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "y", 27, SourceSpec::reader(7, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "z", 28, SourceSpec::reader(8, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "target_reference", 29, SourceSpec::reader(13, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "mission", 30, SourceSpec::reader(12, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "rank", 31, SourceSpec::reader(14, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "ammo", 32, SourceSpec::reader(16, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "type_reference", 33, SourceSpec::reader(0, Conversion::RawI64)),
 ];
 
 /// Source descriptors for every field of `TransportSnapshot` in stable field-id order.

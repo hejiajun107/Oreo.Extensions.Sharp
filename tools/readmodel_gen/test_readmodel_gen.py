@@ -179,9 +179,12 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual((op_schema["version"], op_schema["major"]), ("1.0.0", 1))
         self.assertEqual(len(read_schema["domains"]), 11)
         self.assertEqual(len(read_schema["models"]), 11)
-        self.assertEqual(len(read_schema["fields"]), 75)
+        self.assertEqual(len(read_schema["fields"]), 86)
         optional_fields = [field for field in read_schema["fields"] if field["optional"]]
-        self.assertEqual([field["name"] for field in optional_fields], ["turret_facing", "door_open", "animating"])
+        self.assertEqual(
+            [field["name"] for field in optional_fields],
+            ["turret_facing", "door_open", "animating", "disguise_type_reference"],
+        )
         self.assertTrue(all(field["optional"] is False for field in read_schema["fields"] if field not in optional_fields))
         self.assertEqual(len(read_schema["types"]), 8)  # 7 newtypes + ReadStatus
         self.assertEqual(len(read_schema["enums"]), 1)
@@ -1250,19 +1253,19 @@ class ArchitectureGuardTests(unittest.TestCase):
         typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
         property_refs = re.findall(r"OreoProperty\.(\w+)", typed_api)
         action_refs = re.findall(r"OreoAction\.(\w+)", typed_api)
-        # Phase 2 read-only slice: 22 getters (21 Techno + House.Credits) moved
-        # to generated canonical Bindings, removing 24 manual id references
-        # (22 getter refs + 2 docs refs that named OreoProperty for forwarded
-        # fields). The frozen residual below is exactly the non-migrated
-        # surface: remaining legacy reads, write/action arms and roster window.
-        self.assertEqual(len(property_refs), 32, "TypedApi.cs OreoProperty references changed; manual read bindings are frozen except approved Phase 2 migrations")
-        self.assertEqual(len(set(property_refs)), 22, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
+        # Phase 2 read-only slices: 22 getters (21 Techno + House.Credits) in
+        # the first slice, then 11 residual scalar Techno getters (DisguiseType,
+        # DisguiseOwner, X/Y/Z, Cell, Target, Type, Mission, Rank, Ammo). The
+        # frozen residual below is exactly the non-migrated surface: write/set
+        # arms, the roster window and legacy modifier/action mappings.
+        self.assertEqual(len(property_refs), 21, "TypedApi.cs OreoProperty references changed; manual read bindings are frozen except approved Phase 2 migrations")
+        self.assertEqual(len(set(property_refs)), 15, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
         self.assertEqual(
             set(property_refs),
             {
                 "ArmorMultiplier", "FirepowerMultiplier", "SpeedMultiplier", "ROFMultiplier", "WeaponRangeMultiplier",
-                "WeaponRangeExtra", "Health", "HealthPercent", "X", "Y", "Z", "Target", "Type", "DisguiseType",
-                "DisguiseOwner", "PassengerSlotFirst", "PassengerSlotCount", "Cell", "Owner", "Mission", "Rank", "Ammo",
+                "WeaponRangeExtra", "Health", "HealthPercent", "PassengerSlotFirst", "PassengerSlotCount", "Cell",
+                "Owner", "Mission", "Rank", "Ammo",
             },
             "TypedApi.cs residual manual OreoProperty surface changed unexpectedly",
         )
@@ -1312,7 +1315,7 @@ class ArchitectureGuardTests(unittest.TestCase):
             self.assertEqual(symbolic, [], "ext_native.rs host_get gained a symbolic manual property arm; use ReadModel instead")
 
     def test_phase2_readonly_getters_forward_to_generated_bindings(self) -> None:
-        """RFC 0002 Phase 2 first slice: covered legacy getters delegate to canonical Bindings and keep no manual ids."""
+        """RFC 0002 Phase 2 slices: covered legacy getters delegate to canonical Bindings and keep no manual ids."""
         typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
         self.assertIn("using Bindings = Oreo.Extensions.Bindings;", typed_api)
 
@@ -1341,11 +1344,24 @@ class ArchitectureGuardTests(unittest.TestCase):
             "TypeInsignificant": "Insignificant",
             "TypeDontScore": "DontScore",
             "Owner": "Owner",
+            # Residual scalar slice: Host Get semantics through the generated model.
+            "X": "X",
+            "Y": "Y",
+            "Z": "Z",
+            "TargetReference": "TargetReference",
+            "TypeReference": "TypeReference",
+            "DisguiseTypeReference": "DisguiseTypeReference",
+            "DisguiseOwner": "DisguiseOwner",
+            "Cell": "CellReference",
+            "Mission": "Mission",
+            "Rank": "Rank",
+            "Ammo": "Ammo",
         }
         optional_status = {
             "TurretFacing": "TurretFacingStatus",
             "DoorOpen": "DoorOpenStatus",
             "Animating": "AnimatingStatus",
+            "DisguiseTypeReference": "DisguiseTypeReferenceStatus",
         }
         # The generated canonical handle, its ObjectId creation and status gate.
         self.assertIn("new Bindings.Techno(new Bindings.ObjectId(Subject)).ReadState()", typed_api)
@@ -1385,12 +1401,28 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertRegex(typed_api, r"RequirePresent\(state\.TurretFacingStatus, \"Techno\.TurretFacing\"\);\s*return state\.TurretFacing;")
         self.assertRegex(typed_api, r"RequirePresent\(state\.DoorOpenStatus, \"Techno\.DoorOpen\"\);\s*return state\.DoorOpen;")
         self.assertRegex(typed_api, r"RequirePresent\(state\.AnimatingStatus, \"Techno\.Animating\"\);\s*return state\.Animating;")
+        self.assertRegex(
+            typed_api,
+            r'ReadBindings\("Techno\.DisguiseTypeReference"\);\s*'
+            r'RequirePresent\(state\.DisguiseTypeReferenceStatus, "Techno\.DisguiseTypeReference"\);\s*'
+            r"return state\.DisguiseTypeReference;",
+        )
+        # Mappings that are more than a straight field pass-through keep their frozen conversions.
+        self.assertIn("new TypeReference(ReadBindings(\"Techno.TypeReference\").TypeReference)", typed_api)
+        self.assertIn("MapCell.FromReference(ReadBindings(\"Techno.Cell\").CellReference)", typed_api)
+        self.assertIn(
+            "House.FromPackedReference(Context, (long)ReadBindings(\"Techno.DisguiseOwner\").DisguiseOwner.Value)",
+            typed_api,
+        )
+        self.assertRegex(typed_api, r"int raw = checked\(\(int\)ReadBindings\(\"Techno\.Mission\"\)\.Mission\);")
+        self.assertIn('throw new InvalidOperationException($"Engine returned unknown mission id {raw}.");', typed_api)
+        self.assertRegex(typed_api, r"int raw = checked\(\(int\)ReadBindings\(\"Techno\.Rank\"\)\.Rank\);")
+        self.assertIn('throw new InvalidOperationException($"Engine returned unknown rank id {raw}.");', typed_api)
+        self.assertIn("get => checked((int)ReadBindings(\"Techno.Ammo\").Ammo);", typed_api)
 
-        # Remaining handwritten read-only/verb surface stays explicit and explained:
-        # these ids are absent from the generated canonical model or are legacy verbs.
+        # Remaining handwritten write/verb/roster surface stays explicit and explained.
         for residual in (
-            "DisguiseType", "DisguiseOwner", "Cell", "Target", "Type", "Mission", "Rank", "Ammo",
-            "PassengerSlotFirst", "PassengerSlotCount",
+            "Cell", "Mission", "Rank", "Ammo", "PassengerSlotFirst", "PassengerSlotCount",
         ):
             self.assertRegex(typed_api, rf"OreoProperty\.{residual}\b", f"residual legacy member {residual} unexpectedly disappeared")
         self.assertIn("public void PlayAnimation(AnimType animation)", typed_api)
