@@ -1023,6 +1023,73 @@ class GeneratorValidationTests(unittest.TestCase):
             self.assertIn("duplicate operation id(s): [1031]", str(ctx.exception))
 
 
+def _matching_brace(text: str, open_index: int) -> int:
+    """Returns the index of the brace matching text[open_index] (strings/comments skipped)."""
+    depth = 0
+    i = open_index
+    while i < len(text):
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < len(text) else ""
+        if ch == "/" and nxt == "/":
+            newline = text.find("\n", i)
+            i = len(text) if newline == -1 else newline
+            continue
+        if ch == '"':
+            i += 1
+            while i < len(text):
+                if text[i] == "\\":
+                    i += 2
+                    continue
+                if text[i] == '"':
+                    break
+                i += 1
+        elif ch == "'":
+            i += 1
+            while i < len(text) and text[i] != "'":
+                if text[i] == "\\":
+                    i += 1
+                i += 1
+        elif ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    raise AssertionError("unbalanced braces in TypedApi.cs slice")
+
+
+def _typed_api_member(source: str, struct_header: str, name: str) -> str:
+    """Returns one public property declaration (including its accessors) from a struct."""
+    struct_start = source.index(struct_header)
+    struct_open = source.index("{", struct_start)
+    struct_close = _matching_brace(source, struct_open)
+    body = source[struct_open + 1:struct_close]
+    match = re.search(rf"^    public [^\n;]*\b{re.escape(name)}\b", body, re.M)
+    if not match:
+        raise AssertionError(f"TypedApi.cs property {name} not found in {struct_header}")
+    start = match.start()
+    brace = body.find("{", match.end())
+    arrow = body.find("=>", match.end())
+    semi = body.find(";", match.end())
+    if brace != -1 and (arrow == -1 or brace < arrow) and (semi == -1 or brace < semi):
+        # Block property: the declaration's opening brace precedes any '=>' or ';'.
+        return body[start:_matching_brace(body, brace) + 1]
+    return body[start:semi + 1]
+
+
+def _getter_of(member: str) -> str:
+    """Returns only the get accessor of a property declaration."""
+    match = re.search(r"\bget\s*=>", member)
+    if match:
+        return member[match.start():member.index(";", match.end()) + 1]
+    match = re.search(r"\bget\s*\{", member)
+    if match:
+        open_index = member.index("{", match.start())
+        return member[match.start():_matching_brace(member, open_index) + 1]
+    return member
+
+
 class ArchitectureGuardTests(unittest.TestCase):
     """RFC 0002 R1 freeze: generated bindings only; manual read/action/hook ids unchanged."""
 
@@ -1183,8 +1250,22 @@ class ArchitectureGuardTests(unittest.TestCase):
         typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
         property_refs = re.findall(r"OreoProperty\.(\w+)", typed_api)
         action_refs = re.findall(r"OreoAction\.(\w+)", typed_api)
-        self.assertEqual(len(property_refs), 56, "TypedApi.cs OreoProperty references changed; manual read bindings are frozen")
-        self.assertEqual(len(set(property_refs)), 41, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
+        # Phase 2 read-only slice: 22 getters (21 Techno + House.Credits) moved
+        # to generated canonical Bindings, removing 24 manual id references
+        # (22 getter refs + 2 docs refs that named OreoProperty for forwarded
+        # fields). The frozen residual below is exactly the non-migrated
+        # surface: remaining legacy reads, write/action arms and roster window.
+        self.assertEqual(len(property_refs), 32, "TypedApi.cs OreoProperty references changed; manual read bindings are frozen except approved Phase 2 migrations")
+        self.assertEqual(len(set(property_refs)), 22, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
+        self.assertEqual(
+            set(property_refs),
+            {
+                "ArmorMultiplier", "FirepowerMultiplier", "SpeedMultiplier", "ROFMultiplier", "WeaponRangeMultiplier",
+                "WeaponRangeExtra", "Health", "HealthPercent", "X", "Y", "Z", "Target", "Type", "DisguiseType",
+                "DisguiseOwner", "PassengerSlotFirst", "PassengerSlotCount", "Cell", "Owner", "Mission", "Rank", "Ammo",
+            },
+            "TypedApi.cs residual manual OreoProperty surface changed unexpectedly",
+        )
         self.assertEqual(len(action_refs), 15, "TypedApi.cs OreoAction references changed; manual operation wrappers are frozen")
         self.assertEqual(len(set(action_refs)), 15, "TypedApi.cs gained a hand-written OreoAction id; use generated OperationModel proxies")
         self.assertEqual(len(re.findall(r"QueueAction\(", typed_api)), 16, "TypedApi.cs gained a hand-written QueueAction wrapper; declare it in OperationModel")
@@ -1229,6 +1310,90 @@ class ArchitectureGuardTests(unittest.TestCase):
             self.assertEqual(len(ids), 160, "ext_native.rs host_get gained/lost manual read property ids; use ReadModel instead")
             self.assertEqual(sorted(x for x in ids if x > 250), [251, 252, 253, 254] + list(range(300, 428)))
             self.assertEqual(symbolic, [], "ext_native.rs host_get gained a symbolic manual property arm; use ReadModel instead")
+
+    def test_phase2_readonly_getters_forward_to_generated_bindings(self) -> None:
+        """RFC 0002 Phase 2 first slice: covered legacy getters delegate to canonical Bindings and keep no manual ids."""
+        typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
+        self.assertIn("using Bindings = Oreo.Extensions.Bindings;", typed_api)
+
+        techno_header = "public readonly struct Techno : IEquatable<Techno>"
+        house_header = "public readonly struct House : IEquatable<House>"
+        # Legacy member -> (generated canonical field, so the forwarding check is not just a name grep).
+        techno_migrated = {
+            "Health": "Health",
+            "HealthPercent": "HealthPercent",
+            "Strength": "Strength",
+            "Category": "Category",
+            "Cloaked": "Cloaked",
+            "TypeNameHash": "TypeNameHash",
+            "Experience": "ExperiencePercent",
+            "Storage": "Storage",
+            "TransportSubject": "TransportSubject",
+            "PassengerCount": "PassengerCount",
+            "TransportSpaceLeft": "TransportSpaceLeft",
+            "Facing": "Facing",
+            "TurretFacing": "TurretFacing",
+            "ArmorType": "ArmorType",
+            "DoorOpen": "DoorOpen",
+            "Animating": "Animating",
+            "PassengerCapacity": "PassengerCapacity",
+            "SizeLimit": "SizeLimit",
+            "TypeInsignificant": "Insignificant",
+            "TypeDontScore": "DontScore",
+            "Owner": "Owner",
+        }
+        optional_status = {
+            "TurretFacing": "TurretFacingStatus",
+            "DoorOpen": "DoorOpenStatus",
+            "Animating": "AnimatingStatus",
+        }
+        # The generated canonical handle, its ObjectId creation and status gate.
+        self.assertIn("new Bindings.Techno(new Bindings.ObjectId(Subject)).ReadState()", typed_api)
+        self.assertIn("if (state.Status != Bindings.ReadStatus.Present)", typed_api)
+        self.assertIn("throw ReadRejected(operation);", typed_api)
+        for legacy_name, canonical_field in techno_migrated.items():
+            member = _typed_api_member(typed_api, techno_header, legacy_name)
+            getter = _getter_of(member)
+            self.assertIn(f'ReadBindings("Techno.{legacy_name}")', getter, legacy_name)
+            self.assertNotIn("OreoProperty.", getter, f"{legacy_name} getter must not map a manual OreoProperty id")
+            self.assertNotIn("GetRaw", getter, f"{legacy_name} getter must not use legacy GetRaw")
+            self.assertNotRegex(getter, r"\bGet\(", f"{legacy_name} getter must not call the legacy Get helper")
+            self.assertRegex(getter, rf"\b{canonical_field}\b", f"{legacy_name} must read canonical field {canonical_field}")
+            if legacy_name in optional_status:
+                status_field = optional_status[legacy_name]
+                self.assertIn(f"RequirePresent(state.{status_field}, ", getter, legacy_name)
+                self.assertRegex(getter, r"state\.Status\s*!=\s*Bindings\.ReadStatus\.Present|ReadBindings\(", legacy_name)
+
+        # House.Credits: generated House handle from Index, canonical status gate and frozen Int32 range check.
+        credits = _getter_of(_typed_api_member(typed_api, house_header, "Credits"))
+        self.assertIn("new Bindings.House(houseId).ReadState()", credits)
+        self.assertIn("state.Status != Bindings.ReadStatus.Present", credits)
+        self.assertIn("state.Credits", credits)
+        self.assertIn('"House.Credits failed: the host rejected the read (subject unavailable or property unsupported)."', credits)
+        self.assertIn('$"House.Credits value {value} is outside Int32."', credits)
+        self.assertNotIn("OreoProperty.", credits)
+        self.assertNotIn("GetRaw", credits)
+        self.assertNotRegex(credits, r"\bGet\(")
+        self.assertNotIn("OreoProperty.Money", typed_api)
+
+        # Frozen legacy rejection message/type is shared by required and optional forwarding paths.
+        self.assertIn(
+            'new InvalidOperationException(\n            $"{operation} failed: the host rejected the read (subject unavailable or property unsupported).");',
+            typed_api,
+        )
+        # Optional failures are never silent defaults.
+        self.assertRegex(typed_api, r"RequirePresent\(state\.TurretFacingStatus, \"Techno\.TurretFacing\"\);\s*return state\.TurretFacing;")
+        self.assertRegex(typed_api, r"RequirePresent\(state\.DoorOpenStatus, \"Techno\.DoorOpen\"\);\s*return state\.DoorOpen;")
+        self.assertRegex(typed_api, r"RequirePresent\(state\.AnimatingStatus, \"Techno\.Animating\"\);\s*return state\.Animating;")
+
+        # Remaining handwritten read-only/verb surface stays explicit and explained:
+        # these ids are absent from the generated canonical model or are legacy verbs.
+        for residual in (
+            "DisguiseType", "DisguiseOwner", "Cell", "Target", "Type", "Mission", "Rank", "Ammo",
+            "PassengerSlotFirst", "PassengerSlotCount",
+        ):
+            self.assertRegex(typed_api, rf"OreoProperty\.{residual}\b", f"residual legacy member {residual} unexpectedly disappeared")
+        self.assertIn("public void PlayAnimation(AnimType animation)", typed_api)
 
 
 if __name__ == "__main__":

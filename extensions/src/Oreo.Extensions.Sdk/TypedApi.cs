@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Text;
+using Bindings = Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions;
 
@@ -190,15 +191,37 @@ public readonly struct House : IEquatable<House>
         new House(context, OreoRawEncoding.DecodeHouseIndex(reference));
 
     /// <summary>
-    /// Read-only house credits (property 82). Returns the authoritative current
-    /// balance; AddMoney commands queued in the current callback are visible
-    /// only in a later callback after the safe-point drain.
+    /// Read-only house credits. Returns the authoritative current balance;
+    /// AddMoney commands queued in the current callback are visible only in a
+    /// later callback after the safe-point drain.
     /// </summary>
+    /// <remarks>
+    /// Forwards live to the generated canonical <c>Oreo.Extensions.Bindings.House</c>
+    /// handle built from <see cref="Index"/> (read through the generated
+    /// <c>ReadState()</c> / <c>Status</c> and <c>Credits</c> fields). A non-Present
+    /// canonical status throws <see cref="InvalidOperationException"/> with the
+    /// frozen legacy rejection message, and a non-Int32 credits value throws the
+    /// frozen out-of-range message. No manual property id is mapped here.
+    /// </remarks>
     public int Credits
     {
         get
         {
-            long value = Context.GetRaw(PackedReference, OreoProperty.Money, "House.Credits");
+            // Preserve the legacy unbound-House failure (default House) before
+            // the canonical read, which has no per-context handle binding.
+            _ = Context;
+            // The generated House handle rejects a zero HouseId. Legacy House(0)
+            // is constructible and its old reader sent the packed reference for
+            // registration index 0; the canonical bridge accepts that same packed
+            // reference, so preserve the historical edge case.
+            Bindings.HouseId houseId = Index == 0
+                ? new Bindings.HouseId(unchecked((ulong)PackedReference))
+                : new Bindings.HouseId((ulong)Index);
+            Bindings.HouseRecord state = new Bindings.House(houseId).ReadState();
+            if (state.Status != Bindings.ReadStatus.Present)
+                throw new InvalidOperationException(
+                    "House.Credits failed: the host rejected the read (subject unavailable or property unsupported).");
+            long value = state.Credits;
             if (value < int.MinValue || value > int.MaxValue)
                 throw new InvalidOperationException($"House.Credits value {value} is outside Int32.");
             return (int)value;
@@ -243,6 +266,18 @@ public readonly struct HouseCollection
 /// 1C deferred commands, so the same callback still reads the old value.
 /// Invalid arguments throw <see cref="ArgumentOutOfRangeException"/>; a write
 /// rejected by the host throws <see cref="InvalidOperationException"/>.
+/// <para>
+/// RFC 0002 Phase 2 (read-only slice): every property whose field is covered by
+/// the generated canonical model forwards live to
+/// <c>Oreo.Extensions.Bindings.Techno</c> built from <see cref="Subject"/>; no
+/// read-only property id is mapped by hand here. Required fields require the
+/// generated aggregate status to be Present; optional fields additionally
+/// require their companion <c>*Status</c> to be Present. Any non-Present
+/// status throws <see cref="InvalidOperationException"/> with the frozen legacy
+/// rejection message. As with generated handles, forwarding reads through the
+/// process-wide read-model port installed by the most recently constructed
+/// <see cref="ExtensionContext"/>.
+/// </para>
 /// </summary>
 public readonly struct Techno : IEquatable<Techno>
 {
@@ -265,9 +300,45 @@ public readonly struct Techno : IEquatable<Techno>
     private void Set(int property, long value, string operation) =>
         Context.SetRaw((long)Subject, property, value, operation);
 
+    /// <summary>
+    /// Live read through the generated canonical bindings handle. Returns the
+    /// generated snapshot only when its aggregate required-field status is
+    /// Present; otherwise throws the frozen legacy read-rejection exception.
+    /// </summary>
+    private Bindings.TechnoRecord ReadBindings(string operation)
+    {
+        // Preserve the legacy unbound-Techno failure (default Techno) before
+        // the canonical read, which has no per-context handle binding.
+        _ = Context;
+        Bindings.TechnoRecord state = new Bindings.Techno(new Bindings.ObjectId(Subject)).ReadState();
+        if (state.Status != Bindings.ReadStatus.Present)
+            throw ReadRejected(operation);
+        return state;
+    }
+
+    /// <summary>
+    /// Validates an optional canonical field's companion status; a non-Present
+    /// status is never treated as a successful default value.
+    /// </summary>
+    private static void RequirePresent(Bindings.ReadStatus status, string operation)
+    {
+        if (status != Bindings.ReadStatus.Present)
+            throw ReadRejected(operation);
+    }
+
+    /// <summary>Frozen legacy GetRaw rejection message and exception type.</summary>
+    private static InvalidOperationException ReadRejected(string operation) =>
+        new InvalidOperationException(
+            $"{operation} failed: the host rejected the read (subject unavailable or property unsupported).");
+
+    /// <summary>
+    /// Forwards the read-only getter to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c>; the setter remains a legacy
+    /// queued write.
+    /// </summary>
     public int Health
     {
-        get => checked((int)Get(OreoProperty.Health, "Techno.Health"));
+        get => ReadBindings("Techno.Health").Health;
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
@@ -280,9 +351,14 @@ public readonly struct Techno : IEquatable<Techno>
     /// extreme Health value can exceed Int32 when Strength is small. Assigning
     /// a negative value throws ArgumentOutOfRangeException.
     /// </summary>
+    /// <remarks>
+    /// Forwards the read-only getter to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c>; the setter remains a legacy
+    /// queued write.
+    /// </remarks>
     public long HealthPercent
     {
-        get => Get(OreoProperty.HealthPercent, "Techno.HealthPercent");
+        get => ReadBindings("Techno.HealthPercent").HealthPercent;
         set
         {
             ArgumentOutOfRangeException.ThrowIfNegative(value);
@@ -290,49 +366,62 @@ public readonly struct Techno : IEquatable<Techno>
         }
     }
 
-    public int Strength => checked((int)Get(OreoProperty.Strength, "Techno.Strength"));
-    public int Category => checked((int)Get(OreoProperty.Category, "Techno.Category"));
+    /// <summary>Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
+    public int Strength => ReadBindings("Techno.Strength").Strength;
+
+    /// <summary>Object category code of the resolved type. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
+    public int Category => ReadBindings("Techno.Category").Category;
+
     public long X => Get(OreoProperty.X, "Techno.X");
     public long Y => Get(OreoProperty.Y, "Techno.Y");
     public long Z => Get(OreoProperty.Z, "Techno.Z");
-    public bool Cloaked => Get(OreoProperty.Cloaked, "Techno.Cloaked") != 0;
+
+    /// <summary>True while the object's cloak is active (cloaked or cloaking). Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
+    public bool Cloaked => ReadBindings("Techno.Cloaked").Cloaked;
+
     public long TargetReference => Get(OreoProperty.Target, "Techno.TargetReference");
     public TypeReference TypeReference => new TypeReference(Get(OreoProperty.Type, "Techno.TypeReference"));
-    /// <summary>FNV-1a 64-bit hash of the interned type name (property 26).</summary>
-    public ulong TypeNameHash => unchecked((ulong)Get(OreoProperty.TypeNameHash, "Techno.TypeNameHash"));
+
+    /// <summary>FNV-1a 64-bit hash of the interned type name. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
+    public ulong TypeNameHash => ReadBindings("Techno.TypeNameHash").TypeNameHash;
 
     /// <summary>
-    /// Read-only generic host property <c>Experience</c> (property 15): the
-    /// object's veterancy value in percent (100 is veteran, 200 is elite).
+    /// Read-only experience: the object's veterancy value in percent (100 is
+    /// veteran, 200 is elite). Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> field <c>ExperiencePercent</c>
+    /// (the frozen SDK member name is unchanged).
     /// </summary>
-    public long Experience => Get(OreoProperty.Experience, "Techno.Experience");
+    public long Experience => ReadBindings("Techno.Experience").ExperiencePercent;
 
     /// <summary>
-    /// Read-only generic host property <c>Storage</c> (property 17): the
-    /// miner's hold, or a slave's cargo, in bales.
+    /// Read-only storage: the miner's hold, or a slave's cargo, in bales.
+    /// Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public long Storage => Get(OreoProperty.Storage, "Techno.Storage");
+    public long Storage => ReadBindings("Techno.Storage").Storage;
 
     /// <summary>
-    /// Read-only generic host property <c>Transport</c> (property 18): the raw
-    /// carrier relation, 0 when this object is not inside a transport, or the
-    /// inside-transport subject id (the transport or garrisoned building). The
-    /// value is a raw subject id, not a bound <see cref="Techno"/>.
+    /// Read-only transport relation: the raw carrier subject id, 0 when this
+    /// object is not inside a transport, or the inside-transport subject id
+    /// (the transport or garrisoned building). The value is a raw subject id,
+    /// not a bound <see cref="Techno"/>. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> (<c>TransportSubject</c> handle).
     /// </summary>
-    public long TransportSubject => Get(OreoProperty.Transport, "Techno.TransportSubject");
+    public long TransportSubject => (long)ReadBindings("Techno.TransportSubject").TransportSubject.Value;
 
     /// <summary>
-    /// Read-only generic host property <c>PassengerCount</c> (property 19): the
-    /// loaded cargo count plus any building's garrison occupants.
+    /// Read-only passenger count: the loaded cargo count plus any building's
+    /// garrison occupants. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public long PassengerCount => Get(OreoProperty.PassengerCount, "Techno.PassengerCount");
+    public long PassengerCount => ReadBindings("Techno.PassengerCount").PassengerCount;
 
     /// <summary>
-    /// Read-only generic host property <c>TransportSpaceLeft</c> (property 20):
-    /// <c>Passengers=</c> less the loaded cargo's total <c>Size=</c>, or a
-    /// garrison's <c>MaxNumberOccupants=</c> less its occupants; never negative.
+    /// Read-only transport space left: <c>Passengers=</c> less the loaded
+    /// cargo's total <c>Size=</c>, or a garrison's <c>MaxNumberOccupants=</c>
+    /// less its occupants; never negative. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public long TransportSpaceLeft => Get(OreoProperty.TransportSpaceLeft, "Techno.TransportSpaceLeft");
+    public long TransportSpaceLeft => ReadBindings("Techno.TransportSpaceLeft").TransportSpaceLeft;
 
     /// <summary>
     /// Read-only generic host property <c>DisguiseType</c> (property 23) as an
@@ -350,71 +439,108 @@ public readonly struct Techno : IEquatable<Techno>
     public House DisguiseOwner => House.FromPackedReference(Context, Get(OreoProperty.DisguiseOwner, "Techno.DisguiseOwner"));
 
     /// <summary>
-    /// Read-only generic host property <c>Facing</c> (property 27): the body
-    /// facing byte (0..255, as map facings store it).
+    /// Read-only body facing byte (0..255, as map facings store it). Forwards
+    /// to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public long Facing => Get(OreoProperty.Facing, "Techno.Facing");
+    public long Facing => ReadBindings("Techno.Facing").Facing;
 
     /// <summary>
-    /// Read-only generic host property <c>TurretFacing</c> (property 28): the
-    /// turret facing byte (0..255); a building reports its body facing. 0 when
-    /// the object has no turret or turret facing.
+    /// Read-only turret facing byte (0..255); a building reports its body
+    /// facing. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field: the value is
+    /// returned only when <c>TurretFacingStatus</c> is Present; any other
+    /// status (for example Unsupported when the type has no turret) throws
+    /// <see cref="InvalidOperationException"/> like the old refused host read,
+    /// never a silent 0.
     /// </summary>
-    public long TurretFacing => Get(OreoProperty.TurretFacing, "Techno.TurretFacing");
+    public long TurretFacing
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.TurretFacing");
+            RequirePresent(state.TurretFacingStatus, "Techno.TurretFacing");
+            return state.TurretFacing;
+        }
+    }
 
     /// <summary>
-    /// Read-only generic host property <c>Armor</c> (property 29): the type's
-    /// bound armor index (not <see cref="OreoProperty.ArmorMultiplier"/>).
+    /// Read-only bound armor index of the type (not an armor multiplier).
+    /// Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public int ArmorType => checked((int)Get(OreoProperty.Armor, "Techno.ArmorType"));
+    public int ArmorType => ReadBindings("Techno.ArmorType").ArmorType;
 
     /// <summary>
-    /// Read-only generic host property <c>DoorOpen</c> (property 36): true
-    /// while the object's door is not closed (a <c>WeaponsFactory=</c> or
-    /// <c>Gate=</c> building, or a vehicle with <c>Passengers=</c>); false for
-    /// an object without a door.
+    /// Read-only door state: true while the object's door is not closed (a
+    /// <c>WeaponsFactory=</c> or <c>Gate=</c> building, or a vehicle with
+    /// <c>Passengers=</c>). Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field: the value is
+    /// returned only when <c>DoorOpenStatus</c> is Present; any other status
+    /// throws <see cref="InvalidOperationException"/> like the old refused host
+    /// read, never a silent false.
     /// </summary>
-    public bool DoorOpen => Get(OreoProperty.DoorOpen, "Techno.DoorOpen") != 0;
+    public bool DoorOpen
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.DoorOpen");
+            RequirePresent(state.DoorOpenStatus, "Techno.DoorOpen");
+            return state.DoorOpen;
+        }
+    }
 
     /// <summary>
-    /// Read-only generic host property <c>Animating</c> (property 37): true for
-    /// a building whose working body animation is active; false otherwise.
+    /// Read-only animation state: true for a building whose working body
+    /// animation is active. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field: the value is
+    /// returned only when <c>AnimatingStatus</c> is Present; any other status
+    /// (for example Unsupported for a non-structure) throws
+    /// <see cref="InvalidOperationException"/> like the old refused host read,
+    /// never a silent false.
     /// </summary>
-    public bool Animating => Get(OreoProperty.Animating, "Techno.Animating") != 0;
+    public bool Animating
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.Animating");
+            RequirePresent(state.AnimatingStatus, "Techno.Animating");
+            return state.Animating;
+        }
+    }
 
     /// <summary>
-    /// Read-only generic host property <c>PassengerCapacity</c> (property 251):
-    /// the resolved type's raw signed <c>Passengers=</c> value, i.e. the
-    /// transport hold capacity. Negative and zero native values are preserved
+    /// Read-only transport hold capacity: the resolved type's raw signed
+    /// <c>Passengers=</c> value. Negative and zero native values are preserved
     /// as authored; this is the type capacity, not the loaded rider count
-    /// reported by <see cref="PassengerCount"/>. The host returns 0 when the
-    /// object's type cannot be resolved.
+    /// reported by <see cref="PassengerCount"/>. Forwards to the generated
+    /// canonical <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public int PassengerCapacity => checked((int)Get(OreoProperty.PassengerCapacity, "Techno.PassengerCapacity"));
+    public int PassengerCapacity => ReadBindings("Techno.PassengerCapacity").PassengerCapacity;
 
     /// <summary>
-    /// Read-only generic host property <c>SizeLimit</c> (property 252): the
-    /// resolved type's <c>SizeLimit=</c> binary64 value, decoded from the raw
-    /// IEEE-754 bits that Host Get returns (<c>OreoProperty.SizeLimitBits</c>).
-    /// The host returns 0 (+0.0) when the object's type cannot be resolved.
+    /// Read-only resolved type's <c>SizeLimit=</c> binary64 value, decoded from
+    /// the raw IEEE-754 bits returned by the host. The host returns 0 (+0.0)
+    /// when the object's type cannot be resolved. Forwards to the generated
+    /// canonical <c>Oreo.Extensions.Bindings.Techno</c>.
     /// </summary>
-    public double SizeLimit => BitConverter.Int64BitsToDouble(Get(OreoProperty.SizeLimitBits, "Techno.SizeLimit"));
+    public double SizeLimit => ReadBindings("Techno.SizeLimit").SizeLimit;
 
     /// <summary>
-    /// Read-only generic host property <c>TypeInsignificant</c> (property 253):
-    /// true when the resolved type authors <c>Insignificant=yes</c>; false for
-    /// an unflagged type or when the type cannot be resolved. This reads type
-    /// metadata, not a per-object flag.
+    /// Read-only type insignificance: true when the resolved type authors
+    /// <c>Insignificant=yes</c>. This reads type metadata, not a per-object
+    /// flag. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> field <c>Insignificant</c> (the
+    /// frozen SDK member name is unchanged).
     /// </summary>
-    public bool TypeInsignificant => Get(OreoProperty.TypeInsignificant, "Techno.TypeInsignificant") != 0;
+    public bool TypeInsignificant => ReadBindings("Techno.TypeInsignificant").Insignificant;
 
     /// <summary>
-    /// Read-only generic host property <c>TypeDontScore</c> (property 254): true
-    /// when the resolved type authors <c>DontScore=yes</c>; false for an
-    /// unflagged type or when the type cannot be resolved. This reads type
-    /// metadata, not end-of-match score state.
+    /// Read-only type scoring exclusion: true when the resolved type authors
+    /// <c>DontScore=yes</c>. This reads type metadata, not end-of-match score
+    /// state. Forwards to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> field <c>DontScore</c> (the
+    /// frozen SDK member name is unchanged).
     /// </summary>
-    public bool TypeDontScore => Get(OreoProperty.TypeDontScore, "Techno.TypeDontScore") != 0;
+    public bool TypeDontScore => ReadBindings("Techno.TypeDontScore").DontScore;
 
     /// <summary>
     /// Reads one loaded passenger or garrison occupant of this object by roster
@@ -508,9 +634,14 @@ public readonly struct Techno : IEquatable<Techno>
 
     public MapCell Cell => MapCell.FromReference(Get(OreoProperty.Cell, "Techno.Cell"));
 
+    /// <summary>
+    /// Owning house. The getter forwards live to the generated canonical
+    /// <c>Oreo.Extensions.Bindings.Techno</c> owner handle and decodes it to a
+    /// bound <see cref="House"/>; the setter remains a legacy queued write.
+    /// </summary>
     public House Owner
     {
-        get => House.FromPackedReference(Context, Get(OreoProperty.Owner, "Techno.Owner"));
+        get => House.FromPackedReference(Context, (long)ReadBindings("Techno.Owner").Owner.Value);
         set
         {
             if (!value.IsBoundTo(Context))

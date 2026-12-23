@@ -148,6 +148,23 @@ finished when it builds, is tested and unblocks its consumer.
 > untouched; TypeField/custom C# sources Unsupported; last-wins process-wide
 > port binding; Phase 2 migration, Rust-port invocation from C#, Operation
 > wiring, C1 typed, consumer proof and preview.3 remain open.
+>
+> **Phase 2 first read-only migration slice (22:24):** **22 legacy getters**
+> (21 `Techno` read-only properties + `House.Credits`) now forward through
+> generated canonical `Bindings.Techno`/`Bindings.House`, preserving legacy
+> signatures, unbound failures, exact frozen error messages, optional
+> `*Status` gating (Unsupported throws, never defaults), aggregate failure
+> propagation and overflow behavior. 24 duplicated `OreoProperty` references
+> removed from `TypedApi.cs` (56→32; distinct 41→22). Generator/fixture tests
+> **21/21 PASS** incl. forwarding/residual architecture guard; SDK/Bindings
+> builds 0 warnings; all 42 `Pack.*` + non-pack samples build; fake-host
+> **273/273**; real muted probes debug+release **228/228 checks PASS each**
+> (exit0/180 audio0 clean unload). Residual manual read-only surface: disguise
+> fields, Cell/X/Y/Z/Target/TypeReference, Mission/Rank/Ammo, roster 300–427,
+> and handwritten verbs/hooks/D21 remain for later Phase 2 slices; engine
+> `host_get` branches still frozen data sources. Process-wide last-wins port
+> and required aggregate all-or-nothing caveats documented; Phase 3/4 and
+> preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

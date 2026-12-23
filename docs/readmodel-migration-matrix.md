@@ -174,5 +174,13 @@ Techno/Art/Transport/House values/statuses equal legacy). TypeField/custom in
 C# remain Unsupported; old TypedApi/verbs/hooks/D21 still handwritten and
 not migrated. Phase 2–4 and preview.3 remain open.
 
+**Phase 2 first read-only migration (22:24):** 22 legacy getters (21 Techno +
+House.Credits) forward to generated canonical bindings; 24 duplicate
+`OreoProperty` refs removed from TypedApi (residual distinct22 asserted).
+Tests 21/21, fake-host273/273, real muted debug/release228/228 each. Residual:
+disguise fields, Cell/X/Y/Z/Target/TypeReference, Mission/Rank/Ammo, roster
+slots, all handwritten verbs/hooks/D21; frozen engine `host_get` branches
+remain as data sources. Not full Phase 2/G3 yet.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.
