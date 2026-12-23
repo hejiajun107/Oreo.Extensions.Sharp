@@ -274,5 +274,13 @@ integration10, merged6601/11/605=7217, Pack.All55/0/7152, failed diff0,
 parity same); strict FRESH full fastloop default19/19 (59.55s) AllPacks42/42
 (137.35s). WASM pin/new-target fixture/epoch reload/Phase4/preview remain.
 
+**Phase 4 AttachEffect generated/typed consumer proof (06:04):** sample uses
+typed FeatureIniSchema + canonical generated hooks/canonical Techno/Transport/
+House reads; pack cbcdd5b0; 8 real muted probes PASS (4 config variants ×
+debug89026bbd/release9b8424ef), 128/128 canonical lines Present; managed
+config harness201/201. No damaging hit → actual attach/modify/anim/expire and
+LAN/save/replay/CoreCLR parity still unproven; Mars UI unwired; Weapon/
+Warhead/Projectile/Anim/MapCell C# host bridges Unsupported; preview pending.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

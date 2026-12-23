@@ -364,6 +364,24 @@ finished when it builds, is tested and unblocks its consumer.
 > 27/116/94/98/305/452. WASM layout pin/new-target frozen fixture/epoch
 > reload test remain; Phase4 consumer proof, ext_native split, next preview
 > still open.
+>
+> **Phase 4 AttachEffect generated/typed consumer proof (06:04):** public
+> `AttachEffectDemo` now reads config through typed `FeatureIniSchema`
+> (`AttachEffectConfig.cs`: Enabled/DurationFrames/FirepowerFixedPoint/
+> AnimationIndex/EmptyPolicy; Missing+UsedDefault, explicit-empty policy,
+> Invalid/host failures never typed defaults) and overrides canonical
+> generated hook payloads; `OnTechnoUpdate` reads generated canonical
+> `Bindings.Techno` snapshot/live, `Transport`, `House` and logs truthful
+> statuses. NativeAOT pack `cbcdd5b0…`; **8 real muted probes PASS** (4
+> config variants × debug `89026bbd…`/release `9b8424ef…`, 120 frames/audio0/
+> clean exit): missing defaults, valid override 123/131072/0, UseDefault
+> explicit-empty defaults vs Invalid never defaulting, Enabled=no;
+> **128/128 canonical lines Present**; managed config harness **201/201**.
+> **Still unproven:** no damaging hit occurred, so real queue→Modify→
+> AttachAnimation→tick→expire and LAN/save/replay/CoreCLR parity are not
+> exercised; canonical Weapon/Warhead/Projectile/Anim/MapCell reads on C#
+> host bridge remain Unsupported (Rust port supports them); Mars UI unwired;
+> new-family C# bridges, ext_native split, next preview open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
