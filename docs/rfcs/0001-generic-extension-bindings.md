@@ -28,10 +28,11 @@
 > mutates state continuously, live reads see current authoritative values,
 > and writes go through generated operations/commands or decisions; explicit
 > batch/point-in-time DTOs are secondary (`*Record`/`*Data`).
-> Per RFC 0002 R23 the canonical model must live with the engine/provider or
-> be exported from existing engine registries (one authored declaration);
-> the public SDK repository receives generated schema/bindings, not a
-> separately hand-maintained Rust model mirror.
+> Per RFC 0002 R23/R24 the canonical model and provider live together in an
+> **extension-layer adapter crate/module outside Oreo engine core** (one
+> authored declaration/provider, not a second model in engine or SDK);
+> engine core is not annotated or modified for bindings, and generated
+> C# schema/bindings come from this extension-layer adapter-owned source.
 
 ## 1. Why this RFC exists
 

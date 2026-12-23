@@ -123,24 +123,29 @@ expanded manually, the more expensive and unsafe the eventual migration.
 | Layer | Owner | Generation rule |
 |---|---|---|
 | Engine internals | engine developers | May refactor freely; not public layout |
-| Engine adapter/provider | engine developers (handwritten) | Copies one object's/type's semantic values into ReadModel; must be deterministic, bounded and side-effect free |
-| Rust ReadModel contract crate/modules | platform + engine review | Canonical source of field names/types/ids/status/docs; one semantic field declared once |
-| Rust Operation/EventModel contract modules | platform + engine review | Canonical source of operation IDs, target/params/ranges, result/receipt/status, execution class, network class, hook/event/decision signatures and docs; one operation/event declared once |
+| Extension adapter/provider (extension-layer Rust crate/module) | extension platform (handwritten; may be reviewed by engine maintainers) | Lives outside engine core; reads through engine-exported generic APIs (`ext_modules::Reader`, rules/ART/config APIs); fills/executes the same declarations; must be deterministic, bounded and side-effect free. Engine core MUST NOT contain or depend on this binding layer. |
+| Rust ReadModel contract crate/modules | extension platform (extension adapter layer) | Canonical source of field names/types/ids/status/docs; one semantic field declared once; lives with the extension adapter/provider, not in engine core |
+| Rust Operation/EventModel contract modules | extension platform (extension adapter layer) | Canonical source of operation IDs, target/params/ranges, result/receipt/status, execution class, network class, hook/event/decision signatures and docs; one operation/event declared once; engine implements effects/hooks but does not own the public binding declarations |
 | Engine effect/command/hook implementation | engine developers (handwritten) | Executes the engine-side effect, queue/commit placement, authorization/replication/ordering, callsite/timing; never re-declares public ids/signatures/param packing |
 | ABI descriptors / wire interop / assertions | generator | Generated from ReadModel/OperationModel schema; never hand edited |
 | `Oreo.Extensions.Bindings` (C# binding library) | generator | Entirely generated (apart from project metadata/license); low-level DTO records/enums/ids/batch APIs, descriptors and typed operation/event proxies/request/result/receipt types; public domain-named surfaces are re-exposed/forwarded through canonical SDK domain types, not `*Snapshot` primary types |
 | `Oreo.Extensions.Sdk` typed facade | platform + generated partials | Public canonical domain types (`Techno`, `House`, `ObjectType`, `MapCell`, ...) with generated read-only properties and generated operation methods; handwritten code only ergonomics/business sugar/diagnostics; no hand-maintained field/verb/id mappings |
 | Extension pack | mod author | Consumes typed SDK/bindings; never private engine access |
 
-### Canonical model location (target: engine/provider-owned)
+### Canonical model location (extension-layer adapter-owned; engine core untouched)
 
-The canonical declarations live beside the handwritten engine adapter/provider
-(or are generated from an existing engine property/operation registry). The
-exact crate name is an implementation detail; an engine-owned annotated Rust
-crate/module such as `Oreo/ext-host/read_model` — or a contract crate that the
-engine/provider itself depends on and owns — is the source of truth. The
-public SDK repository contains generated schema/bindings, not a handwritten
-mirror. Modules align to domains:
+The canonical declarations and the handwritten provider live in an
+**extension-layer adapter crate/module** — for example the existing
+`extensions/readmodel/` (plus a provider/adapter module), or a sibling
+extension adapter crate. That adapter is built as part of the extension host
+or linked into the integrated game build like any other extension-layer code.
+It MAY depend on the engine library and call engine-exported generic read APIs,
+but **the dependency points one way: extension adapter → engine; the engine
+core does not contain, depend on or get annotated for the binding layer**.
+The public SDK/extension repository may own both the authored adapter contract
+and the generated C# bindings; the Rust contract and provider are one
+single-authored source, not a second mirror of engine internals. Modules align
+to domains:
 
 ```text
 read_model/
@@ -169,23 +174,23 @@ operation_model/
   hooks.rs          # hook/event/decision signatures, payload/result, supported categories
 ```
 
-The generator reads the engine-owned annotated definitions/registry and emits
-a machine-readable schema; that emitted schema is a checked build artifact,
-not a second hand-maintained source. The `extensions/readmodel/` files present
-in the Phase-1 scaffold are provisional: they may validate the generator
-pipeline but are not accepted as the canonical engine contract or as an
-additional manual model to keep in sync. Before Phase 2 the same declarations
-(and provider binding) move to the engine/provider-owned source, or are
-derived from the existing engine registry; the SDK copy is then generated or
-removed.
+The generator reads the extension-layer adapter's annotated definitions and
+emits the machine-readable schema; that emitted schema is a checked build
+artifact, not a second hand-maintained source. The existing
+`extensions/readmodel/` Phase-1 files are the intended home of the canonical
+model or its predecessor; they are **NOT to be relocated into the Oreo engine
+core**. Before Phase 2 they must be completed with the extension-layer
+provider/source-router adapter and kept as the one authored source. No
+hand-maintained copy is allowed in the engine or elsewhere in the SDK.
 
-“Engine/provider-owned” here means **owned/reviewed by the engine side of the
-extension boundary**, not embedded into engine core internals. The preferred
-layout is a standalone provider/adapter crate or dedicated adapter module
-depending on the engine. Engine core structs remain unannotated and unaware of
-the binding layer. If crate visibility prevents reuse, the minimal change is to
-expose an existing read-only accessor or add a thin adapter accessor beside the
-engine boundary — never tag every internal field.
+Engine core structs remain unannotated and unaware of the binding layer. The
+extension adapter reuses existing engine-exported generic read APIs
+(`ext_modules::Reader`, rules/ART/config queries) and writes a small generic
+source router in the adapter layer. If data is not reachable through any
+existing exported read API, the field is out of scope for this binding wave
+(or requires a separately reviewed, one-time generic read API owned by the
+engine — never a per-field provider/accessor inserted into engine core merely
+to expose it to C#).
 
 ## 5. Normative rules
 
@@ -368,54 +373,50 @@ RFC lands.
   separate `ReadRecord`/`ReadState()` batch DTO is a point-in-time copy and is
   explicitly documented as not auto-updating. Generated docs must explain
   this live-read vs point-in-time distinction.
-- **R23 — One authored contract, engine/provider-owned; no handwritten SDK
-  copy.** The canonical ReadModel/OperationEventModel declarations MUST live
-  with the handwritten engine adapter/provider that fills/executes them
-  (engine-owned crate/module or an engine property/operation registry),
-  annotated so a build macro/xtask exports the schema. A separate handwritten
-  contract crate kept in the SDK repository as a second source of truth is
-  forbidden. The public SDK repository receives generated schema/bindings
-  (and the generator); it does not hand-author a parallel Rust model. If a
-  lightweight contract crate exists for compile-time checking, it MUST be the
-  same engine-owned package/dependency consumed by the provider, not a
-  manually maintained mirror. The Phase-1 `extensions/readmodel/src/*.rs`
-  prototype is a generator scaffold only and MUST be relocated/replaced by
-  the engine-owned annotated source before Phase 2/freeze; deleting or
-  bypassing it for the canonical provider is expected, not a regression.
-- **R24 — No annotation/invasive changes on engine internal types;
-  adapter-owned contract.** R23 does NOT mean sprinkling
-  `#[derive(OreoReadModel)]`/semantic tags over engine core structs
-  (`Techno`/`Simulation`/`EntityStore`/`ObjectType`/`ArtRegistry` etc.). The
-  canonical model and provider live in a **separate provider/adapter Rust crate
-  or dedicated adapter module** (`ext_host/read_model` or an extension-adapter
-  crate) that depends on the engine; the engine core MUST NOT depend on
-  generated bindings. Existing read paths (`ext_modules::Reader`, rules/ART
-  lookup) are reused. A field backed by already-exposed engine data requires
-  only an adapter model declaration/source mapping and NO change to engine core
-  types. Only when genuinely new data has no accessible path may the adapter
-  add one small handwritten accessor at the adapter/ext-host boundary (not
-  annotate or restructure core types). A public binding is never a reason to
-  modify engine core layout/behavior; annotations belong on adapter-owned
-  model structs/registry entries, not engine internals.
-- **R25 — Lightweight generic provider, not a per-field trait mirror.** The
-  handwritten provider MUST be a small adapter over existing engine read
-  sources, not a hand-written trait/class with one method per public field
+- **R23 — One authored contract, extension-layer adapter-owned; engine core
+  untouched.** The canonical ReadModel/OperationEventModel declarations and
+  the provider/source-router that fills/executes them MUST live together in
+  the **extension-layer adapter crate/module** (for example
+  `extensions/readmodel` + its provider module, built as part of the extension
+  host or linked into the integrated build). They MAY depend on engine crates
+  and call engine-exported generic read APIs; the engine core MUST NOT depend
+  on them, contain them, or be modified/annotated to host the binding layer.
+  The authored adapter declarations/provider are the single source; no second
+  hand-maintained model is allowed in engine core or another SDK copy. The
+  Phase-1 `extensions/readmodel/` is the intended extension-layer home and is
+  NOT to be moved into Oreo; it must gain the provider/source-router adapter
+  before Phase 2.
+- **R24 — Zero engine-core intrusion; no per-field annotations/accessors in
+  the engine.** Public bindings are never a reason to modify engine core
+  layout/behavior or annotate internal types (`Techno`/`Simulation`/
+  `EntityStore`/`ObjectType`/`ArtRegistry`). The extension-layer adapter
+  reuses engine-exported generic read APIs (`ext_modules::Reader`, rules/ART/
+  config queries). A field served by those APIs requires only an adapter model
+  declaration/source mapping and zero engine code changes. If a desired field
+  is not reachable through any exported generic read API, it is deferred/out
+  of scope for this binding wave; do NOT add a per-field accessor or registry
+  entry inside engine `src` just to expose it. If a genuinely new read
+  capability is later required, it must be separately reviewed as a one-time
+  generic engine read API (not binding/provider implementation), and bindings
+  remain in the extension adapter.
+- **R25 — Lightweight generic provider in the extension adapter, not a
+  per-field trait mirror.** The handwritten provider MUST be a small adapter
+  in the extension layer over engine-exported generic APIs, not a hand-written
+  trait/class with one method per public field
   (`trait TechnoReadProvider { fn health(...); fn passenger_count(...); ... }`
   is explicitly rejected as an anti-pattern). The model descriptor carries a
-  `source` mapping to a small closed set of source kinds (for example existing
+  `source` mapping to a small closed set of source kinds (existing
   `ext_modules::Reader` property, resolved `ObjectType` field, `RuleSet`
   extension value, category-5 type/ART text key, ART registry value, typed C1
-  config key, or a registered custom relation function). The adapter exposes
-  generic operations such as `read_slot(target, descriptor) -> ValueSlot` /
-  generated snapshot fillers and batches all fields into one engine-side read.
-  Fields already served by `Reader`/rules/ART/config registries MUST add zero
-  provider code. Only genuinely new data with no existing source may register
-  one small adapter function/accessor (and, if reusable, extend the existing
-  engine registry once); even then it is registered in the source table, not
-  repeated as hand-written trait methods, ABI ids, C# accessors, stubs and docs.
-  Per-field methods in generated code are acceptable; per-field handwritten
-  provider boilerplate is not. C# calls one batch/snapshot API; no per-field
-  host round-trip is required for a snapshot.
+  config key, or a registered custom source function in the adapter). The
+  adapter exposes generic operations such as `read_slot(target, descriptor)
+  -> ValueSlot`, generated snapshot fillers and batch reads. Fields already
+  served by `Reader`/rules/ART/config APIs add zero provider code. Only
+  genuinely new semantics derivable in the adapter from existing exported data
+  may register one small custom source function inside the extension adapter
+  (not in engine core). Per-field methods in generated code are acceptable;
+  per-field handwritten provider boilerplate is not. C# calls one
+  batch/snapshot API; no per-field host round-trip is required for a snapshot.
 
 ### 5.1 Public API shape: domain names first
 
@@ -542,21 +543,21 @@ existing-mechanism operation for real should follow the same path.
   status/enum/methods, all public typed verbs in TypedApi, Host actions/verbs,
   generator-exported hook/decision callbacks, D21 GrantCredits, UI commands;
   list generated vs handwritten parts and owners in the migration matrix.
-- Treat the early `extensions/readmodel/src/*.rs` scaffold (if present) as a
-  generator prototype, not the canonical engine contract: do not add new
-  manual fields/operations there as a second source. Its declarations/checks
-  MAY be reused as input to moving the canonical source into the
-  engine/provider-owned crate/registry in Phase 1 (R23).
+- Treat `extensions/readmodel/src/*.rs` as the intended **extension-layer**
+  home for the canonical model, not as something to move into Oreo engine
+  core. It is still a Phase-1 scaffold without a wired provider; do not spread
+  a second copy into the engine or elsewhere. In Phase 1 it gains the
+  extension-layer provider/source-router alongside the declarations (R23).
 
 ### Phase 1 — ReadModel + OperationModel + generator + binding library skeleton
 
-- Create the Rust ReadModel contract modules and Operation/EventModel modules;
+- Create/complete the Rust ReadModel contract modules and Operation/EventModel
+  modules in the extension-layer adapter crate/module;
   establish the generator (or coordinated suite) over both and checked schema
-  dumps with CI `--check`. These canonical declarations MUST be
-  engine/provider-owned (R23), ideally generated from existing engine
-  property/operation registries where they already exist; relocate/replace
-  the provisional `extensions/readmodel` scaffold rather than keeping a
-  handwritten SDK copy.
+  dumps with CI `--check`. These canonical declarations + provider MUST be
+  extension-layer adapter-owned (R23), living outside engine core and
+  consuming engine-exported generic read APIs where available. Do not move
+  them into Oreo; no engine core model/provider/annotations are created.
 - Create `Oreo.Extensions.Bindings` generated C# project (or approved successor
   name) with domain-split generated files; wire generated layout/descriptor
   assertions. Raw wire interop may remain in generated `Sdk.Raw` beneath it.
@@ -569,9 +570,10 @@ existing-mechanism operation for real should follow the same path.
   OperationModel test with an existing effect path; regenerate and verify C#
   binding/method + ids/request/result/receipt + descriptor + doc table +
   contract stub all change with no manual secondary edits.
-- Prove the canonical source is the same engine-owned declaration/provider
-  that fills/executes values (no separate hand-maintained contract in the SDK
-  repo); public SDK artifacts/schema are generated from it.
+- Prove the canonical source is the extension-layer adapter declaration/provider
+  that fills/executes values using existing engine-exported read APIs; there
+  is no second hand-maintained model in engine or SDK, and engine core is not
+  modified. Public SDK artifacts/schema are generated from this adapter.
 
 ### Phase 2 — Migrate all current manual read bindings and public verbs/events
 
@@ -648,28 +650,32 @@ existing-mechanism operation for real should follow the same path.
   C# binding library + descriptors/assertions/docs/tests; generator `--check`
   in CI; no hand-edited generated files; fixture field and fixture operation
   both regenerate mechanically.
-- **G9 (Single authored engine-owned source):** the canonical
-  ReadModel/OperationEventModel is engine/provider-owned and annotated/derived
-  from the engine registry (R23); the handwritten provider fills/executes that
-  same declaration; no hand-maintained `extensions/readmodel` mirror remains
-  as a second source in the public SDK repo; generated schema/bindings in SDK
-  trace back to that one source.
-- **G10 (Minimal engine intrusion):** the provider/adapter is separate from
-  engine core types (engine core has no dependency on generated bindings and
-  no per-field binding annotations/layout changes on `Techno`/`Simulation`/
-  `EntityStore`/`ObjectType`/`ArtRegistry`); fields already reachable through
-  `Reader`/rules/ART require only adapter model declarations and no new core
-  code; genuinely new fields require at most a small adapter/ext-host
-  accessor. Architecture tests/review confirm the engine core diff is empty or
-  limited to documented thin visibility/accessor changes, not per-field edits.
-- **G11 (Lightweight generic provider):** no hand-written per-field provider
-  trait/class; the adapter routes model `source` descriptors through a small
-  closed set of generic engine read paths and existing Reader/rules/ART/config
-  registries; already-served fields need zero new provider code; only genuine
-  gaps register one small custom source/accessor. Generated snapshot builders
-  call the generic source table/batch; adding a fixture field from an existing
-  source requires no handwritten provider method/trait, and adding a genuine
-  fixture gap requires at most one registered custom source function.
+- **G9 (Single authored extension-layer adapter-owned source):** the canonical
+  ReadModel/OperationEventModel + provider/source-router live together in the
+  extension-layer adapter crate/module (R23), built as part of the extension
+  host/integrated build and consuming engine-exported generic APIs; no second
+  hand-maintained model exists in engine or SDK; generated schema/bindings
+  trace back to this one adapter-owned source.
+- **G10 (Zero engine-core intrusion):** engine core has no dependency on
+  generated bindings/provider and no per-field binding annotations/layout
+  changes/accessors on `Techno`/`Simulation`/`EntityStore`/`ObjectType`/
+  `ArtRegistry`; the provider lives in the extension adapter outside Oreo
+  `src`. Fields already reachable through exported `Reader`/rules/ART/config
+  APIs require only adapter model declarations/source mappings and zero
+  engine edits; desired fields with no exported read path are deferred/out of
+  scope unless a separately reviewed one-time generic engine read API is
+  approved. Architecture tests/review confirm the engine core diff is empty,
+  not per-field edits or an adapter inserted into engine source.
+- **G11 (Lightweight generic extension adapter):** no hand-written per-field
+  provider trait/class; the extension-layer adapter routes model `source`
+  descriptors through a small closed set of generic engine-exported read
+  paths and existing Reader/rules/ART/config APIs; already-served fields need
+  zero new provider code; only genuine new semantics derivable in the adapter
+  from exported data may register one small custom source function inside the
+  adapter. Generated snapshot builders call the generic source table/batch;
+  adding a fixture field from an existing source requires no handwritten
+  provider method/trait, and an adapter-derivable fixture gap requires at most
+  one registered custom source function. Engine core remains untouched.
 - **G3 (Migration parity):** all pre-existing read-only properties/keys/roster
   migrated with 0 behavior/status regressions; hand-written field maps removed;
   adding one simple fixture field requires only model/provider + regenerate.
@@ -729,12 +735,13 @@ field by field/verb by verb.
   public naming are mandatory now; the current `*Snapshot` names in the
   Phase-1 draft are provisional and MUST be renamed/mapped before any preview
   or consumer freezes them.
-- The current Phase-1 `extensions/readmodel` Rust declarations are also
-  provisional scaffold (R23): the final canonical declarations must be
-  engine/provider-owned or generated from existing engine registries; the
-  SDK repository must not require hand-maintaining a second Rust model in
-  parallel with engine providers. Public SDK builds/CI may validate generated
-  artifacts/schema, while engine CI owns the source and regenerates them.
+- The current Phase-1 `extensions/readmodel` Rust declarations are the intended
+  extension-layer canonical contract home (R23), currently without a wired
+  provider. Final declarations + the extension-layer provider/source-router
+  stay outside engine core; engine core gets no binding annotations or
+  per-field accessors. Public SDK/extension CI validates and regenerates
+  generated artifacts/schema from this adapter-owned source; engine core
+  remains unchanged.
 
 ## 10. One-line rule
 

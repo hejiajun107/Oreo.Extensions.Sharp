@@ -25,16 +25,16 @@ packs.
 > generated read-only properties/methods live on those domain types rather
 > than blanket `*Snapshot` primary classes, and read-only means C# observes
 > engine-mutated state without raw write authority (writes use generated
-> operations/commands). Per RFC 0002 R23, the canonical declarations are
-> engine/provider-owned (or exported from existing engine registries); this
-> public SDK repository contains generated schema/bindings, not a separately
-> hand-maintained second Rust model. Engine core types are not annotated or
-> restructured for bindings: the provider/adapter lives in a separate
-> engine-side module/crate and reuses existing Reader/rules/ART accessors via a
-> generic source-descriptor table and generated snapshot fillers—NOT a
-> hand-written per-field provider trait/class; existing-source fields need
-> zero provider code and only genuine data gaps register one custom source
-> function. See
+> operations/commands). Per RFC 0002 R23/R24, the canonical declarations and
+> provider live together in an **extension-layer adapter crate/module**
+> (outside Oreo engine core), not in engine source and not as a second
+> hand-maintained model. Engine core types are not annotated, restructured or
+> given per-field accessors for bindings. The extension adapter reuses
+> engine-exported Reader/rules/ART/config APIs via a generic source-descriptor
+> table and generated snapshot fillers—NOT a hand-written per-field provider
+> trait/class; existing-source fields need zero provider code and only
+> genuinely new adapter-derivable semantics register one custom source
+> function inside the adapter. See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).
 

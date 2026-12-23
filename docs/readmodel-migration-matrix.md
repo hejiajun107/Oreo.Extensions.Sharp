@@ -1,8 +1,9 @@
 # RFC 0002 Phase 0 — read-only binding freeze and migration matrix
 
 Status: **Phase 0 inventory complete (2026-12-23)**. RFC 0002 (including its
-Operation/EventModel, canonical R21/R22 naming, R23/R24 engine/provider
-ownership and R25/G11 lightweight source-routed generic provider constraints)
+Operation/EventModel, canonical R21/R22 naming, R23/R24 extension-layer
+adapter-owned contract with zero engine-core intrusion, and R25/G11 lightweight
+source-routed generic adapter constraints)
 is accepted as the mandatory P0 direction. This
 document is an inventory of the read-only and operation/event surface that
 existed at the freeze; it does **not** claim any item has migrated yet.
@@ -123,7 +124,7 @@ migration updates the baseline only together with parity evidence.
 | Gate | Requirement | Current evidence / next action |
 |---|---|---|
 | G1 Freeze | RFC merged; docs mark R86 read bindings, manual public verbs and D21 GrantCredits bootstrap/frozen; inventory complete; no new manual read fields/ids or public operation wrappers | RFC 0002 (including Operation/EventModel, R21/R22 naming and R23/R24 ownership) accepted; README/ROADMAP/RFC0001/preview.2 notes updated; this matrix + `specs/readmodel/freeze-baseline.json` + `tools/readmodel_freeze/check_freeze.py` committed (`b0cf6ca`; initial freeze `0f9828e`). Freeze baseline covers 41 properties, 19 actions, 23 hooks, 13 category-5 keys, roster 300–427 and categories 0–5; no further manual additions. |
-| G2 Generator | Engine/provider-owned Rust ReadModel + Operation/EventModel (R23/R24/R25) + generator producing `Oreo.Extensions.Bindings`, descriptors/assertions/docs/stubs/schema; `--check` in CI; fixture proves add-one-field and add-one-operation only model/provider/handler+regen | **Provisional scaffold only** (12:00–13:00): `extensions/readmodel/` 11 read models/75 fields + 18 operations/5 hooks; generator emits 37 checked outputs; 16 tests pass incl both fixtures; `Oreo.Extensions.Bindings` builds 0 warnings with R21 canonical live handles + secondary `*Record` DTOs/internal helpers. Per R23/R24/G9 the scaffold must move to an engine/provider-owned adapter crate/source before Phase 2/freeze; **R25/G11 is not yet implemented**: model fields have no `source` descriptor table/generic slot router, so Phase 2/3 must add it and avoid per-field handwritten provider traits. No engine provider is wired yet. |
+| G2 Generator | Extension-layer adapter-owned Rust ReadModel + Operation/EventModel (R23/R24/R25; outside engine core, zero engine-core edits) + generator producing `Oreo.Extensions.Bindings`, descriptors/assertions/docs/stubs/schema; `--check` in CI; fixture proves add-one-field and add-one-operation only model/adapter+handler+regen | **Provisional scaffold only** (12:00–13:00): `extensions/readmodel/` is the **intended extension-layer canonical home** (do NOT move it into Oreo); 11 read models/75 fields + 18 operations/5 hooks; generator emits 37 checked outputs; 16 tests pass incl both fixtures; `Oreo.Extensions.Bindings` builds 0 warnings with R21 canonical live handles + secondary `*Record` DTOs/internal helpers. **Not yet implemented:** the adapter's provider/source-router module and **R25/G11 `source` descriptor table/generic slot router/snapshot fillers/batching**. Engine core must remain untouched; unreachable fields are deferred or need separately reviewed generic engine API, never per-field engine edits. |
 | G3 Migration parity | All existing read-only props/keys/roster/C1 status migrated; 0 behavior/status regression; hand maps removed; fixture field flow proven | Pending Phase 2 (after Phase 1); existing Rust/SDK/probe gates remain baseline. |
 | G4 Semantic breadth | Domains audited/covered; batch snapshots; missing/unsupported/overflow/large/zero handles; C1 typed incl missing-vs-empty/epoch | Pending Phase 3; domain modules skeleton exists in Phase 1. |
 | G5 Consumer proof | Mars UI + AttachEffect use generated bindings end-to-end without per-feature manual binding | Pending Phase 4; only then new preview advertises generated read-only surface. |

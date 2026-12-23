@@ -23,21 +23,18 @@ finished when it builds, is tested and unblocks its consumer.
 > `MapCell`, ...); blanket `*Snapshot` names are not the primary mod API.
 > Point-in-time/batch DTOs use explicit secondary `*Record`/`*Data` names,
 > and generator `*Fields`/`Fake*Host`/descriptor helpers stay internal/test-only.
-> Per RFC 0002 R23, the canonical ReadModel/OperationModel declarations live
-> with the engine/provider that fills/executes them (or are exported from
-> existing engine registries); the public SDK gets generated schema/bindings,
-> not a hand-maintained second Rust model. The current Phase-1
-> `extensions/readmodel/` scaffold is provisional and must be relocated/
-> replaced by that single engine-owned source before Phase 2/freeze.
-> R24 bounds the engine changes: declarations/provider live in a separate
-> engine-side adapter crate/module, NOT as annotations or layout changes on
-> engine core types; fields already exposed by `Reader`/rules/ART need only
-> adapter model declarations, and genuinely new data needs at most one small
-> adapter accessor.
-> R25: the provider is a small generic adapter over existing
-> Reader/rules/ART/config read paths plus a `source` descriptor table, not a
+> Per RFC 0002 R23/R24, the canonical ReadModel/OperationModel declarations
+> and provider live together in an **extension-layer adapter crate/module**
+> (for example `extensions/readmodel` + its provider module), OUTSIDE the Oreo
+> engine core. They may depend on engine-exported generic APIs; engine core
+> MUST NOT contain/depend on this binding layer or be annotated/edited per
+> field. Do not move `extensions/readmodel` into the engine: it is the intended
+> extension-layer home and gains the provider/source-router there.
+> R25: the provider is a small generic extension adapter over engine-exported
+> Reader/rules/ART/config APIs plus a `source` descriptor table, not a
 > hand-written per-field trait/class. Existing-source fields need zero
-> provider code; only genuine gaps register one custom source function.
+> provider code; only genuinely new adapter-derivable semantics register one
+> custom source function inside the adapter (never engine core).
 > See [RFC 0002 — Generated read models and dedicated binding library](rfcs/0002-generated-read-models-and-binding-library.md).
 
 ## P0 — Generated ReadModel + Operation/EventModel + dedicated binding library (RFC 0002, mandatory)
@@ -50,18 +47,20 @@ finished when it builds, is tested and unblocks its consumer.
       continue only within the frozen surface (new replicated operations must
       be declared in OperationModel or get a written waiver).
 - [ ] **Phase 1 — Contract + generator:** create the module-aligned Rust
-      ReadModel and Operation/EventModel contract/provider boundaries as
-      **engine/provider-owned single source of truth (R23)**; build the
-      generator over that source/exported schema; create generated `Oreo.Extensions.Bindings`
+      ReadModel and Operation/EventModel contract/provider boundaries in the
+      **extension-layer adapter crate/module as single source of truth
+      (R23, outside engine core)**; build the generator over that
+      source/exported schema; create generated `Oreo.Extensions.Bindings`
       (domain-split files, no hand-written read or method mappings); generator
       `--check` in CI; fixture field AND fixture operation regenerate fully.
       Establish the canonical R21 public naming map and generated members on
       domain types; no `*Snapshot` primary names; helper/fake-host types
-      internal/test-only. Relocate the provisional `extensions/readmodel/`
-      scaffold to the engine/provider-owned canonical source; do not keep a
-      manually mirrored SDK contract. Keep the adapter/provider separate from
-      engine core types (R24); no per-field annotations on engine internals;
-      implement a generic source-routed provider (R25), not per-field trait
+      internal/test-only. Complete the extension-layer
+      `extensions/readmodel/` home with the provider/source-router adapter;
+      do NOT relocate it into Oreo and do not keep a second copy in engine/SDK.
+      Keep the adapter/provider separate from engine core types (R24); zero
+      per-field annotations/accessors in engine internals; implement a generic
+      source-routed provider inside the adapter (R25), not per-field trait
       methods.
 
 > **Phase 1 provisional scaffold status (12:00–13:00 iteration):** a working
@@ -71,10 +70,11 @@ finished when it builds, is tested and unblocks its consumer.
 > generated `Oreo.Extensions.Bindings` with R21 canonical live-handle names
 > (`Techno`/`House`/`ObjectType`/`MapCell`/…), secondary `*Record` DTOs,
 > internal helpers, generated schemas/docs, and CI checks. Per **R23/R24/G9**
-> this public `extensions/readmodel/` is **provisional only** and must be
-> relocated/replaced by the engine/provider-owned annotated source before
-> Phase 2 acceptance and freeze; no engine provider is wired yet and these
-> generated types are not yet the public mod API. Phase 1 remains open.
+> this `extensions/readmodel/` is the **intended extension-layer canonical
+> home**, not something to relocate into engine core; it still lacks the wired
+> provider/source-router adapter, so Phase 1/2 acceptance remains open. No
+> engine provider/edit is required or allowed for per-field exposure; these
+> generated types are not yet the public mod API.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
@@ -85,7 +85,8 @@ finished when it builds, is tested and unblocks its consumer.
       actual engine effects/queues/auth/replication stay handwritten; parity
       0 regression; delete duplicate hand maps/signatures; verify normal mod
       API uses canonical domain names and no `*Snapshot` primary DTO; verify
-      generated SDK artifacts trace to the engine-owned model only.
+      generated SDK artifacts trace to the extension-layer adapter-owned model
+      only and engine core remains untouched.
 - [ ] **Phase 3 — Complete semantic breadth + split host modules:** audit and
       cover Techno/House/Type/ART/Weapon/Warhead/Projectile/Bullet/Anim/SuperWeapon/
       Map/Cell/relations (`CanEnter`, transport, weapons, warheads, etc.),
@@ -109,16 +110,20 @@ GrantCredits is a generated `ReplicatedPlayerCommand` proxy with handwritten
 engine authorization/replication; C1 typed meets Mars H1; consumer proof
 passes; naming/read-only semantics gate G8 passes (canonical domain names,
 live read-only properties vs engine mutation, point-in-time DTOs secondary,
-generator helpers hidden); G9 single engine/provider-owned canonical source
-passes (provider fills/executes the same declaration; no handwritten SDK
-readmodel mirror remains). Until these gates pass, preview.2 read-only APIs
+generator helpers hidden); G9 single extension-layer adapter-owned canonical
+source passes (declarations + provider/source-router live together as one
+authored source outside engine core; no second hand-maintained model in engine
+or SDK; generated artifacts trace to it). Until these gates pass, preview.2 read-only APIs
 and handwritten verbs are experimental bootstrap surface, not the complete
-general model; G10 minimal engine intrusion passes (no annotations/layout
-changes on engine core types; adapter-only; existing Reader/rules/ART fields
-need no new core code); G11 lightweight generic provider passes (no handwritten
-per-field provider trait/class; closed source-kind routing; zero provider code
-for existing Reader/rules/ART/config fields; at most one custom source function
-for a genuine gap).
+general model; G10 zero engine-core intrusion passes (no dependency,
+annotations, layout changes or per-field accessors in Oreo engine `src`;
+adapter lives outside engine core; existing Reader/rules/ART/config fields
+need no new core code; unreachable fields deferred or require separately
+reviewed generic engine API); G11 lightweight generic extension adapter passes
+(no handwritten per-field provider trait/class; closed source-kind routing;
+zero provider code for existing Reader/rules/ART/config fields; at most one
+custom source function inside the adapter for a genuinely new derivable
+semantic; engine untouched).
 
 ## Now — public foundation
 
