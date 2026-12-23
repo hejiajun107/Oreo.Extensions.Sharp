@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Operations = Oreo.Extensions.Bindings.Operations;
 
 namespace Oreo.Extensions;
 
@@ -156,13 +157,16 @@ public sealed unsafe class ExtensionUiCommands
     /// legacy host (no bind), an old CoreCLR bridge that does not forward bind,
     /// or a malformed/unsupported table.
     /// </summary>
-    public bool IsAvailable => Guard(out _) == OreoStatus.Ok;
+    public bool IsAvailable => HostReplicatedCommandBridge.IsTableAvailable(_context);
 
     /// <summary>
     /// Requests one engine-owned <c>GrantCredits</c> of <paramref name="amount"/>
     /// authoritative credits to the local issuing House. The amount must be in
     /// 1..=500; out-of-range values return <c>false</c> with an
     /// <see cref="OreoStatus.InvalidArgument"/> receipt and invoke no callback.
+    /// Valid requests forward through the generated
+    /// <see cref="Operations.ReplicatedCommandProxy.SubmitGrantCredits"/>
+    /// request/receipt surface to the handwritten host bridge.
     /// <paramref name="receipt"/> is always written. The return value is true
     /// only when both the native call status and receipt status are
     /// <see cref="OreoStatus.Ok"/> (sequence reserved, intent queued for the
@@ -174,15 +178,16 @@ public sealed unsafe class ExtensionUiCommands
     {
         if (amount < OreoUiCommandAbi.MinGrantAmount || amount > OreoUiCommandAbi.MaxGrantAmount)
         {
-            receipt = LocalReceipt(OreoStatus.InvalidArgument);
+            receipt = HostReplicatedCommandBridge.LocalLegacyReceipt(OreoStatus.InvalidArgument);
             return false;
         }
-        return TrySubmit(
-            OreoUiCommandAbi.ActionGrantCredits,
-            OreoUiCommandAbi.SchemaVersion,
-            (uint)amount,
-            0u,
-            out receipt);
+        Operations.GrantCreditsOpReceipt generated =
+            Operations.ReplicatedCommandProxy.SubmitGrantCredits(
+                _context.ReplicatedCommandHost,
+                HostReplicatedCommandBridge.LocalIssuerTarget,
+                amount);
+        receipt = HostReplicatedCommandBridge.ToLegacyReceipt(generated, out bool accepted);
+        return accepted;
     }
 
     /// <summary>
@@ -201,125 +206,6 @@ public sealed unsafe class ExtensionUiCommands
         return receipt;
     }
 
-    /// <summary>
-    /// Single guarded native call. Local schema/action/flags/amount checks are
-    /// deliberately redundant with the engine's checks: the SDK refuses values
-    /// outside the v1 <c>GrantCredits</c> contract before any pointer call.
-    /// </summary>
-    private bool TrySubmit(
-        uint actionId,
-        uint schemaVersion,
-        uint arg0,
-        uint flags,
-        out OreoUiCommandReceipt receipt)
-    {
-        receipt = default;
-        var guard = Guard(out var api);
-        if (guard != OreoStatus.Ok)
-        {
-            receipt = LocalReceipt(guard);
-            return false;
-        }
-        if (actionId != OreoUiCommandAbi.ActionGrantCredits)
-        {
-            receipt = LocalReceipt(OreoStatus.Unsupported);
-            return false;
-        }
-        if (schemaVersion != OreoUiCommandAbi.SchemaVersion)
-        {
-            receipt = LocalReceipt(OreoStatus.VersionMismatch);
-            return false;
-        }
-        if (flags != 0u)
-        {
-            receipt = LocalReceipt(OreoStatus.InvalidArgument);
-            return false;
-        }
-        if (arg0 < (uint)OreoUiCommandAbi.MinGrantAmount || arg0 > (uint)OreoUiCommandAbi.MaxGrantAmount)
-        {
-            receipt = LocalReceipt(OreoStatus.InvalidArgument);
-            return false;
-        }
-
-        OreoUiCommandReceipt native = default;
-        int returnCode;
-        try
-        {
-            returnCode = api->Submit(
-                api->Ctx,
-                actionId,
-                schemaVersion,
-                arg0,
-                flags,
-                &native);
-        }
-        catch (Exception)
-        {
-            receipt = LocalReceipt(OreoStatus.Internal);
-            return false;
-        }
-
-        if (returnCode != 0)
-        {
-            // The native return is authoritative for refusal; never report a
-            // refused call as Ok because a zero-initialized receipt defaulted.
-            receipt = native;
-            receipt.Sequence = 0u;
-            receipt.Status = Classify(returnCode);
-            receipt.Detail = native.Detail;
-            receipt.Reserved = native.Reserved;
-            return false;
-        }
-
-        // Both channels must agree on Ok. A host that returns 0 but writes a
-        // non-Ok/unknown receipt status fails closed as that status/Internal.
-        var classified = Classify((int)native.Status);
-        receipt = native;
-        receipt.Status = classified;
-        receipt.Detail = native.Detail;
-        receipt.Reserved = native.Reserved;
-        return classified == OreoStatus.Ok;
-    }
-
-    private OreoStatus Guard(out OreoUiCommandApi* api)
-    {
-        api = _context.UiCommandsApi;
-        if (api == null)
-            return OreoStatus.Disabled;
-        if (api->AbiVersion != OreoUiCommandAbi.ApiVersion)
-            return OreoStatus.VersionMismatch;
-        if (api->StructSize < OreoUiCommandAbi.ApiStructSize)
-            return OreoStatus.VersionMismatch;
-        if ((api->Capabilities & OreoUiCommandAbi.CapabilityGrantCredits) == 0ul)
-            return OreoStatus.Unsupported;
-        if (api->Ctx == IntPtr.Zero || api->Submit == null)
-            return OreoStatus.Disabled;
-        return OreoStatus.Ok;
-    }
-
-    private static OreoUiCommandReceipt LocalReceipt(OreoStatus status) =>
-        new OreoUiCommandReceipt
-        {
-            Sequence = 0u,
-            Status = status,
-            Detail = 0,
-            Reserved = 0u,
-        };
-
-    private static OreoStatus Classify(int status) => status switch
-    {
-        0 => OreoStatus.Ok,
-        1 => OreoStatus.InvalidArgument,
-        2 => OreoStatus.NotFound,
-        3 => OreoStatus.Gone,
-        4 => OreoStatus.Refused,
-        5 => OreoStatus.Unsupported,
-        6 => OreoStatus.Limit,
-        7 => OreoStatus.VersionMismatch,
-        8 => OreoStatus.Internal,
-        9 => OreoStatus.Disabled,
-        _ => OreoStatus.Internal,
-    };
 }
 
 public sealed unsafe partial class ExtensionContext

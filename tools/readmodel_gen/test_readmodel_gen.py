@@ -1490,6 +1490,71 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertIn("public sealed record ModifyOpRequest(ObjectId Target, int Stat, int Op, long Value, int Frames, int Group, ObjectId Source);", (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Actions.g.cs").read_text(encoding="utf-8"))
         self.assertIn("public sealed record CreateObjectOpRequest(CellRef Target, TypeId ObjectType, HouseId House);", (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Actions.g.cs").read_text(encoding="utf-8"))
 
+    def test_phase2_d21_grantcredits_forwards_to_generated_replicated_command(self) -> None:
+        """RFC 0002 Phase 2: the frozen D21 GrantCredits facade forwards through the generated ReplicatedCommandProxy/receipt to a thin handwritten host bridge; no raw command id/schema/packing remains in UiCommands."""
+        ui_commands = (ROOT / "extensions/src/Oreo.Extensions.Sdk/UiCommands.cs").read_text(encoding="utf-8")
+        bridge = (ROOT / "extensions/src/Oreo.Extensions.Sdk/HostReplicatedCommandBridge.cs").read_text(encoding="utf-8")
+        commands = (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Commands.g.cs").read_text(encoding="utf-8")
+        ui_header = "public sealed unsafe class ExtensionUiCommands"
+
+        # Frozen public signatures and throwing wrapper message are unchanged.
+        self.assertIn("public bool TryGrantCredits(int amount, out OreoUiCommandReceipt receipt)", ui_commands)
+        self.assertIn("public OreoUiCommandReceipt GrantCredits(int amount)", ui_commands)
+        grant = _typed_api_member(ui_commands, ui_header, "GrantCredits")
+        self.assertIn("if (!TryGrantCredits(amount, out var receipt))", grant)
+        self.assertIn("throw new UiHostException(", grant)
+        self.assertIn("receipt.Status,", grant)
+        self.assertIn('$"GrantCredits({amount}) was refused with status {receipt.Status} ({(int)receipt.Status})."', grant)
+
+        # TryGrantCredits is a thin forwarder through the generated proxy/request/receipt.
+        try_grant = _typed_api_member(ui_commands, ui_header, "TryGrantCredits")
+        self.assertIn("OreoUiCommandAbi.MinGrantAmount", try_grant)
+        self.assertIn("OreoUiCommandAbi.MaxGrantAmount", try_grant)
+        self.assertIn("Operations.GrantCreditsOpReceipt generated", try_grant)
+        self.assertIn("Operations.ReplicatedCommandProxy.SubmitGrantCredits(", try_grant)
+        self.assertIn("_context.ReplicatedCommandHost", try_grant)
+        self.assertIn("HostReplicatedCommandBridge.LocalIssuerTarget", try_grant)
+        self.assertIn("HostReplicatedCommandBridge.ToLegacyReceipt(generated, out bool accepted)", try_grant)
+        self.assertIn("return accepted;", try_grant)
+        # No duplicated raw D21 command id/schema/native submit/packing remains in the facade or an old helper.
+        for raw in (
+            "OreoUiCommandAbi.ActionGrantCredits", "OreoUiCommandAbi.SchemaVersion", "api->Submit(",
+            "TrySubmit", "Classify(", "LocalReceipt(", "OreoUiCommandReceipt native", "uint actionId",
+        ):
+            self.assertNotIn(raw, ui_commands, f"UiCommands.cs must not retain duplicated D21 raw path fragment {raw!r}")
+        self.assertNotIn("OreoAction", ui_commands + bridge, "D21 bridge/facade must not hand-code OreoAction ids")
+
+        # The internal handwritten host bridge implements the generated boundary and owns the exact legacy callback mapping.
+        self.assertIn("internal sealed unsafe class HostReplicatedCommandBridge : IReplicatedCommandHost", bridge)
+        self.assertIn("public GrantCreditsOpReceipt SubmitGrantCredits(GrantCreditsOpRequest request)", bridge)
+        self.assertIn("internal static readonly HouseId LocalIssuerTarget", bridge)
+        self.assertIn("internal IReplicatedCommandHost ReplicatedCommandHost", bridge)
+        self.assertIn("OreoUiCommandApi* api", bridge)
+        self.assertIn("api->Submit(", bridge)
+        self.assertIn("OreoUiCommandAbi.ActionGrantCredits", bridge)
+        self.assertIn("OreoUiCommandAbi.SchemaVersion", bridge)
+        self.assertIn("OreoUiCommandReceipt native = default;", bridge)
+        self.assertIn("unchecked((uint)request.Amount)", bridge)
+        self.assertIn("&native", bridge)
+        self.assertIn("GrantCreditsOpReceipt.Accepted(legacy.Sequence)", bridge)
+        self.assertIn("new(\n            legacy.Sequence,\n            ReceiptKind.Refused,", bridge)
+        self.assertNotIn("GrantCreditsOpReceipt.Executed", bridge, "D21 submit bridge must only report tentative Accepted or Refused, never synchronous Executed")
+        self.assertIn("LegacyOutcomes", bridge)
+        self.assertIn("internal static OreoUiCommandReceipt ToLegacyReceipt(GrantCreditsOpReceipt receipt, out bool accepted)", bridge)
+
+        # The generated prototype surface stays generated and unchanged: target+amount request, write guard and range guard.
+        for snippet in (
+            "public sealed record GrantCreditsOpRequest(HouseId Target, int Amount);",
+            "public sealed record GrantCreditsOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "public interface IReplicatedCommandHost",
+            "GrantCreditsOpReceipt SubmitGrantCredits(GrantCreditsOpRequest request);",
+            "public static GrantCreditsOpReceipt SubmitGrantCredits(IReplicatedCommandHost host, HouseId target, int amount)",
+            "OperationGuards.RequireNonZero(target.Value, nameof(target));",
+            "OperationGuards.RequireRange((long)amount, 1L, 500L, nameof(amount));",
+            "return host.SubmitGrantCredits(new GrantCreditsOpRequest(target, amount));",
+        ):
+            self.assertIn(snippet, commands)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

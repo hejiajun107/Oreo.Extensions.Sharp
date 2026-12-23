@@ -204,5 +204,14 @@ TryGetPassenger/GetPassengers, D21 GrantCredits, hooks; IReplicatedCommandHost/
 IReadQueryHost not bridged; live probe no gameplay verb invocation. Phase2
 remains partial; Phase3/4/preview.3 open.
 
+**Phase 2 D21 GrantCredits migration (23:50):** `UiCommands.TryGrantCredits` +
+throw wrapper forward through generated ReplicatedCommandProxy/request/
+receipt; thin internal HostReplicatedCommandBridge keeps exact legacy native
+callback/table guard/fail-closed receipt projection; duplicated raw D21 path
+removed from UiCommands. 23/23 generator/guard tests, fake-host94/94,
+SDK/Bindings 0 warnings, UiGrantDemo builds; D21 remains PARTIAL and real
+T1–T4 smokes not rerun this slice. Residual: roster TryGetPassenger/
+GetPassengers, setters, hooks/decisions, IReadQueryHost; Phase3/4/preview.3 open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

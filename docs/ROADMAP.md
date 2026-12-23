@@ -201,6 +201,21 @@ finished when it builds, is tested and unblocks its consumer.
 > hook callbacks; IReplicatedCommandHost/IReadQueryHost not bridged yet;
 > live probe does not invoke gameplay verbs (parity via fake-host harness).
 > Frozen engine `host_get` branches remain data sources; Phase 2 still partial.
+>
+> **Phase 2 D21 GrantCredits generated proxy (23:50):** `UiCommands.
+> TryGrantCredits`/throw wrapper now forward through generated
+> `ReplicatedCommandProxy.SubmitGrantCredits` + `GrantCreditsOpRequest/
+> Receipt` (tentative Accepted/Refused, never sync Executed), bridged by thin
+> internal `HostReplicatedCommandBridge` to the unchanged native D21 submit
+> callback; duplicated D21 raw packing/table guard removed from UiCommands.
+> Legacy public receipt fields/Detail/Reserved/fail-closed classification,
+> local amount 1..500 precedence and exact throw message preserved; target
+> house is semantic-only (legacy callback no target slot). Verified: generator
+> 41 outputs `--check`, **23/23** generator/guard tests, SDK/Bindings 0
+> warnings, UiGrantDemo builds; fake-host callback/receipt parity harness
+> **94/94 PASS**. D21 remains **PARTIAL**; existing real CoreCLR/NativeAOT
+> T1–T4 smokes not rerun in this slice; roster accessors, setters, hooks,
+> IReadQueryHost, Phase 3/4 and preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
