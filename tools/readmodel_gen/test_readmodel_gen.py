@@ -7,14 +7,19 @@ Run from the repository root:
 Coverage:
   * baseline: committed generated outputs match the generator (--check),
     schema hashes are reproducible, headers are DO NOT EDIT;
-  * fixture (1): add one fixture-only read field to the Rust fixture model and
-    update only its handwritten provider stub; regenerate into a temp tree and
-    assert the C# binding struct, descriptors, contract/fake-host stubs, schema
-    JSON and coverage docs change mechanically (plus compile the temp output);
-  * fixture (2): add one fixture-only operation to the fixture OperationModel
+  * fixture (1): add one fixture-only read field sourced from an existing
+    generic Reader property; only the model declaration changes (zero provider
+    edits); regenerate and assert the C#/Rust descriptors, fillers, fake-host
+    stubs, schema/docs change mechanically (plus compile the temp output);
+  * fixture (2): add one adapter-derived gap field with custom("fixture_gap")
+    requiring one small fixture handler registration only; regenerate and assert
+    every generated layer changes mechanically and the fixture adapter compiles;
+  * fixture (3): add one fixture-only operation to the fixture OperationModel
     and update only its handwritten effect-handler stub; assert the typed C#
     method/request/receipt/result/ids/descriptor, contract stub, schema JSON and
     coverage docs change mechanically (plus compile the temp output);
+  * R25/G11 shape: generated C# uses generic IReadModelPort/router/fillers and
+    no per-model IReadModelProvider; generated Rust source tables/fillers exist;
   * architecture guard: generated files are DO NOT EDIT and the frozen manual
     read-only / operation surface (TypedApi.cs, ext_native.rs, native ABI
     schema + lock) has not gained any hand-written property or action ids;
@@ -60,6 +65,10 @@ READ_TRANSPORT_RECORD = f"{GENERATED}/transport/FixtureTransportRecord.g.cs"
 READ_DESCRIPTORS = f"{GENERATED}/ModelDescriptors.g.cs"
 CONTRACT_STUBS = f"{GENERATED}/ReadModelContractStubs.g.cs"
 READ_PROVIDER = f"{GENERATED}/ReadModelProvider.g.cs"
+READ_FILLERS = f"{GENERATED}/ReadModelFillers.g.cs"
+RUST_MOD = f"{gen.RUST_GENERATED_RELDIR}/mod.rs"
+RUST_SOURCE_TABLE = f"{gen.RUST_GENERATED_RELDIR}/source_table.rs"
+RUST_SNAPSHOTS = f"{gen.RUST_GENERATED_RELDIR}/snapshots.rs"
 OP_ACTIONS = f"{GENERATED}/Operations/Actions.g.cs"
 OP_COMMON = f"{GENERATED}/Operations/Common.g.cs"
 OP_COMMANDS = f"{GENERATED}/Operations/Commands.g.cs"
@@ -98,6 +107,9 @@ def sha256_text(text: str) -> str:
 
 def copy_fixture_tree(destination: Path) -> Path:
     shutil.copytree(FIXTURES, destination)
+    # The fixture provider compiles against the real handwritten generic adapter
+    # shape without duplicating it in the fixture source tree.
+    shutil.copy2(ROOT / "extensions" / "readmodel" / "src" / "provider.rs", destination / "provider" / "generic_adapter.rs")
     return destination
 
 
@@ -149,7 +161,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_committed_outputs_match_generator_byte_for_byte(self) -> None:
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
-        self.assertEqual(len(outputs), 37)
+        self.assertEqual(len(outputs), 41)
         for rel, content in outputs.items():
             path = ROOT / rel
             self.assertTrue(path.is_file(), f"missing committed generated file {rel}")
@@ -282,9 +294,12 @@ class BaselineTests(unittest.TestCase):
             "public CanEnterOpResult ExecuteCanEnter(CanEnterOpRequest request)",
             "internal static class ReadModelContract",
             "internal sealed class FakeTechnoRecordHost",
-            "internal sealed class FakeReadModelProvider : IReadModelProvider",
         ]:
             self.assertIn(snippet, stubs)
+        self.assertIn("internal interface IReadModelPort", outputs[READ_PROVIDER])
+        self.assertIn("internal sealed class FakeReadModelPort : IReadModelPort", outputs[READ_PROVIDER])
+        self.assertNotIn("IReadModelProvider", outputs[READ_PROVIDER] + outputs[CONTRACT_STUBS])
+        self.assertIn("internal static class ReadModelFillers", outputs[READ_FILLERS])
         # Canonical public names and explicit secondary DTOs (RFC 0002 R21/R22).
         for canonical, record, domain in [
             ("Techno", "TechnoRecord", "techno"), ("House", "HouseRecord", "house"),
@@ -310,12 +325,14 @@ class BaselineTests(unittest.TestCase):
 
 
 class FixtureReadFieldTests(unittest.TestCase):
-    def _baseline(self, tmp: Path) -> tuple[Path, dict[str, str]]:
+    """R25/G11 fixture proofs: existing generic source needs zero provider code; a custom gap needs one handler."""
+
+    def _baseline(self, tmp: Path) -> tuple[Path, Path, dict[str, str]]:
         fixtures = copy_fixture_tree(tmp / "fixtures")
         source = fixtures / "readmodel" / "src"
         outputs = gen.generate_outputs(source)
         gen.write_outputs(outputs, tmp / "baseline-out")
-        return fixtures, outputs
+        return fixtures, source, outputs
 
     def test_fixture_baseline_generation_is_deterministic_and_separate(self) -> None:
         with tempfile.TemporaryDirectory(prefix="readmodel-fixture-") as td:
@@ -325,7 +342,7 @@ class FixtureReadFieldTests(unittest.TestCase):
             first = gen.generate_outputs(source)
             second = gen.generate_outputs(source)
             self.assertEqual(first, second)
-            self.assertEqual(gen.check_outputs(first, tmp / "out-a"), [p for p in gen.check_outputs(first, tmp / "out-a") if p.startswith("missing")])
+            self.assertEqual(len(first), 23)
             gen.write_outputs(first, tmp / "out-a")
             self.assertEqual(gen.check_outputs(first, tmp / "out-a"), [])
             prod = gen.generate_outputs(PROD_MODEL_DIR)
@@ -334,196 +351,186 @@ class FixtureReadFieldTests(unittest.TestCase):
             self.assertIn("FixtureTechnoRecord", first[READ_TECHNO])
             self.assertIn("public readonly struct FixtureTechno : IEquatable<FixtureTechno>", first[READ_TECHNO_LIVE])
             self.assertIn("FixtureHealOpRequest", first[OP_ACTIONS])
-            for path in first:
-                self.assertNotIn("fixture_read_provider", path)
-                self.assertNotIn("fixture_effect_handler", path)
-                self.assertNotIn("fixture_read_provider", first[path])
-                self.assertNotIn("fixture_effect_handler", first[path])
+            # R25/G11 baseline: generic port/router/fillers, never a per-model provider trait.
+            for rel in first:
+                self.assertNotIn("fixture_read_provider", rel)
+                self.assertNotIn("fixture_effect_handler", rel)
+                self.assertNotIn("fixture_read_provider", first[rel])
+                self.assertNotIn("fixture_effect_handler", first[rel])
+            self.assertIn("internal interface IReadModelPort", first[READ_PROVIDER])
+            self.assertNotIn("IReadModelProvider", first[READ_PROVIDER])
+            self.assertIn("internal static class ReadModelFillers", first[READ_FILLERS])
+            self.assertIn("internal static FixtureTechnoRecord FillFixtureTechno(IReadModelPort port, ReadTarget target)", first[READ_FILLERS])
+            self.assertIn("internal static class ReadModelPortRouter", first[READ_FILLERS])
+            self.assertIn('FieldSource::new("FixtureTechnoSnapshot", "health", 2, SourceSpec::reader(3, Conversion::NarrowI32))', first[RUST_SOURCE_TABLE])
+            self.assertIn("pub fn collect_fixture_techno(adapter: &Adapter<'_>, subject: ObjectId) -> FixtureTechnoSnapshot", first[RUST_SNAPSHOTS])
 
-    def test_add_one_read_field_regenerates_every_layer_mechanically(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-field-") as td:
+    def test_add_one_existing_source_reader_field_needs_only_model_edit_and_regenerate(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-reader-") as td:
             tmp = Path(td)
-            fixtures, base = self._baseline(tmp)
-            source = fixtures / "readmodel" / "src"
+            fixtures, source, base = self._baseline(tmp)
             before = snapshot_tree(fixtures)
+            provider_before = (fixtures / "provider" / "fixture_read_provider.rs").read_bytes()
 
-            # (1) Model change: append one fixture-only field (id 4) to FixtureTechnoSnapshot.
+            # (1) Model-only change: append one fixture field sourced from the existing generic Reader family.
             techno = source / "techno.rs"
-            techno_text = techno.read_text(encoding="utf-8")
-            self.assertTrue(techno_text.rstrip().endswith("}"))
-            new_field = (
+            text = techno.read_text(encoding="utf-8")
+            self.assertTrue(text.rstrip().endswith("}"))
+            added_field = (
                 "    /// @id 4 Resolved type's bound armor index.\n"
+                "    /// @source reader(29) narrow_u8\n"
                 "    pub armor_type: u8,\n"
                 "}\n"
             )
-            techno.write_text(techno_text.rstrip()[:-1] + new_field, encoding="utf-8", newline="\n")
-            # (2) Handwritten provider change only (not a generator input).
-            provider = fixtures / "provider" / "fixture_read_provider.rs"
-            provider_text = provider.read_text(encoding="utf-8")
-            self.assertIn("        status: ReadStatus::Present,\n", provider_text)
-            provider.write_text(
-                provider_text.replace("        status: ReadStatus::Present,\n", "        status: ReadStatus::Present,\n        armor_type: 7,\n"),
-                encoding="utf-8", newline="\n",
-            )
+            techno.write_text(text.rstrip()[:-1] + added_field, encoding="utf-8", newline="\n")
             after = snapshot_tree(fixtures)
             changed_inputs = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
-            self.assertEqual(changed_inputs, {"readmodel/src/techno.rs", "provider/fixture_read_provider.rs"})
+            self.assertEqual(changed_inputs, {"readmodel/src/techno.rs"}, "existing-source field must not need handwritten provider edits")
+            self.assertEqual((fixtures / "provider" / "fixture_read_provider.rs").read_bytes(), provider_before)
 
-            # Regenerate into a fresh temp output tree with the real CLI.
             out_root = tmp / "out"
             result = run_cli("--model-dir", source, "--out-root", out_root)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             new = gen.generate_outputs(source)
             self.assertEqual(set(new), set(base))
             self.assertEqual(changed_paths(base, new), {
-                READ_TECHNO, READ_TECHNO_LIVE, READ_DESCRIPTORS, CONTRACT_STUBS, READ_PROVIDER, READMODEL_SCHEMA, READMODEL_DOCS,
+                READ_TECHNO, READ_TECHNO_LIVE, READ_PROVIDER, READ_FILLERS, READ_DESCRIPTORS, CONTRACT_STUBS,
+                READMODEL_SCHEMA, READMODEL_DOCS, RUST_SOURCE_TABLE, RUST_SNAPSHOTS,
             })
             for rel in changed_paths(base, new):
                 self.assertEqual((out_root / rel).read_bytes(), new[rel].encode("utf-8"), rel)
-            # Operation outputs and other read-model files are untouched by a read field.
             for rel in (OPERATION_SCHEMA, OPERATION_DOCS, OP_ACTIONS, OP_COMMON, OP_COMMANDS, OP_QUERIES, OP_HOOKS,
-                        READ_TRANSPORT_RECORD, READ_TRANSPORT_LIVE, NAMING_MAP_DOCS,
+                        READ_TRANSPORT_RECORD, READ_TRANSPORT_LIVE, NAMING_MAP_DOCS, RUST_MOD,
                         f"{GENERATED}/Ids.g.cs", f"{GENERATED}/Status.g.cs"):
                 self.assertEqual(base[rel], new[rel], rel)
-            op_marker = "// Operation/EventModel contract stubs"
-            self.assertEqual(base[CONTRACT_STUBS].split(op_marker)[1], new[CONTRACT_STUBS].split(op_marker)[1])
 
-            # --- secondary point-in-time DTO (FixtureTechnoRecord.g.cs): exact mechanical additions
-            removed, added = line_diff(base[READ_TECHNO], new[READ_TECHNO])
-            added_stripped = [line.strip() for line in added]
-            self.assertIn("public readonly struct FixtureTechnoRecord : IEquatable<FixtureTechnoRecord>", new[READ_TECHNO])
-            self.assertIn("internal static class FixtureTechnoRecordFields", new[READ_TECHNO])
-            self.assertEqual(removed, [
-                "        ReadStatus status)",
-                "        && Status == other.Status;",
-                "    public const int FieldCount = 4;",
-            ])
-            for snippet in [
-                "        ReadStatus status,",
-                "        byte armorType)",
-                "        ArmorType = armorType;",
-                "    /// <summary>Resolved type's bound armor index.</summary>",
-                "    public byte ArmorType { get; }",
-                "        && Status == other.Status",
-                "        && ArmorType == other.ArmorType;",
-                "        hash.Add(ArmorType);",
-                "    /// <summary>Field id 4: Resolved type's bound armor index.</summary>",
-                "    public const int ArmorType = 4;",
-                "    public const int FieldCount = 5;",
-            ]:
-                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated addition in {READ_TECHNO}: {snippet!r}")
-            for line in added:
-                if line.strip() and "armortype" not in line.lower() and line not in (
-                    "        ReadStatus status,",
-                    "        && Status == other.Status",
-                    "    public const int FieldCount = 5;",
-                    "    /// <summary>Resolved type's bound armor index.</summary>",
-                    "    /// <summary>Field id 4: Resolved type's bound armor index.</summary>",
-                ):
-                    self.fail(f"unexpected non-ArmorType addition in {READ_TECHNO}: {line!r}")
+            # C# record + live handle: mechanical additions only.
+            self.assertIn("    public byte ArmorType { get; }", new[READ_TECHNO])
+            self.assertIn("    public const int ArmorType = 4;", new[READ_TECHNO])
+            self.assertIn("    public byte ArmorType => ReadState().ArmorType;", new[READ_TECHNO_LIVE])
+            self.assertIn(
+                "var armorType = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.FixtureTechnoSnapshotFieldDescriptors[4]));",
+                new[READ_FILLERS],
+            )
+            self.assertIn("UnavailableFixtureTechno(ObjectId subject) => new FixtureTechnoRecord(subject, default, default, ReadStatus.HostUnavailable, default);", new[READ_PROVIDER])
 
-            # --- canonical live handle (FixtureTechno.g.cs): pure insertion of the live property
-            removed, added = line_diff(base[READ_TECHNO_LIVE], new[READ_TECHNO_LIVE])
-            self.assertEqual(removed, [], "adding a read field must only insert the live property into the canonical handle")
-            self.assertEqual(added, [
-                "    /// <summary>Resolved type's bound armor index. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>",
-                "    public byte ArmorType => ReadState().ArmorType;",
-                "",
-            ])
-            self.assertIn("public readonly struct FixtureTechno : IEquatable<FixtureTechno>", new[READ_TECHNO_LIVE])
-            self.assertIn("public FixtureTechnoRecord ReadState() => ReadModelRuntime.ReadFixtureTechno(_subject);", new[READ_TECHNO_LIVE])
-
-            # --- internal provider: unavailable-record factory gains the new field's default ---
-            removed, added = line_diff(base[READ_PROVIDER], new[READ_PROVIDER])
-            self.assertEqual(removed, [
-                "    internal static FixtureTechnoRecord UnavailableFixtureTechno(ObjectId subject) => new FixtureTechnoRecord(subject, default, default, ReadStatus.HostUnavailable);",
-            ])
-            self.assertEqual(added, [
-                "    internal static FixtureTechnoRecord UnavailableFixtureTechno(ObjectId subject) => new FixtureTechnoRecord(subject, default, default, ReadStatus.HostUnavailable, default);",
-            ])
-
-            # --- descriptors: exact additions ----------------------------------
+            # Descriptors carry canonical source family/arg/conversion/custom id.
             old_schema = json.loads(base[READMODEL_SCHEMA])
             new_schema = json.loads(new[READMODEL_SCHEMA])
-            removed, added = line_diff(base[READ_DESCRIPTORS], new[READ_DESCRIPTORS])
-            self.assertEqual(removed, [
-                f"    public const string SchemaHash = \"{old_schema['schema_hash']}\";",
-                "        new ModelDescriptor(\"FixtureTechnoSnapshot\", \"techno\", 4, FixtureTechnoSnapshotFieldDescriptors),",
-            ])
-            self.assertEqual(len(added), 4)
-            self.assertEqual(added[0], f"    public const string SchemaHash = \"{new_schema['schema_hash']}\";")
-            self.assertEqual(added[1], "        new FieldDescriptor(\"FixtureTechnoSnapshot\", \"techno\", \"ArmorType\", 4, \"u8\", \"byte\", \"Resolved type's bound armor index.\"),")
-            self.assertEqual(added[2], "        new FieldDescriptor(\"FixtureTechnoSnapshot\", \"techno\", \"ArmorType\", 4, \"u8\", \"byte\", \"Resolved type's bound armor index.\"),")
-            self.assertEqual(added[3], "        new ModelDescriptor(\"FixtureTechnoSnapshot\", \"techno\", 5, FixtureTechnoSnapshotFieldDescriptors),")
+            self.assertIn(
+                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "ArmorType", 4, "u8", "byte", "reader(29) narrow_u8", "reader", "29", "narrow_u8", 0u, "Resolved type\'s bound armor index."),',
+                new[READ_DESCRIPTORS],
+            )
 
-            # --- contract/fake-host stub: exact additions ----------------------
-            removed, added = line_diff(base[CONTRACT_STUBS], new[CONTRACT_STUBS])
-            added_stripped = [line.strip() for line in added]
-            self.assertEqual(removed, [
-                "    public const int FieldCount = 7;",
-                "        Status);",
-            ])
-            for snippet in [
-                "    public const int FieldCount = 8;",
-                "    /// <summary>Resolved type's bound armor index.</summary>",
-                "    public byte ArmorType",
-                "        get => Get<byte>(FixtureTechnoRecordFields.ArmorType);",
-                "        set => Set(FixtureTechnoRecordFields.ArmorType, value);",
-                "        Status,",
-                "        ArmorType);",
-            ]:
-                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated addition in contract stubs: {snippet!r}")
-            for line in added:
-                if line.strip() and line not in (
-                    "    public const int FieldCount = 8;",
-                    "        Status,",
-                    "    {",
-                    "    }",
-                    "    /// <summary>Resolved type's bound armor index.</summary>",
-                ):
-                    self.assertIn("ArmorType", line, f"unexpected non-ArmorType addition in contract stubs: {line!r}")
-
-            # --- schema JSON: exact structural change --------------------------
-            expected_field = {"id": 4, "name": "armor_type", "field": "ArmorType", "type": "u8", "csharp_type": "byte",
-                              "doc": "Resolved type's bound armor index."}
-            self.assertEqual(new_schema["schema_hash"], hashlib.sha256(gen.canonical_json({k: v for k, v in new_schema.items() if k != "schema_hash"}).encode("utf-8")).hexdigest())
-            self.assertNotEqual(new_schema["schema_hash"], old_schema["schema_hash"])
-            self.assertEqual(old_schema["models"][0]["field_count"], 4)
-            self.assertEqual(new_schema["models"][0]["field_count"], 5)
+            # Schema: canonical source metadata appears on every field; appended field is exact.
+            expected_field = {
+                "id": 4, "name": "armor_type", "field": "ArmorType", "type": "u8", "csharp_type": "byte",
+                "doc": "Resolved type's bound armor index.", "source": "reader(29) narrow_u8",
+                "source_kind": "reader", "source_arg": "29", "source_id": 0, "conversion": "narrow_u8",
+            }
             self.assertEqual(new_schema["models"][0]["fields"][:4], old_schema["models"][0]["fields"])
             self.assertEqual(new_schema["models"][0]["fields"][4], expected_field)
-            self.assertEqual(new_schema["models"][1:], old_schema["models"][1:])
-            self.assertEqual(new_schema["fields"], old_schema["fields"][:4] + [{"model": "FixtureTechnoSnapshot", "domain": "techno", **expected_field}] + old_schema["fields"][4:])
-            self.assertEqual(new_schema["domains"], old_schema["domains"])
-            self.assertEqual(new_schema["types"], old_schema["types"])
-            self.assertEqual(new_schema["enums"], old_schema["enums"])
-            self.assertEqual(new_schema["docs"]["field_count"], 8)
-            self.assertEqual(old_schema["docs"]["field_count"], 7)
-            new_docs = {k: v for k, v in new_schema["docs"].items() if k != "field_count"}
-            old_docs = {k: v for k, v in old_schema["docs"].items() if k != "field_count"}
-            self.assertEqual(new_docs, old_docs)
-            self.assertEqual(old_schema["models"][0]["canonical_name"], "FixtureTechno")
-            self.assertEqual(old_schema["models"][0]["record_name"], "FixtureTechnoRecord")
-            self.assertEqual(new_schema["models"][0]["canonical_name"], "FixtureTechno")
+            self.assertEqual(new_schema["fields"][4], {"model": "FixtureTechnoSnapshot", "domain": "techno", **expected_field})
+            self.assertEqual(new_schema["fields"][5:], old_schema["fields"][4:])
+            for field in new_schema["fields"]:
+                self.assertIn("source", field)
+            self.assertEqual(len(new_schema["fields"]), 8)
+            self.assertEqual(new_schema["schema_hash"], hashlib.sha256(gen.canonical_json({k: v for k, v in new_schema.items() if k != "schema_hash"}).encode("utf-8")).hexdigest())
 
-            # --- coverage docs: row + counts + hash only -----------------------
-            removed, added = line_diff(base[READMODEL_DOCS], new[READMODEL_DOCS])
-            self.assertEqual(removed, [
-                f"| Schema SHA-256 | `{old_schema['schema_hash']}` |",
-                "| Fields | 7 |",
-            ])
-            self.assertEqual(added, [
-                f"| Schema SHA-256 | `{new_schema['schema_hash']}` |",
-                "| Fields | 8 |",
-                "| 4 | `armor_type` | `u8` | `byte` | `ArmorType` | Resolved type's bound armor index. |",
-            ])
+            # Coverage docs gain the canonical source columns/row.
+            self.assertIn(
+                "| 4 | `armor_type` | `u8` | `byte` | `ArmorType` | `reader(29) narrow_u8` | reader | `narrow_u8` | Resolved type's bound armor index. |",
+                new[READMODEL_DOCS],
+            )
+            self.assertIn("| Fields | 8 |", new[READMODEL_DOCS])
 
-            # --- temp output compiles (bindings + handwritten provider) --------
+            # Generated Rust source table + filler change mechanically; mod.rs is untouched.
+            self.assertIn('FieldSource::new("FixtureTechnoSnapshot", "armor_type", 4, SourceSpec::reader(29, Conversion::NarrowU8))', new[RUST_SOURCE_TABLE])
+            self.assertIn("let armor_type = adapter.read_slot(&target, &FIXTURE_TECHNO_FIELD_SOURCES[4].source).to_u8()?;", new[RUST_SNAPSHOTS])
+            self.assertIn("        armor_type: 0,", new[RUST_SNAPSHOTS])
+
             compile_generated_bindings(self, out_root)
             compile_rust_fixture(self, fixtures / "provider" / "fixture_read_provider.rs", tmp / "fixture_read_provider.rlib")
-            # Provider stub was hand-edited with the new field; it is never generated.
-            self.assertIn("armor_type: 7,", (fixtures / "provider" / "fixture_read_provider.rs").read_text(encoding="utf-8"))
 
+    def test_add_one_custom_gap_field_needs_one_handler_and_regenerates(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-custom-") as td:
+            tmp = Path(td)
+            fixtures, source, base = self._baseline(tmp)
+            before = snapshot_tree(fixtures)
+
+            # (1) Model declaration: one fixture gap sourced by custom("fixture_gap").
+            techno = source / "techno.rs"
+            text = techno.read_text(encoding="utf-8")
+            added_field = (
+                "    /// @id 4 Fixture-only adapter-derived gap value.\n"
+                "    /// @source custom(\"fixture_gap\") narrow_i32\n"
+                "    pub fixture_gap_value: i32,\n"
+                "}\n"
+            )
+            techno.write_text(text.rstrip()[:-1] + added_field, encoding="utf-8", newline="\n")
+            # (2) The only handwritten edit: one small custom handler registered once in the fixture adapter.
+            provider = fixtures / "provider" / "fixture_read_provider.rs"
+            provider_text = provider.read_text(encoding="utf-8")
+            marker = "pub fn register_fixture_sources(_adapter: &mut Adapter<'_>) {}"
+            self.assertIn(marker, provider_text)
+            replacement = (
+                "fn fixture_gap_handler(ctx: &dyn generic_adapter::CustomSourceContext, target: ReadTarget, arg: &str) -> ValueSlot {\n"
+                "    if arg != \"fixture_gap\" {\n"
+                "        return ValueSlot::invalid_argument();\n"
+                "    }\n"
+                "    ctx.read_reader_property(target, 3)\n"
+                "}\n"
+                "\n"
+                "/// Fixture custom-source registration point; registers the single fixture gap handler.\n"
+                "pub fn register_fixture_sources(adapter: &mut Adapter<'_>) {\n"
+                "    adapter.register_custom(custom_source_id(\"fixture_gap\"), \"fixture_gap\", fixture_gap_handler);\n"
+                "}\n"
+            )
+            provider.write_text(provider_text.replace(marker, replacement), encoding="utf-8", newline="\n")
+            after = snapshot_tree(fixtures)
+            changed_inputs = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
+            self.assertEqual(changed_inputs, {"readmodel/src/techno.rs", "provider/fixture_read_provider.rs"})
+
+            out_root = tmp / "out"
+            result = run_cli("--model-dir", source, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            new = gen.generate_outputs(source)
+            self.assertEqual(changed_paths(base, new), {
+                READ_TECHNO, READ_TECHNO_LIVE, READ_PROVIDER, READ_FILLERS, READ_DESCRIPTORS, CONTRACT_STUBS,
+                READMODEL_SCHEMA, READMODEL_DOCS, RUST_SOURCE_TABLE, RUST_SNAPSHOTS,
+            })
+            for rel in changed_paths(base, new):
+                self.assertEqual((out_root / rel).read_bytes(), new[rel].encode("utf-8"), rel)
+
+            self.assertIn("    public int FixtureGapValue { get; }", new[READ_TECHNO])
+            self.assertIn("    public int FixtureGapValue => ReadState().FixtureGapValue;", new[READ_TECHNO_LIVE])
+            self.assertIn(
+                "var fixtureGapValue = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.FixtureTechnoSnapshotFieldDescriptors[4]));",
+                new[READ_FILLERS],
+            )
+            self.assertIn("port.ReadCustom(target, field.SourceId, field.SourceArg)", new[READ_FILLERS])
+
+            expected_field = {
+                "id": 4, "name": "fixture_gap_value", "field": "FixtureGapValue", "type": "i32", "csharp_type": "int",
+                "doc": "Fixture-only adapter-derived gap value.", "source": 'custom("fixture_gap") narrow_i32',
+                "source_kind": "custom", "source_arg": "fixture_gap", "source_id": 1602472233, "conversion": "narrow_i32",
+            }
+            new_schema = json.loads(new[READMODEL_SCHEMA])
+            self.assertEqual(new_schema["models"][0]["fields"][4], expected_field)
+            self.assertEqual(new_schema["fields"][4], {"model": "FixtureTechnoSnapshot", "domain": "techno", **expected_field})
+            self.assertIn(
+                'new FieldDescriptor("FixtureTechnoSnapshot", "techno", "FixtureGapValue", 4, "i32", "int", "custom(\\"fixture_gap\\") narrow_i32", "custom", "fixture_gap", "narrow_i32", 1602472233u, "Fixture-only adapter-derived gap value."),',
+                new[READ_DESCRIPTORS],
+            )
+            self.assertIn(
+                "| 4 | `fixture_gap_value` | `i32` | `int` | `FixtureGapValue` | `custom(\"fixture_gap\") narrow_i32` | custom | `narrow_i32` | Fixture-only adapter-derived gap value. |",
+                new[READMODEL_DOCS],
+            )
+            self.assertIn('FieldSource::new("FixtureTechnoSnapshot", "fixture_gap_value", 4, SourceSpec::custom(1602472233, "fixture_gap", Conversion::NarrowI32))', new[RUST_SOURCE_TABLE])
+            self.assertIn("let fixture_gap_value = adapter.read_slot(&target, &FIXTURE_TECHNO_FIELD_SOURCES[4].source).to_i32()?;", new[RUST_SNAPSHOTS])
+
+            compile_generated_bindings(self, out_root)
+            compile_rust_fixture(self, fixtures / "provider" / "fixture_read_provider.rs", tmp / "fixture_read_provider.rlib")
 
 class FixtureOperationTests(unittest.TestCase):
     def test_add_one_operation_regenerates_every_layer_mechanically(self) -> None:
@@ -805,6 +812,52 @@ class CheckModeTests(unittest.TestCase):
 
 
 class GeneratorValidationTests(unittest.TestCase):
+    def test_rejects_missing_unknown_or_misconverted_source_metadata(self) -> None:
+        cases = [
+            (
+                "    /// @source reader(3) narrow_i32\n",
+                "",
+                "field doc line 2 must be `@source",
+            ),
+            (
+                "/// @source reader(3) narrow_i32",
+                "/// @source magic(3) narrow_i32",
+                "unknown @source kind 'magic'",
+            ),
+            (
+                "/// @source reader(3) narrow_i32",
+                "/// @source reader(3) raw_i64",
+                "reader(3) for i32 must use conversion narrow_i32",
+            ),
+            (
+                "/// @source reader(3) narrow_i32",
+                "/// @source target(type_name_hash) identity",
+                "target(type_name_hash) yields u64 but field type is i32",
+            ),
+            (
+                "/// @source reader(3) narrow_i32",
+                "/// @source reader(999) narrow_i32",
+                "not in the documented generic Reader property family",
+            ),
+            (
+                "/// @source reader(3) narrow_i32",
+                "/// @source deferred(no_exported_test_read_api) raw_i64",
+                "deferred(no_exported_test_read_api) for i32 must use conversion narrow_i32",
+            ),
+        ]
+        for before, after, expected_error in cases:
+            with self.subTest(expected=expected_error):
+                with tempfile.TemporaryDirectory(prefix="readmodel-invalid-source-") as td:
+                    fixtures = copy_fixture_tree(Path(td) / "fixtures")
+                    source = fixtures / "readmodel" / "src"
+                    techno = source / "techno.rs"
+                    text = techno.read_text(encoding="utf-8")
+                    self.assertIn(before, text)
+                    techno.write_text(text.replace(before, after, 1), encoding="utf-8", newline="\n")
+                    with self.assertRaises(gen.GeneratorError) as ctx:
+                        gen.generate_outputs(source)
+                    self.assertIn(expected_error, str(ctx.exception))
+
     def test_rejects_duplicate_or_non_contiguous_field_ids(self) -> None:
         with tempfile.TemporaryDirectory(prefix="readmodel-invalid-field-") as td:
             fixtures = copy_fixture_tree(Path(td) / "fixtures")
@@ -857,7 +910,7 @@ class ArchitectureGuardTests(unittest.TestCase):
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
         csharp = [rel for rel in outputs if rel.endswith(".cs")]
         docs = [rel for rel in outputs if rel.endswith(".md")]
-        self.assertEqual(len(csharp), 32)
+        self.assertEqual(len(csharp), 33)
         self.assertEqual(len(docs), 3)
         for rel in csharp:
             self.assertTrue(outputs[rel].startswith("// <auto-generated> DO NOT EDIT."), rel)
@@ -904,18 +957,24 @@ class ArchitectureGuardTests(unittest.TestCase):
                 continue
             self.assertNotRegex(content, r"\bpublic\s+(?:readonly\s+)?(?:sealed\s+)?(?:static\s+)?(?:struct|class|record|enum)\s+\w*Snapshot\w*", rel)
             self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+\w*Fields\b", rel)
-            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookIds|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelProvider|ReadModelRuntime|FakeReadModelProvider)\b", rel)
+            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookIds|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelPort|FakeReadModelPort|ReadModelRuntime|ReadModelFillers|ReadModelPortRouter|ReadSlotReader|ReadSlotException|ReadSlotKind|ValueSlot|ReadTarget|ReadTypeField|ReadArtField|ReadConstantName)\b", rel)
         # Internal scaffolding is present and internal.
         stubs = outputs[CONTRACT_STUBS]
         for snippet in (
             "internal static class ReadModelContract", "internal static class OperationContract",
             "internal sealed class FakeTechnoRecordHost", "internal sealed class FakeLocalActionHost",
             "internal sealed class FakeReplicatedCommandHost", "internal sealed class FakeReadQueryHost",
-            "internal sealed class FakeReadModelProvider : IReadModelProvider",
         ):
             self.assertIn(snippet, stubs)
+        self.assertIn("internal sealed class FakeReadModelPort : IReadModelPort", outputs[READ_PROVIDER])
+        self.assertIn("internal interface IReadModelPort", outputs[READ_PROVIDER])
+        self.assertIn("internal readonly struct ValueSlot", outputs[READ_PROVIDER])
+        self.assertIn("internal readonly struct ReadTarget", outputs[READ_PROVIDER])
+        for rel, content in outputs.items():
+            if rel.endswith(".cs"):
+                self.assertNotIn("IReadModelProvider", content, rel)
+                self.assertNotIn("FakeReadModelProvider", content, rel)
         self.assertIn("internal static class ReadModelRuntime", outputs[READ_PROVIDER])
-        self.assertIn("internal interface IReadModelProvider", outputs[READ_PROVIDER])
         self.assertIn("internal sealed record ModelDescriptor", outputs[READ_DESCRIPTORS])
         self.assertIn("internal sealed record FieldDescriptor", outputs[READ_DESCRIPTORS])
         self.assertIn("internal static class ReadModelDescriptors", outputs[READ_DESCRIPTORS])

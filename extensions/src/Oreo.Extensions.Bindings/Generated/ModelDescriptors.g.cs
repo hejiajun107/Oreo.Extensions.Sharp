@@ -20,8 +20,13 @@ internal sealed record ModelDescriptor(string Model, string Domain, int FieldCou
 /// <param name="Id">Stable field id within the model.</param>
 /// <param name="Type">ReadModel type name (Rust primitive, value newtype or enum name).</param>
 /// <param name="CSharpType">Generated C# property type.</param>
+/// <param name="Source">Canonical @source descriptor including conversion semantics.</param>
+/// <param name="SourceKind">Closed source family (target/reader/type_field/art_presence/house_credits/constant/custom/deferred/computed).</param>
+/// <param name="SourceArg">Closed source argument (property id, field name, constant or custom source name).</param>
+/// <param name="Conversion">Conversion/narrowing semantics applied to the raw read slot.</param>
+/// <param name="SourceId">Stable custom source id when SourceKind is custom; otherwise 0.</param>
 /// <param name="Doc">Semantic documentation of the field.</param>
-internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Doc);
+internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Source, string SourceKind, string SourceArg, string Conversion, uint SourceId, string Doc);
 
 /// <summary>Internal generated descriptor tables for ReadModel 1.0.0 (not public SDK surface).</summary>
 internal static class ReadModelDescriptors
@@ -31,216 +36,216 @@ internal static class ReadModelDescriptors
     /// <summary>Breaking-change major of the ReadModel contract.</summary>
     public const int ModelMajor = 1;
     /// <summary>SHA-256 of the canonical normalized ReadModel schema.</summary>
-    public const string SchemaHash = "c46d345050b3143e6e276390cee474eb7b47cd1460de28f91ad53158409b7ed8";
+    public const string SchemaHash = "50227c206db7742fa2c44c5300564b104643eb37bf86f19c6b4b5d6eb32f8312";
 
     /// <summary>Descriptors for every field of <see cref="TechnoSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> TechnoSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("TechnoSnapshot", "techno", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this Techno."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Owner", 2, "HouseId", "HouseId", "Stable handle of the owning house; zero when unowned."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Category", 3, "u8", "byte", "Object category code of the resolved type."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Health", 4, "i32", "int", "Current hit points (integer health, non-negative)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Strength", 5, "i32", "int", "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "HealthPercent", 6, "i64", "long", "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "ExperiencePercent", 7, "i64", "long", "Veterancy value in percent (100 = veteran, 200 = elite)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Storage", 8, "i64", "long", "Miner hold or slave cargo, in bales."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSubject", 9, "ObjectId", "ObjectId", "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCount", 10, "u32", "uint", "Loaded cargo passenger count plus any building garrison occupants."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSpaceLeft", 11, "u32", "uint", "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCapacity", 12, "i32", "int", "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "SizeLimit", 13, "f64", "double", "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "ArmorType", 14, "u8", "byte", "Resolved type's bound armor index (not an armor multiplier)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Facing", 15, "u8", "byte", "Body facing byte (0..255, where 256 steps make a full turn)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TurretFacing", 16, "u8", "byte", "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Insignificant", 17, "bool", "bool", "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "DontScore", 18, "bool", "bool", "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Cloaked", 19, "bool", "bool", "True while the object's cloak is active (cloaked or cloaking)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "DoorOpen", 20, "bool", "bool", "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Animating", 21, "bool", "bool", "True for a building whose working body animation is active; false otherwise."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Status", 22, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this Techno."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TypeNameHash", 1, "u64", "ulong", "reader(26) raw_u64", "reader", "26", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Owner", 2, "HouseId", "HouseId", "reader(1) handle_u64", "reader", "1", "handle_u64", 0u, "Stable handle of the owning house; zero when unowned."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Category", 3, "u8", "byte", "reader(2) narrow_u8", "reader", "2", "narrow_u8", 0u, "Object category code of the resolved type."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Health", 4, "i32", "int", "reader(3) narrow_i32", "reader", "3", "narrow_i32", 0u, "Current hit points (integer health, non-negative)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Strength", 5, "i32", "int", "reader(4) narrow_i32", "reader", "4", "narrow_i32", 0u, "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "HealthPercent", 6, "i64", "long", "reader(5) raw_i64", "reader", "5", "raw_i64", 0u, "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "ExperiencePercent", 7, "i64", "long", "reader(15) raw_i64", "reader", "15", "raw_i64", 0u, "Veterancy value in percent (100 = veteran, 200 = elite)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Storage", 8, "i64", "long", "reader(17) raw_i64", "reader", "17", "raw_i64", 0u, "Miner hold or slave cargo, in bales."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSubject", 9, "ObjectId", "ObjectId", "reader(18) handle_u64", "reader", "18", "handle_u64", 0u, "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCount", 10, "u32", "uint", "reader(19) narrow_u32", "reader", "19", "narrow_u32", 0u, "Loaded cargo passenger count plus any building garrison occupants."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSpaceLeft", 11, "u32", "uint", "reader(20) narrow_u32", "reader", "20", "narrow_u32", 0u, "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCapacity", 12, "i32", "int", "reader(251) narrow_i32", "reader", "251", "narrow_i32", 0u, "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "SizeLimit", 13, "f64", "double", "reader(252) f64_bits", "reader", "252", "f64_bits", 0u, "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "ArmorType", 14, "u8", "byte", "reader(29) narrow_u8", "reader", "29", "narrow_u8", 0u, "Resolved type's bound armor index (not an armor multiplier)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Facing", 15, "u8", "byte", "reader(27) narrow_u8", "reader", "27", "narrow_u8", 0u, "Body facing byte (0..255, where 256 steps make a full turn)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TurretFacing", 16, "u8", "byte", "reader(28) narrow_u8", "reader", "28", "narrow_u8", 0u, "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Insignificant", 17, "bool", "bool", "reader(253) bool_nonzero", "reader", "253", "bool_nonzero", 0u, "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "DontScore", 18, "bool", "bool", "reader(254) bool_nonzero", "reader", "254", "bool_nonzero", 0u, "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Cloaked", 19, "bool", "bool", "reader(25) bool_nonzero", "reader", "25", "bool_nonzero", 0u, "True while the object's cloak is active (cloaked or cloaking)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "DoorOpen", 20, "bool", "bool", "reader(36) bool_nonzero", "reader", "36", "bool_nonzero", 0u, "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Animating", 21, "bool", "bool", "reader(37) bool_nonzero", "reader", "37", "bool_nonzero", 0u, "True for a building whose working body animation is active; false otherwise."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Status", 22, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="TransportSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> TransportSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("TransportSnapshot", "transport", "Subject", 0, "ObjectId", "ObjectId", "Stable handle of the transport or garrison building."),
-        new FieldDescriptor("TransportSnapshot", "transport", "PassengerCount", 1, "u32", "uint", "Number of passengers currently carried: loaded cargo plus building garrison occupants."),
-        new FieldDescriptor("TransportSnapshot", "transport", "Capacity", 2, "i32", "int", "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
-        new FieldDescriptor("TransportSnapshot", "transport", "SpaceLeft", 3, "u32", "uint", "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
-        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotFirst", 4, "u32", "uint", "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."),
-        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotCount", 5, "u32", "uint", "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."),
-        new FieldDescriptor("TransportSnapshot", "transport", "Status", 6, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("TransportSnapshot", "transport", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable handle of the transport or garrison building."),
+        new FieldDescriptor("TransportSnapshot", "transport", "PassengerCount", 1, "u32", "uint", "reader(19) narrow_u32", "reader", "19", "narrow_u32", 0u, "Number of passengers currently carried: loaded cargo plus building garrison occupants."),
+        new FieldDescriptor("TransportSnapshot", "transport", "Capacity", 2, "i32", "int", "reader(251) narrow_i32", "reader", "251", "narrow_i32", 0u, "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
+        new FieldDescriptor("TransportSnapshot", "transport", "SpaceLeft", 3, "u32", "uint", "reader(20) narrow_u32", "reader", "20", "narrow_u32", 0u, "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
+        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotFirst", 4, "u32", "uint", "constant(roster_slot_first) narrow_u32", "constant", "roster_slot_first", "narrow_u32", 0u, "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."),
+        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotCount", 5, "u32", "uint", "constant(roster_slot_count) narrow_u32", "constant", "roster_slot_count", "narrow_u32", 0u, "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."),
+        new FieldDescriptor("TransportSnapshot", "transport", "Status", 6, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="ObjectTypeSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> ObjectTypeSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TypeNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "PassengerCapacity", 1, "i32", "int", "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "SizeLimit", 2, "f64", "double", "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Cost", 3, "i32", "int", "Authored Cost= value in credits."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Strength", 4, "i32", "int", "Authored Strength= maximum hit points."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Speed", 5, "i32", "int", "Authored Speed= movement speed as resolved from rules."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Sight", 6, "i32", "int", "Authored Sight= sight range in cells."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TechLevel", 7, "i32", "int", "Authored TechLevel= as resolved from rules."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Points", 8, "i32", "int", "Authored Points= score value."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Insignificant", 9, "bool", "bool", "True when the type authors Insignificant=yes."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "DontScore", 10, "bool", "bool", "True when the type authors DontScore=yes."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Status", 11, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "PassengerCapacity", 1, "i32", "int", "type_field(passengers) narrow_i32", "type_field", "passengers", "narrow_i32", 0u, "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "SizeLimit", 2, "f64", "double", "type_field(size_limit) f64_bits", "type_field", "size_limit", "f64_bits", 0u, "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Cost", 3, "i32", "int", "type_field(cost) narrow_i32", "type_field", "cost", "narrow_i32", 0u, "Authored Cost= value in credits."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Strength", 4, "i32", "int", "type_field(strength) narrow_i32", "type_field", "strength", "narrow_i32", 0u, "Authored Strength= maximum hit points."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Speed", 5, "i32", "int", "type_field(speed) narrow_i32", "type_field", "speed", "narrow_i32", 0u, "Authored Speed= movement speed as resolved from rules."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Sight", 6, "i32", "int", "type_field(sight) narrow_i32", "type_field", "sight", "narrow_i32", 0u, "Authored Sight= sight range in cells."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TechLevel", 7, "i32", "int", "type_field(tech_level) narrow_i32", "type_field", "tech_level", "narrow_i32", 0u, "Authored TechLevel= as resolved from rules."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Points", 8, "i32", "int", "type_field(points) narrow_i32", "type_field", "points", "narrow_i32", 0u, "Authored Points= score value."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Insignificant", 9, "bool", "bool", "type_field(insignificant) bool_nonzero", "type_field", "insignificant", "bool_nonzero", 0u, "True when the type authors Insignificant=yes."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "DontScore", 10, "bool", "bool", "type_field(dont_score) bool_nonzero", "type_field", "dont_score", "bool_nonzero", 0u, "True when the type authors DontScore=yes."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Status", 11, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="ArtSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> ArtSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("ArtSnapshot", "art", "TypeNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasCameo", 1, "bool", "bool", "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameo", 2, "bool", "bool", "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPcx", 3, "bool", "bool", "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPcx", 4, "bool", "bool", "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPicture", 5, "bool", "bool", "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPicture", 6, "bool", "bool", "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."),
-        new FieldDescriptor("ArtSnapshot", "art", "Status", 7, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ArtSnapshot", "art", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasCameo", 1, "bool", "bool", "art_presence(cameo) bool_nonzero", "art_presence", "cameo", "bool_nonzero", 0u, "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameo", 2, "bool", "bool", "art_presence(alt_cameo) bool_nonzero", "art_presence", "alt_cameo", "bool_nonzero", 0u, "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPcx", 3, "bool", "bool", "art_presence(cameo_pcx) bool_nonzero", "art_presence", "cameo_pcx", "bool_nonzero", 0u, "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPcx", 4, "bool", "bool", "art_presence(alt_cameo_pcx) bool_nonzero", "art_presence", "alt_cameo_pcx", "bool_nonzero", 0u, "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPicture", 5, "bool", "bool", "art_presence(cameo_picture) bool_nonzero", "art_presence", "cameo_picture", "bool_nonzero", 0u, "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPicture", 6, "bool", "bool", "art_presence(alt_cameo_picture) bool_nonzero", "art_presence", "alt_cameo_picture", "bool_nonzero", 0u, "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."),
+        new FieldDescriptor("ArtSnapshot", "art", "Status", 7, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="HouseSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> HouseSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("HouseSnapshot", "house", "HouseId", 0, "HouseId", "HouseId", "Stable handle of this house."),
-        new FieldDescriptor("HouseSnapshot", "house", "Credits", 1, "i64", "long", "Current authoritative credits balance, in credits."),
-        new FieldDescriptor("HouseSnapshot", "house", "Status", 2, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("HouseSnapshot", "house", "HouseId", 0, "HouseId", "HouseId", "target(house_id) identity", "target", "house_id", "identity", 0u, "Stable handle of this house."),
+        new FieldDescriptor("HouseSnapshot", "house", "Credits", 1, "i64", "long", "house_credits raw_i64", "house_credits", "", "raw_i64", 0u, "Current authoritative credits balance, in credits."),
+        new FieldDescriptor("HouseSnapshot", "house", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="WeaponSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> WeaponSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("WeaponSnapshot", "weapon", "TypeNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Damage", 1, "i32", "int", "Authored Damage= value per hit."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Range", 2, "i32", "int", "Authored Range= value as resolved from rules."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Rof", 3, "i32", "int", "Authored ROF= reload delay as resolved from rules."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Status", 4, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Damage", 1, "i32", "int", "deferred(no_exported_weapon_rules_read_api) narrow_i32", "deferred", "no_exported_weapon_rules_read_api", "narrow_i32", 0u, "Authored Damage= value per hit."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Range", 2, "i32", "int", "deferred(no_exported_weapon_rules_read_api) narrow_i32", "deferred", "no_exported_weapon_rules_read_api", "narrow_i32", 0u, "Authored Range= value as resolved from rules."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Rof", 3, "i32", "int", "deferred(no_exported_weapon_rules_read_api) narrow_i32", "deferred", "no_exported_weapon_rules_read_api", "narrow_i32", 0u, "Authored ROF= reload delay as resolved from rules."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Status", 4, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="ProjectileSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> ProjectileSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this projectile."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "Owner", 2, "HouseId", "HouseId", "Stable handle of the house that owns this projectile; zero when unowned."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "Status", 3, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this projectile."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "TypeNameHash", 1, "u64", "ulong", "deferred(no_exported_projectile_type_read_api) raw_u64", "deferred", "no_exported_projectile_type_read_api", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "Owner", 2, "HouseId", "HouseId", "deferred(no_exported_projectile_owner_read_api) handle_u64", "deferred", "no_exported_projectile_owner_read_api", "handle_u64", 0u, "Stable handle of the house that owns this projectile; zero when unowned."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "Status", 3, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="AnimSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> AnimSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("AnimSnapshot", "anim", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this anim."),
-        new FieldDescriptor("AnimSnapshot", "anim", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."),
-        new FieldDescriptor("AnimSnapshot", "anim", "Status", 2, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("AnimSnapshot", "anim", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this anim."),
+        new FieldDescriptor("AnimSnapshot", "anim", "TypeNameHash", 1, "u64", "ulong", "deferred(no_exported_anim_type_read_api) raw_u64", "deferred", "no_exported_anim_type_read_api", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."),
+        new FieldDescriptor("AnimSnapshot", "anim", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="SuperWeaponSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> SuperWeaponSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this superweapon instance."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Owner", 2, "HouseId", "HouseId", "Stable handle of the house that owns this superweapon; zero when unowned."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Status", 3, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this superweapon instance."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "TypeNameHash", 1, "u64", "ulong", "deferred(no_exported_superweapon_type_read_api) raw_u64", "deferred", "no_exported_superweapon_type_read_api", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Owner", 2, "HouseId", "HouseId", "deferred(no_exported_superweapon_owner_read_api) handle_u64", "deferred", "no_exported_superweapon_owner_read_api", "handle_u64", 0u, "Stable handle of the house that owns this superweapon; zero when unowned."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Status", 3, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="MapCellSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> MapCellSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("MapCellSnapshot", "map", "CellX", 0, "u16", "ushort", "Cell X coordinate, in map cells from the west edge."),
-        new FieldDescriptor("MapCellSnapshot", "map", "CellY", 1, "u16", "ushort", "Cell Y coordinate, in map cells from the north edge."),
-        new FieldDescriptor("MapCellSnapshot", "map", "Status", 2, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("MapCellSnapshot", "map", "CellX", 0, "u16", "ushort", "target(cell_x) identity", "target", "cell_x", "identity", 0u, "Cell X coordinate, in map cells from the west edge."),
+        new FieldDescriptor("MapCellSnapshot", "map", "CellY", 1, "u16", "ushort", "target(cell_y) identity", "target", "cell_y", "identity", 0u, "Cell Y coordinate, in map cells from the north edge."),
+        new FieldDescriptor("MapCellSnapshot", "map", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
     };
 
     /// <summary>Descriptors for every field of <see cref="ConfigSectionSnapshot"/> in stable field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> ConfigSectionSnapshotFieldDescriptors { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("ConfigSectionSnapshot", "config", "SectionNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."),
-        new FieldDescriptor("ConfigSectionSnapshot", "config", "EntryCount", 1, "u32", "uint", "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."),
-        new FieldDescriptor("ConfigSectionSnapshot", "config", "Status", 2, "ReadStatus", "ReadStatus", "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."),
+        new FieldDescriptor("ConfigSectionSnapshot", "config", "SectionNameHash", 0, "u64", "ulong", "target(section_name_hash) identity", "target", "section_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."),
+        new FieldDescriptor("ConfigSectionSnapshot", "config", "EntryCount", 1, "u32", "uint", "deferred(no_exported_config_section_read_api) narrow_u32", "deferred", "no_exported_config_section_read_api", "narrow_u32", 0u, "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."),
+        new FieldDescriptor("ConfigSectionSnapshot", "config", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."),
     };
 
     /// <summary>Every declared field across every model, in model declaration order then field-id order.</summary>
     public static IReadOnlyList<FieldDescriptor> AllFields { get; } = new FieldDescriptor[]
     {
-        new FieldDescriptor("TechnoSnapshot", "techno", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this Techno."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Owner", 2, "HouseId", "HouseId", "Stable handle of the owning house; zero when unowned."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Category", 3, "u8", "byte", "Object category code of the resolved type."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Health", 4, "i32", "int", "Current hit points (integer health, non-negative)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Strength", 5, "i32", "int", "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "HealthPercent", 6, "i64", "long", "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "ExperiencePercent", 7, "i64", "long", "Veterancy value in percent (100 = veteran, 200 = elite)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Storage", 8, "i64", "long", "Miner hold or slave cargo, in bales."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSubject", 9, "ObjectId", "ObjectId", "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCount", 10, "u32", "uint", "Loaded cargo passenger count plus any building garrison occupants."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSpaceLeft", 11, "u32", "uint", "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCapacity", 12, "i32", "int", "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "SizeLimit", 13, "f64", "double", "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "ArmorType", 14, "u8", "byte", "Resolved type's bound armor index (not an armor multiplier)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Facing", 15, "u8", "byte", "Body facing byte (0..255, where 256 steps make a full turn)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "TurretFacing", 16, "u8", "byte", "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Insignificant", 17, "bool", "bool", "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "DontScore", 18, "bool", "bool", "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Cloaked", 19, "bool", "bool", "True while the object's cloak is active (cloaked or cloaking)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "DoorOpen", 20, "bool", "bool", "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Animating", 21, "bool", "bool", "True for a building whose working body animation is active; false otherwise."),
-        new FieldDescriptor("TechnoSnapshot", "techno", "Status", 22, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("TransportSnapshot", "transport", "Subject", 0, "ObjectId", "ObjectId", "Stable handle of the transport or garrison building."),
-        new FieldDescriptor("TransportSnapshot", "transport", "PassengerCount", 1, "u32", "uint", "Number of passengers currently carried: loaded cargo plus building garrison occupants."),
-        new FieldDescriptor("TransportSnapshot", "transport", "Capacity", 2, "i32", "int", "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
-        new FieldDescriptor("TransportSnapshot", "transport", "SpaceLeft", 3, "u32", "uint", "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
-        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotFirst", 4, "u32", "uint", "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."),
-        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotCount", 5, "u32", "uint", "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."),
-        new FieldDescriptor("TransportSnapshot", "transport", "Status", 6, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TypeNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "PassengerCapacity", 1, "i32", "int", "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "SizeLimit", 2, "f64", "double", "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Cost", 3, "i32", "int", "Authored Cost= value in credits."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Strength", 4, "i32", "int", "Authored Strength= maximum hit points."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Speed", 5, "i32", "int", "Authored Speed= movement speed as resolved from rules."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Sight", 6, "i32", "int", "Authored Sight= sight range in cells."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TechLevel", 7, "i32", "int", "Authored TechLevel= as resolved from rules."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Points", 8, "i32", "int", "Authored Points= score value."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Insignificant", 9, "bool", "bool", "True when the type authors Insignificant=yes."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "DontScore", 10, "bool", "bool", "True when the type authors DontScore=yes."),
-        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Status", 11, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("ArtSnapshot", "art", "TypeNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasCameo", 1, "bool", "bool", "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameo", 2, "bool", "bool", "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPcx", 3, "bool", "bool", "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPcx", 4, "bool", "bool", "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPicture", 5, "bool", "bool", "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."),
-        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPicture", 6, "bool", "bool", "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."),
-        new FieldDescriptor("ArtSnapshot", "art", "Status", 7, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("HouseSnapshot", "house", "HouseId", 0, "HouseId", "HouseId", "Stable handle of this house."),
-        new FieldDescriptor("HouseSnapshot", "house", "Credits", 1, "i64", "long", "Current authoritative credits balance, in credits."),
-        new FieldDescriptor("HouseSnapshot", "house", "Status", 2, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "TypeNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Damage", 1, "i32", "int", "Authored Damage= value per hit."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Range", 2, "i32", "int", "Authored Range= value as resolved from rules."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Rof", 3, "i32", "int", "Authored ROF= reload delay as resolved from rules."),
-        new FieldDescriptor("WeaponSnapshot", "weapon", "Status", 4, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this projectile."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "Owner", 2, "HouseId", "HouseId", "Stable handle of the house that owns this projectile; zero when unowned."),
-        new FieldDescriptor("ProjectileSnapshot", "projectile", "Status", 3, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("AnimSnapshot", "anim", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this anim."),
-        new FieldDescriptor("AnimSnapshot", "anim", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."),
-        new FieldDescriptor("AnimSnapshot", "anim", "Status", 2, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Subject", 0, "ObjectId", "ObjectId", "Stable subject handle of this superweapon instance."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "TypeNameHash", 1, "u64", "ulong", "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Owner", 2, "HouseId", "HouseId", "Stable handle of the house that owns this superweapon; zero when unowned."),
-        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Status", 3, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("MapCellSnapshot", "map", "CellX", 0, "u16", "ushort", "Cell X coordinate, in map cells from the west edge."),
-        new FieldDescriptor("MapCellSnapshot", "map", "CellY", 1, "u16", "ushort", "Cell Y coordinate, in map cells from the north edge."),
-        new FieldDescriptor("MapCellSnapshot", "map", "Status", 2, "ReadStatus", "ReadStatus", "Snapshot-level read outcome; field values are authoritative only when Present."),
-        new FieldDescriptor("ConfigSectionSnapshot", "config", "SectionNameHash", 0, "u64", "ulong", "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."),
-        new FieldDescriptor("ConfigSectionSnapshot", "config", "EntryCount", 1, "u32", "uint", "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."),
-        new FieldDescriptor("ConfigSectionSnapshot", "config", "Status", 2, "ReadStatus", "ReadStatus", "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this Techno."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TypeNameHash", 1, "u64", "ulong", "reader(26) raw_u64", "reader", "26", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Owner", 2, "HouseId", "HouseId", "reader(1) handle_u64", "reader", "1", "handle_u64", 0u, "Stable handle of the owning house; zero when unowned."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Category", 3, "u8", "byte", "reader(2) narrow_u8", "reader", "2", "narrow_u8", 0u, "Object category code of the resolved type."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Health", 4, "i32", "int", "reader(3) narrow_i32", "reader", "3", "narrow_i32", 0u, "Current hit points (integer health, non-negative)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Strength", 5, "i32", "int", "reader(4) narrow_i32", "reader", "4", "narrow_i32", 0u, "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "HealthPercent", 6, "i64", "long", "reader(5) raw_i64", "reader", "5", "raw_i64", 0u, "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "ExperiencePercent", 7, "i64", "long", "reader(15) raw_i64", "reader", "15", "raw_i64", 0u, "Veterancy value in percent (100 = veteran, 200 = elite)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Storage", 8, "i64", "long", "reader(17) raw_i64", "reader", "17", "raw_i64", 0u, "Miner hold or slave cargo, in bales."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSubject", 9, "ObjectId", "ObjectId", "reader(18) handle_u64", "reader", "18", "handle_u64", 0u, "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCount", 10, "u32", "uint", "reader(19) narrow_u32", "reader", "19", "narrow_u32", 0u, "Loaded cargo passenger count plus any building garrison occupants."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TransportSpaceLeft", 11, "u32", "uint", "reader(20) narrow_u32", "reader", "20", "narrow_u32", 0u, "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "PassengerCapacity", 12, "i32", "int", "reader(251) narrow_i32", "reader", "251", "narrow_i32", 0u, "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "SizeLimit", 13, "f64", "double", "reader(252) f64_bits", "reader", "252", "f64_bits", 0u, "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "ArmorType", 14, "u8", "byte", "reader(29) narrow_u8", "reader", "29", "narrow_u8", 0u, "Resolved type's bound armor index (not an armor multiplier)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Facing", 15, "u8", "byte", "reader(27) narrow_u8", "reader", "27", "narrow_u8", 0u, "Body facing byte (0..255, where 256 steps make a full turn)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "TurretFacing", 16, "u8", "byte", "reader(28) narrow_u8", "reader", "28", "narrow_u8", 0u, "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Insignificant", 17, "bool", "bool", "reader(253) bool_nonzero", "reader", "253", "bool_nonzero", 0u, "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "DontScore", 18, "bool", "bool", "reader(254) bool_nonzero", "reader", "254", "bool_nonzero", 0u, "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Cloaked", 19, "bool", "bool", "reader(25) bool_nonzero", "reader", "25", "bool_nonzero", 0u, "True while the object's cloak is active (cloaked or cloaking)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "DoorOpen", 20, "bool", "bool", "reader(36) bool_nonzero", "reader", "36", "bool_nonzero", 0u, "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Animating", 21, "bool", "bool", "reader(37) bool_nonzero", "reader", "37", "bool_nonzero", 0u, "True for a building whose working body animation is active; false otherwise."),
+        new FieldDescriptor("TechnoSnapshot", "techno", "Status", 22, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("TransportSnapshot", "transport", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable handle of the transport or garrison building."),
+        new FieldDescriptor("TransportSnapshot", "transport", "PassengerCount", 1, "u32", "uint", "reader(19) narrow_u32", "reader", "19", "narrow_u32", 0u, "Number of passengers currently carried: loaded cargo plus building garrison occupants."),
+        new FieldDescriptor("TransportSnapshot", "transport", "Capacity", 2, "i32", "int", "reader(251) narrow_i32", "reader", "251", "narrow_i32", 0u, "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
+        new FieldDescriptor("TransportSnapshot", "transport", "SpaceLeft", 3, "u32", "uint", "reader(20) narrow_u32", "reader", "20", "narrow_u32", 0u, "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."),
+        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotFirst", 4, "u32", "uint", "constant(roster_slot_first) narrow_u32", "constant", "roster_slot_first", "narrow_u32", 0u, "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."),
+        new FieldDescriptor("TransportSnapshot", "transport", "RosterSlotCount", 5, "u32", "uint", "constant(roster_slot_count) narrow_u32", "constant", "roster_slot_count", "narrow_u32", 0u, "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."),
+        new FieldDescriptor("TransportSnapshot", "transport", "Status", 6, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "PassengerCapacity", 1, "i32", "int", "type_field(passengers) narrow_i32", "type_field", "passengers", "narrow_i32", 0u, "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "SizeLimit", 2, "f64", "double", "type_field(size_limit) f64_bits", "type_field", "size_limit", "f64_bits", 0u, "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Cost", 3, "i32", "int", "type_field(cost) narrow_i32", "type_field", "cost", "narrow_i32", 0u, "Authored Cost= value in credits."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Strength", 4, "i32", "int", "type_field(strength) narrow_i32", "type_field", "strength", "narrow_i32", 0u, "Authored Strength= maximum hit points."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Speed", 5, "i32", "int", "type_field(speed) narrow_i32", "type_field", "speed", "narrow_i32", 0u, "Authored Speed= movement speed as resolved from rules."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Sight", 6, "i32", "int", "type_field(sight) narrow_i32", "type_field", "sight", "narrow_i32", 0u, "Authored Sight= sight range in cells."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "TechLevel", 7, "i32", "int", "type_field(tech_level) narrow_i32", "type_field", "tech_level", "narrow_i32", 0u, "Authored TechLevel= as resolved from rules."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Points", 8, "i32", "int", "type_field(points) narrow_i32", "type_field", "points", "narrow_i32", 0u, "Authored Points= score value."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Insignificant", 9, "bool", "bool", "type_field(insignificant) bool_nonzero", "type_field", "insignificant", "bool_nonzero", 0u, "True when the type authors Insignificant=yes."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "DontScore", 10, "bool", "bool", "type_field(dont_score) bool_nonzero", "type_field", "dont_score", "bool_nonzero", 0u, "True when the type authors DontScore=yes."),
+        new FieldDescriptor("ObjectTypeSnapshot", "object_type", "Status", 11, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ArtSnapshot", "art", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the interned type name; stable type lookup key."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasCameo", 1, "bool", "bool", "art_presence(cameo) bool_nonzero", "art_presence", "cameo", "bool_nonzero", 0u, "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameo", 2, "bool", "bool", "art_presence(alt_cameo) bool_nonzero", "art_presence", "alt_cameo", "bool_nonzero", 0u, "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPcx", 3, "bool", "bool", "art_presence(cameo_pcx) bool_nonzero", "art_presence", "cameo_pcx", "bool_nonzero", 0u, "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPcx", 4, "bool", "bool", "art_presence(alt_cameo_pcx) bool_nonzero", "art_presence", "alt_cameo_pcx", "bool_nonzero", 0u, "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasCameoPicture", 5, "bool", "bool", "art_presence(cameo_picture) bool_nonzero", "art_presence", "cameo_picture", "bool_nonzero", 0u, "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."),
+        new FieldDescriptor("ArtSnapshot", "art", "HasAltCameoPicture", 6, "bool", "bool", "art_presence(alt_cameo_picture) bool_nonzero", "art_presence", "alt_cameo_picture", "bool_nonzero", 0u, "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."),
+        new FieldDescriptor("ArtSnapshot", "art", "Status", 7, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("HouseSnapshot", "house", "HouseId", 0, "HouseId", "HouseId", "target(house_id) identity", "target", "house_id", "identity", 0u, "Stable handle of this house."),
+        new FieldDescriptor("HouseSnapshot", "house", "Credits", 1, "i64", "long", "house_credits raw_i64", "house_credits", "", "raw_i64", 0u, "Current authoritative credits balance, in credits."),
+        new FieldDescriptor("HouseSnapshot", "house", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "TypeNameHash", 0, "u64", "ulong", "target(type_name_hash) identity", "target", "type_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Damage", 1, "i32", "int", "deferred(no_exported_weapon_rules_read_api) narrow_i32", "deferred", "no_exported_weapon_rules_read_api", "narrow_i32", 0u, "Authored Damage= value per hit."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Range", 2, "i32", "int", "deferred(no_exported_weapon_rules_read_api) narrow_i32", "deferred", "no_exported_weapon_rules_read_api", "narrow_i32", 0u, "Authored Range= value as resolved from rules."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Rof", 3, "i32", "int", "deferred(no_exported_weapon_rules_read_api) narrow_i32", "deferred", "no_exported_weapon_rules_read_api", "narrow_i32", 0u, "Authored ROF= reload delay as resolved from rules."),
+        new FieldDescriptor("WeaponSnapshot", "weapon", "Status", 4, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this projectile."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "TypeNameHash", 1, "u64", "ulong", "deferred(no_exported_projectile_type_read_api) raw_u64", "deferred", "no_exported_projectile_type_read_api", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "Owner", 2, "HouseId", "HouseId", "deferred(no_exported_projectile_owner_read_api) handle_u64", "deferred", "no_exported_projectile_owner_read_api", "handle_u64", 0u, "Stable handle of the house that owns this projectile; zero when unowned."),
+        new FieldDescriptor("ProjectileSnapshot", "projectile", "Status", 3, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("AnimSnapshot", "anim", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this anim."),
+        new FieldDescriptor("AnimSnapshot", "anim", "TypeNameHash", 1, "u64", "ulong", "deferred(no_exported_anim_type_read_api) raw_u64", "deferred", "no_exported_anim_type_read_api", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."),
+        new FieldDescriptor("AnimSnapshot", "anim", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Subject", 0, "ObjectId", "ObjectId", "target(subject) identity", "target", "subject", "identity", 0u, "Stable subject handle of this superweapon instance."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "TypeNameHash", 1, "u64", "ulong", "deferred(no_exported_superweapon_type_read_api) raw_u64", "deferred", "no_exported_superweapon_type_read_api", "raw_u64", 0u, "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Owner", 2, "HouseId", "HouseId", "deferred(no_exported_superweapon_owner_read_api) handle_u64", "deferred", "no_exported_superweapon_owner_read_api", "handle_u64", 0u, "Stable handle of the house that owns this superweapon; zero when unowned."),
+        new FieldDescriptor("SuperWeaponSnapshot", "superweapon", "Status", 3, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("MapCellSnapshot", "map", "CellX", 0, "u16", "ushort", "target(cell_x) identity", "target", "cell_x", "identity", 0u, "Cell X coordinate, in map cells from the west edge."),
+        new FieldDescriptor("MapCellSnapshot", "map", "CellY", 1, "u16", "ushort", "target(cell_y) identity", "target", "cell_y", "identity", 0u, "Cell Y coordinate, in map cells from the north edge."),
+        new FieldDescriptor("MapCellSnapshot", "map", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Snapshot-level read outcome; field values are authoritative only when Present."),
+        new FieldDescriptor("ConfigSectionSnapshot", "config", "SectionNameHash", 0, "u64", "ulong", "target(section_name_hash) identity", "target", "section_name_hash", "identity", 0u, "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."),
+        new FieldDescriptor("ConfigSectionSnapshot", "config", "EntryCount", 1, "u32", "uint", "deferred(no_exported_config_section_read_api) narrow_u32", "deferred", "no_exported_config_section_read_api", "narrow_u32", 0u, "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."),
+        new FieldDescriptor("ConfigSectionSnapshot", "config", "Status", 2, "ReadStatus", "ReadStatus", "computed(status) identity", "computed", "status", "identity", 0u, "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."),
     };
 
     /// <summary>Every declared model in ReadModel declaration order.</summary>

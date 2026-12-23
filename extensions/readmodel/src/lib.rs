@@ -54,6 +54,8 @@ pub const MODEL_MAJOR: u32 = 1;
 
 pub mod ids;
 pub mod status;
+pub mod provider;
+pub mod generated;
 pub mod techno;
 pub mod transport;
 pub mod object_type;

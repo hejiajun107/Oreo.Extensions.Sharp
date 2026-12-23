@@ -10,12 +10,14 @@ pub enum ReadStatus {
     Missing = 1,
     /// The value is not supported for this subject.
     Unsupported = 2,
+    /// The caller supplied an invalid handle, index or argument.
+    InvalidArgument = 3,
     /// The subject no longer exists.
-    Gone = 3,
+    Gone = 4,
     /// The value exists but does not fit the declared fixed-size representation.
-    Overflow = 4,
+    Overflow = 5,
     /// The host refused access to the requested state under current policy.
-    AccessRefused = 5,
+    AccessRefused = 6,
     /// The engine host or provider is not available in the current runtime.
-    HostUnavailable = 6,
+    HostUnavailable = 7,
 }

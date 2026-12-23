@@ -10,7 +10,7 @@ namespace Oreo.Extensions.Bindings;
 /// <remarks>
 /// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>
 /// <para>Use <see cref="ReadState"/> or <see cref="ToRecord"/> for an explicit point-in-time <see cref="WeaponRecord"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>
-/// <para>Engine provider wiring is a Phase 2 task. Until a provider is bound to the internal runtime, live reads return a record whose status is <see cref="ReadStatus.HostUnavailable"/>.</para>
+/// <para>Reads go through the internal generic <c>IReadModelPort</c> / generated source-routed fillers (RFC 0002 R25); there are no per-field provider methods. Until an engine adapter port is bound to the internal runtime, live reads return a record whose status is <see cref="ReadStatus.HostUnavailable"/>.</para>
 /// </remarks>
 public readonly struct Weapon : IEquatable<Weapon>
 {

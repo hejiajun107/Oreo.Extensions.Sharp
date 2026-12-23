@@ -129,5 +129,19 @@ migration updates the baseline only together with parity evidence.
 | G4 Semantic breadth | Domains audited/covered; batch snapshots; missing/unsupported/overflow/large/zero handles; C1 typed incl missing-vs-empty/epoch | Pending Phase 3; domain modules skeleton exists in Phase 1. |
 | G5 Consumer proof | Mars UI + AttachEffect use generated bindings end-to-end without per-feature manual binding | Pending Phase 4; only then new preview advertises generated read-only surface. |
 
+**Evening update (18:00+):** R25/G11 generic source routing is implemented in
+the extension-layer adapter: 75 fields carry closed `@source` descriptors
+(24 reader, 12 target, 10 type_field, 6 art_presence, 1 house_credits,
+2 constant, 9 deferred, 11 computed); generated Rust source tables/fillers/
+batch collectors and C# generic-port fillers prove that an existing-source
+field adds zero provider code and one custom gap adds one handler. 41
+generated outputs pass `--check`; 18 Python tests, 10 Rust router tests and
+C# Bindings build pass with zero Oreo edits. **Still open:** a real Oreo
+`EngineReadPort` cannot be linked until the existing generic `Reader` read
+entry points (currently `pub(crate)` in `sim/ext_modules.rs`) are exported as
+a separately reviewed one-time generic engine read API (R24/G10); no
+per-field engine accessor may be added. Phase 1/2 acceptance, legacy
+migration, real host wiring, G3–G10 and preview.3 remain open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

@@ -6,84 +6,225 @@ using Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions.Bindings.Generated;
 
-/// <summary>Internal handwritten-provider boundary for canonical live handles. Engine/SDK wiring (Phase 2) implements this interface; generated public handles never expose it.</summary>
-internal interface IReadModelProvider
+/// <summary>Internal typed payload kind carried by a <see cref="ValueSlot"/> (generator/test scaffolding; not public SDK surface).</summary>
+internal enum ReadSlotKind : byte
 {
-    /// <summary>Reads the current authoritative values for one Techno as a point-in-time TechnoRecord.</summary>
-    TechnoRecord ReadTechno(ObjectId subject);
-
-    /// <summary>Reads the current authoritative values for one Transport as a point-in-time TransportRecord.</summary>
-    TransportRecord ReadTransport(ObjectId subject);
-
-    /// <summary>Reads the current authoritative values for one ObjectType as a point-in-time ObjectTypeRecord.</summary>
-    ObjectTypeRecord ReadObjectType(ulong typeNameHash);
-
-    /// <summary>Reads the current authoritative values for one Art as a point-in-time ArtRecord.</summary>
-    ArtRecord ReadArt(ulong typeNameHash);
-
-    /// <summary>Reads the current authoritative values for one House as a point-in-time HouseRecord.</summary>
-    HouseRecord ReadHouse(HouseId houseId);
-
-    /// <summary>Reads the current authoritative values for one Weapon as a point-in-time WeaponRecord.</summary>
-    WeaponRecord ReadWeapon(ulong typeNameHash);
-
-    /// <summary>Reads the current authoritative values for one Projectile as a point-in-time ProjectileRecord.</summary>
-    ProjectileRecord ReadProjectile(ObjectId subject);
-
-    /// <summary>Reads the current authoritative values for one Anim as a point-in-time AnimRecord.</summary>
-    AnimRecord ReadAnim(ObjectId subject);
-
-    /// <summary>Reads the current authoritative values for one SuperWeapon as a point-in-time SuperWeaponRecord.</summary>
-    SuperWeaponRecord ReadSuperWeapon(ObjectId subject);
-
-    /// <summary>Reads the current authoritative values for one MapCell as a point-in-time MapCellRecord.</summary>
-    MapCellRecord ReadMapCell(ushort cellX, ushort cellY);
-
-    /// <summary>Reads the current authoritative values for one ConfigSection as a point-in-time ConfigSectionRecord.</summary>
-    ConfigSectionRecord ReadConfigSection(ulong sectionNameHash);
-
+    /// <summary>No value is carried; inspect <see cref="ValueSlot.Status"/>.</summary>
+    Empty = 0,
+    /// <summary>Signed 64-bit integer payload.</summary>
+    I64 = 1,
+    /// <summary>Unsigned 64-bit integer or handle payload.</summary>
+    U64 = 2,
+    /// <summary>IEEE-754 binary64 payload.</summary>
+    F64 = 3,
+    /// <summary>Boolean payload.</summary>
+    Bool = 4,
 }
 
-/// <summary>Internal provider registry used by generated canonical live handles. Engine/SDK wiring is Phase 2; until a provider is bound, reads return a HostUnavailable record.</summary>
+/// <summary>Internal status plus typed value carrier returned by generic read-port operations (not public SDK surface). A value is meaningful only when Status is Present.</summary>
+internal readonly struct ValueSlot
+{
+    private ValueSlot(ReadStatus status, ReadSlotKind kind, long i64, ulong u64, double f64, bool boolean)
+    {
+        Status = status;
+        Kind = kind;
+        I64 = i64;
+        U64 = u64;
+        F64 = f64;
+        Bool = boolean;
+    }
+
+    /// <summary>Outcome of the read/conversion.</summary>
+    public ReadStatus Status { get; }
+    /// <summary>Typed payload kind; Empty for failed slots.</summary>
+    public ReadSlotKind Kind { get; }
+    /// <summary>Signed 64-bit payload when Kind is I64.</summary>
+    public long I64 { get; }
+    /// <summary>Unsigned 64-bit/handle payload when Kind is U64.</summary>
+    public ulong U64 { get; }
+    /// <summary>Binary64 payload when Kind is F64.</summary>
+    public double F64 { get; }
+    /// <summary>Boolean payload when Kind is Bool.</summary>
+    public bool Bool { get; }
+
+    /// <summary>Creates a present signed 64-bit slot.</summary>
+    public static ValueSlot PresentI64(long value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.I64, value, 0UL, 0.0, false);
+    /// <summary>Creates a present unsigned 64-bit slot.</summary>
+    public static ValueSlot PresentU64(ulong value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.U64, 0L, value, 0.0, false);
+    /// <summary>Creates a present binary64 slot.</summary>
+    public static ValueSlot PresentF64(double value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.F64, 0L, 0UL, value, false);
+    /// <summary>Creates a present boolean slot.</summary>
+    public static ValueSlot PresentBool(bool value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.Bool, 0L, 0UL, 0.0, value);
+    /// <summary>Creates a failed slot carrying the given status and no value.</summary>
+    public static ValueSlot FromStatus(ReadStatus status) => new ValueSlot(status, ReadSlotKind.Empty, 0L, 0UL, 0.0, false);
+}
+
+/// <summary>Internal stable identity/coordinates of one read target (not public SDK surface).</summary>
+internal readonly struct ReadTarget
+{
+    /// <summary>Creates a target; unused identity components stay zero.</summary>
+    public ReadTarget(ulong subject = 0, ulong typeNameHash = 0, ulong houseId = 0, ushort cellX = 0, ushort cellY = 0, ulong sectionNameHash = 0)
+    {
+        Subject = subject;
+        TypeNameHash = typeNameHash;
+        HouseId = houseId;
+        CellX = cellX;
+        CellY = cellY;
+        SectionNameHash = sectionNameHash;
+    }
+
+    /// <summary>Object/Techno/projectile/anim/superweapon subject handle.</summary>
+    public ulong Subject { get; }
+    /// <summary>Resolved type name hash.</summary>
+    public ulong TypeNameHash { get; }
+    /// <summary>House handle.</summary>
+    public ulong HouseId { get; }
+    /// <summary>Map cell X coordinate.</summary>
+    public ushort CellX { get; }
+    /// <summary>Map cell Y coordinate.</summary>
+    public ushort CellY { get; }
+    /// <summary>Merged config section name hash.</summary>
+    public ulong SectionNameHash { get; }
+}
+
+/// <summary>Closed generic resolved-object-type fields readable by the generic port (not per-model methods).</summary>
+internal enum ReadTypeField
+{
+    /// <summary>Generic type field 'passengers'.</summary>
+    Passengers = 0,
+    /// <summary>Generic type field 'size_limit'.</summary>
+    SizeLimit = 1,
+    /// <summary>Generic type field 'cost'.</summary>
+    Cost = 2,
+    /// <summary>Generic type field 'strength'.</summary>
+    Strength = 3,
+    /// <summary>Generic type field 'speed'.</summary>
+    Speed = 4,
+    /// <summary>Generic type field 'sight'.</summary>
+    Sight = 5,
+    /// <summary>Generic type field 'tech_level'.</summary>
+    TechLevel = 6,
+    /// <summary>Generic type field 'points'.</summary>
+    Points = 7,
+    /// <summary>Generic type field 'insignificant'.</summary>
+    Insignificant = 8,
+    /// <summary>Generic type field 'dont_score'.</summary>
+    DontScore = 9,
+}
+
+/// <summary>Closed generic ART cameo-family presence fields readable by the generic port.</summary>
+internal enum ReadArtField
+{
+    /// <summary>Generic ART field 'cameo'.</summary>
+    Cameo = 0,
+    /// <summary>Generic ART field 'alt_cameo'.</summary>
+    AltCameo = 1,
+    /// <summary>Generic ART field 'cameo_pcx'.</summary>
+    CameoPcx = 2,
+    /// <summary>Generic ART field 'alt_cameo_pcx'.</summary>
+    AltCameoPcx = 3,
+    /// <summary>Generic ART field 'cameo_picture'.</summary>
+    CameoPicture = 4,
+    /// <summary>Generic ART field 'alt_cameo_picture'.</summary>
+    AltCameoPicture = 5,
+}
+
+/// <summary>Closed generic adapter/engine constants readable by the generic port.</summary>
+internal enum ReadConstantName
+{
+    /// <summary>Generic constant 'roster_slot_first'.</summary>
+    RosterSlotFirst = 0,
+    /// <summary>Generic constant 'roster_slot_count'.</summary>
+    RosterSlotCount = 1,
+}
+
+/// <summary>Internal generic read port for engine adapter wiring (RFC 0002 R25/G11). Generated fillers route closed source descriptors through this port; there are no per-model or per-field provider methods. Engine/SDK host wiring is a separate integration step; until a port is bound, live reads return HostUnavailable.</summary>
+internal interface IReadModelPort
+{
+    /// <summary>Reads a generic Reader Host numeric property.</summary>
+    ValueSlot ReadReaderProperty(ReadTarget target, int propertyId);
+    /// <summary>Reads a generic resolved object-type field.</summary>
+    ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field);
+    /// <summary>Reads a generic resolved ART cameo-family presence flag.</summary>
+    ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field);
+    /// <summary>Reads a house's authoritative credits balance.</summary>
+    ValueSlot ReadHouseCredits(ReadTarget target);
+    /// <summary>Reads a well-known adapter/engine constant.</summary>
+    ValueSlot ReadConstant(ReadTarget target, ReadConstantName name);
+    /// <summary>Reads a registered custom source family value.</summary>
+    ValueSlot ReadCustom(ReadTarget target, uint customId, string arg);
+}
+
+/// <summary>Internal in-memory generic port for contract tests only (not public SDK surface). Each delegate is optional; unset families report HostUnavailable.</summary>
+internal sealed class FakeReadModelPort : IReadModelPort
+{
+    /// <summary>Optional handler for generic Reader property reads.</summary>
+    public Func<ReadTarget, int, ValueSlot>? OnReaderProperty { get; set; }
+    /// <summary>Optional handler for generic object-type field reads.</summary>
+    public Func<ReadTarget, ReadTypeField, ValueSlot>? OnTypeField { get; set; }
+    /// <summary>Optional handler for generic ART presence reads.</summary>
+    public Func<ReadTarget, ReadArtField, ValueSlot>? OnArtPresence { get; set; }
+    /// <summary>Optional handler for house credits reads.</summary>
+    public Func<ReadTarget, ValueSlot>? OnHouseCredits { get; set; }
+    /// <summary>Optional handler for constant reads.</summary>
+    public Func<ReadTarget, ReadConstantName, ValueSlot>? OnConstant { get; set; }
+    /// <summary>Optional handler for registered custom source reads.</summary>
+    public Func<ReadTarget, uint, string, ValueSlot>? OnCustom { get; set; }
+
+    /// <inheritdoc />
+    public ValueSlot ReadReaderProperty(ReadTarget target, int propertyId) => OnReaderProperty is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnReaderProperty(target, propertyId);
+    /// <inheritdoc />
+    public ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field) => OnTypeField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnTypeField(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field) => OnArtPresence is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnArtPresence(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadHouseCredits(ReadTarget target) => OnHouseCredits is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnHouseCredits(target);
+    /// <inheritdoc />
+    public ValueSlot ReadConstant(ReadTarget target, ReadConstantName name) => OnConstant is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnConstant(target, name);
+    /// <inheritdoc />
+    public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) => OnCustom is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnCustom(target, customId, arg);
+}
+
+/// <summary>Internal port registry and unavailable-record factories used by generated canonical live handles (not public SDK surface).</summary>
 internal static class ReadModelRuntime
 {
-    private static IReadModelProvider? _provider;
+    private static IReadModelPort? _port;
 
-    /// <summary>Bound provider, or null when no engine wiring is installed.</summary>
-    internal static IReadModelProvider? Provider { get => _provider; set => _provider = value; }
+    /// <summary>Bound generic engine read port, or null when no adapter is installed.</summary>
+    internal static IReadModelPort? Port { get => _port; set => _port = value; }
 
-    /// <summary>Reads the current Techno record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static TechnoRecord ReadTechno(ObjectId subject) => _provider is null ? UnavailableTechno(subject) : _provider.ReadTechno(subject);
+    /// <summary>Reads the current Techno record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static TechnoRecord ReadTechno(ObjectId subject) => _port is null ? UnavailableTechno(subject) : ReadModelFillers.FillTechno(_port, new ReadTarget(subject: subject.Value));
 
-    /// <summary>Reads the current Transport record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static TransportRecord ReadTransport(ObjectId subject) => _provider is null ? UnavailableTransport(subject) : _provider.ReadTransport(subject);
+    /// <summary>Reads the current Transport record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static TransportRecord ReadTransport(ObjectId subject) => _port is null ? UnavailableTransport(subject) : ReadModelFillers.FillTransport(_port, new ReadTarget(subject: subject.Value));
 
-    /// <summary>Reads the current ObjectType record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static ObjectTypeRecord ReadObjectType(ulong typeNameHash) => _provider is null ? UnavailableObjectType(typeNameHash) : _provider.ReadObjectType(typeNameHash);
+    /// <summary>Reads the current ObjectType record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static ObjectTypeRecord ReadObjectType(ulong typeNameHash) => _port is null ? UnavailableObjectType(typeNameHash) : ReadModelFillers.FillObjectType(_port, new ReadTarget(typeNameHash: typeNameHash));
 
-    /// <summary>Reads the current Art record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static ArtRecord ReadArt(ulong typeNameHash) => _provider is null ? UnavailableArt(typeNameHash) : _provider.ReadArt(typeNameHash);
+    /// <summary>Reads the current Art record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static ArtRecord ReadArt(ulong typeNameHash) => _port is null ? UnavailableArt(typeNameHash) : ReadModelFillers.FillArt(_port, new ReadTarget(typeNameHash: typeNameHash));
 
-    /// <summary>Reads the current House record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static HouseRecord ReadHouse(HouseId houseId) => _provider is null ? UnavailableHouse(houseId) : _provider.ReadHouse(houseId);
+    /// <summary>Reads the current House record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static HouseRecord ReadHouse(HouseId houseId) => _port is null ? UnavailableHouse(houseId) : ReadModelFillers.FillHouse(_port, new ReadTarget(houseId: houseId.Value));
 
-    /// <summary>Reads the current Weapon record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static WeaponRecord ReadWeapon(ulong typeNameHash) => _provider is null ? UnavailableWeapon(typeNameHash) : _provider.ReadWeapon(typeNameHash);
+    /// <summary>Reads the current Weapon record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static WeaponRecord ReadWeapon(ulong typeNameHash) => _port is null ? UnavailableWeapon(typeNameHash) : ReadModelFillers.FillWeapon(_port, new ReadTarget(typeNameHash: typeNameHash));
 
-    /// <summary>Reads the current Projectile record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static ProjectileRecord ReadProjectile(ObjectId subject) => _provider is null ? UnavailableProjectile(subject) : _provider.ReadProjectile(subject);
+    /// <summary>Reads the current Projectile record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static ProjectileRecord ReadProjectile(ObjectId subject) => _port is null ? UnavailableProjectile(subject) : ReadModelFillers.FillProjectile(_port, new ReadTarget(subject: subject.Value));
 
-    /// <summary>Reads the current Anim record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static AnimRecord ReadAnim(ObjectId subject) => _provider is null ? UnavailableAnim(subject) : _provider.ReadAnim(subject);
+    /// <summary>Reads the current Anim record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static AnimRecord ReadAnim(ObjectId subject) => _port is null ? UnavailableAnim(subject) : ReadModelFillers.FillAnim(_port, new ReadTarget(subject: subject.Value));
 
-    /// <summary>Reads the current SuperWeapon record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static SuperWeaponRecord ReadSuperWeapon(ObjectId subject) => _provider is null ? UnavailableSuperWeapon(subject) : _provider.ReadSuperWeapon(subject);
+    /// <summary>Reads the current SuperWeapon record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static SuperWeaponRecord ReadSuperWeapon(ObjectId subject) => _port is null ? UnavailableSuperWeapon(subject) : ReadModelFillers.FillSuperWeapon(_port, new ReadTarget(subject: subject.Value));
 
-    /// <summary>Reads the current MapCell record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static MapCellRecord ReadMapCell(ushort cellX, ushort cellY) => _provider is null ? UnavailableMapCell(cellX, cellY) : _provider.ReadMapCell(cellX, cellY);
+    /// <summary>Reads the current MapCell record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static MapCellRecord ReadMapCell(ushort cellX, ushort cellY) => _port is null ? UnavailableMapCell(cellX, cellY) : ReadModelFillers.FillMapCell(_port, new ReadTarget(cellX: cellX, cellY: cellY));
 
-    /// <summary>Reads the current ConfigSection record from the bound provider, or a HostUnavailable record when none is bound.</summary>
-    internal static ConfigSectionRecord ReadConfigSection(ulong sectionNameHash) => _provider is null ? UnavailableConfigSection(sectionNameHash) : _provider.ReadConfigSection(sectionNameHash);
+    /// <summary>Reads the current ConfigSection record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
+    internal static ConfigSectionRecord ReadConfigSection(ulong sectionNameHash) => _port is null ? UnavailableConfigSection(sectionNameHash) : ReadModelFillers.FillConfigSection(_port, new ReadTarget(sectionNameHash: sectionNameHash));
 
     /// <summary>Builds a TechnoRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static TechnoRecord UnavailableTechno(ObjectId subject) => new TechnoRecord(subject, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable);

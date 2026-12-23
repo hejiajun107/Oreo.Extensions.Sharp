@@ -31,8 +31,24 @@ Optional path overrides for fixture runs: `--model-dir <dir>` (default
   `house.rs`, `weapon.rs`, `projectile.rs`, `anim.rs`, `superweapon.rs`,
   `map.rs`, `config.rs` — each starts with `//! @domain <module>` and declares
   `pub struct <Model> { ... }` snapshots whose fields carry
-  `/// @id N <doc>` tags. Field ids must be unique, contiguous from 0 in
-  declaration order, and are append-only within a major.
+  `/// @id N <doc>` followed by exactly one
+  `/// @source <kind>(<args>) <conversion>` tag. Field ids must be unique,
+  contiguous from 0 in declaration order, and are append-only within a major.
+  `@source` is the single source metadata declaration for each field: closed
+  families `target`, `reader`, `type_field`, `art_presence`, `house_credits`,
+  `constant`, `custom`, `deferred`, `computed`; closed conversions `identity`,
+  `raw_i64`, `raw_u64`, `handle_u64`, `f64_bits`, `bool_nonzero`, `narrow_u8`,
+  `narrow_u16`, `narrow_u32`, `narrow_i32`. Live-handle fields use
+  `target(<field>) identity`; the shared `status` field uses
+  `computed(status) identity`; fields with no exported generic engine read
+  path use `deferred(<reason>)`, which always yields
+  `ReadStatus.Unsupported` (never a silent zero).
+* `provider.rs` — handwritten lightweight generic adapter (`EngineReadPort`,
+  `Adapter`, `ValueSlot`, source/argument enums, conversion rules and the
+  small custom-source registry). It is a closed source-family router, not a
+  per-field provider trait/class. New fields using an existing source family
+  require zero provider edits; genuine adapter-derived gaps register one small
+  custom source function via `Adapter::register_custom`.
 * `operation_model/` — `mod.rs` (`OP_MODEL_VERSION` / `OP_MODEL_MAJOR`),
   `ids.rs` (`pub const NAME: u32 = N;` ids + ranges; operation/hook tags
   reference these constants by name), `common.rs` (shared newtypes/enums),
@@ -44,9 +60,10 @@ Optional path overrides for fixture runs: `--model-dir <dir>` (default
   decision-result structs).
 
 Handwritten code lives outside the generator inputs: the binding project's
-`Oreo.Extensions.Bindings.csproj`, engine providers/effect handlers, and
-handwritten contract tests. `tools/readmodel_gen/fixtures/provider/` holds
-fixture-only provider/handler stubs used to prove that boundary.
+`Oreo.Extensions.Bindings.csproj`, `extensions/readmodel/src/provider.rs`,
+engine adapter ports/effect handlers, and handwritten contract tests.
+`tools/readmodel_gen/fixtures/provider/` holds fixture-only adapter/handler
+stubs used to prove that boundary.
 
 ## Outputs (checked in; every file is generated, never hand-edited)
 
@@ -61,7 +78,8 @@ fixture-only provider/handler stubs used to prove that boundary.
 | `.../Generated/Status.g.cs` | `ReadStatus` enum |
 | `.../Generated/<domain>/<Canonical>.g.cs` | Public canonical live handle (`Techno`, `House`, `ObjectType`, `MapCell`, ...): stable handle + generated read-only live properties + `ReadState()` / `ToRecord()` |
 | `.../Generated/<domain>/<Canonical>Record.g.cs` | Public explicit point-in-time DTO (`TechnoRecord`, ...) + `internal` `<Record>Fields` id table |
-| `.../Generated/ReadModelProvider.g.cs` | `internal` provider boundary `IReadModelProvider`, runtime registry `ReadModelRuntime`, `HostUnavailable` record factories |
+| `.../Generated/ReadModelProvider.g.cs` | `internal` generic port `IReadModelPort`, closed `ReadTarget`/`ValueSlot` types, runtime registry `ReadModelRuntime`, `FakeReadModelPort`, `HostUnavailable` record factories |
+| `.../Generated/ReadModelFillers.g.cs` | `internal` generic source router `ReadModelPortRouter`, typed slot decoders and generated per-model snapshot fillers |
 | `.../Generated/ModelDescriptors.g.cs` | `internal` `FieldDescriptor` / `ModelDescriptor` tables for every field |
 | `.../Generated/ReadModelContractStubs.g.cs` | `internal` ReadModel + Operation contract checks, fake read/operation hosts |
 | `.../Generated/Operations/Common.g.cs` | Shared operation enums, descriptors, argument guards |
@@ -69,9 +87,13 @@ fixture-only provider/handler stubs used to prove that boundary.
 | `.../Generated/Operations/Commands.g.cs` | ReplicatedPlayerCommand ids, request/receipt/result, submit proxy + host boundary, descriptors |
 | `.../Generated/Operations/Queries.g.cs` | ReadQuery ids, request/result, query proxy + host boundary, descriptors |
 | `.../Generated/Events/Hooks.g.cs` | Hook ids/descriptors, typed payload/result records and callback delegates |
+| `extensions/readmodel/src/generated/mod.rs` | generated Rust module wiring |
+| `extensions/readmodel/src/generated/source_table.rs` | generated Rust `FieldSource`/`MODEL_SOURCES` source metadata tables for every field |
+| `extensions/readmodel/src/generated/snapshots.rs` | generated Rust snapshot fillers, collectors and batch collectors over the generic adapter |
 
 Generated files carry a `DO NOT EDIT` header. The generator owns only the
-files listed above plus the `Generated/` tree and `readmodel.v*.json` /
+files listed above plus the generated C# `Generated/` tree, the generated Rust
+`extensions/readmodel/src/generated/` tree and `readmodel.v*.json` /
 `operation-model.v*.json` schema dumps. Other files in `specs/readmodel/`
 (notably the lead-owned `freeze-baseline.json`) are never read, rewritten or
 deleted, and `--check` ignores them.
@@ -93,15 +115,20 @@ deleted, and `--check` ignores them.
   point-in-time copy, which does **not** auto-update. Engine state changes
   continuously; read-only means no C# write authority, not immutable engine
   state. Writes go through generated operations/commands or hook decisions.
-* Engine provider wiring is Phase 2. The generated `IReadModelProvider` /
-  `ReadModelRuntime` / `FakeReadModelProvider` boundary is `internal`; until a
-  provider is bound, live reads return a record with
-  `ReadStatus.HostUnavailable` and default non-handle values.
+* Engine host/port wiring is a separate integration step. The generated
+  generic `IReadModelPort` / `ReadModelRuntime` / `FakeReadModelPort` boundary
+  and the generated router/fillers are `internal`; until an engine adapter
+  port is bound, live reads return a record with `ReadStatus.HostUnavailable`
+  and default non-handle values. There is no per-model `IReadModelProvider`
+  and no handwritten per-field provider boilerplate.
 * All generator/test scaffolding is `internal`: `<Record>Fields`,
   `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`,
-  `ReadModelContract`, `OperationContract`, `OperationDescriptor`,
-  `ParamDescriptor`, `OperationGuards`, `HookDescriptor`, `*Ids`,
-  `*Descriptors`, `*OpParams`, `Fake<Record>Host`, `FakeReadModelProvider`,
+  `ReadModelContract`, `ReadModelFillers`, `ReadModelPortRouter`,
+  `ReadSlotReader`, `ReadSlotException`, `ReadSlotKind`, `ValueSlot`,
+  `ReadTarget`, `ReadTypeField`, `ReadArtField`, `ReadConstantName`,
+  `IReadModelPort`, `FakeReadModelPort`, `OperationContract`,
+  `OperationDescriptor`, `ParamDescriptor`, `OperationGuards`, `HookDescriptor`,
+  `*Ids`, `*Descriptors`, `*OpParams`, `Fake<Record>Host`,
   `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost`.
   Public surface is limited to canonical live handles, `*Record` DTOs,
   semantic handles/`ReadStatus`, operation request/receipt/result records,
@@ -128,6 +155,13 @@ deleted, and `--check` ignores them.
 
 * The models are curated skeletons, not yet complete semantic coverage; the
   handwritten SDK/engine is not wired to generated proxies yet (Phase 2).
+* R25/G11 Phase 1 delivers the extension-layer generic adapter, generated
+  source tables/fillers, C# generic port and fixture/mock tests. It does not
+  link a real engine port: `vera20k-core` currently exposes `ext_modules::Reader`
+  / `read_sim_property` only as crate-private (`pub(crate)`), so a real adapter
+  needs a separately reviewed small public generic Reader export (plus generic
+  type/ART/house/config read exports where absent); no engine source is edited
+  here. Fields without an exported path remain explicit `deferred`.
 * Raw wire interop/layout assertions and Rust decode/validate/dispatch tables
   are not generated yet; only the semantic C# surface, descriptors, contract
   stubs, schema and docs are emitted.

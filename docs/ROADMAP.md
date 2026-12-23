@@ -75,6 +75,26 @@ finished when it builds, is tested and unblocks its consumer.
 > provider/source-router adapter, so Phase 1/2 acceptance remains open. No
 > engine provider/edit is required or allowed for per-field exposure; these
 > generated types are not yet the public mod API.
+>
+> **Evening update (18:00+): R25/G11 generic source-routed adapter landed
+> inside the extension layer.** Every ReadModel field now declares one closed
+> `@source` descriptor (`reader`, `type_field`, `art_presence`,
+> `house_credits`, `constant`, `target`, `custom`, `deferred`, `computed`)
+> and the generator emits Rust source tables + snapshot fillers/batch
+> collectors and C# generic-port fillers (41 checked outputs; 75 fields; 9
+> genuinely unreachable fields explicit `deferred`→`Unsupported`, never
+> zero). The handwritten adapter is one small generic `Adapter` over a closed
+> `EngineReadPort` family plus a custom-source registry—no per-field provider
+> trait/class. Verified: generator `--check`, 18 Python fixture/validation
+> tests (existing-source field adds zero provider code; one custom gap adds
+> one handler; operation fixture), 10 Rust router/batch/status tests, C#
+> Bindings build 0 warnings/errors; no Oreo engine edit. **Still open:** a
+> real Oreo `EngineReadPort` is not linked because the generic `Reader` read
+> entry points are `pub(crate)` in `Oreo/src/sim/ext_modules.rs`; per R24
+> fields not reachable through exported APIs remain deferred until a
+> separately reviewed generic engine read export is approved, and no
+> per-field engine accessor may be added. Phase 1/2, Phase 2 legacy
+> migration, real host wiring and preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

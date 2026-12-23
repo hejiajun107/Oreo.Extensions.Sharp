@@ -6,7 +6,8 @@ Source of truth: the annotated Rust declarations under
 
 Generated (all checked in, none hand-edited):
   * specs/readmodel/readmodel.v1.json                         machine schema + schema hash
-  * extensions/src/Oreo.Extensions.Bindings/Generated/...     C# bindings, descriptors, stubs
+  * extensions/src/Oreo.Extensions.Bindings/Generated/...     C# bindings, generic port/router/fillers, descriptors, stubs
+  * extensions/readmodel/src/generated/...                    Rust source tables + snapshot fillers/collectors
   * docs/generated/readmodel-coverage.md                      field coverage table
 
 Usage:
@@ -14,9 +15,10 @@ Usage:
   python tools/readmodel_gen/readmodel_gen.py --check    # fail on any diff/missing/extra output
   python tools/readmodel_gen/readmodel_gen.py --model-dir <dir> --out-root <dir>
 
-The handwritten part of the binding project is only its csproj file. Engine
-providers are handwritten code outside this generator; they fill the Rust
-ReadModel values and are never parser inputs or outputs.
+The handwritten part of the binding project is only its csproj file. The
+lightweight generic adapter (`extensions/readmodel/src/provider.rs`) and any
+engine port are handwritten code outside this generator; generated fillers
+route declared `@source` descriptors through that adapter.
 """
 from __future__ import annotations
 
@@ -40,7 +42,9 @@ BINDINGS_RELDIR = "extensions/src/Oreo.Extensions.Bindings"
 GENERATED_RELDIR = BINDINGS_RELDIR + "/Generated"
 GENERATOR_RELPATH = "tools/readmodel_gen/readmodel_gen.py"
 SOURCE_RELDIR = "extensions/readmodel/src"
+RUST_GENERATED_RELDIR = SOURCE_RELDIR + "/generated"
 OPERATION_MODEL_MODULE = "operation_model"
+NON_MODEL_MODULES = {"operation_model", "generated", "provider"}
 # Generator-owned schema dump names inside specs/readmodel. Other files there
 # (for example the lead-owned freeze-baseline.json) are never touched.
 GENERATED_SCHEMA_PATTERNS = ("readmodel.v*.json", "operation-model.v*.json")
@@ -64,8 +68,59 @@ PRIMITIVES: dict[str, str] = {
 }
 INTEGER_PRIMITIVES = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"}
 
+# RFC 0002 R25/G11 closed source vocabulary. The model declaration names a
+# source kind plus a closed argument; conversion/bits semantics are explicit.
+SOURCE_KINDS = (
+    "target", "reader", "type_field", "art_presence", "house_credits",
+    "constant", "custom", "deferred", "computed",
+)
+CONVERSIONS = (
+    "identity", "raw_i64", "raw_u64", "handle_u64", "f64_bits", "bool_nonzero",
+    "narrow_u8", "narrow_u16", "narrow_u32", "narrow_i32",
+)
+READER_PROPERTY_IDS = {
+    1, 2, 3, 4, 5, 15, 17, 18, 19, 20, 25, 26, 27, 28, 29, 36, 37,
+    251, 252, 253, 254,
+}
+TARGET_FIELD_TYPES = {
+    "subject": ("ObjectId", "identity"),
+    "type_name_hash": ("u64", "identity"),
+    "house_id": ("HouseId", "identity"),
+    "cell_x": ("u16", "identity"),
+    "cell_y": ("u16", "identity"),
+    "section_name_hash": ("u64", "identity"),
+}
+TYPE_FIELDS = {
+    "passengers": "narrow_i32",
+    "size_limit": "f64_bits",
+    "cost": "narrow_i32",
+    "strength": "narrow_i32",
+    "speed": "narrow_i32",
+    "sight": "narrow_i32",
+    "tech_level": "narrow_i32",
+    "points": "narrow_i32",
+    "insignificant": "bool_nonzero",
+    "dont_score": "bool_nonzero",
+}
+ART_FIELDS = {
+    "cameo", "alt_cameo", "cameo_pcx", "alt_cameo_pcx", "cameo_picture", "alt_cameo_picture",
+}
+CONSTANT_FIELDS = {"roster_slot_first", "roster_slot_count"}
+# Field type -> expected conversion for source families whose semantics are
+# fixed by the engine value shape (Reader, type fields, constants, custom, deferred).
+TYPE_CONVERSIONS = {
+    "u8": "narrow_u8", "u16": "narrow_u16", "u32": "narrow_u32", "u64": "raw_u64",
+    "i8": "narrow_i32", "i16": "narrow_i32", "i32": "narrow_i32", "i64": "raw_i64",
+    "f64": "f64_bits", "bool": "bool_nonzero", "ObjectId": "handle_u64", "HouseId": "handle_u64",
+}
+# C# and Rust reader-kind property ids documented in the adapter descriptor.
+assert SOURCE_KINDS[-3:] == ("custom", "deferred", "computed")
+
 # Generated support type names that a model/newtype/enum name must not shadow.
-SUPPORT_TYPE_NAMES = {"ReadModelDescriptors", "ReadModelContract", "FieldDescriptor", "ModelDescriptor"}
+SUPPORT_TYPE_NAMES = {
+    "ReadModelDescriptors", "ReadModelContract", "FieldDescriptor", "ModelDescriptor",
+    "ReadModelFillers", "ReadModelPortRouter", "ReadSlotReader", "ReadSlotException",
+}
 
 # RFC 0002 R21 central naming configuration: Rust ReadModel model (internal
 # contract name) -> canonical mod-facing public live-handle type. The explicit
@@ -114,7 +169,8 @@ HANDLE_NONZERO: dict[str, bool] = {"MapCellSnapshot": False}
 # surface (R21). Kept as a single list so tests can assert visibility.
 INTERNAL_HELPER_TYPES = (
     "ModelDescriptor", "FieldDescriptor", "ReadModelDescriptors", "ReadModelContract",
-    "IReadModelProvider", "ReadModelRuntime", "FakeReadModelProvider",
+    "IReadModelPort", "ReadModelRuntime", "FakeReadModelPort", "ReadModelFillers",
+    "ReadModelPortRouter", "ReadSlotReader", "ReadSlotException",
     "ParamDescriptor", "OperationDescriptor", "OperationGuards", "OperationContract",
     "HookDescriptor", "HookIds", "HookDescriptors",
 )
@@ -205,6 +261,37 @@ class EnumDef:
 
 
 @dataclass(frozen=True)
+class FieldSource:
+    kind: str
+    arg: str
+    conversion: str
+
+    @property
+    def custom_id(self) -> int:
+        return _fnv1a32(self.arg) if self.kind == "custom" else 0
+
+    @property
+    def canonical(self) -> str:
+        if self.kind == "custom":
+            return f'custom("{self.arg}") {self.conversion}'
+        if self.kind == "reader":
+            return f"reader({self.arg}) {self.conversion}"
+        if self.kind in ("target", "type_field", "art_presence", "constant", "deferred"):
+            return f"{self.kind}({self.arg}) {self.conversion}"
+        if self.kind == "computed":
+            return f"computed({self.arg}) {self.conversion}"
+        return f"{self.kind} {self.conversion}"
+
+
+def _fnv1a32(text: str) -> int:
+    value = 2166136261
+    for byte in text.encode("utf-8"):
+        value ^= byte
+        value = (value * 16777619) & 0xFFFFFFFF
+    return value
+
+
+@dataclass(frozen=True)
 class Field:
     id: int
     name: str
@@ -213,6 +300,7 @@ class Field:
     type: str
     csharp_type: str
     doc: str
+    source: FieldSource
 
 
 @dataclass(frozen=True)
@@ -1017,41 +1105,139 @@ def _parse_lib(lib_path: Path) -> tuple[str, int, list[str]]:
     if int(version.split(".", 1)[0]) != major:
         raise GeneratorError(f"lib.rs: MODEL_MAJOR {major} does not match MODEL_VERSION {version!r}")
     declared_modules = re.findall(r"^\s*pub\s+mod\s+(\w+)\s*;\s*$", text, re.M)
+    # Operation/EventModel, the handwritten generic adapter (`provider`) and
+    # generator-owned Rust outputs (`generated`) are crate modules, not model
+    # domain modules; only domain modules carry `//! @domain`.
     if OPERATION_MODEL_MODULE not in declared_modules:
         raise GeneratorError(f"lib.rs: missing `pub mod {OPERATION_MODEL_MODULE};` for the Operation/EventModel subtree")
-    modules = [module for module in declared_modules if module != OPERATION_MODEL_MODULE]
+    modules = [module for module in declared_modules if module not in NON_MODEL_MODULES]
     if not modules:
         raise GeneratorError("lib.rs: no `pub mod <module>;` declarations found")
     if len(set(modules)) != len(modules):
         raise GeneratorError(f"lib.rs: duplicate module declarations: {modules}")
-    uses = re.findall(r"^\s*pub\s+use\s+(\w+)::\*;\s*$", text, re.M)
-    if OPERATION_MODEL_MODULE not in uses:
+    all_uses = re.findall(r"^\s*pub\s+use\s+(\w+)::\*;\s*$", text, re.M)
+    if OPERATION_MODEL_MODULE not in all_uses:
         raise GeneratorError(f"lib.rs: `{OPERATION_MODEL_MODULE}` is not re-exported with `pub use {OPERATION_MODEL_MODULE}::*;`")
-    uses_set = set(uses) - {OPERATION_MODEL_MODULE}
+    uses = [name for name in all_uses if name not in NON_MODEL_MODULES]
+    uses_set = set(uses)
     for module in modules:
         if module not in uses_set:
             raise GeneratorError(f"lib.rs: module '{module}' is not re-exported with `pub use {module}::*;`")
+    model_declared = set(modules)
     for module in uses_set:
-        if module not in modules:
+        if module not in model_declared:
             raise GeneratorError(f"lib.rs: `pub use {module}::*;` refers to an undeclared module")
     return version, major, modules
 
 
-def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, str]:
+def _parse_source(line: str, rust_type: str, where: str) -> FieldSource:
+    match = re.match(r"^@source\s+([a-z_]+)(?:\(([^)]*)\))?(?:\s+([a-z0-9_]+))?$", line.strip())
+    if not match:
+        raise GeneratorError(
+            f"{where}: field doc must contain `@source <kind>(<args>) <conversion>` (found {line!r})"
+        )
+    kind, raw_arg, conversion = match.group(1), match.group(2), match.group(3)
+    if kind not in SOURCE_KINDS:
+        raise GeneratorError(
+            f"{where}: unknown @source kind '{kind}'; allowed closed set: {', '.join(SOURCE_KINDS)}"
+        )
+    if conversion not in CONVERSIONS:
+        raise GeneratorError(
+            f"{where}: @source {kind} must declare conversion from {', '.join(CONVERSIONS)} (found {conversion!r})"
+        )
+    arg = (raw_arg or "").strip()
+    expected = TYPE_CONVERSIONS.get(rust_type)
+    if kind == "target":
+        if arg not in TARGET_FIELD_TYPES:
+            raise GeneratorError(f"{where}: target source must name one of {', '.join(TARGET_FIELD_TYPES)} (found {arg!r})")
+        expected_type, expected_conversion = TARGET_FIELD_TYPES[arg]
+        if rust_type != expected_type:
+            raise GeneratorError(f"{where}: target({arg}) yields {expected_type} but field type is {rust_type}")
+        if conversion != expected_conversion:
+            raise GeneratorError(f"{where}: target({arg}) must use conversion {expected_conversion} (found {conversion})")
+        return FieldSource(kind, arg, conversion)
+    if kind == "reader":
+        if not re.fullmatch(r"\d+", arg):
+            raise GeneratorError(f"{where}: reader source needs a numeric Reader property id (found {arg!r})")
+        property_id = int(arg)
+        if property_id not in READER_PROPERTY_IDS:
+            raise GeneratorError(f"{where}: reader({property_id}) is not in the documented generic Reader property family")
+        if expected is None:
+            raise GeneratorError(f"{where}: reader source does not support field type {rust_type}")
+        if conversion != expected:
+            raise GeneratorError(f"{where}: reader({arg}) for {rust_type} must use conversion {expected} (found {conversion})")
+        return FieldSource(kind, str(property_id), conversion)
+    if kind == "type_field":
+        if arg not in TYPE_FIELDS:
+            raise GeneratorError(f"{where}: type_field source must name one of {', '.join(TYPE_FIELDS)} (found {arg!r})")
+        expected_type = "f64" if arg == "size_limit" else ("bool" if arg in ("insignificant", "dont_score") else "i32")
+        expected_conversion = TYPE_FIELDS[arg]
+        if rust_type != expected_type or conversion != expected_conversion:
+            raise GeneratorError(
+                f"{where}: type_field({arg}) requires {expected_type} with conversion {expected_conversion} "
+                f"(found {rust_type} {conversion})"
+            )
+        return FieldSource(kind, arg, conversion)
+    if kind == "art_presence":
+        if arg not in ART_FIELDS:
+            raise GeneratorError(f"{where}: art_presence source must name one of {', '.join(sorted(ART_FIELDS))} (found {arg!r})")
+        if rust_type != "bool" or conversion != "bool_nonzero":
+            raise GeneratorError(f"{where}: art_presence({arg}) requires bool with conversion bool_nonzero (found {rust_type} {conversion})")
+        return FieldSource(kind, arg, conversion)
+    if kind == "house_credits":
+        if arg not in ("", "house_credits"):
+            raise GeneratorError(f"{where}: house_credits takes no argument (found {arg!r})")
+        if rust_type != "i64" or conversion != "raw_i64":
+            raise GeneratorError(f"{where}: house_credits requires i64 with conversion raw_i64 (found {rust_type} {conversion})")
+        return FieldSource(kind, "", conversion)
+    if kind == "constant":
+        if arg not in CONSTANT_FIELDS:
+            raise GeneratorError(f"{where}: constant source must name one of {', '.join(sorted(CONSTANT_FIELDS))} (found {arg!r})")
+        if rust_type != "u32" or conversion != "narrow_u32":
+            raise GeneratorError(f"{where}: constant({arg}) requires u32 with conversion narrow_u32 (found {rust_type} {conversion})")
+        return FieldSource(kind, arg, conversion)
+    if kind == "custom":
+        name_match = re.fullmatch(r'(?:"([A-Za-z_][A-Za-z0-9_.-]*)"|([A-Za-z_][A-Za-z0-9_.-]*))', arg)
+        if not name_match:
+            raise GeneratorError(f"{where}: custom source requires a quoted or bare source name (found {arg!r})")
+        name = name_match.group(1) or name_match.group(2)
+        if expected is None:
+            raise GeneratorError(f"{where}: custom source does not support field type {rust_type}")
+        if conversion != expected:
+            raise GeneratorError(f"{where}: custom(\"{name}\") for {rust_type} must use conversion {expected} (found {conversion})")
+        return FieldSource(kind, name, conversion)
+    if kind == "deferred":
+        if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]*", arg):
+            raise GeneratorError(f"{where}: deferred source requires a reason token (found {arg!r})")
+        if expected is None:
+            raise GeneratorError(f"{where}: deferred source does not support field type {rust_type}")
+        if conversion != expected:
+            raise GeneratorError(f"{where}: deferred({arg}) for {rust_type} must use conversion {expected} (found {conversion})")
+        return FieldSource(kind, arg, conversion)
+    # computed
+    if arg != "status" or rust_type != "ReadStatus" or conversion != "identity":
+        raise GeneratorError(f"{where}: computed source is only valid for the ReadStatus `status` field (found computed({arg}) {conversion} on {rust_type})")
+    return FieldSource(kind, arg, conversion)
+
+
+def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, FieldSource, str]:
     match = re.match(r"^pub\s+(\w+)\s*:\s*([\w:]+)\s*,?\s*$", declaration)
     if not match:
         raise GeneratorError(f"{where}: unsupported struct field line {declaration!r}")
     name, rust_type = match.group(1), match.group(2)
     if not docs:
-        raise GeneratorError(f"{where}.{name}: field is missing its `/// @id N <doc>` documentation")
+        raise GeneratorError(f"{where}.{name}: field is missing its `/// @id N <doc>` / `@source` documentation")
     tag = re.match(r"^@id\s+(\d+)(?:\s+(.*))?$", docs[0].strip())
     if not tag:
         raise GeneratorError(f"{where}.{name}: field doc must start with '@id N <doc>' (found {docs[0]!r})")
     field_id = int(tag.group(1))
-    doc = _doc_text(([tag.group(2) or ""] + docs[1:]))
+    if len(docs) < 2 or not docs[1].strip().startswith("@source"):
+        raise GeneratorError(f"{where}.{name}: field doc line 2 must be `@source <kind>(<args>) <conversion>`")
+    source = _parse_source(docs[1], rust_type, f"{where}.{name}")
+    doc = _doc_text(([tag.group(2) or ""] + docs[2:]))
     if not doc:
         raise GeneratorError(f"{where}.{name}: field id {field_id} has no documentation text")
-    return field_id, name, rust_type, doc
+    return field_id, name, rust_type, source, doc
 
 
 def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtype], list[EnumDef], list[Model]]:
@@ -1191,7 +1377,7 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
             if pending_docs[0].startswith("@"):
                 raise GeneratorError(f"{where}: model documentation must not start with a tag (found {pending_docs[0]!r})")
             mdoc = _doc_text(pending_docs)
-            raw_fields: list[tuple[int, str, str, str]] = []
+            raw_fields: list[tuple[int, str, str, FieldSource, str]] = []
             field_docs: list[str] = []
             field_attrs: list[str] = []
             while True:
@@ -1213,10 +1399,10 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
                 if not re.match(r"^pub\s+\w+\s*:\s*[\w:]+\s*,?\s*$", fst):
                     raise GeneratorError(f"{where}: unsupported struct field line {fst!r} (fields must be `pub name: Type,`)")
                 field_attrs = []
-                field_id, fname, frust_type, fdoc = _parse_field(fst, field_docs, where)
+                field_id, fname, frust_type, fsource, fdoc = _parse_field(fst, field_docs, where)
                 if not re.match(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", fname):
                     raise GeneratorError(f"{where}.{fname}: field name must be snake_case")
-                raw_fields.append((field_id, fname, frust_type, fdoc))
+                raw_fields.append((field_id, fname, frust_type, fsource, fdoc))
                 field_docs = []
             if not raw_fields:
                 raise GeneratorError(f"{where}: model declares no fields")
@@ -1228,13 +1414,13 @@ def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtyp
             if len({item[1] for item in raw_fields}) != len(raw_fields):
                 raise GeneratorError(f"{where}: duplicate field names")
             fields: list[Field] = []
-            for field_id, fname, frust_type, fdoc in raw_fields:
+            for field_id, fname, frust_type, fsource, fdoc in raw_fields:
                 parts = [part for part in fname.split("_") if part]
                 cs_name = "".join(part[:1].upper() + part[1:] for part in parts)
                 param = cs_name[:1].lower() + cs_name[1:]
                 if param in CSHARP_KEYWORDS:
                     param = "@" + param
-                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc))
+                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc, fsource))
             models.append(Model(name, module, module, mdoc, tuple(fields)))
             pending_docs, pending_attrs = [], []
             continue
@@ -1302,8 +1488,37 @@ def load_model(model_dir: Path | str) -> ReadModel:
             seen_cs.add(f.cs_name)
             if f.cs_name == record_name + "Fields":
                 raise GeneratorError(f"{model.name}.{f.name}: C# constant '{f.cs_name}' collides with its generated fields class")
-            resolved_fields.append(Field(f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc))
+            resolved_fields.append(Field(f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc, f.source))
         resolved_models.append(Model(model.name, model.domain, model.module, model.doc, tuple(resolved_fields)))
+
+    # RFC 0002 R25/G11 source metadata validation. Every field carries one
+    # closed @source declaration; target sources are the live-handle fields;
+    # status is synthesized, never read from an engine raw zero.
+    for model in resolved_models:
+        by_name = {f.name: f for f in model.fields}
+        handle_names = set(handle_field_names(model))
+        for field in model.fields:
+            if field.source.kind == "target":
+                if field.name not in handle_names:
+                    raise GeneratorError(
+                        f"{model.name}.{field.name}: target source is only valid on live-handle fields "
+                        f"({', '.join(sorted(handle_names))})"
+                    )
+                target_field = by_name.get(field.source.arg)
+                if target_field is None or target_field.name != field.name:
+                    raise GeneratorError(
+                        f"{model.name}.{field.name}: target({field.source.arg}) must name this field's own target identity"
+                    )
+            elif field.name in handle_names:
+                raise GeneratorError(
+                    f"{model.name}.{field.name}: live-handle field must declare `@source target({field.name}) identity`"
+                )
+        status_fields = [f for f in model.fields if f.type == "ReadStatus"]
+        if len(status_fields) != 1 or status_fields[0].name != "status" or status_fields[0].source.kind != "computed":
+            raise GeneratorError(
+                f"{model.name}: each model must declare exactly one `status: ReadStatus` field "
+                "with `@source computed(status) identity`"
+            )
 
     # RFC 0002 R21 central naming map + collision check. Every model must map
     # to exactly one canonical live-handle type and one explicit secondary
@@ -1325,7 +1540,7 @@ def load_model(model_dir: Path | str) -> ReadModel:
         generated_type_names += [canonical, record, record + "Fields", "Fake" + record + "Host"]
     generated_type_names += newtype_names + enum_names
     generated_type_names += sorted(SUPPORT_TYPE_NAMES | {
-        "IReadModelProvider", "ReadModelRuntime", "FakeReadModelProvider",
+        "IReadModelPort", "ReadModelRuntime", "FakeReadModelPort",
     })
     duplicates = sorted({name for name in generated_type_names if generated_type_names.count(name) > 1})
     if duplicates:
@@ -1367,6 +1582,11 @@ def build_schema(full: ReadModel) -> dict:
                 "type": f.type,
                 "csharp_type": f.csharp_type,
                 "doc": f.doc,
+                "source": f.source.canonical,
+                "source_kind": f.source.kind,
+                "source_arg": f.source.arg,
+                "source_id": f.source.custom_id,
+                "conversion": f.source.conversion,
             }
             model_fields.append(item)
             fields_flat.append({"model": m.name, "domain": m.domain, **item})
@@ -1627,7 +1847,7 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
         "/// <remarks>",
         "/// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>",
         f"/// <para>Use <see cref=\"ReadState\"/> or <see cref=\"ToRecord\"/> for an explicit point-in-time <see cref=\"{record}\"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>",
-        "/// <para>Engine provider wiring is a Phase 2 task. Until a provider is bound to the internal runtime, live reads return a record whose status is <see cref=\"ReadStatus.HostUnavailable\"/>.</para>",
+        "/// <para>Reads go through the internal generic <c>IReadModelPort</c> / generated source-routed fillers (RFC 0002 R25); there are no per-field provider methods. Until an engine adapter port is bound to the internal runtime, live reads return a record whose status is <see cref=\"ReadStatus.HostUnavailable\"/>.</para>",
         "/// </remarks>",
         f"public readonly struct {canonical} : IEquatable<{canonical}>",
         "{",
@@ -1703,40 +1923,197 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
 
 
 def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
-    """Emits the internal provider boundary, runtime registry and unavailable-record factories."""
+    """Emits the internal generic read port, runtime registry, fake port and unavailable factories.
+
+    RFC 0002 R25/G11: there is no per-model/per-field provider interface. The
+    port exposes only closed generic source families; generated fillers (in
+    ReadModelFillers.g.cs) route each field descriptor through the generic
+    ReadModelPortRouter and decode the typed ValueSlot.
+    """
+    type_fields = [("passengers", "Passengers"), ("size_limit", "SizeLimit"), ("cost", "Cost"),
+                   ("strength", "Strength"), ("speed", "Speed"), ("sight", "Sight"),
+                   ("tech_level", "TechLevel"), ("points", "Points"),
+                   ("insignificant", "Insignificant"), ("dont_score", "DontScore")]
+    art_fields = [("cameo", "Cameo"), ("alt_cameo", "AltCameo"), ("cameo_pcx", "CameoPcx"),
+                  ("alt_cameo_pcx", "AltCameoPcx"), ("cameo_picture", "CameoPicture"),
+                  ("alt_cameo_picture", "AltCameoPicture")]
+    constants = [("roster_slot_first", "RosterSlotFirst"), ("roster_slot_count", "RosterSlotCount")]
     lines = [
         _header("ReadModelProvider"), "#nullable enable", "", "using System;", "using Oreo.Extensions.Bindings;", "",
         "namespace Oreo.Extensions.Bindings.Generated;", "",
-        "/// <summary>Internal handwritten-provider boundary for canonical live handles. Engine/SDK wiring (Phase 2) implements this interface; generated public handles never expose it.</summary>",
-        "internal interface IReadModelProvider",
+        "/// <summary>Internal typed payload kind carried by a <see cref=\"ValueSlot\"/> (generator/test scaffolding; not public SDK surface).</summary>",
+        "internal enum ReadSlotKind : byte",
+        "{",
+        "    /// <summary>No value is carried; inspect <see cref=\"ValueSlot.Status\"/>.</summary>",
+        "    Empty = 0,",
+        "    /// <summary>Signed 64-bit integer payload.</summary>",
+        "    I64 = 1,",
+        "    /// <summary>Unsigned 64-bit integer or handle payload.</summary>",
+        "    U64 = 2,",
+        "    /// <summary>IEEE-754 binary64 payload.</summary>",
+        "    F64 = 3,",
+        "    /// <summary>Boolean payload.</summary>",
+        "    Bool = 4,",
+        "}",
+        "",
+        "/// <summary>Internal status plus typed value carrier returned by generic read-port operations (not public SDK surface). A value is meaningful only when Status is Present.</summary>",
+        "internal readonly struct ValueSlot",
+        "{",
+        "    private ValueSlot(ReadStatus status, ReadSlotKind kind, long i64, ulong u64, double f64, bool boolean)",
+        "    {",
+        "        Status = status;",
+        "        Kind = kind;",
+        "        I64 = i64;",
+        "        U64 = u64;",
+        "        F64 = f64;",
+        "        Bool = boolean;",
+        "    }",
+        "",
+        "    /// <summary>Outcome of the read/conversion.</summary>",
+        "    public ReadStatus Status { get; }",
+        "    /// <summary>Typed payload kind; Empty for failed slots.</summary>",
+        "    public ReadSlotKind Kind { get; }",
+        "    /// <summary>Signed 64-bit payload when Kind is I64.</summary>",
+        "    public long I64 { get; }",
+        "    /// <summary>Unsigned 64-bit/handle payload when Kind is U64.</summary>",
+        "    public ulong U64 { get; }",
+        "    /// <summary>Binary64 payload when Kind is F64.</summary>",
+        "    public double F64 { get; }",
+        "    /// <summary>Boolean payload when Kind is Bool.</summary>",
+        "    public bool Bool { get; }",
+        "",
+        "    /// <summary>Creates a present signed 64-bit slot.</summary>",
+        "    public static ValueSlot PresentI64(long value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.I64, value, 0UL, 0.0, false);",
+        "    /// <summary>Creates a present unsigned 64-bit slot.</summary>",
+        "    public static ValueSlot PresentU64(ulong value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.U64, 0L, value, 0.0, false);",
+        "    /// <summary>Creates a present binary64 slot.</summary>",
+        "    public static ValueSlot PresentF64(double value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.F64, 0L, 0UL, value, false);",
+        "    /// <summary>Creates a present boolean slot.</summary>",
+        "    public static ValueSlot PresentBool(bool value) => new ValueSlot(ReadStatus.Present, ReadSlotKind.Bool, 0L, 0UL, 0.0, value);",
+        "    /// <summary>Creates a failed slot carrying the given status and no value.</summary>",
+        "    public static ValueSlot FromStatus(ReadStatus status) => new ValueSlot(status, ReadSlotKind.Empty, 0L, 0UL, 0.0, false);",
+        "}",
+        "",
+        "/// <summary>Internal stable identity/coordinates of one read target (not public SDK surface).</summary>",
+        "internal readonly struct ReadTarget",
+        "{",
+        "    /// <summary>Creates a target; unused identity components stay zero.</summary>",
+        "    public ReadTarget(ulong subject = 0, ulong typeNameHash = 0, ulong houseId = 0, ushort cellX = 0, ushort cellY = 0, ulong sectionNameHash = 0)",
+        "    {",
+        "        Subject = subject;",
+        "        TypeNameHash = typeNameHash;",
+        "        HouseId = houseId;",
+        "        CellX = cellX;",
+        "        CellY = cellY;",
+        "        SectionNameHash = sectionNameHash;",
+        "    }",
+        "",
+        "    /// <summary>Object/Techno/projectile/anim/superweapon subject handle.</summary>",
+        "    public ulong Subject { get; }",
+        "    /// <summary>Resolved type name hash.</summary>",
+        "    public ulong TypeNameHash { get; }",
+        "    /// <summary>House handle.</summary>",
+        "    public ulong HouseId { get; }",
+        "    /// <summary>Map cell X coordinate.</summary>",
+        "    public ushort CellX { get; }",
+        "    /// <summary>Map cell Y coordinate.</summary>",
+        "    public ushort CellY { get; }",
+        "    /// <summary>Merged config section name hash.</summary>",
+        "    public ulong SectionNameHash { get; }",
+        "}",
+        "",
+        "/// <summary>Closed generic resolved-object-type fields readable by the generic port (not per-model methods).</summary>",
+        "internal enum ReadTypeField",
         "{",
     ]
-    for model in full.models:
-        canonical = canonical_type_name(model.name)
-        record = record_type_name(model.name)
-        lines += [
-            f"    /// <summary>Reads the current authoritative values for one {_xml(canonical)} as a point-in-time {_xml(record)}.</summary>",
-            f"    {record} Read{canonical}({_handle_params(model)});",
-            "",
-        ]
+    for index, (_, cs_name) in enumerate(type_fields):
+        lines.append(f"    /// <summary>Generic type field '{type_fields[index][0]}'.</summary>")
+        lines.append(f"    {cs_name} = {index},")
     lines += [
         "}",
         "",
-        "/// <summary>Internal provider registry used by generated canonical live handles. Engine/SDK wiring is Phase 2; until a provider is bound, reads return a HostUnavailable record.</summary>",
+        "/// <summary>Closed generic ART cameo-family presence fields readable by the generic port.</summary>",
+        "internal enum ReadArtField",
+        "{",
+    ]
+    for index, (snake, cs_name) in enumerate(art_fields):
+        lines.append(f"    /// <summary>Generic ART field '{snake}'.</summary>")
+        lines.append(f"    {cs_name} = {index},")
+    lines += [
+        "}",
+        "",
+        "/// <summary>Closed generic adapter/engine constants readable by the generic port.</summary>",
+        "internal enum ReadConstantName",
+        "{",
+    ]
+    for index, (snake, cs_name) in enumerate(constants):
+        lines.append(f"    /// <summary>Generic constant '{snake}'.</summary>")
+        lines.append(f"    {cs_name} = {index},")
+    lines += [
+        "}",
+        "",
+        "/// <summary>Internal generic read port for engine adapter wiring (RFC 0002 R25/G11). Generated fillers route closed source descriptors through this port; there are no per-model or per-field provider methods. Engine/SDK host wiring is a separate integration step; until a port is bound, live reads return HostUnavailable.</summary>",
+        "internal interface IReadModelPort",
+        "{",
+        "    /// <summary>Reads a generic Reader Host numeric property.</summary>",
+        "    ValueSlot ReadReaderProperty(ReadTarget target, int propertyId);",
+        "    /// <summary>Reads a generic resolved object-type field.</summary>",
+        "    ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field);",
+        "    /// <summary>Reads a generic resolved ART cameo-family presence flag.</summary>",
+        "    ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field);",
+        "    /// <summary>Reads a house's authoritative credits balance.</summary>",
+        "    ValueSlot ReadHouseCredits(ReadTarget target);",
+        "    /// <summary>Reads a well-known adapter/engine constant.</summary>",
+        "    ValueSlot ReadConstant(ReadTarget target, ReadConstantName name);",
+        "    /// <summary>Reads a registered custom source family value.</summary>",
+        "    ValueSlot ReadCustom(ReadTarget target, uint customId, string arg);",
+        "}",
+        "",
+        "/// <summary>Internal in-memory generic port for contract tests only (not public SDK surface). Each delegate is optional; unset families report HostUnavailable.</summary>",
+        "internal sealed class FakeReadModelPort : IReadModelPort",
+        "{",
+        "    /// <summary>Optional handler for generic Reader property reads.</summary>",
+        "    public Func<ReadTarget, int, ValueSlot>? OnReaderProperty { get; set; }",
+        "    /// <summary>Optional handler for generic object-type field reads.</summary>",
+        "    public Func<ReadTarget, ReadTypeField, ValueSlot>? OnTypeField { get; set; }",
+        "    /// <summary>Optional handler for generic ART presence reads.</summary>",
+        "    public Func<ReadTarget, ReadArtField, ValueSlot>? OnArtPresence { get; set; }",
+        "    /// <summary>Optional handler for house credits reads.</summary>",
+        "    public Func<ReadTarget, ValueSlot>? OnHouseCredits { get; set; }",
+        "    /// <summary>Optional handler for constant reads.</summary>",
+        "    public Func<ReadTarget, ReadConstantName, ValueSlot>? OnConstant { get; set; }",
+        "    /// <summary>Optional handler for registered custom source reads.</summary>",
+        "    public Func<ReadTarget, uint, string, ValueSlot>? OnCustom { get; set; }",
+        "",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadReaderProperty(ReadTarget target, int propertyId) => OnReaderProperty is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnReaderProperty(target, propertyId);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field) => OnTypeField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnTypeField(target, field);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field) => OnArtPresence is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnArtPresence(target, field);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadHouseCredits(ReadTarget target) => OnHouseCredits is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnHouseCredits(target);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadConstant(ReadTarget target, ReadConstantName name) => OnConstant is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnConstant(target, name);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) => OnCustom is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnCustom(target, customId, arg);",
+        "}",
+        "",
+        "/// <summary>Internal port registry and unavailable-record factories used by generated canonical live handles (not public SDK surface).</summary>",
         "internal static class ReadModelRuntime",
         "{",
-        "    private static IReadModelProvider? _provider;",
+        "    private static IReadModelPort? _port;",
         "",
-        "    /// <summary>Bound provider, or null when no engine wiring is installed.</summary>",
-        "    internal static IReadModelProvider? Provider { get => _provider; set => _provider = value; }",
+        "    /// <summary>Bound generic engine read port, or null when no adapter is installed.</summary>",
+        "    internal static IReadModelPort? Port { get => _port; set => _port = value; }",
         "",
     ]
     for model in full.models:
         canonical = canonical_type_name(model.name)
         record = record_type_name(model.name)
         lines += [
-            f"    /// <summary>Reads the current {_xml(canonical)} record from the bound provider, or a HostUnavailable record when none is bound.</summary>",
-            f"    internal static {record} Read{canonical}({_handle_params(model)}) => _provider is null ? Unavailable{canonical}({_handle_args(model)}) : _provider.Read{canonical}({_handle_args(model)});",
+            f"    /// <summary>Reads the current {_xml(canonical)} record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>",
+            f"    internal static {record} Read{canonical}({_handle_params(model)}) => _port is null ? Unavailable{canonical}({_handle_args(model)}) : ReadModelFillers.Fill{canonical}(_port, {_read_target_expr(model)});",
             "",
         ]
     for model in full.models:
@@ -1760,12 +2137,408 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
     return _finish(lines)
 
 
+def _read_target_expr(model: Model) -> str:
+    """C# ReadTarget constructor call built from the model's live-handle arguments."""
+    args: list[str] = []
+    mapping = {
+        "subject": "subject: {name}.Value",
+        "type_name_hash": "typeNameHash: {name}",
+        "house_id": "houseId: {name}.Value",
+        "cell_x": "cellX: {name}",
+        "cell_y": "cellY: {name}",
+        "section_name_hash": "sectionNameHash: {name}",
+    }
+    for field in _handle_fields(model):
+        args.append("new ReadTarget(" + mapping[field.name].format(name=field.param_name) + ")")
+    if len(args) == 1:
+        return args[0]
+    # Multi-handle models (MapCell) build one target with all coordinates.
+    parts = []
+    for field in _handle_fields(model):
+        parts.append(mapping[field.name].format(name=field.param_name))
+    return "new ReadTarget(" + ", ".join(parts) + ")"
+
+
 def _descriptor_line(model: Model, field: Field) -> str:
     return (
         f"        new FieldDescriptor({_cs_string(model.name)}, {_cs_string(model.domain)}, "
         f"{_cs_string(field.cs_name)}, {field.id}, {_cs_string(field.type)}, "
-        f"{_cs_string(field.csharp_type)}, {_cs_string(field.doc)}),"
+        f"{_cs_string(field.csharp_type)}, {_cs_string(field.source.canonical)}, "
+        f"{_cs_string(field.source.kind)}, {_cs_string(field.source.arg)}, "
+        f"{_cs_string(field.source.conversion)}, {field.source.custom_id}u, {_cs_string(field.doc)}),"
     )
+
+
+def _cs_read_call(field: Field, full: ReadModel, model: Model) -> str:
+    """C# expression decoding one typed field through the generic router."""
+    router = f"ReadModelPortRouter.Read(port, target, ReadModelDescriptors.{model.name}FieldDescriptors[{field.id}])"
+    primitive_readers = {
+        "u8": "ReadU8", "u16": "ReadU16", "u32": "ReadU32", "u64": "ReadU64",
+        "i8": "ReadI8", "i16": "ReadI16", "i32": "ReadI32", "i64": "ReadI64",
+        "f32": "ReadF32", "f64": "ReadF64", "bool": "ReadBool",
+    }
+    if field.type in primitive_readers:
+        return f"ReadSlotReader.{primitive_readers[field.type]}({router})"
+    newtypes = {nt.name: nt for nt in full.newtypes}
+    if field.type in newtypes:
+        underlying = primitive_readers[newtypes[field.type].rust_type]
+        return f"new {field.type}(ReadSlotReader.{underlying}({router}))"
+    raise GeneratorError(f"generated C# filler cannot decode field type '{field.type}' on {model.name}.{field.name}")
+
+
+def _cs_fallback_expr(field: Field, handle_names: set[str]) -> str:
+    """C# expression for a field in a failed-slot fallback record."""
+    if field.type == "ReadStatus":
+        return "failure.Status"
+    if field.name not in handle_names:
+        return "default"
+    target_prop = {
+        "subject": "Subject", "type_name_hash": "TypeNameHash", "house_id": "HouseId",
+        "cell_x": "CellX", "cell_y": "CellY", "section_name_hash": "SectionNameHash",
+    }[field.source.arg]
+    if field.type in PRIMITIVES:
+        return f"target.{target_prop}"
+    return f"new {field.type}(target.{target_prop})"
+
+
+def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
+    """Emits the generic C# port router, typed decoding helpers and per-model fillers."""
+    lines = [
+        _header("ReadModelFillers"), "#nullable enable", "", "using System;", "using System.Globalization;",
+        "using Oreo.Extensions.Bindings;", "", "namespace Oreo.Extensions.Bindings.Generated;", "",
+        "/// <summary>Internal exception carrying the failed read status to a generated filler's fallback path.</summary>",
+        "internal sealed class ReadSlotException : Exception",
+        "{",
+        "    /// <summary>Failed status reported by the generic read port or conversion.</summary>",
+        "    public ReadStatus Status { get; }",
+        "",
+        "    /// <summary>Creates the exception for one failed status.</summary>",
+        "    public ReadSlotException(ReadStatus status) : base(\"Read slot failed: \" + status.ToString() + \".\")",
+        "    {",
+        "        Status = status;",
+        "    }",
+        "}",
+        "",
+        "/// <summary>Internal typed decoding helpers for router-produced semantic slots (not public SDK surface).</summary>",
+        "internal static class ReadSlotReader",
+        "{",
+        "    /// <summary>Throws when the slot is not Present.</summary>",
+        "    public static void RequirePresent(ValueSlot slot)",
+        "    {",
+        "        if (slot.Status != ReadStatus.Present)",
+        "        {",
+        "            throw new ReadSlotException(slot.Status);",
+        "        }",
+        "    }",
+        "",
+        "    /// <summary>Reads a non-negative integer/handle payload.</summary>",
+        "    public static ulong ReadU64(ValueSlot slot)",
+        "    {",
+        "        RequirePresent(slot);",
+        "        if (slot.Kind == ReadSlotKind.U64)",
+        "        {",
+        "            return slot.U64;",
+        "        }",
+        "        if (slot.Kind == ReadSlotKind.I64 && slot.I64 >= 0)",
+        "        {",
+        "            return (ulong)slot.I64;",
+        "        }",
+        "        throw new ReadSlotException(ReadStatus.InvalidArgument);",
+        "    }",
+        "",
+        "    /// <summary>Reads a signed 64-bit integer payload.</summary>",
+        "    public static long ReadI64(ValueSlot slot)",
+        "    {",
+        "        RequirePresent(slot);",
+        "        if (slot.Kind == ReadSlotKind.I64)",
+        "        {",
+        "            return slot.I64;",
+        "        }",
+        "        if (slot.Kind == ReadSlotKind.U64 && slot.U64 <= (ulong)long.MaxValue)",
+        "        {",
+        "            return (long)slot.U64;",
+        "        }",
+        "        throw new ReadSlotException(ReadStatus.InvalidArgument);",
+        "    }",
+        "",
+        "    /// <summary>Reads a byte payload, reporting Overflow when out of range.</summary>",
+        "    public static byte ReadU8(ValueSlot slot)",
+        "    {",
+        "        var value = ReadU64(slot);",
+        "        if (value > byte.MaxValue) { throw new ReadSlotException(ReadStatus.Overflow); }",
+        "        return (byte)value;",
+        "    }",
+        "",
+        "    /// <summary>Reads a ushort payload, reporting Overflow when out of range.</summary>",
+        "    public static ushort ReadU16(ValueSlot slot)",
+        "    {",
+        "        var value = ReadU64(slot);",
+        "        if (value > ushort.MaxValue) { throw new ReadSlotException(ReadStatus.Overflow); }",
+        "        return (ushort)value;",
+        "    }",
+        "",
+        "    /// <summary>Reads a uint payload, reporting Overflow when out of range.</summary>",
+        "    public static uint ReadU32(ValueSlot slot)",
+        "    {",
+        "        var value = ReadU64(slot);",
+        "        if (value > uint.MaxValue) { throw new ReadSlotException(ReadStatus.Overflow); }",
+        "        return (uint)value;",
+        "    }",
+        "",
+        "    /// <summary>Reads an sbyte payload, reporting Overflow when out of range.</summary>",
+        "    public static sbyte ReadI8(ValueSlot slot)",
+        "    {",
+        "        var value = ReadI64(slot);",
+        "        if (value < sbyte.MinValue || value > sbyte.MaxValue) { throw new ReadSlotException(ReadStatus.Overflow); }",
+        "        return (sbyte)value;",
+        "    }",
+        "",
+        "    /// <summary>Reads a short payload, reporting Overflow when out of range.</summary>",
+        "    public static short ReadI16(ValueSlot slot)",
+        "    {",
+        "        var value = ReadI64(slot);",
+        "        if (value < short.MinValue || value > short.MaxValue) { throw new ReadSlotException(ReadStatus.Overflow); }",
+        "        return (short)value;",
+        "    }",
+        "",
+        "    /// <summary>Reads an int payload, reporting Overflow when out of range.</summary>",
+        "    public static int ReadI32(ValueSlot slot)",
+        "    {",
+        "        var value = ReadI64(slot);",
+        "        if (value < int.MinValue || value > int.MaxValue) { throw new ReadSlotException(ReadStatus.Overflow); }",
+        "        return (int)value;",
+        "    }",
+        "",
+        "    /// <summary>Reads a binary64 payload.</summary>",
+        "    public static double ReadF64(ValueSlot slot)",
+        "    {",
+        "        RequirePresent(slot);",
+        "        if (slot.Kind == ReadSlotKind.F64) { return slot.F64; }",
+        "        throw new ReadSlotException(ReadStatus.InvalidArgument);",
+        "    }",
+        "",
+        "    /// <summary>Reads a binary32 payload.</summary>",
+        "    public static float ReadF32(ValueSlot slot) => (float)ReadF64(slot);",
+        "",
+        "    /// <summary>Reads a boolean payload.</summary>",
+        "    public static bool ReadBool(ValueSlot slot)",
+        "    {",
+        "        RequirePresent(slot);",
+        "        if (slot.Kind == ReadSlotKind.Bool) { return slot.Bool; }",
+        "        throw new ReadSlotException(ReadStatus.InvalidArgument);",
+        "    }",
+        "}",
+        "",
+        "/// <summary>Internal generic source router shared by generated fillers. It maps a closed FieldDescriptor source family to the generic port and applies its conversion/narrowing rules; it contains no per-model provider logic.</summary>",
+        "internal static class ReadModelPortRouter",
+        "{",
+        "    /// <summary>Routes one field descriptor through the bound generic port and applies its conversion.</summary>",
+        "    public static ValueSlot Read(IReadModelPort port, ReadTarget target, FieldDescriptor field)",
+        "    {",
+        "        ValueSlot raw;",
+        "        switch (field.SourceKind)",
+        "        {",
+        "            case \"target\":",
+        "                raw = ReadTargetField(target, field.SourceArg);",
+        "                break;",
+        "            case \"reader\":",
+        "                raw = port.ReadReaderProperty(target, int.Parse(field.SourceArg, NumberStyles.Integer, CultureInfo.InvariantCulture));",
+        "                break;",
+        "            case \"type_field\":",
+        "                raw = port.ReadTypeField(target, ParseTypeField(field.SourceArg));",
+        "                break;",
+        "            case \"art_presence\":",
+        "                raw = port.ReadArtPresence(target, ParseArtField(field.SourceArg));",
+        "                break;",
+        "            case \"house_credits\":",
+        "                raw = port.ReadHouseCredits(target);",
+        "                break;",
+        "            case \"constant\":",
+        "                raw = port.ReadConstant(target, ParseConstantName(field.SourceArg));",
+        "                break;",
+        "            case \"custom\":",
+        "                raw = port.ReadCustom(target, field.SourceId, field.SourceArg);",
+        "                break;",
+        "            case \"deferred\":",
+        "                return ValueSlot.FromStatus(ReadStatus.Unsupported);",
+        "            case \"computed\":",
+        "                return ValueSlot.FromStatus(ReadStatus.Unsupported);",
+        "            default:",
+        "                return ValueSlot.FromStatus(ReadStatus.Unsupported);",
+        "        }",
+        "        return ApplyConversion(raw, field.Conversion);",
+        "    }",
+        "",
+        "    private static ValueSlot ReadTargetField(ReadTarget target, string field)",
+        "    {",
+        "        switch (field)",
+        "        {",
+        "            case \"subject\": return ValueSlot.PresentU64(target.Subject);",
+        "            case \"type_name_hash\": return ValueSlot.PresentU64(target.TypeNameHash);",
+        "            case \"house_id\": return ValueSlot.PresentU64(target.HouseId);",
+        "            case \"cell_x\": return ValueSlot.PresentU64(target.CellX);",
+        "            case \"cell_y\": return ValueSlot.PresentU64(target.CellY);",
+        "            case \"section_name_hash\": return ValueSlot.PresentU64(target.SectionNameHash);",
+        "            default: return ValueSlot.FromStatus(ReadStatus.InvalidArgument);",
+        "        }",
+        "    }",
+        "",
+        "    private static ReadTypeField ParseTypeField(string arg) => arg switch",
+        "    {",
+        "        \"passengers\" => ReadTypeField.Passengers,",
+        "        \"size_limit\" => ReadTypeField.SizeLimit,",
+        "        \"cost\" => ReadTypeField.Cost,",
+        "        \"strength\" => ReadTypeField.Strength,",
+        "        \"speed\" => ReadTypeField.Speed,",
+        "        \"sight\" => ReadTypeField.Sight,",
+        "        \"tech_level\" => ReadTypeField.TechLevel,",
+        "        \"points\" => ReadTypeField.Points,",
+        "        \"insignificant\" => ReadTypeField.Insignificant,",
+        "        \"dont_score\" => ReadTypeField.DontScore,",
+        "        _ => throw new InvalidOperationException(\"Unknown generic type field: \" + arg + \".\"),",
+        "    };",
+        "",
+        "    private static ReadArtField ParseArtField(string arg) => arg switch",
+        "    {",
+        "        \"cameo\" => ReadArtField.Cameo,",
+        "        \"alt_cameo\" => ReadArtField.AltCameo,",
+        "        \"cameo_pcx\" => ReadArtField.CameoPcx,",
+        "        \"alt_cameo_pcx\" => ReadArtField.AltCameoPcx,",
+        "        \"cameo_picture\" => ReadArtField.CameoPicture,",
+        "        \"alt_cameo_picture\" => ReadArtField.AltCameoPicture,",
+        "        _ => throw new InvalidOperationException(\"Unknown generic ART field: \" + arg + \".\"),",
+        "    };",
+        "",
+        "    private static ReadConstantName ParseConstantName(string arg) => arg switch",
+        "    {",
+        "        \"roster_slot_first\" => ReadConstantName.RosterSlotFirst,",
+        "        \"roster_slot_count\" => ReadConstantName.RosterSlotCount,",
+        "        _ => throw new InvalidOperationException(\"Unknown generic constant: \" + arg + \".\"),",
+        "    };",
+        "",
+        "    private static ValueSlot ApplyConversion(ValueSlot raw, string conversion)",
+        "    {",
+        "        if (raw.Status != ReadStatus.Present)",
+        "        {",
+        "            return ValueSlot.FromStatus(raw.Status);",
+        "        }",
+        "        switch (conversion)",
+        "        {",
+        "            case \"identity\": return raw;",
+        "            case \"raw_i64\": return ToRawI64(raw);",
+        "            case \"raw_u64\": return ToRawU64(raw);",
+        "            case \"handle_u64\": return ToHandleU64(raw);",
+        "            case \"f64_bits\": return ToF64Bits(raw);",
+        "            case \"bool_nonzero\": return ToBoolNonzero(raw);",
+        "            case \"narrow_u8\": return NarrowUnsigned(raw, byte.MaxValue);",
+        "            case \"narrow_u16\": return NarrowUnsigned(raw, ushort.MaxValue);",
+        "            case \"narrow_u32\": return NarrowUnsigned(raw, uint.MaxValue);",
+        "            case \"narrow_i32\": return NarrowI32(raw);",
+        "            default: return ValueSlot.FromStatus(ReadStatus.Unsupported);",
+        "        }",
+        "    }",
+        "",
+        "    private static bool TryInteger(ValueSlot raw, out long signed, out ulong unsigned, out bool isSigned)",
+        "    {",
+        "        signed = raw.I64;",
+        "        unsigned = raw.U64;",
+        "        isSigned = raw.Kind == ReadSlotKind.I64;",
+        "        return raw.Kind == ReadSlotKind.I64 || raw.Kind == ReadSlotKind.U64;",
+        "    }",
+        "",
+        "    private static ValueSlot ToRawI64(ValueSlot raw)",
+        "    {",
+        "        if (!TryInteger(raw, out var signed, out var unsigned, out var isSigned)) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        if (isSigned) { return ValueSlot.PresentI64(signed); }",
+        "        if (unsigned > (ulong)long.MaxValue) { return ValueSlot.FromStatus(ReadStatus.Overflow); }",
+        "        return ValueSlot.PresentI64((long)unsigned);",
+        "    }",
+        "",
+        "    private static ValueSlot ToRawU64(ValueSlot raw)",
+        "    {",
+        "        if (!TryInteger(raw, out var signed, out var unsigned, out var isSigned)) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        return ValueSlot.PresentU64(isSigned ? unchecked((ulong)signed) : unsigned);",
+        "    }",
+        "",
+        "    private static ValueSlot ToHandleU64(ValueSlot raw)",
+        "    {",
+        "        if (!TryInteger(raw, out var signed, out var unsigned, out var isSigned)) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        if (isSigned && signed < 0) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        return ValueSlot.PresentU64(isSigned ? (ulong)signed : unsigned);",
+        "    }",
+        "",
+        "    private static ValueSlot ToF64Bits(ValueSlot raw)",
+        "    {",
+        "        if (!TryInteger(raw, out var signed, out var unsigned, out var isSigned)) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        return ValueSlot.PresentF64(BitConverter.Int64BitsToDouble(isSigned ? signed : unchecked((long)unsigned)));",
+        "    }",
+        "",
+        "    private static ValueSlot ToBoolNonzero(ValueSlot raw)",
+        "    {",
+        "        if (raw.Kind == ReadSlotKind.Bool) { return ValueSlot.PresentBool(raw.Bool); }",
+        "        if (raw.Kind == ReadSlotKind.I64) { return ValueSlot.PresentBool(raw.I64 != 0); }",
+        "        if (raw.Kind == ReadSlotKind.U64) { return ValueSlot.PresentBool(raw.U64 != 0UL); }",
+        "        return ValueSlot.FromStatus(ReadStatus.InvalidArgument);",
+        "    }",
+        "",
+        "    private static ValueSlot NarrowUnsigned(ValueSlot raw, ulong max)",
+        "    {",
+        "        if (!TryInteger(raw, out var signed, out var unsigned, out var isSigned)) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        if (isSigned)",
+        "        {",
+        "            if (signed < 0 || (ulong)signed > max) { return ValueSlot.FromStatus(ReadStatus.Overflow); }",
+        "            return ValueSlot.PresentU64((ulong)signed);",
+        "        }",
+        "        if (unsigned > max) { return ValueSlot.FromStatus(ReadStatus.Overflow); }",
+        "        return ValueSlot.PresentU64(unsigned);",
+        "    }",
+        "",
+        "    private static ValueSlot NarrowI32(ValueSlot raw)",
+        "    {",
+        "        if (!TryInteger(raw, out var signed, out var unsigned, out var isSigned)) { return ValueSlot.FromStatus(ReadStatus.InvalidArgument); }",
+        "        if (isSigned)",
+        "        {",
+        "            if (signed < int.MinValue || signed > int.MaxValue) { return ValueSlot.FromStatus(ReadStatus.Overflow); }",
+        "            return ValueSlot.PresentI64(signed);",
+        "        }",
+        "        if (unsigned > (ulong)int.MaxValue) { return ValueSlot.FromStatus(ReadStatus.Overflow); }",
+        "        return ValueSlot.PresentI64((long)unsigned);",
+        "    }",
+        "}",
+        "",
+        "/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist.</summary>",
+        "internal static class ReadModelFillers",
+        "{",
+    ]
+    for index, model in enumerate(full.models):
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        handles = handle_field_names(model)
+        handle_names = set(handles)
+        lines.append(f"    /// <summary>Fills a <see cref=\"{record}\"/> from the generic port/routed source descriptors; failed reads yield defaults with the failing status and preserved handle identities.</summary>")
+        lines.append(f"    internal static {record} Fill{canonical}(IReadModelPort port, ReadTarget target)")
+        lines.append("    {")
+        lines.append("        try")
+        lines.append("        {")
+        for field in model.fields:
+            if field.type == "ReadStatus":
+                continue
+            lines.append(f"            var {field.param_name} = {_cs_read_call(field, full, model)};")
+        ctor_try = []
+        for field in model.fields:
+            ctor_try.append("ReadStatus.Present" if field.type == "ReadStatus" else field.param_name)
+        lines.append(f"            return new {record}({', '.join(ctor_try)});")
+        lines.append("        }")
+        lines.append("        catch (ReadSlotException failure)")
+        lines.append("        {")
+        ctor_fail = [_cs_fallback_expr(field, handle_names) for field in model.fields]
+        lines.append(f"            return new {record}({', '.join(ctor_fail)});")
+        lines.append("        }")
+        lines.append("    }")
+        if index + 1 < len(full.models):
+            lines.append("")
+    lines += ["}", ""]
+    return _finish(lines)
 
 
 def emit_descriptors(full: ReadModel, schema: dict) -> str:
@@ -1787,8 +2560,13 @@ def emit_descriptors(full: ReadModel, schema: dict) -> str:
         '/// <param name="Id">Stable field id within the model.</param>',
         '/// <param name="Type">ReadModel type name (Rust primitive, value newtype or enum name).</param>',
         '/// <param name="CSharpType">Generated C# property type.</param>',
+        '/// <param name="Source">Canonical @source descriptor including conversion semantics.</param>',
+        '/// <param name="SourceKind">Closed source family (target/reader/type_field/art_presence/house_credits/constant/custom/deferred/computed).</param>',
+        '/// <param name="SourceArg">Closed source argument (property id, field name, constant or custom source name).</param>',
+        '/// <param name="Conversion">Conversion/narrowing semantics applied to the raw read slot.</param>',
+        '/// <param name="SourceId">Stable custom source id when SourceKind is custom; otherwise 0.</param>',
         '/// <param name="Doc">Semantic documentation of the field.</param>',
-        "internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Doc);",
+        "internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Source, string SourceKind, string SourceArg, string Conversion, uint SourceId, string Doc);",
         "",
         f"/// <summary>Internal generated descriptor tables for ReadModel {_xml(full.version)} (not public SDK surface).</summary>",
         "internal static class ReadModelDescriptors",
@@ -1964,35 +2742,9 @@ def emit_contract_stubs(full: ReadModel, schema: dict, operations: OperationMode
             "}",
             "",
         ]
-    lines += emit_fake_read_provider(full)
     if operations is not None and operation_schema is not None:
         lines += emit_operation_contract_sections(operations, operation_schema)
     return _finish(lines)
-
-
-def emit_fake_read_provider(full: ReadModel) -> list[str]:
-    """Internal fake provider for canonical live handles (test scaffolding only)."""
-    lines = [
-        "/// <summary>Internal generated fake ReadModel provider for canonical live handles. Bind via ReadModelRuntime.Provider; for contract tests only and never public SDK surface.</summary>",
-        "internal sealed class FakeReadModelProvider : IReadModelProvider",
-        "{",
-    ]
-    for model in full.models:
-        canonical = canonical_type_name(model.name)
-        record = record_type_name(model.name)
-        params = _handle_params(model)
-        args = _handle_args(model)
-        func_types = ", ".join(field.csharp_type for field in _handle_fields(model))
-        lines += [
-            f"    /// <summary>Optional response for <see cref=\"{canonical}\"/> live reads; when null a HostUnavailable record is returned.</summary>",
-            f"    public Func<{func_types}, {record}>? On{canonical} {{ get; set; }}",
-            "",
-            f"    /// <summary>Returns the configured {_xml(record)} for the handle, or a HostUnavailable record.</summary>",
-            f"    public {record} Read{canonical}({params}) => On{canonical} is null ? ReadModelRuntime.Unavailable{canonical}({args}) : On{canonical}({args});",
-            "",
-        ]
-    lines += ["}", ""]
-    return lines
 
 
 # ---------------------------------------------------------------------------
@@ -2747,6 +3499,8 @@ def emit_coverage(full: ReadModel, schema: dict) -> str:
         f"| Fields | {len(schema['fields'])} |",
         f"| Value newtypes | {len(full.newtypes)} |",
         f"| Enums | {len(full.enums)} ({sum(len(e.values) for e in full.enums)} values) |",
+        f"| Rust generated outputs | `{RUST_GENERATED_RELDIR}/` (`mod.rs`, `source_table.rs`, `snapshots.rs`) |",
+        "| Source mapping | one `@source` per field; closed families + explicit conversion semantics; route via generic `EngineReadPort`/`IReadModelPort` (R25/G11) |",
         f"| Generated C# project | `{BINDINGS_RELDIR}/Oreo.Extensions.Bindings.csproj` |",
         f"| Machine schema | `{SCHEMA_RELPATH}` |",
         "| Primary public read API | canonical live handles in `Oreo.Extensions.Bindings` (RFC 0002 R21/R22) |",
@@ -2774,12 +3528,13 @@ def emit_coverage(full: ReadModel, schema: dict) -> str:
             lines.append("")
             lines.append(_md(model.doc))
             lines.append("")
-            lines.append("| Field id | Field | Type | C# type | C# property | Documentation |")
-            lines.append("| ---: | --- | --- | --- | --- | --- |")
+            lines.append("| Field id | Field | Type | C# type | C# property | Source (canonical) | Source family | Conversion | Documentation |")
+            lines.append("| ---: | --- | --- | --- | --- | --- | --- | --- | --- |")
             for field in model.fields:
                 lines.append(
                     f"| {field.id} | `{field.name}` | `{field.type}` | `{field.csharp_type}` | "
-                    f"`{field.cs_name}` | {_md(field.doc)} |"
+                    f"`{field.cs_name}` | `{_md(field.source.canonical)}` | {field.source.kind} | "
+                    f"`{field.source.conversion}` | {_md(field.doc)} |"
                 )
             lines.append("")
     lines += [
@@ -2983,7 +3738,7 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "* **Canonical live handle** (`Techno`, `House`, `ObjectType`, `MapCell`, `Weapon`, `Projectile`, `Anim`, `SuperWeapon`, `ConfigSection`, `Transport`, `Art`): stores only the stable semantic handle. Every non-handle property performs a live read of the current authoritative value at the access point through the internal provider boundary; it is never cached and is not documented as constant.",
         "* **`ReadState()` / `ToRecord()`** on a live handle returns the explicit `<Canonical>Record` DTO: a point-in-time copy frozen at the read time that does **not** auto-update. Reading the same property later requires another live read or another `ReadState()` call.",
         "* **No public setters or raw pointers.** Generated canonical handles expose read-only properties only. C# writes go through generated operations/commands (`LocalDeferredAction`, `ReplicatedPlayerCommand`) or hook decision results; handwritten engine code owns the actual effect, queue/safe-point, replication and timing rules.",
-        "* **Phase 1 provider gap.** Engine/SDK provider wiring is Phase 2. The generated `IReadModelProvider` / `ReadModelRuntime` / `FakeReadModelProvider` boundary is `internal`; until a provider is bound, live reads return a record with `ReadStatus.HostUnavailable` and default values. Nothing here claims engine integration is complete.",
+        "* **Generic port, not per-field provider.** Generated live handles call generated fillers through the internal generic `IReadModelPort` (`ReadModelRuntime.Port`) and closed source descriptors; there is no `IReadModelProvider` with per-model methods. Until an engine adapter port is bound, live reads return a record with `ReadStatus.HostUnavailable` and default values. Nothing here claims real engine integration is complete.",
         "",
         "## Public vs internal generated surface",
         "",
@@ -2995,7 +3750,7 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "| Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records and callback delegates, operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` |",
         "| Field id tables | `internal` | `<Record>Fields` |",
         "| Descriptors and contract self-checks | `internal` | `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`, `ReadModelContract`, `OperationContract`, `OperationDescriptor`, `ParamDescriptor`, `HookDescriptor` |",
-        "| Provider boundary and fake hosts | `internal` (test-only scaffolding) | `IReadModelProvider`, `ReadModelRuntime`, `FakeReadModelProvider`, `Fake<Record>Host`, `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost` |",
+        "| Generic read port, router, fillers and fake hosts | `internal` (test-only scaffolding) | `IReadModelPort`, `ReadModelRuntime`, `ReadModelFillers`, `ReadModelPortRouter`, `ReadSlotReader`, `ValueSlot`, `ReadTarget`, `FakeReadModelPort`, `Fake<Record>Host`, `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost` |",
         "| Operation/hook ids, param tables, descriptors, guards | `internal` | `LocalActionIds`, `LocalActionDescriptors`, `ReplicatedCommandIds`, `ReplicatedCommandDescriptors`, `ReadQueryIds`, `ReadQueryDescriptors`, `HookIds`, `HookDescriptors`, `*OpParams`, `OperationGuards` |",
         "",
         "## Collision and naming rules",
@@ -3006,9 +3761,259 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "* Rust model names (`TechnoSnapshot`, ...) remain in the machine schema and internal descriptor tables for traceability, never as mod-facing C# types.",
         "* **Bootstrap overlap (temporary):** the frozen preview.2 handwritten SDK still declares `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, etc. Generated canonical types are `Oreo.Extensions.Bindings.Techno`, `Oreo.Extensions.Bindings.House`, etc. Phase 2 migrates/removes the handwritten bootstrap surface and forwards the SDK to these generated types; until then, mod code should import only the namespace it intends to use. This overlap is tracked in the migration matrix and is not a second generated type.",
         "",
-        "## Phase 2 wiring note",
+        "## Generic source-routed adapter (R25/G11)",
         "",
-        "Engine providers implement the internal `IReadModelProvider` (one `Read<Canonical>` method per domain) and bind it through `ReadModelRuntime`. Generated canonical handles, their live properties, `ReadState()`/`ToRecord()` and the `*Record` DTOs are already in place; the handwritten engine adapter and SDK forwarding are intentionally not part of Phase 1 and no engine binary or real client is touched by this generator.",
+        "Every field declares one closed `@source` mapping (`target`, `reader`, `type_field`, `art_presence`, `house_credits`, `constant`, `custom`, `deferred`, `computed`) with explicit conversion semantics. Generated Rust fillers (`extensions/readmodel/src/generated/`) route fields through the handwritten lightweight `Adapter` and generic `EngineReadPort`; generated C# fillers route through the internal generic `IReadModelPort`. There are no per-field or per-model handwritten provider methods. Fields with no exported generic read path are explicitly `deferred` and yield `Unsupported`, never a silent zero. Only genuine adapter-derivable gaps register a small custom source function in the adapter registry. Engine host/port binding and SDK forwarding remain separate integration work; no engine binary or real client is touched by this generator.",
+        "",
+    ]
+    return _finish(lines)
+
+
+def _snake_from_pascal(name: str) -> str:
+    step1 = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", name)
+    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", step1).lower()
+
+
+def _rust_model_stem(model: Model) -> str:
+    return _snake_from_pascal(canonical_type_name(model.name))
+
+
+def _rust_source_table_name(model: Model) -> str:
+    return _rust_model_stem(model).upper() + "_FIELD_SOURCES"
+
+
+def _rust_conv(conversion: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in conversion.split("_"))
+
+
+def _rust_source_expr(source: FieldSource) -> str:
+    conv = _rust_conv(source.conversion)
+    if source.kind == "target":
+        return f'SourceSpec::target("{source.arg}")'
+    if source.kind == "reader":
+        return f"SourceSpec::reader({source.arg}, Conversion::{conv})"
+    if source.kind == "type_field":
+        variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
+        return f"SourceSpec::type_field(TypeField::{variant}, Conversion::{conv})"
+    if source.kind == "art_presence":
+        variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
+        return f"SourceSpec::art_presence(ArtField::{variant}, Conversion::{conv})"
+    if source.kind == "house_credits":
+        return "SourceSpec::house_credits()"
+    if source.kind == "constant":
+        variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
+        return f"SourceSpec::constant(ConstantName::{variant}, Conversion::{conv})"
+    if source.kind == "custom":
+        return f'SourceSpec::custom({source.custom_id}, "{source.arg}", Conversion::{conv})'
+    if source.kind == "deferred":
+        return f'SourceSpec::deferred("{source.arg}", Conversion::{conv})'
+    if source.kind == "computed":
+        return f'SourceSpec::computed("{source.arg}")'
+    raise GeneratorError(f"cannot emit Rust source descriptor for kind '{source.kind}'")
+
+
+def emit_rust_source_table(full: ReadModel, schema: dict) -> str:
+    """Emits generated Rust field source descriptors for every model."""
+    lines = [
+        _header("generated/source_table"),
+        "//! Generated source metadata tables for the ReadModel snapshot fillers (RFC 0002 R25/G11).",
+        "//! Every declared model field appears in stable field-id order with its closed",
+        "//! source family, argument and conversion semantics.",
+        "",
+        "use crate::provider::{",
+        "    ArtField, ConstantName, Conversion, FieldSource, ModelSource, SourceSpec, TypeField,",
+        "};",
+        "",
+    ]
+    for model in full.models:
+        table = _rust_source_table_name(model)
+        lines += [
+            f"/// Source descriptors for every field of `{model.name}` in stable field-id order.",
+            f"pub static {table}: &[FieldSource] = &[",
+        ]
+        for field in model.fields:
+            lines.append(
+                f'    FieldSource::new("{model.name}", "{field.name}", {field.id}, {_rust_source_expr(field.source)}),'
+            )
+        lines += ["];", ""]
+    lines += [
+        "/// Every declared ReadModel model and its field source descriptors, in declaration order.",
+        "pub static MODEL_SOURCES: &[ModelSource] = &[",
+    ]
+    for model in full.models:
+        lines.append(f'    ModelSource {{ model: "{model.name}", fields: {_rust_source_table_name(model)} }},')
+    lines += ["];", ""]
+    return _finish(lines)
+
+
+def _rust_read_expr(field: Field, full: ReadModel, model: Model) -> str:
+    router = f"adapter.read_slot(&target, &{_rust_source_table_name(model)}[{field.id}].source)"
+    readers = {
+        "u8": "to_u8", "u16": "to_u16", "u32": "to_u32", "u64": "to_u64",
+        "i8": "to_i8", "i16": "to_i16", "i32": "to_i32", "i64": "to_i64",
+        "f64": "to_f64", "bool": "to_bool",
+    }
+    if field.type in readers:
+        return f"{router}.{readers[field.type]}()?"
+    newtypes = {nt.name: nt for nt in full.newtypes}
+    if field.type in newtypes:
+        underlying = newtypes[field.type].rust_type
+        if underlying not in readers:
+            raise GeneratorError(f"generated Rust filler cannot decode newtype underlying '{underlying}' ({field.type})")
+        return f"{field.type}({router}.{readers[underlying]}()?)"
+    raise GeneratorError(f"generated Rust filler cannot decode field type '{field.type}' on {model.name}.{field.name}")
+
+
+def _rust_default_expr(field: Field, full: ReadModel) -> str:
+    if field.type == "bool":
+        return "false"
+    if field.type in ("f32", "f64"):
+        return "0.0"
+    newtypes = {nt.name: nt for nt in full.newtypes}
+    if field.type in newtypes:
+        return f"{field.type}(0)"
+    return "0"
+
+
+def _rust_target_ctor(model: Model) -> str:
+    handles = _handle_fields(model)
+    names = [field.name for field in handles]
+    if set(names) == {"cell_x", "cell_y"}:
+        return "ReadTarget::cell(cell_x, cell_y)"
+    if len(handles) != 1:
+        raise GeneratorError(f"generated Rust collect cannot build target for {model.name} handles {names}")
+    handle = handles[0]
+    if handle.name == "subject":
+        return "ReadTarget::subject(subject.0)"
+    if handle.name == "type_name_hash":
+        return f"ReadTarget::type_hash({handle.name})"
+    if handle.name == "house_id":
+        return "ReadTarget::house(house_id.0)"
+    if handle.name == "section_name_hash":
+        return f"ReadTarget::section({handle.name})"
+    raise GeneratorError(f"generated Rust collect cannot build target for {model.name}.{handle.name}")
+
+
+def _rust_fallback_expr(field: Field, full: ReadModel, handle_names: set[str]) -> str:
+    if field.type == "ReadStatus":
+        return "status"
+    if field.name not in handle_names:
+        return _rust_default_expr(field, full)
+    newtypes = {nt.name: nt for nt in full.newtypes}
+    if field.name == "type_name_hash":
+        return "target.type_name_hash" if field.type not in newtypes else f"{field.type}(target.type_name_hash)"
+    if field.name == "section_name_hash":
+        return "target.section_name_hash" if field.type not in newtypes else f"{field.type}(target.section_name_hash)"
+    if field.name == "cell_x":
+        return "target.cell_x"
+    if field.name == "cell_y":
+        return "target.cell_y"
+    if field.name == "subject":
+        return f"{field.type}(target.subject)"
+    if field.name == "house_id":
+        return f"{field.type}(target.house_id)"
+    raise GeneratorError(f"generated Rust fallback cannot map target arg '{field.source.arg}' for {field.name}")
+
+
+def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
+    """Emits generated Rust snapshot fillers and batch collectors using the generic adapter."""
+    used_newtypes = sorted({
+        field.type for model in full.models for field in model.fields
+        if field.type not in PRIMITIVES and field.type != "ReadStatus"
+    })
+    imports = used_newtypes + [model.name for model in full.models] + ["ReadStatus"]
+    lines = [
+        _header("generated/snapshots"),
+        "//! Generated snapshot fillers and batch collectors over the generic source-routed adapter (RFC 0002 R25/G11).",
+        "//! Fillers contain no engine access and no handwritten provider logic: each field is",
+        "//! routed through `Adapter::read_slot` using its generated `FieldSource` descriptor.",
+        "",
+        "use crate::generated::source_table::{",
+    ]
+    for model in full.models:
+        lines.append(f"    {_rust_source_table_name(model)},")
+    lines += [
+        "};",
+        "use crate::provider::{Adapter, ReadTarget};",
+        f"use crate::{{{', '.join(imports)}}};",
+        "",
+    ]
+    for model_index, model in enumerate(full.models):
+        record = model.name
+        stem = _rust_model_stem(model)
+        handles = _handle_fields(model)
+        handle_names = {field.name for field in handles}
+        lines += [
+            f"/// Fills one `{record}` from the generic source router; on the first failed field the snapshot",
+            f"/// keeps its handle identity, defaults other fields and reports that failure status.",
+            f"pub fn fill_{stem}(adapter: &Adapter<'_>, target: ReadTarget) -> {record} {{",
+            f"    match decode_{stem}(adapter, target) {{",
+            "        Ok(snapshot) => snapshot,",
+            f"        Err(status) => fallback_{stem}(target, status),",
+            "    }",
+            "}",
+            "",
+            f"fn decode_{stem}(adapter: &Adapter<'_>, target: ReadTarget) -> Result<{record}, ReadStatus> {{",
+        ]
+        for field in model.fields:
+            if field.type == "ReadStatus":
+                continue
+            lines.append(f"    let {field.name} = {_rust_read_expr(field, full, model)};")
+        lines.append(f"    Ok({record} {{")
+        for field in model.fields:
+            if field.type == "ReadStatus":
+                lines.append("        status: ReadStatus::Present,")
+            else:
+                lines.append(f"        {field.name},")
+        lines += ["    })", "}", ""]
+        lines += [
+            f"fn fallback_{stem}(target: ReadTarget, status: ReadStatus) -> {record} {{",
+            f"    {record} {{",
+        ]
+        for field in model.fields:
+            lines.append(f"        {field.name}: {_rust_fallback_expr(field, full, handle_names)},")
+        lines += ["    }", "}", ""]
+        handle_params = ", ".join(f"{field.name}: {field.type}" for field in handles)
+        lines += [
+            f"/// Collects one `{record}` for the given stable handle(s) in a single adapter call.",
+            f"pub fn collect_{stem}(adapter: &Adapter<'_>, {handle_params}) -> {record} {{",
+            f"    fill_{stem}(adapter, {_rust_target_ctor(model)})",
+            "}",
+            "",
+        ]
+        if len(handles) == 1:
+            handle = handles[0]
+            lines += [
+                f"/// Batch-collects `{record}` values for many handles through one generated batch call.",
+                f"pub fn collect_{stem}_batch(adapter: &Adapter<'_>, handles: &[{handle.type}]) -> Vec<{record}> {{",
+                f"    handles.iter().map(|{handle.name}| collect_{stem}(adapter, *{handle.name})).collect()",
+                "}",
+                "",
+            ]
+        else:
+            tuple_type = "(" + ", ".join(field.type for field in handles) + ")"
+            params = ", ".join(field.name for field in handles)
+            lines += [
+                f"/// Batch-collects `{record}` values for many handle tuples through one generated batch call.",
+                f"pub fn collect_{stem}_batch(adapter: &Adapter<'_>, handles: &[{tuple_type}]) -> Vec<{record}> {{",
+                f"    handles.iter().map(|&({params})| collect_{stem}(adapter, {params})).collect()",
+                "}",
+                "",
+            ]
+        if model_index + 1 < len(full.models):
+            lines.append("")
+    return _finish(lines)
+
+
+def emit_rust_generated_mod(full: ReadModel, schema: dict) -> str:
+    """Emits the generated Rust module wiring."""
+    lines = [
+        _header("generated/mod"),
+        "//! Generator-owned Rust source descriptors and snapshot fillers (RFC 0002 R25/G11).",
+        "//! Do not add handwritten code here; put adapter logic in `crate::provider`.",
+        "",
+        "pub mod snapshots;",
+        "pub mod source_table;",
         "",
     ]
     return _finish(lines)
@@ -3032,6 +4037,7 @@ def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str
     outputs[f"{GENERATED_RELDIR}/Ids.g.cs"] = emit_ids(full, schema)
     outputs[f"{GENERATED_RELDIR}/Status.g.cs"] = emit_status(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelProvider.g.cs"] = emit_readmodel_provider(full, schema)
+    outputs[f"{GENERATED_RELDIR}/ReadModelFillers.g.cs"] = emit_csharp_fillers(full, schema)
     outputs[f"{GENERATED_RELDIR}/ModelDescriptors.g.cs"] = emit_descriptors(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelContractStubs.g.cs"] = emit_contract_stubs(full, schema, operations, operation_schema)
     for model in full.models:
@@ -3043,6 +4049,9 @@ def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str
         file_name = meta["file"][0].upper() + meta["file"][1:] + ".g.cs"
         outputs[f"{GENERATED_RELDIR}/Operations/{file_name}"] = emit_operation_group(cls, group_ops, operations, operation_schema)
     outputs[f"{GENERATED_RELDIR}/Events/Hooks.g.cs"] = emit_hooks(operations, operation_schema)
+    outputs[f"{RUST_GENERATED_RELDIR}/mod.rs"] = emit_rust_generated_mod(full, schema)
+    outputs[f"{RUST_GENERATED_RELDIR}/source_table.rs"] = emit_rust_source_table(full, schema)
+    outputs[f"{RUST_GENERATED_RELDIR}/snapshots.rs"] = emit_rust_snapshots(full, schema)
     return outputs
 
 
@@ -3082,6 +4091,13 @@ def _extra_outputs(out_root: Path, expected: set[str]) -> list[str]:
                 rel = path.relative_to(out_root).as_posix()
                 if rel not in expected:
                     problems.append(f"extra generated schema file: {rel}")
+    rust_generated_dir = out_root / RUST_GENERATED_RELDIR
+    if rust_generated_dir.is_dir():
+        for path in sorted(rust_generated_dir.rglob("*")):
+            if path.is_file():
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    problems.append(f"extra generated Rust file: {rel}")
     return problems
 
 
@@ -3139,6 +4155,19 @@ def write_outputs(outputs: dict[str, str], out_root: Path | str) -> tuple[list[s
                 if rel not in expected:
                     path.unlink()
                     removed.append(rel)
+    rust_generated_dir = out_root / RUST_GENERATED_RELDIR
+    if rust_generated_dir.is_dir():
+        for path in sorted(rust_generated_dir.rglob("*"), reverse=True):
+            if path.is_file():
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    path.unlink()
+                    removed.append(rel)
+            elif path.is_dir():
+                try:
+                    path.rmdir()
+                except OSError:
+                    pass
     return written, removed
 
 

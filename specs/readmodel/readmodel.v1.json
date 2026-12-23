@@ -2,7 +2,7 @@
   "schema": "oreo.readmodel.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "c46d345050b3143e6e276390cee474eb7b47cd1460de28f91ad53158409b7ed8",
+  "schema_hash": "50227c206db7742fa2c44c5300564b104643eb37bf86f19c6b4b5d6eb32f8312",
   "domains": [
     {
       "name": "techno",
@@ -111,7 +111,12 @@
           "field": "Subject",
           "type": "ObjectId",
           "csharp_type": "ObjectId",
-          "doc": "Stable subject handle of this Techno."
+          "doc": "Stable subject handle of this Techno.",
+          "source": "target(subject) identity",
+          "source_kind": "target",
+          "source_arg": "subject",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -119,7 +124,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."
+          "doc": "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key.",
+          "source": "reader(26) raw_u64",
+          "source_kind": "reader",
+          "source_arg": "26",
+          "source_id": 0,
+          "conversion": "raw_u64"
         },
         {
           "id": 2,
@@ -127,7 +137,12 @@
           "field": "Owner",
           "type": "HouseId",
           "csharp_type": "HouseId",
-          "doc": "Stable handle of the owning house; zero when unowned."
+          "doc": "Stable handle of the owning house; zero when unowned.",
+          "source": "reader(1) handle_u64",
+          "source_kind": "reader",
+          "source_arg": "1",
+          "source_id": 0,
+          "conversion": "handle_u64"
         },
         {
           "id": 3,
@@ -135,7 +150,12 @@
           "field": "Category",
           "type": "u8",
           "csharp_type": "byte",
-          "doc": "Object category code of the resolved type."
+          "doc": "Object category code of the resolved type.",
+          "source": "reader(2) narrow_u8",
+          "source_kind": "reader",
+          "source_arg": "2",
+          "source_id": 0,
+          "conversion": "narrow_u8"
         },
         {
           "id": 4,
@@ -143,7 +163,12 @@
           "field": "Health",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Current hit points (integer health, non-negative)."
+          "doc": "Current hit points (integer health, non-negative).",
+          "source": "reader(3) narrow_i32",
+          "source_kind": "reader",
+          "source_arg": "3",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 5,
@@ -151,7 +176,12 @@
           "field": "Strength",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."
+          "doc": "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved.",
+          "source": "reader(4) narrow_i32",
+          "source_kind": "reader",
+          "source_arg": "4",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 6,
@@ -159,7 +189,12 @@
           "field": "HealthPercent",
           "type": "i64",
           "csharp_type": "long",
-          "doc": "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."
+          "doc": "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small.",
+          "source": "reader(5) raw_i64",
+          "source_kind": "reader",
+          "source_arg": "5",
+          "source_id": 0,
+          "conversion": "raw_i64"
         },
         {
           "id": 7,
@@ -167,7 +202,12 @@
           "field": "ExperiencePercent",
           "type": "i64",
           "csharp_type": "long",
-          "doc": "Veterancy value in percent (100 = veteran, 200 = elite)."
+          "doc": "Veterancy value in percent (100 = veteran, 200 = elite).",
+          "source": "reader(15) raw_i64",
+          "source_kind": "reader",
+          "source_arg": "15",
+          "source_id": 0,
+          "conversion": "raw_i64"
         },
         {
           "id": 8,
@@ -175,7 +215,12 @@
           "field": "Storage",
           "type": "i64",
           "csharp_type": "long",
-          "doc": "Miner hold or slave cargo, in bales."
+          "doc": "Miner hold or slave cargo, in bales.",
+          "source": "reader(17) raw_i64",
+          "source_kind": "reader",
+          "source_arg": "17",
+          "source_id": 0,
+          "conversion": "raw_i64"
         },
         {
           "id": 9,
@@ -183,7 +228,12 @@
           "field": "TransportSubject",
           "type": "ObjectId",
           "csharp_type": "ObjectId",
-          "doc": "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."
+          "doc": "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported.",
+          "source": "reader(18) handle_u64",
+          "source_kind": "reader",
+          "source_arg": "18",
+          "source_id": 0,
+          "conversion": "handle_u64"
         },
         {
           "id": 10,
@@ -191,7 +241,12 @@
           "field": "PassengerCount",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Loaded cargo passenger count plus any building garrison occupants."
+          "doc": "Loaded cargo passenger count plus any building garrison occupants.",
+          "source": "reader(19) narrow_u32",
+          "source_kind": "reader",
+          "source_arg": "19",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 11,
@@ -199,7 +254,12 @@
           "field": "TransportSpaceLeft",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+          "doc": "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative.",
+          "source": "reader(20) narrow_u32",
+          "source_kind": "reader",
+          "source_arg": "20",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 12,
@@ -207,7 +267,12 @@
           "field": "PassengerCapacity",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+          "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored.",
+          "source": "reader(251) narrow_i32",
+          "source_kind": "reader",
+          "source_arg": "251",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 13,
@@ -215,7 +280,12 @@
           "field": "SizeLimit",
           "type": "f64",
           "csharp_type": "double",
-          "doc": "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."
+          "doc": "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved.",
+          "source": "reader(252) f64_bits",
+          "source_kind": "reader",
+          "source_arg": "252",
+          "source_id": 0,
+          "conversion": "f64_bits"
         },
         {
           "id": 14,
@@ -223,7 +293,12 @@
           "field": "ArmorType",
           "type": "u8",
           "csharp_type": "byte",
-          "doc": "Resolved type's bound armor index (not an armor multiplier)."
+          "doc": "Resolved type's bound armor index (not an armor multiplier).",
+          "source": "reader(29) narrow_u8",
+          "source_kind": "reader",
+          "source_arg": "29",
+          "source_id": 0,
+          "conversion": "narrow_u8"
         },
         {
           "id": 15,
@@ -231,7 +306,12 @@
           "field": "Facing",
           "type": "u8",
           "csharp_type": "byte",
-          "doc": "Body facing byte (0..255, where 256 steps make a full turn)."
+          "doc": "Body facing byte (0..255, where 256 steps make a full turn).",
+          "source": "reader(27) narrow_u8",
+          "source_kind": "reader",
+          "source_arg": "27",
+          "source_id": 0,
+          "conversion": "narrow_u8"
         },
         {
           "id": 16,
@@ -239,7 +319,12 @@
           "field": "TurretFacing",
           "type": "u8",
           "csharp_type": "byte",
-          "doc": "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."
+          "doc": "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing.",
+          "source": "reader(28) narrow_u8",
+          "source_kind": "reader",
+          "source_arg": "28",
+          "source_id": 0,
+          "conversion": "narrow_u8"
         },
         {
           "id": 17,
@@ -247,7 +332,12 @@
           "field": "Insignificant",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."
+          "doc": "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag.",
+          "source": "reader(253) bool_nonzero",
+          "source_kind": "reader",
+          "source_arg": "253",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 18,
@@ -255,7 +345,12 @@
           "field": "DontScore",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."
+          "doc": "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state.",
+          "source": "reader(254) bool_nonzero",
+          "source_kind": "reader",
+          "source_arg": "254",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 19,
@@ -263,7 +358,12 @@
           "field": "Cloaked",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True while the object's cloak is active (cloaked or cloaking)."
+          "doc": "True while the object's cloak is active (cloaked or cloaking).",
+          "source": "reader(25) bool_nonzero",
+          "source_kind": "reader",
+          "source_arg": "25",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 20,
@@ -271,7 +371,12 @@
           "field": "DoorOpen",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."
+          "doc": "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=).",
+          "source": "reader(36) bool_nonzero",
+          "source_kind": "reader",
+          "source_arg": "36",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 21,
@@ -279,7 +384,12 @@
           "field": "Animating",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True for a building whose working body animation is active; false otherwise."
+          "doc": "True for a building whose working body animation is active; false otherwise.",
+          "source": "reader(37) bool_nonzero",
+          "source_kind": "reader",
+          "source_arg": "37",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 22,
@@ -287,7 +397,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -308,7 +423,12 @@
           "field": "Subject",
           "type": "ObjectId",
           "csharp_type": "ObjectId",
-          "doc": "Stable handle of the transport or garrison building."
+          "doc": "Stable handle of the transport or garrison building.",
+          "source": "target(subject) identity",
+          "source_kind": "target",
+          "source_arg": "subject",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -316,7 +436,12 @@
           "field": "PassengerCount",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Number of passengers currently carried: loaded cargo plus building garrison occupants."
+          "doc": "Number of passengers currently carried: loaded cargo plus building garrison occupants.",
+          "source": "reader(19) narrow_u32",
+          "source_kind": "reader",
+          "source_arg": "19",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 2,
@@ -324,7 +449,12 @@
           "field": "Capacity",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+          "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored.",
+          "source": "reader(251) narrow_i32",
+          "source_kind": "reader",
+          "source_arg": "251",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 3,
@@ -332,7 +462,12 @@
           "field": "SpaceLeft",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+          "doc": "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative.",
+          "source": "reader(20) narrow_u32",
+          "source_kind": "reader",
+          "source_arg": "20",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 4,
@@ -340,7 +475,12 @@
           "field": "RosterSlotFirst",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."
+          "doc": "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty.",
+          "source": "constant(roster_slot_first) narrow_u32",
+          "source_kind": "constant",
+          "source_arg": "roster_slot_first",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 5,
@@ -348,7 +488,12 @@
           "field": "RosterSlotCount",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."
+          "doc": "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles.",
+          "source": "constant(roster_slot_count) narrow_u32",
+          "source_kind": "constant",
+          "source_arg": "roster_slot_count",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 6,
@@ -356,7 +501,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -377,7 +527,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+          "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key.",
+          "source": "target(type_name_hash) identity",
+          "source_kind": "target",
+          "source_arg": "type_name_hash",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -385,7 +540,12 @@
           "field": "PassengerCapacity",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+          "doc": "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored.",
+          "source": "type_field(passengers) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "passengers",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 2,
@@ -393,7 +553,12 @@
           "field": "SizeLimit",
           "type": "f64",
           "csharp_type": "double",
-          "doc": "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."
+          "doc": "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable.",
+          "source": "type_field(size_limit) f64_bits",
+          "source_kind": "type_field",
+          "source_arg": "size_limit",
+          "source_id": 0,
+          "conversion": "f64_bits"
         },
         {
           "id": 3,
@@ -401,7 +566,12 @@
           "field": "Cost",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Cost= value in credits."
+          "doc": "Authored Cost= value in credits.",
+          "source": "type_field(cost) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "cost",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 4,
@@ -409,7 +579,12 @@
           "field": "Strength",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Strength= maximum hit points."
+          "doc": "Authored Strength= maximum hit points.",
+          "source": "type_field(strength) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "strength",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 5,
@@ -417,7 +592,12 @@
           "field": "Speed",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Speed= movement speed as resolved from rules."
+          "doc": "Authored Speed= movement speed as resolved from rules.",
+          "source": "type_field(speed) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "speed",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 6,
@@ -425,7 +605,12 @@
           "field": "Sight",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Sight= sight range in cells."
+          "doc": "Authored Sight= sight range in cells.",
+          "source": "type_field(sight) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "sight",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 7,
@@ -433,7 +618,12 @@
           "field": "TechLevel",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored TechLevel= as resolved from rules."
+          "doc": "Authored TechLevel= as resolved from rules.",
+          "source": "type_field(tech_level) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "tech_level",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 8,
@@ -441,7 +631,12 @@
           "field": "Points",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Points= score value."
+          "doc": "Authored Points= score value.",
+          "source": "type_field(points) narrow_i32",
+          "source_kind": "type_field",
+          "source_arg": "points",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 9,
@@ -449,7 +644,12 @@
           "field": "Insignificant",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the type authors Insignificant=yes."
+          "doc": "True when the type authors Insignificant=yes.",
+          "source": "type_field(insignificant) bool_nonzero",
+          "source_kind": "type_field",
+          "source_arg": "insignificant",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 10,
@@ -457,7 +657,12 @@
           "field": "DontScore",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the type authors DontScore=yes."
+          "doc": "True when the type authors DontScore=yes.",
+          "source": "type_field(dont_score) bool_nonzero",
+          "source_kind": "type_field",
+          "source_arg": "dont_score",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 11,
@@ -465,7 +670,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -486,7 +696,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+          "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key.",
+          "source": "target(type_name_hash) identity",
+          "source_kind": "target",
+          "source_arg": "type_name_hash",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -494,7 +709,12 @@
           "field": "HasCameo",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."
+          "doc": "True when the resolved ART entry provides a primary cameo identifier (Cameo=).",
+          "source": "art_presence(cameo) bool_nonzero",
+          "source_kind": "art_presence",
+          "source_arg": "cameo",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 2,
@@ -502,7 +722,12 @@
           "field": "HasAltCameo",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."
+          "doc": "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=).",
+          "source": "art_presence(alt_cameo) bool_nonzero",
+          "source_kind": "art_presence",
+          "source_arg": "alt_cameo",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 3,
@@ -510,7 +735,12 @@
           "field": "HasCameoPcx",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."
+          "doc": "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=).",
+          "source": "art_presence(cameo_pcx) bool_nonzero",
+          "source_kind": "art_presence",
+          "source_arg": "cameo_pcx",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 4,
@@ -518,7 +748,12 @@
           "field": "HasAltCameoPcx",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."
+          "doc": "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=).",
+          "source": "art_presence(alt_cameo_pcx) bool_nonzero",
+          "source_kind": "art_presence",
+          "source_arg": "alt_cameo_pcx",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 5,
@@ -526,7 +761,12 @@
           "field": "HasCameoPicture",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."
+          "doc": "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed.",
+          "source": "art_presence(cameo_picture) bool_nonzero",
+          "source_kind": "art_presence",
+          "source_arg": "cameo_picture",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 6,
@@ -534,7 +774,12 @@
           "field": "HasAltCameoPicture",
           "type": "bool",
           "csharp_type": "bool",
-          "doc": "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."
+          "doc": "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed.",
+          "source": "art_presence(alt_cameo_picture) bool_nonzero",
+          "source_kind": "art_presence",
+          "source_arg": "alt_cameo_picture",
+          "source_id": 0,
+          "conversion": "bool_nonzero"
         },
         {
           "id": 7,
@@ -542,7 +787,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -563,7 +813,12 @@
           "field": "HouseId",
           "type": "HouseId",
           "csharp_type": "HouseId",
-          "doc": "Stable handle of this house."
+          "doc": "Stable handle of this house.",
+          "source": "target(house_id) identity",
+          "source_kind": "target",
+          "source_arg": "house_id",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -571,7 +826,12 @@
           "field": "Credits",
           "type": "i64",
           "csharp_type": "long",
-          "doc": "Current authoritative credits balance, in credits."
+          "doc": "Current authoritative credits balance, in credits.",
+          "source": "house_credits raw_i64",
+          "source_kind": "house_credits",
+          "source_arg": "",
+          "source_id": 0,
+          "conversion": "raw_i64"
         },
         {
           "id": 2,
@@ -579,7 +839,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -600,7 +865,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."
+          "doc": "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key.",
+          "source": "target(type_name_hash) identity",
+          "source_kind": "target",
+          "source_arg": "type_name_hash",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -608,7 +878,12 @@
           "field": "Damage",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Damage= value per hit."
+          "doc": "Authored Damage= value per hit.",
+          "source": "deferred(no_exported_weapon_rules_read_api) narrow_i32",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_weapon_rules_read_api",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 2,
@@ -616,7 +891,12 @@
           "field": "Range",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored Range= value as resolved from rules."
+          "doc": "Authored Range= value as resolved from rules.",
+          "source": "deferred(no_exported_weapon_rules_read_api) narrow_i32",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_weapon_rules_read_api",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 3,
@@ -624,7 +904,12 @@
           "field": "Rof",
           "type": "i32",
           "csharp_type": "int",
-          "doc": "Authored ROF= reload delay as resolved from rules."
+          "doc": "Authored ROF= reload delay as resolved from rules.",
+          "source": "deferred(no_exported_weapon_rules_read_api) narrow_i32",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_weapon_rules_read_api",
+          "source_id": 0,
+          "conversion": "narrow_i32"
         },
         {
           "id": 4,
@@ -632,7 +917,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -653,7 +943,12 @@
           "field": "Subject",
           "type": "ObjectId",
           "csharp_type": "ObjectId",
-          "doc": "Stable subject handle of this projectile."
+          "doc": "Stable subject handle of this projectile.",
+          "source": "target(subject) identity",
+          "source_kind": "target",
+          "source_arg": "subject",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -661,7 +956,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."
+          "doc": "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached.",
+          "source": "deferred(no_exported_projectile_type_read_api) raw_u64",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_projectile_type_read_api",
+          "source_id": 0,
+          "conversion": "raw_u64"
         },
         {
           "id": 2,
@@ -669,7 +969,12 @@
           "field": "Owner",
           "type": "HouseId",
           "csharp_type": "HouseId",
-          "doc": "Stable handle of the house that owns this projectile; zero when unowned."
+          "doc": "Stable handle of the house that owns this projectile; zero when unowned.",
+          "source": "deferred(no_exported_projectile_owner_read_api) handle_u64",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_projectile_owner_read_api",
+          "source_id": 0,
+          "conversion": "handle_u64"
         },
         {
           "id": 3,
@@ -677,7 +982,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -698,7 +1008,12 @@
           "field": "Subject",
           "type": "ObjectId",
           "csharp_type": "ObjectId",
-          "doc": "Stable subject handle of this anim."
+          "doc": "Stable subject handle of this anim.",
+          "source": "target(subject) identity",
+          "source_kind": "target",
+          "source_arg": "subject",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -706,7 +1021,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."
+          "doc": "FNV-1a 64-bit hash of the interned anim type name; stable lookup key.",
+          "source": "deferred(no_exported_anim_type_read_api) raw_u64",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_anim_type_read_api",
+          "source_id": 0,
+          "conversion": "raw_u64"
         },
         {
           "id": 2,
@@ -714,7 +1034,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -735,7 +1060,12 @@
           "field": "Subject",
           "type": "ObjectId",
           "csharp_type": "ObjectId",
-          "doc": "Stable subject handle of this superweapon instance."
+          "doc": "Stable subject handle of this superweapon instance.",
+          "source": "target(subject) identity",
+          "source_kind": "target",
+          "source_arg": "subject",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -743,7 +1073,12 @@
           "field": "TypeNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."
+          "doc": "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key.",
+          "source": "deferred(no_exported_superweapon_type_read_api) raw_u64",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_superweapon_type_read_api",
+          "source_id": 0,
+          "conversion": "raw_u64"
         },
         {
           "id": 2,
@@ -751,7 +1086,12 @@
           "field": "Owner",
           "type": "HouseId",
           "csharp_type": "HouseId",
-          "doc": "Stable handle of the house that owns this superweapon; zero when unowned."
+          "doc": "Stable handle of the house that owns this superweapon; zero when unowned.",
+          "source": "deferred(no_exported_superweapon_owner_read_api) handle_u64",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_superweapon_owner_read_api",
+          "source_id": 0,
+          "conversion": "handle_u64"
         },
         {
           "id": 3,
@@ -759,7 +1099,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -781,7 +1126,12 @@
           "field": "CellX",
           "type": "u16",
           "csharp_type": "ushort",
-          "doc": "Cell X coordinate, in map cells from the west edge."
+          "doc": "Cell X coordinate, in map cells from the west edge.",
+          "source": "target(cell_x) identity",
+          "source_kind": "target",
+          "source_arg": "cell_x",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -789,7 +1139,12 @@
           "field": "CellY",
           "type": "u16",
           "csharp_type": "ushort",
-          "doc": "Cell Y coordinate, in map cells from the north edge."
+          "doc": "Cell Y coordinate, in map cells from the north edge.",
+          "source": "target(cell_y) identity",
+          "source_kind": "target",
+          "source_arg": "cell_y",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 2,
@@ -797,7 +1152,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     },
@@ -818,7 +1178,12 @@
           "field": "SectionNameHash",
           "type": "u64",
           "csharp_type": "ulong",
-          "doc": "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."
+          "doc": "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key.",
+          "source": "target(section_name_hash) identity",
+          "source_kind": "target",
+          "source_arg": "section_name_hash",
+          "source_id": 0,
+          "conversion": "identity"
         },
         {
           "id": 1,
@@ -826,7 +1191,12 @@
           "field": "EntryCount",
           "type": "u32",
           "csharp_type": "uint",
-          "doc": "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."
+          "doc": "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing.",
+          "source": "deferred(no_exported_config_section_read_api) narrow_u32",
+          "source_kind": "deferred",
+          "source_arg": "no_exported_config_section_read_api",
+          "source_id": 0,
+          "conversion": "narrow_u32"
         },
         {
           "id": 2,
@@ -834,7 +1204,12 @@
           "field": "Status",
           "type": "ReadStatus",
           "csharp_type": "ReadStatus",
-          "doc": "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."
+          "doc": "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section).",
+          "source": "computed(status) identity",
+          "source_kind": "computed",
+          "source_arg": "status",
+          "source_id": 0,
+          "conversion": "identity"
         }
       ]
     }
@@ -848,7 +1223,12 @@
       "field": "Subject",
       "type": "ObjectId",
       "csharp_type": "ObjectId",
-      "doc": "Stable subject handle of this Techno."
+      "doc": "Stable subject handle of this Techno.",
+      "source": "target(subject) identity",
+      "source_kind": "target",
+      "source_arg": "subject",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "TechnoSnapshot",
@@ -858,7 +1238,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."
+      "doc": "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key.",
+      "source": "reader(26) raw_u64",
+      "source_kind": "reader",
+      "source_arg": "26",
+      "source_id": 0,
+      "conversion": "raw_u64"
     },
     {
       "model": "TechnoSnapshot",
@@ -868,7 +1253,12 @@
       "field": "Owner",
       "type": "HouseId",
       "csharp_type": "HouseId",
-      "doc": "Stable handle of the owning house; zero when unowned."
+      "doc": "Stable handle of the owning house; zero when unowned.",
+      "source": "reader(1) handle_u64",
+      "source_kind": "reader",
+      "source_arg": "1",
+      "source_id": 0,
+      "conversion": "handle_u64"
     },
     {
       "model": "TechnoSnapshot",
@@ -878,7 +1268,12 @@
       "field": "Category",
       "type": "u8",
       "csharp_type": "byte",
-      "doc": "Object category code of the resolved type."
+      "doc": "Object category code of the resolved type.",
+      "source": "reader(2) narrow_u8",
+      "source_kind": "reader",
+      "source_arg": "2",
+      "source_id": 0,
+      "conversion": "narrow_u8"
     },
     {
       "model": "TechnoSnapshot",
@@ -888,7 +1283,12 @@
       "field": "Health",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Current hit points (integer health, non-negative)."
+      "doc": "Current hit points (integer health, non-negative).",
+      "source": "reader(3) narrow_i32",
+      "source_kind": "reader",
+      "source_arg": "3",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "TechnoSnapshot",
@@ -898,7 +1298,12 @@
       "field": "Strength",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."
+      "doc": "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved.",
+      "source": "reader(4) narrow_i32",
+      "source_kind": "reader",
+      "source_arg": "4",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "TechnoSnapshot",
@@ -908,7 +1313,12 @@
       "field": "HealthPercent",
       "type": "i64",
       "csharp_type": "long",
-      "doc": "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."
+      "doc": "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small.",
+      "source": "reader(5) raw_i64",
+      "source_kind": "reader",
+      "source_arg": "5",
+      "source_id": 0,
+      "conversion": "raw_i64"
     },
     {
       "model": "TechnoSnapshot",
@@ -918,7 +1328,12 @@
       "field": "ExperiencePercent",
       "type": "i64",
       "csharp_type": "long",
-      "doc": "Veterancy value in percent (100 = veteran, 200 = elite)."
+      "doc": "Veterancy value in percent (100 = veteran, 200 = elite).",
+      "source": "reader(15) raw_i64",
+      "source_kind": "reader",
+      "source_arg": "15",
+      "source_id": 0,
+      "conversion": "raw_i64"
     },
     {
       "model": "TechnoSnapshot",
@@ -928,7 +1343,12 @@
       "field": "Storage",
       "type": "i64",
       "csharp_type": "long",
-      "doc": "Miner hold or slave cargo, in bales."
+      "doc": "Miner hold or slave cargo, in bales.",
+      "source": "reader(17) raw_i64",
+      "source_kind": "reader",
+      "source_arg": "17",
+      "source_id": 0,
+      "conversion": "raw_i64"
     },
     {
       "model": "TechnoSnapshot",
@@ -938,7 +1358,12 @@
       "field": "TransportSubject",
       "type": "ObjectId",
       "csharp_type": "ObjectId",
-      "doc": "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."
+      "doc": "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported.",
+      "source": "reader(18) handle_u64",
+      "source_kind": "reader",
+      "source_arg": "18",
+      "source_id": 0,
+      "conversion": "handle_u64"
     },
     {
       "model": "TechnoSnapshot",
@@ -948,7 +1373,12 @@
       "field": "PassengerCount",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Loaded cargo passenger count plus any building garrison occupants."
+      "doc": "Loaded cargo passenger count plus any building garrison occupants.",
+      "source": "reader(19) narrow_u32",
+      "source_kind": "reader",
+      "source_arg": "19",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "TechnoSnapshot",
@@ -958,7 +1388,12 @@
       "field": "TransportSpaceLeft",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+      "doc": "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative.",
+      "source": "reader(20) narrow_u32",
+      "source_kind": "reader",
+      "source_arg": "20",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "TechnoSnapshot",
@@ -968,7 +1403,12 @@
       "field": "PassengerCapacity",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+      "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored.",
+      "source": "reader(251) narrow_i32",
+      "source_kind": "reader",
+      "source_arg": "251",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "TechnoSnapshot",
@@ -978,7 +1418,12 @@
       "field": "SizeLimit",
       "type": "f64",
       "csharp_type": "double",
-      "doc": "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."
+      "doc": "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved.",
+      "source": "reader(252) f64_bits",
+      "source_kind": "reader",
+      "source_arg": "252",
+      "source_id": 0,
+      "conversion": "f64_bits"
     },
     {
       "model": "TechnoSnapshot",
@@ -988,7 +1433,12 @@
       "field": "ArmorType",
       "type": "u8",
       "csharp_type": "byte",
-      "doc": "Resolved type's bound armor index (not an armor multiplier)."
+      "doc": "Resolved type's bound armor index (not an armor multiplier).",
+      "source": "reader(29) narrow_u8",
+      "source_kind": "reader",
+      "source_arg": "29",
+      "source_id": 0,
+      "conversion": "narrow_u8"
     },
     {
       "model": "TechnoSnapshot",
@@ -998,7 +1448,12 @@
       "field": "Facing",
       "type": "u8",
       "csharp_type": "byte",
-      "doc": "Body facing byte (0..255, where 256 steps make a full turn)."
+      "doc": "Body facing byte (0..255, where 256 steps make a full turn).",
+      "source": "reader(27) narrow_u8",
+      "source_kind": "reader",
+      "source_arg": "27",
+      "source_id": 0,
+      "conversion": "narrow_u8"
     },
     {
       "model": "TechnoSnapshot",
@@ -1008,7 +1463,12 @@
       "field": "TurretFacing",
       "type": "u8",
       "csharp_type": "byte",
-      "doc": "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."
+      "doc": "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing.",
+      "source": "reader(28) narrow_u8",
+      "source_kind": "reader",
+      "source_arg": "28",
+      "source_id": 0,
+      "conversion": "narrow_u8"
     },
     {
       "model": "TechnoSnapshot",
@@ -1018,7 +1478,12 @@
       "field": "Insignificant",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."
+      "doc": "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag.",
+      "source": "reader(253) bool_nonzero",
+      "source_kind": "reader",
+      "source_arg": "253",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "TechnoSnapshot",
@@ -1028,7 +1493,12 @@
       "field": "DontScore",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."
+      "doc": "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state.",
+      "source": "reader(254) bool_nonzero",
+      "source_kind": "reader",
+      "source_arg": "254",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "TechnoSnapshot",
@@ -1038,7 +1508,12 @@
       "field": "Cloaked",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True while the object's cloak is active (cloaked or cloaking)."
+      "doc": "True while the object's cloak is active (cloaked or cloaking).",
+      "source": "reader(25) bool_nonzero",
+      "source_kind": "reader",
+      "source_arg": "25",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "TechnoSnapshot",
@@ -1048,7 +1523,12 @@
       "field": "DoorOpen",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."
+      "doc": "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=).",
+      "source": "reader(36) bool_nonzero",
+      "source_kind": "reader",
+      "source_arg": "36",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "TechnoSnapshot",
@@ -1058,7 +1538,12 @@
       "field": "Animating",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True for a building whose working body animation is active; false otherwise."
+      "doc": "True for a building whose working body animation is active; false otherwise.",
+      "source": "reader(37) bool_nonzero",
+      "source_kind": "reader",
+      "source_arg": "37",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "TechnoSnapshot",
@@ -1068,7 +1553,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "TransportSnapshot",
@@ -1078,7 +1568,12 @@
       "field": "Subject",
       "type": "ObjectId",
       "csharp_type": "ObjectId",
-      "doc": "Stable handle of the transport or garrison building."
+      "doc": "Stable handle of the transport or garrison building.",
+      "source": "target(subject) identity",
+      "source_kind": "target",
+      "source_arg": "subject",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "TransportSnapshot",
@@ -1088,7 +1583,12 @@
       "field": "PassengerCount",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Number of passengers currently carried: loaded cargo plus building garrison occupants."
+      "doc": "Number of passengers currently carried: loaded cargo plus building garrison occupants.",
+      "source": "reader(19) narrow_u32",
+      "source_kind": "reader",
+      "source_arg": "19",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "TransportSnapshot",
@@ -1098,7 +1598,12 @@
       "field": "Capacity",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+      "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored.",
+      "source": "reader(251) narrow_i32",
+      "source_kind": "reader",
+      "source_arg": "251",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "TransportSnapshot",
@@ -1108,7 +1613,12 @@
       "field": "SpaceLeft",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+      "doc": "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative.",
+      "source": "reader(20) narrow_u32",
+      "source_kind": "reader",
+      "source_arg": "20",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "TransportSnapshot",
@@ -1118,7 +1628,12 @@
       "field": "RosterSlotFirst",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."
+      "doc": "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty.",
+      "source": "constant(roster_slot_first) narrow_u32",
+      "source_kind": "constant",
+      "source_arg": "roster_slot_first",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "TransportSnapshot",
@@ -1128,7 +1643,12 @@
       "field": "RosterSlotCount",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."
+      "doc": "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles.",
+      "source": "constant(roster_slot_count) narrow_u32",
+      "source_kind": "constant",
+      "source_arg": "roster_slot_count",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "TransportSnapshot",
@@ -1138,7 +1658,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1148,7 +1673,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+      "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key.",
+      "source": "target(type_name_hash) identity",
+      "source_kind": "target",
+      "source_arg": "type_name_hash",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1158,7 +1688,12 @@
       "field": "PassengerCapacity",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+      "doc": "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored.",
+      "source": "type_field(passengers) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "passengers",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1168,7 +1703,12 @@
       "field": "SizeLimit",
       "type": "f64",
       "csharp_type": "double",
-      "doc": "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."
+      "doc": "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable.",
+      "source": "type_field(size_limit) f64_bits",
+      "source_kind": "type_field",
+      "source_arg": "size_limit",
+      "source_id": 0,
+      "conversion": "f64_bits"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1178,7 +1718,12 @@
       "field": "Cost",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Cost= value in credits."
+      "doc": "Authored Cost= value in credits.",
+      "source": "type_field(cost) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "cost",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1188,7 +1733,12 @@
       "field": "Strength",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Strength= maximum hit points."
+      "doc": "Authored Strength= maximum hit points.",
+      "source": "type_field(strength) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "strength",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1198,7 +1748,12 @@
       "field": "Speed",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Speed= movement speed as resolved from rules."
+      "doc": "Authored Speed= movement speed as resolved from rules.",
+      "source": "type_field(speed) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "speed",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1208,7 +1763,12 @@
       "field": "Sight",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Sight= sight range in cells."
+      "doc": "Authored Sight= sight range in cells.",
+      "source": "type_field(sight) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "sight",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1218,7 +1778,12 @@
       "field": "TechLevel",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored TechLevel= as resolved from rules."
+      "doc": "Authored TechLevel= as resolved from rules.",
+      "source": "type_field(tech_level) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "tech_level",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1228,7 +1793,12 @@
       "field": "Points",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Points= score value."
+      "doc": "Authored Points= score value.",
+      "source": "type_field(points) narrow_i32",
+      "source_kind": "type_field",
+      "source_arg": "points",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1238,7 +1808,12 @@
       "field": "Insignificant",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the type authors Insignificant=yes."
+      "doc": "True when the type authors Insignificant=yes.",
+      "source": "type_field(insignificant) bool_nonzero",
+      "source_kind": "type_field",
+      "source_arg": "insignificant",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1248,7 +1823,12 @@
       "field": "DontScore",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the type authors DontScore=yes."
+      "doc": "True when the type authors DontScore=yes.",
+      "source": "type_field(dont_score) bool_nonzero",
+      "source_kind": "type_field",
+      "source_arg": "dont_score",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ObjectTypeSnapshot",
@@ -1258,7 +1838,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ArtSnapshot",
@@ -1268,7 +1853,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+      "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key.",
+      "source": "target(type_name_hash) identity",
+      "source_kind": "target",
+      "source_arg": "type_name_hash",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ArtSnapshot",
@@ -1278,7 +1868,12 @@
       "field": "HasCameo",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."
+      "doc": "True when the resolved ART entry provides a primary cameo identifier (Cameo=).",
+      "source": "art_presence(cameo) bool_nonzero",
+      "source_kind": "art_presence",
+      "source_arg": "cameo",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ArtSnapshot",
@@ -1288,7 +1883,12 @@
       "field": "HasAltCameo",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."
+      "doc": "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=).",
+      "source": "art_presence(alt_cameo) bool_nonzero",
+      "source_kind": "art_presence",
+      "source_arg": "alt_cameo",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ArtSnapshot",
@@ -1298,7 +1898,12 @@
       "field": "HasCameoPcx",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."
+      "doc": "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=).",
+      "source": "art_presence(cameo_pcx) bool_nonzero",
+      "source_kind": "art_presence",
+      "source_arg": "cameo_pcx",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ArtSnapshot",
@@ -1308,7 +1913,12 @@
       "field": "HasAltCameoPcx",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."
+      "doc": "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=).",
+      "source": "art_presence(alt_cameo_pcx) bool_nonzero",
+      "source_kind": "art_presence",
+      "source_arg": "alt_cameo_pcx",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ArtSnapshot",
@@ -1318,7 +1928,12 @@
       "field": "HasCameoPicture",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."
+      "doc": "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed.",
+      "source": "art_presence(cameo_picture) bool_nonzero",
+      "source_kind": "art_presence",
+      "source_arg": "cameo_picture",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ArtSnapshot",
@@ -1328,7 +1943,12 @@
       "field": "HasAltCameoPicture",
       "type": "bool",
       "csharp_type": "bool",
-      "doc": "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."
+      "doc": "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed.",
+      "source": "art_presence(alt_cameo_picture) bool_nonzero",
+      "source_kind": "art_presence",
+      "source_arg": "alt_cameo_picture",
+      "source_id": 0,
+      "conversion": "bool_nonzero"
     },
     {
       "model": "ArtSnapshot",
@@ -1338,7 +1958,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "HouseSnapshot",
@@ -1348,7 +1973,12 @@
       "field": "HouseId",
       "type": "HouseId",
       "csharp_type": "HouseId",
-      "doc": "Stable handle of this house."
+      "doc": "Stable handle of this house.",
+      "source": "target(house_id) identity",
+      "source_kind": "target",
+      "source_arg": "house_id",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "HouseSnapshot",
@@ -1358,7 +1988,12 @@
       "field": "Credits",
       "type": "i64",
       "csharp_type": "long",
-      "doc": "Current authoritative credits balance, in credits."
+      "doc": "Current authoritative credits balance, in credits.",
+      "source": "house_credits raw_i64",
+      "source_kind": "house_credits",
+      "source_arg": "",
+      "source_id": 0,
+      "conversion": "raw_i64"
     },
     {
       "model": "HouseSnapshot",
@@ -1368,7 +2003,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "WeaponSnapshot",
@@ -1378,7 +2018,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."
+      "doc": "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key.",
+      "source": "target(type_name_hash) identity",
+      "source_kind": "target",
+      "source_arg": "type_name_hash",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "WeaponSnapshot",
@@ -1388,7 +2033,12 @@
       "field": "Damage",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Damage= value per hit."
+      "doc": "Authored Damage= value per hit.",
+      "source": "deferred(no_exported_weapon_rules_read_api) narrow_i32",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_weapon_rules_read_api",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "WeaponSnapshot",
@@ -1398,7 +2048,12 @@
       "field": "Range",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored Range= value as resolved from rules."
+      "doc": "Authored Range= value as resolved from rules.",
+      "source": "deferred(no_exported_weapon_rules_read_api) narrow_i32",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_weapon_rules_read_api",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "WeaponSnapshot",
@@ -1408,7 +2063,12 @@
       "field": "Rof",
       "type": "i32",
       "csharp_type": "int",
-      "doc": "Authored ROF= reload delay as resolved from rules."
+      "doc": "Authored ROF= reload delay as resolved from rules.",
+      "source": "deferred(no_exported_weapon_rules_read_api) narrow_i32",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_weapon_rules_read_api",
+      "source_id": 0,
+      "conversion": "narrow_i32"
     },
     {
       "model": "WeaponSnapshot",
@@ -1418,7 +2078,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ProjectileSnapshot",
@@ -1428,7 +2093,12 @@
       "field": "Subject",
       "type": "ObjectId",
       "csharp_type": "ObjectId",
-      "doc": "Stable subject handle of this projectile."
+      "doc": "Stable subject handle of this projectile.",
+      "source": "target(subject) identity",
+      "source_kind": "target",
+      "source_arg": "subject",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ProjectileSnapshot",
@@ -1438,7 +2108,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."
+      "doc": "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached.",
+      "source": "deferred(no_exported_projectile_type_read_api) raw_u64",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_projectile_type_read_api",
+      "source_id": 0,
+      "conversion": "raw_u64"
     },
     {
       "model": "ProjectileSnapshot",
@@ -1448,7 +2123,12 @@
       "field": "Owner",
       "type": "HouseId",
       "csharp_type": "HouseId",
-      "doc": "Stable handle of the house that owns this projectile; zero when unowned."
+      "doc": "Stable handle of the house that owns this projectile; zero when unowned.",
+      "source": "deferred(no_exported_projectile_owner_read_api) handle_u64",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_projectile_owner_read_api",
+      "source_id": 0,
+      "conversion": "handle_u64"
     },
     {
       "model": "ProjectileSnapshot",
@@ -1458,7 +2138,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "AnimSnapshot",
@@ -1468,7 +2153,12 @@
       "field": "Subject",
       "type": "ObjectId",
       "csharp_type": "ObjectId",
-      "doc": "Stable subject handle of this anim."
+      "doc": "Stable subject handle of this anim.",
+      "source": "target(subject) identity",
+      "source_kind": "target",
+      "source_arg": "subject",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "AnimSnapshot",
@@ -1478,7 +2168,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."
+      "doc": "FNV-1a 64-bit hash of the interned anim type name; stable lookup key.",
+      "source": "deferred(no_exported_anim_type_read_api) raw_u64",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_anim_type_read_api",
+      "source_id": 0,
+      "conversion": "raw_u64"
     },
     {
       "model": "AnimSnapshot",
@@ -1488,7 +2183,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "SuperWeaponSnapshot",
@@ -1498,7 +2198,12 @@
       "field": "Subject",
       "type": "ObjectId",
       "csharp_type": "ObjectId",
-      "doc": "Stable subject handle of this superweapon instance."
+      "doc": "Stable subject handle of this superweapon instance.",
+      "source": "target(subject) identity",
+      "source_kind": "target",
+      "source_arg": "subject",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "SuperWeaponSnapshot",
@@ -1508,7 +2213,12 @@
       "field": "TypeNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."
+      "doc": "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key.",
+      "source": "deferred(no_exported_superweapon_type_read_api) raw_u64",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_superweapon_type_read_api",
+      "source_id": 0,
+      "conversion": "raw_u64"
     },
     {
       "model": "SuperWeaponSnapshot",
@@ -1518,7 +2228,12 @@
       "field": "Owner",
       "type": "HouseId",
       "csharp_type": "HouseId",
-      "doc": "Stable handle of the house that owns this superweapon; zero when unowned."
+      "doc": "Stable handle of the house that owns this superweapon; zero when unowned.",
+      "source": "deferred(no_exported_superweapon_owner_read_api) handle_u64",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_superweapon_owner_read_api",
+      "source_id": 0,
+      "conversion": "handle_u64"
     },
     {
       "model": "SuperWeaponSnapshot",
@@ -1528,7 +2243,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "MapCellSnapshot",
@@ -1538,7 +2258,12 @@
       "field": "CellX",
       "type": "u16",
       "csharp_type": "ushort",
-      "doc": "Cell X coordinate, in map cells from the west edge."
+      "doc": "Cell X coordinate, in map cells from the west edge.",
+      "source": "target(cell_x) identity",
+      "source_kind": "target",
+      "source_arg": "cell_x",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "MapCellSnapshot",
@@ -1548,7 +2273,12 @@
       "field": "CellY",
       "type": "u16",
       "csharp_type": "ushort",
-      "doc": "Cell Y coordinate, in map cells from the north edge."
+      "doc": "Cell Y coordinate, in map cells from the north edge.",
+      "source": "target(cell_y) identity",
+      "source_kind": "target",
+      "source_arg": "cell_y",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "MapCellSnapshot",
@@ -1558,7 +2288,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present.",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ConfigSectionSnapshot",
@@ -1568,7 +2303,12 @@
       "field": "SectionNameHash",
       "type": "u64",
       "csharp_type": "ulong",
-      "doc": "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."
+      "doc": "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key.",
+      "source": "target(section_name_hash) identity",
+      "source_kind": "target",
+      "source_arg": "section_name_hash",
+      "source_id": 0,
+      "conversion": "identity"
     },
     {
       "model": "ConfigSectionSnapshot",
@@ -1578,7 +2318,12 @@
       "field": "EntryCount",
       "type": "u32",
       "csharp_type": "uint",
-      "doc": "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."
+      "doc": "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing.",
+      "source": "deferred(no_exported_config_section_read_api) narrow_u32",
+      "source_kind": "deferred",
+      "source_arg": "no_exported_config_section_read_api",
+      "source_id": 0,
+      "conversion": "narrow_u32"
     },
     {
       "model": "ConfigSectionSnapshot",
@@ -1588,7 +2333,12 @@
       "field": "Status",
       "type": "ReadStatus",
       "csharp_type": "ReadStatus",
-      "doc": "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."
+      "doc": "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section).",
+      "source": "computed(status) identity",
+      "source_kind": "computed",
+      "source_arg": "status",
+      "source_id": 0,
+      "conversion": "identity"
     }
   ],
   "types": [

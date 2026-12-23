@@ -1,0 +1,1221 @@
+//! Lightweight generic source-routed engine adapter (RFC 0002 R23-R25/G11).
+//!
+//! This module is the handwritten adapter in the extension layer. It is
+//! deliberately a small closed router over generic engine read families, not a
+//! per-field provider trait: every model field declares one `@source` mapping
+//! in its Rust declaration, generated tables carry those descriptors, and the
+//! generated snapshot fillers ask [`Adapter::read_slot`] for each field.
+//!
+//! Engine-specific access is isolated behind [`EngineReadPort`]. The port is
+//! intentionally expressed in generic operations (`read_reader_property`,
+//! `read_type_field`, `read_art_presence`, `read_house_credits`,
+//! `read_constant`, `read_custom`) rather than one method per model field.
+//! Tests use mocked ports; wiring a real engine port is a separate integration
+//! step and requires public engine-exported generic read APIs.
+//!
+//! Already-served fields add zero provider code: a new model field only needs
+//! its `@source` declaration and regeneration. A genuinely adapter-derivable
+//! source registers one small function in the custom registry through
+//! [`Adapter::register_custom`].
+
+use std::fmt;
+
+use crate::ReadStatus;
+
+/// Closed set of source families understood by the generic router.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SourceKind {
+    /// A handle/identity value supplied directly by the read target.
+    Target,
+    /// A property served by the generic Reader Host numeric property API.
+    Reader,
+    /// A field of a resolved object type looked up by its stable type key.
+    TypeField,
+    /// Presence of one cameo-family field in the resolved ART entry.
+    ArtPresence,
+    /// A house's authoritative credits balance.
+    HouseCredits,
+    /// A well-known adapter/engine roster constant.
+    Constant,
+    /// A registered adapter-local custom source function.
+    Custom,
+    /// A field with no exported generic engine read path in this wave.
+    Deferred,
+    /// Snapshot status synthesized by the generated filler, not read.
+    Computed,
+}
+
+impl SourceKind {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Target => "target",
+            Self::Reader => "reader",
+            Self::TypeField => "type_field",
+            Self::ArtPresence => "art_presence",
+            Self::HouseCredits => "house_credits",
+            Self::Constant => "constant",
+            Self::Custom => "custom",
+            Self::Deferred => "deferred",
+            Self::Computed => "computed",
+        }
+    }
+}
+
+/// Closed set of value conversion/narrowing rules applied after a read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Conversion {
+    /// Pass the slot through unchanged (target handles and computed status).
+    Identity,
+    /// Interpret the raw Reader/Rules integer as a signed 64-bit value.
+    RawI64,
+    /// Reinterpret the raw integer bits as an unsigned 64-bit value.
+    RawU64,
+    /// Require a non-negative raw integer handle and produce a `u64` handle.
+    HandleU64,
+    /// IEEE-754 binary64 bits carried in an integer slot.
+    F64Bits,
+    /// Boolean conversion: booleans pass through; integer zero is false, nonzero true.
+    BoolNonzero,
+    /// Narrow to `u8`; out-of-range values report [`ReadStatus::Overflow`].
+    NarrowU8,
+    /// Narrow to `u16`; out-of-range values report [`ReadStatus::Overflow`].
+    NarrowU16,
+    /// Narrow to `u32`; out-of-range values report [`ReadStatus::Overflow`].
+    NarrowU32,
+    /// Narrow to `i32`; out-of-range values report [`ReadStatus::Overflow`].
+    NarrowI32,
+}
+
+impl Conversion {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Identity => "identity",
+            Self::RawI64 => "raw_i64",
+            Self::RawU64 => "raw_u64",
+            Self::HandleU64 => "handle_u64",
+            Self::F64Bits => "f64_bits",
+            Self::BoolNonzero => "bool_nonzero",
+            Self::NarrowU8 => "narrow_u8",
+            Self::NarrowU16 => "narrow_u16",
+            Self::NarrowU32 => "narrow_u32",
+            Self::NarrowI32 => "narrow_i32",
+        }
+    }
+}
+
+/// Closed set of resolved object-type fields exposed by the generic type port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TypeField {
+    /// Authored `Passengers=` raw signed capacity.
+    Passengers,
+    /// Authored `SizeLimit=` value carried as IEEE-754 binary64 bits.
+    SizeLimit,
+    /// Authored `Cost=` credits.
+    Cost,
+    /// Authored `Strength=` hit points.
+    Strength,
+    /// Authored `Speed=` movement speed.
+    Speed,
+    /// Authored `Sight=` sight range.
+    Sight,
+    /// Authored `TechLevel=`.
+    TechLevel,
+    /// Authored `Points=`.
+    Points,
+    /// Authored `Insignificant=yes`.
+    Insignificant,
+    /// Authored `DontScore=yes`.
+    DontScore,
+}
+
+impl TypeField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Passengers => "passengers",
+            Self::SizeLimit => "size_limit",
+            Self::Cost => "cost",
+            Self::Strength => "strength",
+            Self::Speed => "speed",
+            Self::Sight => "sight",
+            Self::TechLevel => "tech_level",
+            Self::Points => "points",
+            Self::Insignificant => "insignificant",
+            Self::DontScore => "dont_score",
+        }
+    }
+}
+
+/// Closed set of ART cameo-family presence fields.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ArtField {
+    /// Primary `Cameo=` identifier presence.
+    Cameo,
+    /// Alternate `AltCameo=` identifier presence.
+    AltCameo,
+    /// Primary `CameoPCX=` identifier presence.
+    CameoPcx,
+    /// Alternate `AltCameoPCX=` identifier presence.
+    AltCameoPcx,
+    /// Primary `CameoPicture=` identifier presence.
+    CameoPicture,
+    /// Alternate `AltCameoPicture=` identifier presence.
+    AltCameoPicture,
+}
+
+impl ArtField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cameo => "cameo",
+            Self::AltCameo => "alt_cameo",
+            Self::CameoPcx => "cameo_pcx",
+            Self::AltCameoPcx => "alt_cameo_pcx",
+            Self::CameoPicture => "cameo_picture",
+            Self::AltCameoPicture => "alt_cameo_picture",
+        }
+    }
+}
+
+/// Closed set of adapter/engine constants readable through the generic port.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ConstantName {
+    /// First roster property id (300 in the current native ABI).
+    RosterSlotFirst,
+    /// Number of roster property slots (128 in the current native ABI).
+    RosterSlotCount,
+}
+
+impl ConstantName {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::RosterSlotFirst => "roster_slot_first",
+            Self::RosterSlotCount => "roster_slot_count",
+        }
+    }
+}
+
+/// Closed source argument payload carried by [`SourceSpec`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SourceArg {
+    /// No argument (house credits).
+    None,
+    /// A field name supplied by the read target.
+    TargetField(&'static str),
+    /// Generic Reader Host numeric property id.
+    ReaderProperty(i32),
+    /// Generic resolved object-type field.
+    TypeField(TypeField),
+    /// Generic ART presence field.
+    ArtField(ArtField),
+    /// Adapter/engine roster constant name.
+    ConstantName(ConstantName),
+    /// Registered custom source id and name.
+    CustomName {
+        /// Stable adapter custom-source id (FNV-1a 32-bit of the name).
+        id: u32,
+        /// Declared custom source name, passed to the handler as its argument.
+        name: &'static str,
+    },
+    /// Deferred reason; never sent to the port.
+    Reason(&'static str),
+    /// Computed status field name.
+    StatusField(&'static str),
+}
+
+/// One field's closed source descriptor: family, argument and conversion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SourceSpec {
+    /// Closed source family.
+    pub kind: SourceKind,
+    /// Closed source argument.
+    pub arg: SourceArg,
+    /// Conversion applied after a successful read.
+    pub conversion: Conversion,
+}
+
+impl SourceSpec {
+    /// A handle/identity field provided directly by the read target.
+    pub const fn target(field: &'static str) -> Self {
+        Self { kind: SourceKind::Target, arg: SourceArg::TargetField(field), conversion: Conversion::Identity }
+    }
+
+    /// A Reader Host numeric property read with the given conversion semantics.
+    pub const fn reader(property_id: i32, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::Reader, arg: SourceArg::ReaderProperty(property_id), conversion }
+    }
+
+    /// A resolved object-type field read with the given conversion semantics.
+    pub const fn type_field(field: TypeField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::TypeField, arg: SourceArg::TypeField(field), conversion }
+    }
+
+    /// An ART cameo-family presence field read with the given conversion semantics.
+    pub const fn art_presence(field: ArtField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::ArtPresence, arg: SourceArg::ArtField(field), conversion }
+    }
+
+    /// A house credits balance read.
+    pub const fn house_credits() -> Self {
+        Self { kind: SourceKind::HouseCredits, arg: SourceArg::None, conversion: Conversion::RawI64 }
+    }
+
+    /// A well-known adapter/engine constant read.
+    pub const fn constant(name: ConstantName, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::Constant, arg: SourceArg::ConstantName(name), conversion }
+    }
+
+    /// A registered adapter-local custom source function.
+    pub const fn custom(id: u32, name: &'static str, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::Custom, arg: SourceArg::CustomName { id, name }, conversion }
+    }
+
+    /// A field with no exported generic read path in this wave; yields `Unsupported`.
+    pub const fn deferred(reason: &'static str, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::Deferred, arg: SourceArg::Reason(reason), conversion }
+    }
+
+    /// A computed snapshot status field synthesized by generated fillers.
+    pub const fn computed(field: &'static str) -> Self {
+        Self { kind: SourceKind::Computed, arg: SourceArg::StatusField(field), conversion: Conversion::Identity }
+    }
+
+    /// Returns the source family.
+    pub const fn kind(&self) -> SourceKind {
+        self.kind
+    }
+
+    /// Returns the conversion semantics.
+    pub const fn conversion(&self) -> Conversion {
+        self.conversion
+    }
+}
+
+/// Stable custom-source id: FNV-1a 32-bit over the UTF-8 source name.
+pub const fn custom_source_id(name: &str) -> u32 {
+    let bytes = name.as_bytes();
+    let mut hash: u32 = 2_166_136_261;
+    let mut index = 0;
+    while index < bytes.len() {
+        hash ^= bytes[index] as u32;
+        hash = hash.wrapping_mul(16_777_619);
+        index += 1;
+    }
+    hash
+}
+
+/// Descriptor for one declared model field, emitted into generated source tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FieldSource {
+    /// Rust model name (`<Model>Snapshot`).
+    pub model: &'static str,
+    /// Rust field name (`snake_case`).
+    pub field: &'static str,
+    /// Stable field id within the model.
+    pub id: u32,
+    /// Closed source descriptor for this field.
+    pub source: SourceSpec,
+}
+
+impl FieldSource {
+    /// Const constructor used by generated static tables.
+    pub const fn new(model: &'static str, field: &'static str, id: u32, source: SourceSpec) -> Self {
+        Self { model, field, id, source }
+    }
+}
+
+/// Descriptor for one model's fields, emitted into generated source tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ModelSource {
+    /// Rust model name (`<Model>Snapshot`).
+    pub model: &'static str,
+    /// Declared fields in stable field-id order.
+    pub fields: &'static [FieldSource],
+}
+
+/// One typed semantic value carried by [`ValueSlot`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum SlotValue {
+    /// Signed 64-bit integer.
+    I64(i64),
+    /// Unsigned 64-bit integer (including handles before semantic wrapping).
+    U64(u64),
+    /// IEEE-754 binary64 value.
+    F64(f64),
+    /// Boolean value.
+    Bool(bool),
+}
+
+/// Status plus optional typed semantic value returned by generic reads.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ValueSlot {
+    /// Outcome of the read/conversion. A value is present only when this is `Present`.
+    pub status: ReadStatus,
+    /// Typed value when `status == Present`; never inspected for failed slots.
+    pub value: Option<SlotValue>,
+}
+
+impl ValueSlot {
+    /// A present signed 64-bit slot.
+    pub const fn i64(value: i64) -> Self {
+        Self { status: ReadStatus::Present, value: Some(SlotValue::I64(value)) }
+    }
+
+    /// A present unsigned 64-bit slot.
+    pub const fn u64(value: u64) -> Self {
+        Self { status: ReadStatus::Present, value: Some(SlotValue::U64(value)) }
+    }
+
+    /// A present IEEE-754 binary64 slot.
+    pub const fn f64(value: f64) -> Self {
+        Self { status: ReadStatus::Present, value: Some(SlotValue::F64(value)) }
+    }
+
+    /// A present boolean slot.
+    pub const fn bool(value: bool) -> Self {
+        Self { status: ReadStatus::Present, value: Some(SlotValue::Bool(value)) }
+    }
+
+    /// A failed slot with no value and the given status.
+    pub const fn status(status: ReadStatus) -> Self {
+        Self { status, value: None }
+    }
+
+    /// Shorthand for an absent value (`ReadStatus::Missing`).
+    pub const fn missing() -> Self {
+        Self::status(ReadStatus::Missing)
+    }
+
+    /// Shorthand for an unsupported read (`ReadStatus::Unsupported`).
+    pub const fn unsupported() -> Self {
+        Self::status(ReadStatus::Unsupported)
+    }
+
+    /// Shorthand for an invalid handle/argument (`ReadStatus::InvalidArgument`).
+    pub const fn invalid_argument() -> Self {
+        Self::status(ReadStatus::InvalidArgument)
+    }
+
+    /// Shorthand for a gone subject (`ReadStatus::Gone`).
+    pub const fn gone() -> Self {
+        Self::status(ReadStatus::Gone)
+    }
+
+    /// Shorthand for an unavailable engine host (`ReadStatus::HostUnavailable`).
+    pub const fn host_unavailable() -> Self {
+        Self::status(ReadStatus::HostUnavailable)
+    }
+
+    /// Shorthand for a value outside the declared representation (`ReadStatus::Overflow`).
+    pub const fn overflow() -> Self {
+        Self::status(ReadStatus::Overflow)
+    }
+
+    fn present_value(self) -> Result<SlotValue, ReadStatus> {
+        if self.status == ReadStatus::Present {
+            self.value.ok_or(ReadStatus::Missing)
+        } else {
+            Err(self.status)
+        }
+    }
+
+    /// Decodes a final unsigned 64-bit field value.
+    pub fn to_u64(self) -> Result<u64, ReadStatus> {
+        match self.present_value()? {
+            SlotValue::U64(v) => Ok(v),
+            SlotValue::I64(v) if v >= 0 => Ok(v as u64),
+            _ => Err(ReadStatus::InvalidArgument),
+        }
+    }
+
+    /// Decodes a final signed 64-bit field value.
+    pub fn to_i64(self) -> Result<i64, ReadStatus> {
+        match self.present_value()? {
+            SlotValue::I64(v) => Ok(v),
+            SlotValue::U64(v) if v <= i64::MAX as u64 => Ok(v as i64),
+            _ => Err(ReadStatus::InvalidArgument),
+        }
+    }
+
+    /// Decodes a final `u8` field value.
+    pub fn to_u8(self) -> Result<u8, ReadStatus> {
+        let value = self.to_u64()?;
+        u8::try_from(value).map_err(|_| ReadStatus::Overflow)
+    }
+
+    /// Decodes a final `u16` field value.
+    pub fn to_u16(self) -> Result<u16, ReadStatus> {
+        let value = self.to_u64()?;
+        u16::try_from(value).map_err(|_| ReadStatus::Overflow)
+    }
+
+    /// Decodes a final `u32` field value.
+    pub fn to_u32(self) -> Result<u32, ReadStatus> {
+        let value = self.to_u64()?;
+        u32::try_from(value).map_err(|_| ReadStatus::Overflow)
+    }
+
+    /// Decodes a final `i8` field value.
+    pub fn to_i8(self) -> Result<i8, ReadStatus> {
+        let value = self.to_i64()?;
+        i8::try_from(value).map_err(|_| ReadStatus::Overflow)
+    }
+
+    /// Decodes a final `i16` field value.
+    pub fn to_i16(self) -> Result<i16, ReadStatus> {
+        let value = self.to_i64()?;
+        i16::try_from(value).map_err(|_| ReadStatus::Overflow)
+    }
+
+    /// Decodes a final `i32` field value.
+    pub fn to_i32(self) -> Result<i32, ReadStatus> {
+        let value = self.to_i64()?;
+        i32::try_from(value).map_err(|_| ReadStatus::Overflow)
+    }
+
+    /// Decodes a final IEEE-754 binary64 field value.
+    pub fn to_f64(self) -> Result<f64, ReadStatus> {
+        match self.present_value()? {
+            SlotValue::F64(v) => Ok(v),
+            _ => Err(ReadStatus::InvalidArgument),
+        }
+    }
+
+    /// Decodes a final boolean field value.
+    pub fn to_bool(self) -> Result<bool, ReadStatus> {
+        match self.present_value()? {
+            SlotValue::Bool(v) => Ok(v),
+            _ => Err(ReadStatus::InvalidArgument),
+        }
+    }
+}
+
+/// Generic engine read port: closed generic source families, not per-field methods.
+pub trait EngineReadPort {
+    /// Reads a generic Reader Host numeric property for the target.
+    fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot;
+    /// Reads a resolved object-type field for the target type.
+    fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot;
+    /// Reads a resolved ART cameo-family presence flag for the target type.
+    fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot;
+    /// Reads the authoritative credits balance for the target house.
+    fn read_house_credits(&self, target: ReadTarget) -> ValueSlot;
+    /// Reads a well-known adapter/engine constant.
+    fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot;
+    /// Reads a registered custom source family value for the target.
+    fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot;
+}
+
+/// Context handed to a registered adapter custom source function.
+pub trait CustomSourceContext {
+    /// Generic Reader property read (delegates to the bound engine port).
+    fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot;
+    /// Generic resolved object-type field read.
+    fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot;
+    /// Generic ART presence read.
+    fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot;
+    /// Generic house credits read.
+    fn read_house_credits(&self, target: ReadTarget) -> ValueSlot;
+    /// Generic constant read.
+    fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot;
+    /// Generic custom-source read (allows a custom handler to compose another).
+    fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot;
+}
+
+/// Type of a registered custom source function.
+pub type CustomSourceFn = fn(&dyn CustomSourceContext, ReadTarget, &str) -> ValueSlot;
+
+/// The stable identity and coordinate context of one read target.
+///
+/// Only the fields used by the target model are meaningful; the rest stay zero.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ReadTarget {
+    /// Object/Techno/projectile/anim/superweapon subject handle.
+    pub subject: u64,
+    /// Stable type name hash for type/metadata models.
+    pub type_name_hash: u64,
+    /// Stable house handle for house credits.
+    pub house_id: u64,
+    /// Map cell X coordinate.
+    pub cell_x: u16,
+    /// Map cell Y coordinate.
+    pub cell_y: u16,
+    /// Stable merged config section name hash.
+    pub section_name_hash: u64,
+}
+
+impl ReadTarget {
+    /// Builds a target for an object subject handle.
+    pub const fn subject(subject: u64) -> Self {
+        Self { subject, type_name_hash: 0, house_id: 0, cell_x: 0, cell_y: 0, section_name_hash: 0 }
+    }
+
+    /// Builds a target for a resolved type hash.
+    pub const fn type_hash(type_name_hash: u64) -> Self {
+        Self { subject: 0, type_name_hash, house_id: 0, cell_x: 0, cell_y: 0, section_name_hash: 0 }
+    }
+
+    /// Builds a target for a house handle.
+    pub const fn house(house_id: u64) -> Self {
+        Self { subject: 0, type_name_hash: 0, house_id, cell_x: 0, cell_y: 0, section_name_hash: 0 }
+    }
+
+    /// Builds a target for a map cell coordinate pair.
+    pub const fn cell(cell_x: u16, cell_y: u16) -> Self {
+        Self { subject: 0, type_name_hash: 0, house_id: 0, cell_x, cell_y, section_name_hash: 0 }
+    }
+
+    /// Builds a target for a merged config section hash.
+    pub const fn section(section_name_hash: u64) -> Self {
+        Self { subject: 0, type_name_hash: 0, house_id: 0, cell_x: 0, cell_y: 0, section_name_hash }
+    }
+}
+
+/// One registered adapter-local custom source.
+#[derive(Clone, Copy)]
+struct CustomSource {
+    id: u32,
+    name: &'static str,
+    handler: CustomSourceFn,
+}
+
+/// Lightweight generic source-routed adapter over one [`EngineReadPort`].
+///
+/// The adapter owns only the custom-source registry; all built-in source
+/// families are routed directly to the port. No per-field provider code lives
+/// here.
+pub struct Adapter<'a> {
+    port: &'a dyn EngineReadPort,
+    customs: Vec<CustomSource>,
+}
+
+impl fmt::Debug for Adapter<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Adapter").field("custom_source_count", &self.customs.len()).finish_non_exhaustive()
+    }
+}
+
+impl<'a> Adapter<'a> {
+    /// Creates an adapter over the given generic engine port, with an empty custom registry.
+    pub fn new(port: &'a dyn EngineReadPort) -> Self {
+        Self { port, customs: Vec::new() }
+    }
+
+    /// Registers one small custom source function once; returns true when it replaced an existing id.
+    pub fn register_custom(&mut self, id: u32, name: &'static str, handler: CustomSourceFn) -> bool {
+        if let Some(existing) = self.customs.iter_mut().find(|entry| entry.id == id) {
+            existing.name = name;
+            existing.handler = handler;
+            return true;
+        }
+        self.customs.push(CustomSource { id, name, handler });
+        false
+    }
+
+    /// Number of registered custom source functions.
+    pub fn custom_source_count(&self) -> usize {
+        self.customs.len()
+    }
+
+    /// Generic router: reads one field from the target using its source descriptor.
+    ///
+    /// `Target` values come from the target itself. `Deferred` returns
+    /// `Unsupported` without calling the port. `Computed` status is synthesized
+    /// by generated fillers; asking the router directly yields `Unsupported`.
+    pub fn read_slot(&self, target: &ReadTarget, source: &SourceSpec) -> ValueSlot {
+        let raw = match (source.kind, source.arg) {
+            (SourceKind::Target, SourceArg::TargetField(field)) => read_target_field(target, field),
+            (SourceKind::Reader, SourceArg::ReaderProperty(property_id)) => {
+                self.port.read_reader_property(*target, property_id)
+            }
+            (SourceKind::TypeField, SourceArg::TypeField(field)) => self.port.read_type_field(*target, field),
+            (SourceKind::ArtPresence, SourceArg::ArtField(field)) => self.port.read_art_presence(*target, field),
+            (SourceKind::HouseCredits, SourceArg::None) => self.port.read_house_credits(*target),
+            (SourceKind::Constant, SourceArg::ConstantName(name)) => self.port.read_constant(*target, name),
+            (SourceKind::Custom, SourceArg::CustomName { id, name }) => self.read_custom_source(*target, id, name),
+            (SourceKind::Deferred, _) => return ValueSlot::unsupported(),
+            (SourceKind::Computed, _) => return ValueSlot::unsupported(),
+            _ => return ValueSlot::invalid_argument(),
+        };
+        apply_conversion(raw, source.conversion)
+    }
+
+    fn read_custom_source(&self, target: ReadTarget, id: u32, arg: &str) -> ValueSlot {
+        match self.customs.iter().find(|entry| entry.id == id) {
+            Some(entry) => (entry.handler)(self, target, arg),
+            None => ValueSlot::unsupported(),
+        }
+    }
+}
+
+impl CustomSourceContext for Adapter<'_> {
+    fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot {
+        self.port.read_reader_property(target, property_id)
+    }
+
+    fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot {
+        self.port.read_type_field(target, field)
+    }
+
+    fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
+        self.port.read_art_presence(target, field)
+    }
+
+    fn read_house_credits(&self, target: ReadTarget) -> ValueSlot {
+        self.port.read_house_credits(target)
+    }
+
+    fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot {
+        self.port.read_constant(target, name)
+    }
+
+    fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot {
+        self.read_custom_source(target, custom_id, arg)
+    }
+}
+
+fn read_target_field(target: &ReadTarget, field: &str) -> ValueSlot {
+    match field {
+        "subject" => ValueSlot::u64(target.subject),
+        "type_name_hash" => ValueSlot::u64(target.type_name_hash),
+        "house_id" => ValueSlot::u64(target.house_id),
+        "cell_x" => ValueSlot::u64(u64::from(target.cell_x)),
+        "cell_y" => ValueSlot::u64(u64::from(target.cell_y)),
+        "section_name_hash" => ValueSlot::u64(target.section_name_hash),
+        _ => ValueSlot::invalid_argument(),
+    }
+}
+
+fn integer_bits(slot: ValueSlot) -> Result<SlotValue, ReadStatus> {
+    match slot.present_value()? {
+        value @ (SlotValue::I64(_) | SlotValue::U64(_)) => Ok(value),
+        _ => Err(ReadStatus::InvalidArgument),
+    }
+}
+
+fn apply_conversion(slot: ValueSlot, conversion: Conversion) -> ValueSlot {
+    if slot.status != ReadStatus::Present {
+        return ValueSlot::status(slot.status);
+    }
+    let converted = match conversion {
+        Conversion::Identity => return slot,
+        Conversion::RawI64 => match integer_bits(slot) {
+            Ok(SlotValue::I64(v)) => Ok(SlotValue::I64(v)),
+            Ok(SlotValue::U64(v)) => i64::try_from(v).map(SlotValue::I64).map_err(|_| ReadStatus::Overflow),
+            Ok(_) => Err(ReadStatus::InvalidArgument),
+            Err(status) => Err(status),
+        },
+        Conversion::RawU64 => match integer_bits(slot) {
+            Ok(SlotValue::U64(v)) => Ok(SlotValue::U64(v)),
+            Ok(SlotValue::I64(v)) => Ok(SlotValue::U64(v as u64)),
+            Ok(_) => Err(ReadStatus::InvalidArgument),
+            Err(status) => Err(status),
+        },
+        Conversion::HandleU64 => match integer_bits(slot) {
+            Ok(SlotValue::U64(v)) => Ok(SlotValue::U64(v)),
+            Ok(SlotValue::I64(v)) if v >= 0 => Ok(SlotValue::U64(v as u64)),
+            Ok(SlotValue::I64(_)) => Err(ReadStatus::InvalidArgument),
+            Ok(_) => Err(ReadStatus::InvalidArgument),
+            Err(status) => Err(status),
+        },
+        Conversion::F64Bits => match integer_bits(slot) {
+            Ok(SlotValue::I64(v)) => Ok(SlotValue::F64(f64::from_bits(v as u64))),
+            Ok(SlotValue::U64(v)) => Ok(SlotValue::F64(f64::from_bits(v))),
+            Ok(_) => Err(ReadStatus::InvalidArgument),
+            Err(status) => Err(status),
+        },
+        Conversion::BoolNonzero => match slot.value {
+            Some(SlotValue::Bool(v)) => Ok(SlotValue::Bool(v)),
+            Some(SlotValue::I64(v)) => Ok(SlotValue::Bool(v != 0)),
+            Some(SlotValue::U64(v)) => Ok(SlotValue::Bool(v != 0)),
+            _ => Err(ReadStatus::InvalidArgument),
+        },
+        Conversion::NarrowU8 => narrow_unsigned(slot, i64::from(u8::MAX)).map(SlotValue::U64),
+        Conversion::NarrowU16 => narrow_unsigned(slot, i64::from(u16::MAX)).map(SlotValue::U64),
+        Conversion::NarrowU32 => narrow_unsigned(slot, i64::from(u32::MAX)).map(SlotValue::U64),
+        Conversion::NarrowI32 => narrow_signed_i32(slot).map(|v| SlotValue::I64(i64::from(v))),
+    };
+    match converted {
+        Ok(value) => ValueSlot { status: ReadStatus::Present, value: Some(value) },
+        Err(status) => ValueSlot::status(status),
+    }
+}
+
+fn narrow_unsigned(slot: ValueSlot, max: i64) -> Result<u64, ReadStatus> {
+    match integer_bits(slot)? {
+        SlotValue::I64(v) if (0..=max).contains(&v) => Ok(v as u64),
+        SlotValue::U64(v) if v <= max as u64 => Ok(v),
+        SlotValue::I64(_) | SlotValue::U64(_) => Err(ReadStatus::Overflow),
+        _ => Err(ReadStatus::InvalidArgument),
+    }
+}
+
+fn narrow_signed_i32(slot: ValueSlot) -> Result<i32, ReadStatus> {
+    match integer_bits(slot)? {
+        SlotValue::I64(v) => i32::try_from(v).map_err(|_| ReadStatus::Overflow),
+        SlotValue::U64(v) => i32::try_from(v).map_err(|_| ReadStatus::Overflow),
+        _ => Err(ReadStatus::InvalidArgument),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::generated::snapshots::{
+        collect_anim, collect_art, collect_config_section, collect_house, collect_map_cell,
+        collect_object_type, collect_projectile, collect_super_weapon, collect_techno,
+        collect_techno_batch, collect_transport, collect_weapon, fill_techno,
+    };
+    use crate::generated::source_table::MODEL_SOURCES;
+    use crate::ObjectId;
+    use std::cell::RefCell;
+    use std::collections::HashMap;
+
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum PortCall {
+        Reader { subject: u64, type_hash: u64, property: i32 },
+        TypeField { type_hash: u64, field: TypeField },
+        Art { type_hash: u64, field: ArtField },
+        Credits { house_id: u64 },
+        Constant { subject: u64, name: ConstantName },
+        Custom { subject: u64, id: u32 },
+    }
+
+    struct MockPort {
+        calls: RefCell<Vec<PortCall>>,
+        reader: HashMap<i32, ValueSlot>,
+        type_fields: HashMap<TypeField, ValueSlot>,
+        art: HashMap<ArtField, ValueSlot>,
+        credits: ValueSlot,
+        constants: HashMap<ConstantName, ValueSlot>,
+        custom: HashMap<u32, ValueSlot>,
+        fallback: Option<ReadStatus>,
+    }
+
+    impl MockPort {
+        fn new() -> Self {
+            Self {
+                calls: RefCell::new(Vec::new()),
+                reader: HashMap::new(),
+                type_fields: HashMap::new(),
+                art: HashMap::new(),
+                credits: ValueSlot::missing(),
+                constants: HashMap::new(),
+                custom: HashMap::new(),
+                fallback: None,
+            }
+        }
+
+        fn with_fallback(status: ReadStatus) -> Self {
+            let mut port = Self::new();
+            port.fallback = Some(status);
+            port.credits = ValueSlot::status(status);
+            port
+        }
+
+        fn reader(mut self, property_id: i32, slot: ValueSlot) -> Self {
+            self.reader.insert(property_id, slot);
+            self
+        }
+
+        fn type_field(mut self, field: TypeField, slot: ValueSlot) -> Self {
+            self.type_fields.insert(field, slot);
+            self
+        }
+
+        fn art(mut self, field: ArtField, slot: ValueSlot) -> Self {
+            self.art.insert(field, slot);
+            self
+        }
+
+        fn constant(mut self, name: ConstantName, slot: ValueSlot) -> Self {
+            self.constants.insert(name, slot);
+            self
+        }
+
+        fn take_calls(&self) -> Vec<PortCall> {
+            self.calls.borrow().clone()
+        }
+
+        fn clear_calls(&self) {
+            self.calls.borrow_mut().clear();
+        }
+
+        fn value_or_fallback(&self, map: &HashMap<i32, ValueSlot>, key: i32) -> ValueSlot {
+            map.get(&key)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+    }
+
+    impl EngineReadPort for MockPort {
+        fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot {
+            self.calls.borrow_mut().push(PortCall::Reader {
+                subject: target.subject,
+                type_hash: target.type_name_hash,
+                property: property_id,
+            });
+            self.value_or_fallback(&self.reader, property_id)
+        }
+
+        fn read_type_field(&self, target: ReadTarget, field: TypeField) -> ValueSlot {
+            self.calls
+                .borrow_mut()
+                .push(PortCall::TypeField { type_hash: target.type_name_hash, field });
+            self.type_fields
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
+            self.calls
+                .borrow_mut()
+                .push(PortCall::Art { type_hash: target.type_name_hash, field });
+            self.art
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_house_credits(&self, target: ReadTarget) -> ValueSlot {
+            self.calls.borrow_mut().push(PortCall::Credits { house_id: target.house_id });
+            self.credits
+        }
+
+        fn read_constant(&self, target: ReadTarget, name: ConstantName) -> ValueSlot {
+            self.calls.borrow_mut().push(PortCall::Constant { subject: target.subject, name });
+            self.constants
+                .get(&name)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_custom(&self, target: ReadTarget, custom_id: u32, _arg: &str) -> ValueSlot {
+            self.calls.borrow_mut().push(PortCall::Custom { subject: target.subject, id: custom_id });
+            self.custom
+                .get(&custom_id)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+    }
+
+    fn present_techno_port() -> MockPort {
+        let mut port = MockPort::new();
+        let type_hash = 0x0123_4567_89ab_cdef_u64;
+        for (property, value) in [
+            (26, ValueSlot::i64(type_hash as i64)),
+            (1, ValueSlot::i64(77)),
+            (2, ValueSlot::i64(6)),
+            (3, ValueSlot::i64(350)),
+            (4, ValueSlot::i64(1000)),
+            (5, ValueSlot::i64(35)),
+            (15, ValueSlot::i64(200)),
+            (17, ValueSlot::i64(12)),
+            (18, ValueSlot::i64(4242)),
+            (19, ValueSlot::i64(5)),
+            (20, ValueSlot::i64(3)),
+            (251, ValueSlot::i64(-1)),
+            (252, ValueSlot::i64(f64::to_bits(2.5) as i64)),
+            (29, ValueSlot::i64(11)),
+            (27, ValueSlot::i64(128)),
+            (28, ValueSlot::i64(255)),
+            (253, ValueSlot::i64(1)),
+            (254, ValueSlot::i64(0)),
+            (25, ValueSlot::i64(1)),
+            (36, ValueSlot::i64(1)),
+            (37, ValueSlot::i64(0)),
+        ] {
+            port = port.reader(property, value);
+        }
+        port
+    }
+
+    #[test]
+    fn techno_maps_every_reader_property_with_declared_conversions() {
+        let port = present_techno_port();
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_techno(&adapter, ObjectId(0x100));
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.subject, ObjectId(0x100));
+        assert_eq!(snapshot.type_name_hash, 0x0123_4567_89ab_cdef);
+        assert_eq!(snapshot.owner, crate::HouseId(77));
+        assert_eq!(snapshot.category, 6);
+        assert_eq!(snapshot.health, 350);
+        assert_eq!(snapshot.strength, 1000);
+        assert_eq!(snapshot.health_percent, 35);
+        assert_eq!(snapshot.experience_percent, 200);
+        assert_eq!(snapshot.storage, 12);
+        assert_eq!(snapshot.transport_subject, ObjectId(4242));
+        assert_eq!(snapshot.passenger_count, 5);
+        assert_eq!(snapshot.transport_space_left, 3);
+        assert_eq!(snapshot.passenger_capacity, -1);
+        assert_eq!(snapshot.size_limit, 2.5);
+        assert_eq!(snapshot.armor_type, 11);
+        assert_eq!(snapshot.facing, 128);
+        assert_eq!(snapshot.turret_facing, 255);
+        assert!(snapshot.insignificant);
+        assert!(!snapshot.dont_score);
+        assert!(snapshot.cloaked);
+        assert!(snapshot.door_open);
+        assert!(!snapshot.animating);
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 21);
+        assert!(calls.iter().all(|call| matches!(call, PortCall::Reader { subject: 0x100, property, .. } if matches!(*property, 1 | 2 | 3 | 4 | 5 | 15 | 17 | 18 | 19 | 20 | 25 | 26 | 27 | 28 | 29 | 36 | 37 | 251 | 252 | 253 | 254))));
+    }
+
+    #[test]
+    fn techno_batch_reads_two_records_with_bounded_port_calls() {
+        let port = present_techno_port();
+        let adapter = Adapter::new(&port);
+        let snapshots = collect_techno_batch(&adapter, &[ObjectId(10), ObjectId(20)]);
+        assert_eq!(snapshots.len(), 2);
+        assert!(snapshots.iter().all(|snapshot| snapshot.status == ReadStatus::Present));
+        assert_eq!(snapshots[0].subject, ObjectId(10));
+        assert_eq!(snapshots[1].subject, ObjectId(20));
+        let calls = port.take_calls();
+        let first = calls.iter().filter(|call| matches!(call, PortCall::Reader { subject: 10, .. })).count();
+        let second = calls.iter().filter(|call| matches!(call, PortCall::Reader { subject: 20, .. })).count();
+        assert_eq!((first, second), (21, 21));
+        assert_eq!(calls.len(), 42, "one batch call must stay bounded to 21 generic reads per Techno target");
+        // Direct fill_* is the same generic router path for an explicit target.
+        let direct = fill_techno(&adapter, ReadTarget::subject(30));
+        assert_eq!(direct.subject, ObjectId(30));
+        assert_eq!(direct.status, ReadStatus::Present);
+    }
+
+    #[test]
+    fn object_type_fields_map_through_generic_type_port() {
+        let port = MockPort::new()
+            .type_field(TypeField::Passengers, ValueSlot::i64(-2))
+            .type_field(TypeField::SizeLimit, ValueSlot::i64(f64::to_bits(4.25) as i64))
+            .type_field(TypeField::Cost, ValueSlot::i64(900))
+            .type_field(TypeField::Strength, ValueSlot::i64(500))
+            .type_field(TypeField::Speed, ValueSlot::i64(7))
+            .type_field(TypeField::Sight, ValueSlot::i64(8))
+            .type_field(TypeField::TechLevel, ValueSlot::i64(10))
+            .type_field(TypeField::Points, ValueSlot::i64(25))
+            .type_field(TypeField::Insignificant, ValueSlot::i64(1))
+            .type_field(TypeField::DontScore, ValueSlot::i64(0));
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_object_type(&adapter, 0xabcd);
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.type_name_hash, 0xabcd);
+        assert_eq!(snapshot.passenger_capacity, -2);
+        assert_eq!(snapshot.size_limit, 4.25);
+        assert_eq!(
+            (snapshot.cost, snapshot.strength, snapshot.speed, snapshot.sight, snapshot.tech_level, snapshot.points),
+            (900, 500, 7, 8, 10, 25)
+        );
+        assert!(snapshot.insignificant);
+        assert!(!snapshot.dont_score);
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 10);
+        assert!(calls.iter().all(|call| matches!(call, PortCall::TypeField { type_hash: 0xabcd, .. })));
+    }
+
+    #[test]
+    fn art_house_transport_and_map_sources_map_through_generic_port() {
+        let mut port = MockPort::new();
+        for (field, value) in [
+            (ArtField::Cameo, 1),
+            (ArtField::AltCameo, 0),
+            (ArtField::CameoPcx, 1),
+            (ArtField::AltCameoPcx, 1),
+            (ArtField::CameoPicture, 0),
+            (ArtField::AltCameoPicture, 1),
+        ] {
+            port = port.art(field, ValueSlot::i64(value));
+        }
+        port = port
+            .reader(19, ValueSlot::i64(4))
+            .reader(251, ValueSlot::i64(6))
+            .reader(20, ValueSlot::i64(2))
+            .constant(ConstantName::RosterSlotFirst, ValueSlot::i64(300))
+            .constant(ConstantName::RosterSlotCount, ValueSlot::i64(128));
+        port.credits = ValueSlot::i64(-250);
+        let adapter = Adapter::new(&port);
+
+        let art = collect_art(&adapter, 0xabce);
+        assert_eq!(art.status, ReadStatus::Present);
+        assert!((art.has_cameo, art.has_alt_cameo, art.has_cameo_pcx, art.has_alt_cameo_pcx, art.has_cameo_picture, art.has_alt_cameo_picture) == (true, false, true, true, false, true));
+        assert_eq!(port.take_calls().len(), 6);
+        port.clear_calls();
+
+        let house = collect_house(&adapter, crate::HouseId(9));
+        assert_eq!(house.status, ReadStatus::Present);
+        assert_eq!(house.house_id, crate::HouseId(9));
+        assert_eq!(house.credits, -250);
+        assert_eq!(port.take_calls().last(), Some(&PortCall::Credits { house_id: 9 }));
+        port.clear_calls();
+
+        let transport = collect_transport(&adapter, ObjectId(55));
+        assert_eq!(transport.status, ReadStatus::Present);
+        assert_eq!(transport.subject, ObjectId(55));
+        assert_eq!((transport.passenger_count, transport.capacity, transport.space_left), (4, 6, 2));
+        assert_eq!((transport.roster_slot_first, transport.roster_slot_count), (300, 128));
+        assert_eq!(port.take_calls().len(), 5);
+        port.clear_calls();
+
+        // MapCell is entirely identity-targeted: no port calls at all.
+        let empty = MockPort::new();
+        let map_adapter = Adapter::new(&empty);
+        let cell = collect_map_cell(&map_adapter, 12, 34);
+        assert_eq!(cell.status, ReadStatus::Present);
+        assert_eq!((cell.cell_x, cell.cell_y), (12, 34));
+        assert!(empty.take_calls().is_empty());
+    }
+
+    #[test]
+    fn deferred_fields_yield_unsupported_not_silent_zero() {
+        let port = MockPort::new();
+        let adapter = Adapter::new(&port);
+        let weapon = collect_weapon(&adapter, 0x77);
+        assert_eq!(weapon.status, ReadStatus::Unsupported);
+        assert_eq!(weapon.type_name_hash, 0x77);
+        assert_eq!((weapon.damage, weapon.range, weapon.rof), (0, 0, 0));
+        assert_eq!(collect_projectile(&adapter, ObjectId(5)).status, ReadStatus::Unsupported);
+        assert_eq!(collect_projectile(&adapter, ObjectId(5)).subject, ObjectId(5));
+        assert_eq!(collect_anim(&adapter, ObjectId(6)).status, ReadStatus::Unsupported);
+        assert_eq!(collect_super_weapon(&adapter, ObjectId(7)).status, ReadStatus::Unsupported);
+        assert_eq!(collect_config_section(&adapter, 0x88).status, ReadStatus::Unsupported);
+        assert!(port.take_calls().is_empty(), "deferred fields never reach the engine port");
+    }
+
+    #[test]
+    fn gone_host_unavailable_and_invalid_handle_propagate_with_handle_identity() {
+        let gone_port = MockPort::with_fallback(ReadStatus::Gone);
+        let gone_adapter = Adapter::new(&gone_port);
+        let gone = collect_techno(&gone_adapter, ObjectId(0xdead));
+        assert_eq!(gone.status, ReadStatus::Gone);
+        assert_eq!(gone.subject, ObjectId(0xdead));
+        assert_eq!(gone.type_name_hash, 0);
+        assert_eq!(gone.health, 0);
+        let calls = gone_port.take_calls();
+        assert_eq!(calls, vec![PortCall::Reader { subject: 0xdead, type_hash: 0, property: 26 }]);
+
+        let unavailable_port = MockPort::with_fallback(ReadStatus::HostUnavailable);
+        let unavailable_adapter = Adapter::new(&unavailable_port);
+        let house = collect_house(&unavailable_adapter, crate::HouseId(3));
+        assert_eq!(house.status, ReadStatus::HostUnavailable);
+        assert_eq!(house.house_id, crate::HouseId(3));
+        assert_eq!(house.credits, 0);
+        assert_eq!(unavailable_port.take_calls().len(), 1);
+
+        // A negative raw owner handle is invalid (not reinterpreted as a huge HouseId).
+        let bad_handle = present_techno_port().reader(1, ValueSlot::i64(-1));
+        let bad_adapter = Adapter::new(&bad_handle);
+        let invalid = collect_techno(&bad_adapter, ObjectId(0x101));
+        assert_eq!(invalid.status, ReadStatus::InvalidArgument);
+        assert_eq!(invalid.owner, crate::HouseId(0));
+        assert_eq!(bad_handle.take_calls().len(), 2);
+    }
+
+    #[test]
+    fn narrowing_overflow_and_invalid_argument_are_not_silent() {
+        let overflow = present_techno_port().reader(3, ValueSlot::i64(i64::from(i32::MAX) + 1));
+        let overflow_adapter = Adapter::new(&overflow);
+        let snapshot = collect_techno(&overflow_adapter, ObjectId(0x102));
+        assert_eq!(snapshot.status, ReadStatus::Overflow);
+        assert_eq!(snapshot.health, 0);
+        assert_eq!(snapshot.strength, 0);
+        let calls = overflow.take_calls();
+        assert_eq!(calls.len(), 4, "overflow at health stops the filler before later fields");
+        assert_eq!(calls.last(), Some(&PortCall::Reader { subject: 0x102, type_hash: 0, property: 3 }));
+
+        // A boolean slot fed to an integer property is an invalid argument, not an overflow.
+        let wrong_kind = present_techno_port().reader(2, ValueSlot::bool(true));
+        let wrong_adapter = Adapter::new(&wrong_kind);
+        let invalid = collect_techno(&wrong_adapter, ObjectId(0x103));
+        assert_eq!(invalid.status, ReadStatus::InvalidArgument);
+        assert_eq!(wrong_kind.take_calls().len(), 3);
+    }
+
+    #[test]
+    fn status_aggregation_reports_first_failure_and_stops_reading() {
+        let missing_door = present_techno_port().reader(36, ValueSlot::missing());
+        let adapter = Adapter::new(&missing_door);
+        let snapshot = collect_techno(&adapter, ObjectId(0x200));
+        assert_eq!(snapshot.status, ReadStatus::Missing);
+        assert_eq!(snapshot.subject, ObjectId(0x200));
+        assert_eq!(snapshot.animating, false);
+        let calls = missing_door.take_calls();
+        assert_eq!(calls.len(), 20);
+        assert!(!calls.iter().any(|call| matches!(call, PortCall::Reader { property: 37, .. })));
+
+        let missing_cost = MockPort::new()
+            .type_field(TypeField::Passengers, ValueSlot::i64(2))
+            .type_field(TypeField::SizeLimit, ValueSlot::i64(0))
+            .type_field(TypeField::Cost, ValueSlot::gone());
+        let missing_adapter = Adapter::new(&missing_cost);
+        let object_type = collect_object_type(&missing_adapter, 0xbeef);
+        assert_eq!(object_type.status, ReadStatus::Gone);
+        assert_eq!(object_type.type_name_hash, 0xbeef);
+        let calls = missing_cost.take_calls();
+        assert_eq!(calls.len(), 3);
+        assert_eq!(calls.last(), Some(&PortCall::TypeField { type_hash: 0xbeef, field: TypeField::Cost }));
+    }
+
+    // The single fixture custom-source handler used to prove G11 registration:
+    // it derives a value from an existing generic Reader property.
+    fn fixture_gap_custom(ctx: &dyn CustomSourceContext, target: ReadTarget, arg: &str) -> ValueSlot {
+        if arg != "fixture_gap" {
+            return ValueSlot::invalid_argument();
+        }
+        ctx.read_reader_property(target, 4)
+    }
+
+    #[test]
+    fn one_custom_source_function_registers_in_adapter_registry_and_routes() {
+        let port = present_techno_port();
+        let mut adapter = Adapter::new(&port);
+        let id = custom_source_id("fixture_gap");
+        assert_eq!(id, 0x5f83_c929, "stable FNV-1a id pinned in generator fixtures");
+        assert_eq!(adapter.custom_source_count(), 0);
+        let gap = SourceSpec::custom(id, "fixture_gap", Conversion::NarrowI32);
+        assert_eq!(adapter.read_slot(&ReadTarget::subject(9), &gap), ValueSlot::unsupported());
+        assert!(port.take_calls().is_empty(), "unregistered custom source never falls back to a silent zero");
+        assert!(!adapter.register_custom(id, "fixture_gap", fixture_gap_custom));
+        assert_eq!(adapter.custom_source_count(), 1);
+        let slot = adapter.read_slot(&ReadTarget::subject(9), &gap);
+        assert_eq!(slot, ValueSlot::i64(1000));
+        assert_eq!(port.take_calls(), vec![PortCall::Reader { subject: 9, type_hash: 0, property: 4 }]);
+        assert!(adapter.register_custom(id, "fixture_gap", fixture_gap_custom), "re-registering the same id replaces it");
+        assert_eq!(adapter.custom_source_count(), 1);
+        // Conversion semantics still apply after the custom handler returns.
+        let narrowing = SourceSpec::custom(id, "fixture_gap", Conversion::NarrowU32);
+        assert_eq!(adapter.read_slot(&ReadTarget::subject(9), &narrowing), ValueSlot::u64(1000));
+    }
+
+    #[test]
+    fn model_source_tables_cover_every_field_and_kind() {
+        let mut total = 0usize;
+        let mut counts = HashMap::new();
+        for model in MODEL_SOURCES {
+            total += model.fields.len();
+            for (index, field) in model.fields.iter().enumerate() {
+                assert_eq!(field.model, model.model);
+                assert_eq!(field.id as usize, index);
+                *counts.entry(field.source.kind).or_insert(0usize) += 1;
+            }
+        }
+        assert_eq!(MODEL_SOURCES.len(), 11);
+        assert_eq!(total, 75);
+        assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(9));
+        assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(24));
+        assert_eq!(counts.get(&SourceKind::TypeField).copied(), Some(10));
+        assert_eq!(counts.get(&SourceKind::ArtPresence).copied(), Some(6));
+        assert_eq!(counts.get(&SourceKind::HouseCredits).copied(), Some(1));
+        assert_eq!(counts.get(&SourceKind::Constant).copied(), Some(2));
+        assert_eq!(counts.get(&SourceKind::Target).copied(), Some(12));
+        assert_eq!(counts.get(&SourceKind::Computed).copied(), Some(11));
+    }
+}
