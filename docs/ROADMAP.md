@@ -45,6 +45,25 @@ finished when it builds, is tested and unblocks its consumer.
       append-only IDs 251–254 above the wasm property range 0–250; real rules
       fixture test passes (positive/negative capacity, SizeLimit=2.5 bits,
       flags, unflagged defaults). Runtime probe/rebuild for this slice pending.
+- [x] Read-only resolved type/ART **string metadata** slice for selection and
+      filter UI: the existing Host `IniValue` callback now answers
+      extension INI category 5 with final parsed values computed on read from
+      the resolved `ObjectType` and bound ART registry (`Id`, `GroupAs`,
+      `Name`, `UiName`, `Image`, `Armor`, and ART `ArtImage`, `Cameo`,
+      `AltCameo`, `CameoPCX`, `AltCameoPCX`, `CameoPicture`,
+      `AltCameoPicture`). `GroupAs` is the final selection grouping key (Ares
+      override when active, otherwise `Id`); `Name`/`UiName` are raw stored
+      strings (often CSF IDs, not localized here); `Image` is the rules
+      `Image=` while `ArtImage` is the ART `Image=` override. No HostApi/ABI
+      struct or layout change, no Raw ABI schema change and no stored entries
+      for category 5 (it never appears in `extension_ini_entries`); keys are
+      ASCII case-insensitive and unknown type/key or `None`/empty fields
+      answer missing, without asset probing. SDK adds `OreoTypeTextStatus`,
+      `ExtensionContext.TryReadTypeText` and `Techno.TryReadTypeText`.
+      Focused rules tests (default/Ares `GroupAs`, ART fields and missing
+      cases, no store pollution) and the real Host `IniValue` contract test
+      pass; SDK Release build and `abi_gen --check` unaffected. Runtime
+      probe/rebuild for this slice pending.
 - [x] Real muted hidden probe on rebuilt debug exe validated the new read-only
       properties and C1 alpha: absent feature section reads `Missing` in a
       simulation hook; a `[Oreo.Extensions.*]` section in a map-layer INI

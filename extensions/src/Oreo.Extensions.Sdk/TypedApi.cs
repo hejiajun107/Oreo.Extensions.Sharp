@@ -577,6 +577,31 @@ public readonly struct Techno : IEquatable<Techno>
     public T TypeExt<T>() where T : class, IOreoTypeExtension<T> =>
         Context.TypeExt<T>(ObjectCategory.Techno, TypeNameHash);
 
+    /// <summary>
+    /// Round 86: reads resolved, read-only type/ART text metadata for this
+    /// object's current type. Equivalent to
+    /// <c>Context.TryReadTypeText(TypeNameHash, key, out value)</c>: the
+    /// object's own FNV-1a 64-bit type-name hash (property 26,
+    /// <see cref="TypeNameHash"/>) is used, so after a type conversion the new
+    /// type's metadata is returned. See
+    /// <see cref="ExtensionContext.TryReadTypeText(ulong, string, out string)"/>
+    /// for the supported keys and semantics: values are the final parsed
+    /// string metadata already held by the engine, never asset-probed or
+    /// localized, and a missing type/key/field answers
+    /// <see cref="OreoTypeTextStatus.Missing"/> (never a silent default).
+    /// </summary>
+    /// <param name="key">
+    /// Metadata key, matched ASCII case-insensitively by the engine:
+    /// <c>Id</c>, <c>GroupAs</c>, <c>Name</c>, <c>UiName</c>, <c>Image</c>,
+    /// <c>Armor</c>, <c>ArtImage</c>, <c>Cameo</c>, <c>AltCameo</c>,
+    /// <c>CameoPCX</c>, <c>AltCameoPCX</c>, <c>CameoPicture</c> or
+    /// <c>AltCameoPicture</c>. Must be non-empty.
+    /// </param>
+    /// <param name="value">The found string, or <c>""</c> when not found.</param>
+    /// <returns>The read status; see <see cref="OreoTypeTextStatus"/>.</returns>
+    public OreoTypeTextStatus TryReadTypeText(string key, out string value) =>
+        Context.TryReadTypeText(TypeNameHash, key, out value);
+
     public bool Equals(Techno other) => ReferenceEquals(_context, other._context) && Subject == other.Subject;
     public override bool Equals(object? obj) => obj is Techno other && Equals(other);
     public override int GetHashCode() => HashCode.Combine(_context, Subject);
@@ -634,10 +659,53 @@ public enum OreoFeatureIniStatus
     HostError,
 }
 
+/// <summary>
+/// Round 86: outcome of
+/// <see cref="ExtensionContext.TryReadTypeText(ulong, string, out string)"/>
+/// and <see cref="Techno.TryReadTypeText(string, out string)"/>. A type-text
+/// read is read-only and returns final resolved string metadata the engine
+/// already holds for the loaded rules and bound ART; it performs no asset
+/// probing/loading, no localization and no typed validation.
+/// </summary>
+public enum OreoTypeTextStatus
+{
+    /// <summary>
+    /// The type and key resolved; <c>value</c> is the final non-empty parsed
+    /// string (raw rules/ART text or a resolved value such as <c>GroupAs</c>).
+    /// </summary>
+    Found,
+    /// <summary>
+    /// No value resolved: the type-name hash is unknown (or not byte-exact),
+    /// the key is not one of the supported type/ART text keys, the bound ART
+    /// registry has no entry for the type's rules <c>Image</c> key, or the
+    /// corresponding field is <c>None</c> or empty. Missing and empty are not
+    /// distinguished for this computed channel.
+    /// </summary>
+    Missing,
+    /// <summary>
+    /// The host does not provide the <c>IniValue</c> callback, or its ABI
+    /// major/layout is older than the Round 57 callback layout (host ABI
+    /// status unavailable).
+    /// </summary>
+    HostUnavailable,
+    /// <summary>The host has no rules available at this call site (host status -2, outside a hook world).</summary>
+    RulesUnavailable,
+    /// <summary>The host refused the read outside or over-deep in hook access (host status -7).</summary>
+    AccessRefused,
+    /// <summary>
+    /// <c>key</c> is null or empty, or the host rejected another argument with
+    /// status -1 (for example a key that is not valid UTF-8 on the host side).
+    /// </summary>
+    InvalidArgument,
+    /// <summary>The host returned an unrecognized status or a malformed/inconsistent value.</summary>
+    HostError,
+}
+
 public sealed unsafe partial class ExtensionContext
 {
     private const string LowerFeatureSectionPrefix = "oreo.extensions.";
     private const uint FeatureIniCategory = 4;
+    private const uint TypeTextCategory = 5;
 
     private static char AsciiLower(char value) =>
         value is >= 'A' and <= 'Z' ? (char)(value + ('a' - 'A')) : value;
@@ -754,6 +822,98 @@ public sealed unsafe partial class ExtensionContext
             OreoIniReadStatus.AccessRefused => OreoFeatureIniStatus.AccessRefused,
             OreoIniReadStatus.InvalidArgument => OreoFeatureIniStatus.InvalidArgument,
             _ => OreoFeatureIniStatus.HostError,
+        };
+    }
+
+    /// <summary>
+    /// Round 86: official read-only reader for the resolved type/ART
+    /// <strong>text metadata</strong> Mars <c>UnitFilterBar</c> and
+    /// <c>SelectionHighlight</c> need: the rules type id, the final selection
+    /// grouping key, display names, rules image/armor and the ART
+    /// image/cameo file names. The engine resolves the value on read from the
+    /// already loaded rules type and bound ART registry through the existing
+    /// Host <c>IniValue</c> callback using category <c>5</c>. No Host
+    /// API/ABI layout change, no Raw ABI schema change and no persistent
+    /// storage are involved; category <c>5</c> is not part of the stored raw
+    /// extension INI map.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="typeNameHash"/> is the FNV-1a 64-bit hash of the
+    /// resolved type's rules ID (<c>ObjectType.id</c>, for example
+    /// <c>MTNK</c>), byte-exact and case-sensitive; it is the same value as
+    /// <see cref="Techno.TypeNameHash"/> (property 26). An unknown or
+    /// differently-cased hash answers <see cref="OreoTypeTextStatus.Missing"/>.
+    /// Keys are matched ASCII case-insensitively by the engine and must be
+    /// non-empty. Strings are returned verbatim as the engine's final parsed
+    /// values: no path normalization, asset existence check, loading,
+    /// localization or typed validation is performed, and the result is not
+    /// re-read from disk per call.
+    /// </para>
+    /// <para>Supported keys and their resolved values:</para>
+    /// <list type="table">
+    /// <listheader><term>Key</term><description>Resolved value</description></listheader>
+    /// <item><term><c>Id</c></term><description>The rules type ID (<c>ObjectType.id</c>, e.g. <c>MTNK</c>), with its authored casing.</description></item>
+    /// <item><term><c>GroupAs</c></term><description>The final resolved selection grouping key: the Ares <c>GroupAs=</c> selection-group override when the Ares rules way is active and the override is non-empty, otherwise <c>Id</c>. This is the grouping key selection filters should compare, not merely the raw authored key.</description></item>
+    /// <item><term><c>Name</c></term><description>The final parsed <c>Name=</c> text (<c>ObjectType.name</c>). It is returned as stored, which is often a game string-table (CSF) ID such as <c>Name:MTNK</c> or raw display text; it is <strong>not</strong> localized by this call.</description></item>
+    /// <item><term><c>UiName</c></term><description>The final parsed <c>UIName=</c> text (<c>ObjectType.ui_name</c>), typically a CSF string-table ID such as <c>Name:MTNK</c>; returned verbatim and <strong>not</strong> localized.</description></item>
+    /// <item><term><c>Image</c></term><description>The final parsed <strong>rules</strong> <c>Image=</c> value (<c>ObjectType.image</c>), i.e. the rules image / ART section key; it defaults to <c>Id</c> when not authored.</description></item>
+    /// <item><term><c>Armor</c></term><description>The final parsed rules <c>Armor=</c> raw string (e.g. <c>heavy</c>; the resolved default when omitted is <c>none</c>).</description></item>
+    /// <item><term><c>ArtImage</c></term><description>The ART <c>Image=</c> override/alias from the bound ART entry selected by the rules <c>Image</c> key (<c>ArtEntry.image</c>). This is distinct from <c>Image</c> above; for example rules <c>Image=HTNK</c> selects ART section <c>[HTNK]</c> whose <c>Image=BODY</c> is returned by <c>ArtImage</c>.</description></item>
+    /// <item><term><c>Cameo</c></term><description>ART <c>Cameo=</c> (<c>ArtEntry.cameo</c>), raw file name.</description></item>
+    /// <item><term><c>AltCameo</c></term><description>ART <c>AltCameo=</c> (<c>ArtEntry.alt_cameo</c>), raw file name.</description></item>
+    /// <item><term><c>CameoPCX</c></term><description>Ares ART <c>CameoPCX=</c> (<c>ArtEntry.cameo_pcx</c>), raw file name.</description></item>
+    /// <item><term><c>AltCameoPCX</c></term><description>Ares ART <c>AltCameoPCX=</c> (<c>ArtEntry.alt_cameo_pcx</c>), raw file name.</description></item>
+    /// <item><term><c>CameoPicture</c></term><description>VERA picture/model-art <c>CameoPicture=</c> (<c>ArtEntry.cameo_picture</c>), raw file name.</description></item>
+    /// <item><term><c>AltCameoPicture</c></term><description>VERA picture/model-art <c>AltCameoPicture=</c> (<c>ArtEntry.alt_cameo_picture</c>), raw file name.</description></item>
+    /// </list>
+    /// <para>
+    /// The ART keys are read from <c>RuleSet.art().get(&amp;ObjectType.image)</c>:
+    /// the ART registry currently bound to the loaded rules (normally when the
+    /// engine installs ART; a rules-only load has an empty ART registry until
+    /// ART is installed). No ART entry, an
+    /// absent optional field or an empty value answers
+    /// <see cref="OreoTypeTextStatus.Missing"/>; no file is probed or loaded.
+    /// Object keys (<c>Id</c>, <c>GroupAs</c>, <c>Name</c>, <c>UiName</c>,
+    /// <c>Image</c>, <c>Armor</c>) do not require ART.
+    /// </para>
+    /// <para>
+    /// <paramref name="key"/> is null or empty -> <see cref="OreoTypeTextStatus.InvalidArgument"/>
+    /// without calling the host. <paramref name="value"/> is <c>""</c> unless
+    /// the status is <see cref="OreoTypeTextStatus.Found"/>. Host
+    /// <c>HostUnavailable</c>, <c>RulesUnavailable</c>, <c>AccessRefused</c>,
+    /// <c>InvalidArgument</c> and other errors map to the status of the same
+    /// name (host errors are preserved rather than treated as defaults).
+    /// Missing and explicit-empty are not distinguished for this computed
+    /// channel.
+    /// </para>
+    /// </remarks>
+    /// <param name="typeNameHash">
+    /// FNV-1a 64-bit hash of the resolved type's rules ID, byte-exact (for
+    /// example <see cref="Techno.TypeNameHash"/>).
+    /// </param>
+    /// <param name="key">Type/ART text metadata key; must be non-empty. See the remarks for the supported keys.</param>
+    /// <param name="value">The found string, or <c>""</c> when not found.</param>
+    /// <returns>The read status; see <see cref="OreoTypeTextStatus"/>.</returns>
+    public OreoTypeTextStatus TryReadTypeText(ulong typeNameHash, string key, out string value)
+    {
+        value = "";
+        if (string.IsNullOrEmpty(key))
+            return OreoTypeTextStatus.InvalidArgument;
+        OreoIniReadStatus status = TryReadIniValue(
+            TypeTextCategory,
+            typeNameHash,
+            key,
+            out value);
+        return status switch
+        {
+            OreoIniReadStatus.Found => OreoTypeTextStatus.Found,
+            OreoIniReadStatus.Missing => OreoTypeTextStatus.Missing,
+            OreoIniReadStatus.HostUnavailable => OreoTypeTextStatus.HostUnavailable,
+            OreoIniReadStatus.RulesUnavailable => OreoTypeTextStatus.RulesUnavailable,
+            OreoIniReadStatus.AccessRefused => OreoTypeTextStatus.AccessRefused,
+            OreoIniReadStatus.InvalidArgument => OreoTypeTextStatus.InvalidArgument,
+            _ => OreoTypeTextStatus.HostError,
         };
     }
 
