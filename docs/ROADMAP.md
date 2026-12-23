@@ -5,6 +5,51 @@ driven by two demanding consumers: the Mars UI suite and a Kratos-style
 `AttachEffect` extension. Dates are intentionally omitted; each slice is
 finished when it builds, is tested and unblocks its consumer.
 
+> **2026-12-23 architecture direction — RFC 0002 is now the P0 gate for all
+> read-only bindings.** The `0.1.0-preview.2` point bindings (12 extra
+> `Techno` properties, type numeric ids 251–254, category-5 metadata keys,
+> the passenger roster and C1 alpha) are **bootstrap/experimental and frozen
+> for expansion**. Do not add another hand-written read-only property, key,
+> roster slot, ABI property id or fake-host mapping. Read-only public data
+> MUST move to one generated chain: a Rust semantic **ReadModel** contract →
+> generated, domain-module-aligned C# binding library
+> **`Oreo.Extensions.Bindings`** → thin handwritten `Oreo.Extensions.Sdk`
+> verbs. Slice 1 consumer work below is gated on this P0 migration.
+> See [RFC 0002 — Generated read models and dedicated binding library](rfcs/0002-generated-read-models-and-binding-library.md).
+
+## P0 — Generated ReadModel + dedicated binding library (RFC 0002, mandatory)
+
+- [ ] **Phase 0 — Freeze the wrong growth path (immediate):** no new manual
+      read-only bindings/ids; mark R86 point bindings and C1 alpha as
+      bootstrap/experimental in README/preview notes; inventory existing
+      read-only surface and consumers. D21/release fixes may continue only
+      within the frozen surface.
+- [ ] **Phase 1 — Contract + generator:** create the module-aligned Rust
+      ReadModel contract and provider boundary; build the generator from that
+      single source; create generated `Oreo.Extensions.Bindings` (domain-split
+      files, no hand-written read mappings); generator `--check` in CI.
+- [ ] **Phase 2 — Migrate all existing read-only bindings:** move the 41
+      `OreoProperty` ids, R86 additions, type numeric metadata, category-5
+      text keys, passenger roster and C1 status surface into the ReadModel;
+      replace handwritten accessors/host branches with generated forwarding;
+      prove behavior/status parity and delete duplicate hand maps.
+- [ ] **Phase 3 — Complete semantic breadth + split host modules:** audit and
+      cover Techno/House/Type/ART/Weapon/Warhead/Projectile/Bullet/Anim/SuperWeapon/
+      Map/Cell/relations (`CanEnter`, transport, weapons, warheads, etc.) and
+      typed C1; batch snapshot reads as primary; split the ~578 KB
+      `ext_native.rs` into `ext_host/` domain modules and move tests out.
+- [ ] **Phase 4 — Consumer proof:** Mars `UnitFilterBar`/`SelectionHighlight`
+      and AttachEffect consume generated bindings end-to-end without any
+      per-feature manually bound property; only then resume Slice 1+ feature
+      wiring and cut a new preview with generated read-only surface.
+
+**Acceptance gates (RFC 0002 §8):** no new manual read fields since freeze;
+generator diff-check + dedicated binding assembly; 0 parity regression for all
+legacy read-only bindings; adding a simple fixture field requires only
+ReadModel/provider + regenerate; C1 typed meets Mars H1; consumer proof passes.
+Until these gates pass, preview.2 read-only APIs are experimental bootstrap
+surface, not the complete general read model.
+
 ## Now — public foundation
 
 - [x] Public GitHub repository and MIT license for project code.
@@ -23,6 +68,11 @@ finished when it builds, is tested and unblocks its consumer.
       development ledgers should not remain in repository history.
 
 ## Slice 1 — configuration + read-only data for extensions
+
+> **Gated by P0 above.** The checked R86 items below are bootstrap
+> consumer-discovery prototypes, not evidence that point-by-point binding is
+> the platform growth path. They are frozen under RFC 0002 and must migrate to
+> the generated ReadModel/binding chain; do not extend them manually.
 
 - [ ] C1: official functional INI reader from final merged rules with
       missing-vs-empty distinction, typed validation and reload/epoch rules.

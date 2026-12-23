@@ -8,6 +8,15 @@
   `BatchBoarding`)
 - **Non-goal:** adding feature-specific engine APIs for individual extensions
 
+> **Mandatory implementation constraint (2026-12-23):** read-only bindings are
+> governed by [RFC 0002](0002-generated-read-models-and-binding-library.md).
+> The `0.1.0-preview.2` point bindings are bootstrap/experimental and frozen
+> for expansion. The general object/type/metadata/passenger read surface MUST
+> be a complete semantic Rust ReadModel rendered through one generator into a
+> dedicated, module-aligned C# binding library; no more hand-written
+> read-only properties/keys/ids may be added in `TypedApi.cs`,
+> `ext_native.rs`, `extension_ini.rs`, harnesses or docs.
+
 ## 1. Why this RFC exists
 
 The preview SDK proved several mechanisms: C# components can be loaded through

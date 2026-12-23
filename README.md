@@ -11,6 +11,14 @@ packs.
 > development. APIs, generated ABI surface and packaging may change between
 > preview releases. See [Roadmap](docs/ROADMAP.md) and the
 > [generic extension bindings RFC](docs/rfcs/0001-generic-extension-bindings.md).
+>
+> **Read-only binding direction (2026-12-23):** the preview.2 point bindings
+> and C1 alpha are bootstrap/experimental and **frozen for expansion**.
+> Further read-only data must not be added by hand; it moves to one generated
+> Rust semantic ReadModel → dedicated domain-aligned C# binding library
+> (`Oreo.Extensions.Bindings`) chain. See
+> [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
+> the P0 gate in [Roadmap](docs/ROADMAP.md).
 
 ## What is in this repository
 
