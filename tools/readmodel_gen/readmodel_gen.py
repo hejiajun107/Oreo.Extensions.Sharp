@@ -1,0 +1,3199 @@
+#!/usr/bin/env python3
+"""Oreo ReadModel single-source generator (RFC 0002 Phase 1).
+
+Source of truth: the annotated Rust declarations under
+``extensions/readmodel/src`` (crate ``oreo-ext-readmodel``).
+
+Generated (all checked in, none hand-edited):
+  * specs/readmodel/readmodel.v1.json                         machine schema + schema hash
+  * extensions/src/Oreo.Extensions.Bindings/Generated/...     C# bindings, descriptors, stubs
+  * docs/generated/readmodel-coverage.md                      field coverage table
+
+Usage:
+  python tools/readmodel_gen/readmodel_gen.py            # regenerate all outputs
+  python tools/readmodel_gen/readmodel_gen.py --check    # fail on any diff/missing/extra output
+  python tools/readmodel_gen/readmodel_gen.py --model-dir <dir> --out-root <dir>
+
+The handwritten part of the binding project is only its csproj file. Engine
+providers are handwritten code outside this generator; they fill the Rust
+ReadModel values and are never parser inputs or outputs.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_MODEL_DIR = ROOT / "extensions" / "readmodel" / "src"
+
+SCHEMA_RELPATH = "specs/readmodel/readmodel.v1.json"
+DOCS_RELPATH = "docs/generated/readmodel-coverage.md"
+OP_SCHEMA_RELPATH = "specs/readmodel/operation-model.v1.json"
+OP_DOCS_RELPATH = "docs/generated/operation-model-coverage.md"
+NAMING_MAP_RELPATH = "docs/generated/readmodel-naming-map.md"
+BINDINGS_RELDIR = "extensions/src/Oreo.Extensions.Bindings"
+GENERATED_RELDIR = BINDINGS_RELDIR + "/Generated"
+GENERATOR_RELPATH = "tools/readmodel_gen/readmodel_gen.py"
+SOURCE_RELDIR = "extensions/readmodel/src"
+OPERATION_MODEL_MODULE = "operation_model"
+# Generator-owned schema dump names inside specs/readmodel. Other files there
+# (for example the lead-owned freeze-baseline.json) are never touched.
+GENERATED_SCHEMA_PATTERNS = ("readmodel.v*.json", "operation-model.v*.json")
+
+SUPPORT_MODULES = ("ids", "status")
+
+# Rust primitive -> C# primitive. Platform-sized integers are deliberately not
+# supported: the ReadModel is a stable cross-platform semantic contract.
+PRIMITIVES: dict[str, str] = {
+    "u8": "byte",
+    "u16": "ushort",
+    "u32": "uint",
+    "u64": "ulong",
+    "i8": "sbyte",
+    "i16": "short",
+    "i32": "int",
+    "i64": "long",
+    "bool": "bool",
+    "f32": "float",
+    "f64": "double",
+}
+INTEGER_PRIMITIVES = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"}
+
+# Generated support type names that a model/newtype/enum name must not shadow.
+SUPPORT_TYPE_NAMES = {"ReadModelDescriptors", "ReadModelContract", "FieldDescriptor", "ModelDescriptor"}
+
+# RFC 0002 R21 central naming configuration: Rust ReadModel model (internal
+# contract name) -> canonical mod-facing public live-handle type. The explicit
+# point-in-time DTO is always ``<Canonical>Record``. Rust ``*Snapshot`` names
+# are never emitted as public C# type names.
+CANONICAL_TYPE_NAMES: dict[str, str] = {
+    "TechnoSnapshot": "Techno",
+    "TransportSnapshot": "Transport",
+    "ObjectTypeSnapshot": "ObjectType",
+    "ArtSnapshot": "Art",
+    "HouseSnapshot": "House",
+    "WeaponSnapshot": "Weapon",
+    "ProjectileSnapshot": "Projectile",
+    "AnimSnapshot": "Anim",
+    "SuperWeaponSnapshot": "SuperWeapon",
+    "MapCellSnapshot": "MapCell",
+    "ConfigSectionSnapshot": "ConfigSection",
+    # Fixture-only models (tools/readmodel_gen/fixtures); never shipped.
+    "FixtureTechnoSnapshot": "FixtureTechno",
+    "FixtureTransportSnapshot": "FixtureTransport",
+}
+
+# Fields that form the stable live-handle identity of each canonical type.
+# Canonical handles store these values; every other generated property reads
+# the current authoritative record through the provider boundary.
+HANDLE_FIELDS: dict[str, tuple[str, ...]] = {
+    "TechnoSnapshot": ("subject",),
+    "TransportSnapshot": ("subject",),
+    "ObjectTypeSnapshot": ("type_name_hash",),
+    "ArtSnapshot": ("type_name_hash",),
+    "HouseSnapshot": ("house_id",),
+    "WeaponSnapshot": ("type_name_hash",),
+    "ProjectileSnapshot": ("subject",),
+    "AnimSnapshot": ("subject",),
+    "SuperWeaponSnapshot": ("subject",),
+    "MapCellSnapshot": ("cell_x", "cell_y"),
+    "ConfigSectionSnapshot": ("section_name_hash",),
+    "FixtureTechnoSnapshot": ("subject",),
+    "FixtureTransportSnapshot": ("subject",),
+}
+
+# Coordinate handles accept zero; every other handle is a nonzero identity.
+HANDLE_NONZERO: dict[str, bool] = {"MapCellSnapshot": False}
+
+# Internal generator/test scaffolding that must never be emitted as public SDK
+# surface (R21). Kept as a single list so tests can assert visibility.
+INTERNAL_HELPER_TYPES = (
+    "ModelDescriptor", "FieldDescriptor", "ReadModelDescriptors", "ReadModelContract",
+    "IReadModelProvider", "ReadModelRuntime", "FakeReadModelProvider",
+    "ParamDescriptor", "OperationDescriptor", "OperationGuards", "OperationContract",
+    "HookDescriptor", "HookIds", "HookDescriptors",
+)
+
+# Members already emitted by the generated snapshot struct, its Fields class
+# and its fake host. A field's PascalCase name may not collide with these.
+RESERVED_FIELD_NAMES = {
+    "Equals", "GetHashCode", "ToString",
+    "ModelName", "FieldCount", "IsSet", "Reset", "Build", "Get", "Set",
+}
+
+CSHARP_KEYWORDS = {
+    "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
+    "checked", "class", "const", "continue", "decimal", "default", "delegate",
+    "do", "double", "else", "enum", "event", "explicit", "extern", "false",
+    "finally", "fixed", "float", "for", "foreach", "goto", "if", "implicit",
+    "in", "int", "interface", "internal", "is", "lock", "long", "namespace",
+    "new", "null", "object", "operator", "out", "override", "params", "private",
+    "protected", "public", "readonly", "ref", "return", "sbyte", "sealed",
+    "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
+    "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
+    "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
+}
+
+
+class GeneratorError(Exception):
+    """Raised when the annotated ReadModel source violates the contract rules."""
+
+
+def canonical_type_name(model_name: str) -> str:
+    """Central R21 naming map lookup: Rust model name -> canonical public live-handle type."""
+    if model_name not in CANONICAL_TYPE_NAMES:
+        raise GeneratorError(
+            f"model '{model_name}' has no canonical public name in CANONICAL_TYPE_NAMES; "
+            "add it to the central naming configuration (RFC 0002 R21)"
+        )
+    canonical = CANONICAL_TYPE_NAMES[model_name]
+    if not re.match(r"^[A-Z][A-Za-z0-9]*$", canonical) or canonical.endswith(("Snapshot", "Record", "Data")):
+        raise GeneratorError(f"canonical public name '{canonical}' for model '{model_name}' is invalid (R21: no blanket suffix)")
+    return canonical
+
+
+def record_type_name(model_name: str) -> str:
+    """Secondary explicit point-in-time DTO name for a Rust ReadModel model."""
+    return canonical_type_name(model_name) + "Record"
+
+
+def handle_field_names(model: Model) -> tuple[str, ...]:
+    names = HANDLE_FIELDS.get(model.name)
+    if not names:
+        raise GeneratorError(f"model '{model.name}' has no live-handle fields in central HANDLE_FIELDS configuration")
+    available = {field.name for field in model.fields}
+    for name in names:
+        if name not in available:
+            raise GeneratorError(f"model '{model.name}': configured handle field '{name}' is not a declared field")
+    return names
+
+
+# ---------------------------------------------------------------------------
+# Parsed model
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Newtype:
+    name: str
+    rust_type: str
+    csharp_type: str
+    doc: str
+    module: str
+
+
+@dataclass(frozen=True)
+class EnumValue:
+    name: str
+    value: int
+    doc: str
+
+
+@dataclass(frozen=True)
+class EnumDef:
+    name: str
+    rust_repr: str
+    csharp_underlying: str
+    doc: str
+    values: tuple[EnumValue, ...]
+    module: str
+
+
+@dataclass(frozen=True)
+class Field:
+    id: int
+    name: str
+    cs_name: str
+    param_name: str
+    type: str
+    csharp_type: str
+    doc: str
+
+
+@dataclass(frozen=True)
+class Model:
+    name: str
+    domain: str
+    module: str
+    doc: str
+    fields: tuple[Field, ...]
+
+
+@dataclass(frozen=True)
+class Domain:
+    name: str
+    module: str
+    doc: str
+    models: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ReadModel:
+    version: str
+    major: int
+    newtypes: tuple[Newtype, ...]
+    enums: tuple[EnumDef, ...]
+    domains: tuple[Domain, ...]
+    models: tuple[Model, ...]
+
+
+# ---------------------------------------------------------------------------
+# Operation/EventModel parsed model
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class OpParam:
+    name: str
+    cs_name: str
+    param_name: str
+    type: str
+    csharp_type: str
+    range: str
+    required: bool
+    default: str | None
+    doc: str
+
+
+@dataclass(frozen=True)
+class Operation:
+    id: int
+    name: str
+    cls: str
+    target: str
+    schema_version: int
+    receipt: str
+    authority: str
+    capability: str
+    returns_type: str | None
+    returns_csharp_type: str | None
+    returns_doc: str | None
+    doc: str
+    params: tuple[OpParam, ...]
+    module: str
+
+    @property
+    def target_type(self) -> str | None:
+        return TARGET_PARAM_TYPES.get(self.target)
+
+    @property
+    def request_type(self) -> str:
+        return f"{self.name}OpRequest"
+
+    @property
+    def receipt_type(self) -> str:
+        return f"{self.name}OpReceipt"
+
+    @property
+    def result_type(self) -> str:
+        return f"{self.name}OpResult"
+
+    @property
+    def params_type(self) -> str:
+        return f"{self.name}OpParams"
+
+    @property
+    def host_interface(self) -> str:
+        return {
+            "LocalDeferredAction": "ILocalActionHost",
+            "ReplicatedPlayerCommand": "IReplicatedCommandHost",
+            "ReadQuery": "IReadQueryHost",
+        }[self.cls]
+
+    @property
+    def proxy_class(self) -> str:
+        return {
+            "LocalDeferredAction": "LocalActionProxy",
+            "ReplicatedPlayerCommand": "ReplicatedCommandProxy",
+            "ReadQuery": "ReadQueryProxy",
+        }[self.cls]
+
+    @property
+    def host_method(self) -> str:
+        if self.cls == "LocalDeferredAction":
+            return f"Enqueue{self.name}"
+        if self.cls == "ReplicatedPlayerCommand":
+            return f"Submit{self.name}"
+        return f"Execute{self.name}"
+
+    @property
+    def proxy_method(self) -> str:
+        if self.cls == "ReplicatedPlayerCommand":
+            return f"Submit{self.name}"
+        return self.name
+
+    @property
+    def synchronous(self) -> bool:
+        return self.cls == "ReadQuery"
+
+
+@dataclass(frozen=True)
+class HookField:
+    name: str
+    cs_name: str
+    param_name: str
+    type: str
+    csharp_type: str
+    doc: str
+
+
+@dataclass(frozen=True)
+class Hook:
+    id: int
+    name: str
+    kind: str
+    category: str
+    doc: str
+    payload_fields: tuple[HookField, ...]
+    result_fields: tuple[HookField, ...] | None
+    module: str
+
+    @property
+    def payload_type(self) -> str:
+        return f"{self.name}HookPayload"
+
+    @property
+    def result_type(self) -> str | None:
+        return f"{self.name}HookResult" if self.result_fields is not None else None
+
+    @property
+    def callback_type(self) -> str:
+        return f"{self.name}HookCallback"
+
+
+@dataclass(frozen=True)
+class OperationModel:
+    version: str
+    major: int
+    ids: dict[str, int]
+    newtypes: tuple[Newtype, ...]
+    enums: tuple[EnumDef, ...]
+    operations: tuple[Operation, ...]
+    hooks: tuple[Hook, ...]
+
+
+TARGET_PARAM_TYPES = {"Techno": "ObjectId", "House": "HouseId", "Cell": "CellRef"}
+TARGET_PARAM_DOCS = {
+    "Techno": "Implicit target: stable handle of the target Techno; zero is not a valid subject.",
+    "House": "Implicit target: stable handle of the target house; zero is not a valid house.",
+    "Cell": "Implicit target: map cell reference; zero is not a valid cell.",
+}
+EXECUTION_CLASSES = (
+    "ReadQuery",
+    "LocalDeferredAction",
+    "ReplicatedPlayerCommand",
+    "ReplicatedDeterministicAction",
+    "PresentationOnly",
+)
+SUPPORTED_CLASSES = ("ReadQuery", "LocalDeferredAction", "ReplicatedPlayerCommand")
+RECEIPT_BY_CLASS = {
+    "LocalDeferredAction": "QueuedOnly",
+    "ReplicatedPlayerCommand": "AcceptedTentative",
+    "ReadQuery": "Synchronous",
+}
+TARGETS_BY_CLASS = {
+    "LocalDeferredAction": {"Techno", "House", "Cell", "World"},
+    "ReplicatedPlayerCommand": {"House", "World"},
+    "ReadQuery": {"None"},
+}
+INT_BOUNDS: dict[str, tuple[int, int]] = {
+    "u8": (0, 255),
+    "u16": (0, 65535),
+    "u32": (0, 4294967295),
+    "u64": (0, 18446744073709551615),
+    "i8": (-128, 127),
+    "i16": (-32768, 32767),
+    "i32": (-2147483648, 2147483647),
+    "i64": (-9223372036854775808, 9223372036854775807),
+}
+RESERVED_RECORD_NAMES = {"Equals", "GetHashCode", "ToString", "Deconstruct", "EqualityContract"}
+
+
+def _pascal(name: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part)
+
+
+def _lower_camel(name: str) -> str:
+    cs_name = _pascal(name)
+    param = cs_name[:1].lower() + cs_name[1:]
+    return "@" + param if param in CSHARP_KEYWORDS else param
+
+
+def _strip_doc_line(stripped: str) -> str:
+    return stripped[3:].strip()
+
+
+# ---------------------------------------------------------------------------
+# Operation/EventModel Rust source parsing
+# ---------------------------------------------------------------------------
+
+
+def _parse_op_mod(mod_path: Path) -> tuple[str, int, list[str]]:
+    if not mod_path.is_file():
+        raise GeneratorError(f"missing Operation/EventModel module root: {mod_path}")
+    text = mod_path.read_text(encoding="utf-8")
+    version_match = re.search(r'pub\s+const\s+OP_MODEL_VERSION\s*:\s*&str\s*=\s*"([^"]+)"\s*;', text)
+    major_match = re.search(r"pub\s+const\s+OP_MODEL_MAJOR\s*:\s*u32\s*=\s*(\d+)\s*;", text)
+    if not version_match:
+        raise GeneratorError('operation_model/mod.rs: missing `pub const OP_MODEL_VERSION: &str = "...";`')
+    if not major_match:
+        raise GeneratorError("operation_model/mod.rs: missing `pub const OP_MODEL_MAJOR: u32 = N;`")
+    version = version_match.group(1)
+    if not re.match(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", version):
+        raise GeneratorError(f"operation_model/mod.rs: OP_MODEL_VERSION {version!r} is not major.minor.patch semver")
+    major = int(major_match.group(1))
+    if int(version.split(".", 1)[0]) != major:
+        raise GeneratorError(f"operation_model/mod.rs: OP_MODEL_MAJOR {major} does not match OP_MODEL_VERSION {version!r}")
+    modules = re.findall(r"^\s*pub\s+mod\s+(\w+)\s*;\s*$", text, re.M)
+    required = ["ids", "common", "actions", "commands", "queries", "hooks"]
+    for module in required:
+        if module not in modules:
+            raise GeneratorError(f"operation_model/mod.rs: missing `pub mod {module};`")
+    if len(set(modules)) != len(modules):
+        raise GeneratorError(f"operation_model/mod.rs: duplicate module declarations: {modules}")
+    uses = set(re.findall(r"^\s*pub\s+use\s+(\w+)::\*;\s*$", text, re.M))
+    for module in modules:
+        if module not in uses:
+            raise GeneratorError(f"operation_model/mod.rs: module '{module}' is not re-exported with `pub use {module}::*;`")
+    for module in uses:
+        if module not in modules:
+            raise GeneratorError(f"operation_model/mod.rs: `pub use {module}::*;` refers to an undeclared module")
+    return version, major, modules
+
+
+def _parse_op_ids(text: str) -> dict[str, int]:
+    ids: dict[str, int] = {}
+    for match in re.finditer(r"^\s*pub\s+const\s+(\w+)\s*:\s*u32\s*=\s*(\d+)\s*;\s*$", text, re.M):
+        name, value = match.group(1), int(match.group(2))
+        if name in ids:
+            raise GeneratorError(f"operation_model/ids.rs: duplicate id constant '{name}'")
+        ids[name] = value
+    if not ids:
+        raise GeneratorError("operation_model/ids.rs: no `pub const NAME: u32 = N;` ids found")
+    for required in ("LOCAL_ACTION_ID_MIN", "LOCAL_ACTION_ID_MAX", "REPLICATED_COMMAND_ID_MIN",
+                     "REPLICATED_COMMAND_ID_MAX", "READ_QUERY_ID_MIN", "READ_QUERY_ID_MAX",
+                     "HOOK_ID_MIN", "HOOK_ID_MAX"):
+        if required not in ids:
+            raise GeneratorError(f"operation_model/ids.rs: missing range constant '{required}'")
+    return ids
+
+
+def _parse_common_types(text: str, where: str) -> tuple[list[Newtype], list[EnumDef]]:
+    lines = text.splitlines()
+    newtypes: list[Newtype] = []
+    enums: list[EnumDef] = []
+    pending_docs: list[str] = []
+    pending_attrs: list[str] = []
+    i = 0
+    n = len(lines)
+    while i < n:
+        stripped = lines[i].strip()
+        i += 1
+        if not stripped or stripped.startswith("//!"):
+            continue
+        if stripped.startswith("///"):
+            pending_docs.append(_strip_doc_line(stripped))
+            continue
+        if stripped.startswith("//"):
+            continue
+        if stripped.startswith("#["):
+            pending_attrs.append(stripped)
+            continue
+        newtype_match = re.match(r"^pub\s+struct\s+(\w+)\s*\(\s*pub\s+([\w:]+)\s*\)\s*;\s*$", stripped)
+        enum_match = re.match(r"^pub\s+enum\s+(\w+)\s*\{\s*$", stripped)
+        if newtype_match:
+            name, rust_type = newtype_match.group(1), newtype_match.group(2)
+            w = f"{where}:{name}"
+            if not re.match(r"^[A-Z][A-Za-z0-9]*$", name):
+                raise GeneratorError(f"{w}: newtype name must be PascalCase")
+            if "#[repr(transparent)]" not in pending_attrs:
+                raise GeneratorError(f"{w}: newtype must carry #[repr(transparent)]")
+            if rust_type not in INTEGER_PRIMITIVES:
+                raise GeneratorError(f"{w}: newtype underlying type '{rust_type}' must be an integer primitive")
+            doc = _split_tag(pending_docs, "value", w)
+            newtypes.append(Newtype(name, rust_type, PRIMITIVES[rust_type], doc, "common"))
+            pending_docs, pending_attrs = [], []
+            continue
+        if enum_match:
+            name = enum_match.group(1)
+            w = f"{where}:{name}"
+            if not re.match(r"^[A-Z][A-Za-z0-9]*$", name):
+                raise GeneratorError(f"{w}: enum name must be PascalCase")
+            doc = _split_tag(pending_docs, "enum", w)
+            rust_repr = "i32"
+            for attr in pending_attrs:
+                repr_match = re.match(r"^#\[repr\((\w+)\)\]$", attr)
+                if repr_match:
+                    rust_repr = repr_match.group(1)
+            if rust_repr not in INTEGER_PRIMITIVES:
+                raise GeneratorError(f"{w}: enum repr '{rust_repr}' must be an integer primitive")
+            values: list[EnumValue] = []
+            next_value = 0
+            variant_docs: list[str] = []
+            while True:
+                if i >= n:
+                    raise GeneratorError(f"{w}: unterminated enum body")
+                vst = lines[i].strip()
+                i += 1
+                if vst == "}":
+                    break
+                if not vst or (vst.startswith("//") and not vst.startswith("///")):
+                    continue
+                if vst.startswith("///"):
+                    variant_docs.append(_strip_doc_line(vst))
+                    continue
+                if vst.startswith("#["):
+                    continue
+                variant = re.match(r"^([A-Z][A-Za-z0-9]*)\s*(?:=\s*(-?\d+))?\s*,?\s*$", vst)
+                if not variant:
+                    raise GeneratorError(f"{w}: unsupported enum variant line {vst!r}")
+                vname = variant.group(1)
+                vvalue = int(variant.group(2)) if variant.group(2) is not None else next_value
+                next_value = vvalue + 1
+                if not variant_docs:
+                    raise GeneratorError(f"{w}.{vname}: enum variant is missing its documentation")
+                values.append(EnumValue(vname, vvalue, _doc_text(variant_docs)))
+                variant_docs = []
+            if len(values) < 2:
+                raise GeneratorError(f"{w}: enum must declare at least two variants")
+            if len({v.name for v in values}) != len(values):
+                raise GeneratorError(f"{w}: duplicate enum variant names")
+            if len({v.value for v in values}) != len(values):
+                raise GeneratorError(f"{w}: duplicate enum variant values")
+            enums.append(EnumDef(name, rust_repr, PRIMITIVES[rust_repr], doc, tuple(values), "common"))
+            pending_docs, pending_attrs = [], []
+            continue
+        if stripped.startswith("use ") or stripped.startswith("impl "):
+            pending_docs, pending_attrs = [], []
+            continue
+        raise GeneratorError(f"{where}: unsupported item in common.rs: {stripped!r}")
+    return newtypes, enums
+
+
+def _parse_structs(path: Path, module: str) -> list[tuple[str, list[str], list[tuple[str, str, list[str]]]]]:
+    """Parses top-level braced structs from an operation module; returns (name, docs, [(field, type, docs)])."""
+    if not path.is_file():
+        raise GeneratorError(f"operation_model: missing module file {path}")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    result: list[tuple[str, list[str], list[tuple[str, str, list[str]]]]] = []
+    pending_docs: list[str] = []
+    i = 0
+    n = len(lines)
+    while i < n:
+        stripped = lines[i].strip()
+        i += 1
+        if not stripped or stripped.startswith("//!") or stripped.startswith("#!["):
+            continue
+        if stripped.startswith("///"):
+            pending_docs.append(_strip_doc_line(stripped))
+            continue
+        if stripped.startswith("//") or stripped.startswith("#["):
+            continue
+        match = re.match(r"^pub\s+struct\s+(\w+)\s*\{\s*(\})?\s*$", stripped)
+        if not match:
+            if stripped.startswith("use ") or stripped.startswith("impl "):
+                pending_docs = []
+                continue
+            raise GeneratorError(f"operation_model/{module}.rs: unsupported top-level item {stripped!r}")
+        name = match.group(1)
+        if not re.match(r"^[A-Z][A-Za-z0-9]*$", name):
+            raise GeneratorError(f"operation_model/{module}.rs:{name}: struct name must be PascalCase")
+        if not pending_docs:
+            raise GeneratorError(f"operation_model/{module}.rs:{name}: missing documentation block")
+        fields: list[tuple[str, str, list[str]]] = []
+        if match.group(2) == "}":
+            result.append((name, pending_docs, fields))
+            pending_docs = []
+            continue
+        field_docs: list[str] = []
+        while True:
+            if i >= n:
+                raise GeneratorError(f"operation_model/{module}.rs:{name}: unterminated struct body")
+            fst = lines[i].strip()
+            i += 1
+            if fst == "}":
+                break
+            if not fst or (fst.startswith("//") and not fst.startswith("///")):
+                continue
+            if fst.startswith("///"):
+                field_docs.append(_strip_doc_line(fst))
+                continue
+            if fst.startswith("#["):
+                continue
+            fm = re.match(r"^pub\s+(\w+)\s*:\s*([\w:]+)\s*,?\s*$", fst)
+            if not fm:
+                raise GeneratorError(f"operation_model/{module}.rs:{name}: unsupported field line {fst!r}")
+            fields.append((fm.group(1), fm.group(2), field_docs))
+            field_docs = []
+        result.append((name, pending_docs, fields))
+        pending_docs = []
+    return result
+
+
+def _resolve_op_symbol(token: str, ids: dict[str, int], where: str) -> int:
+    if token.isdigit():
+        return int(token)
+    if token in ids:
+        return ids[token]
+    raise GeneratorError(f"{where}: unknown id constant '{token}' (declare it in operation_model/ids.rs)")
+
+
+def _split_tags(docs: list[str], where: str, allowed: set[str]) -> tuple[dict[str, str], str]:
+    tags: dict[str, str] = {}
+    doc_lines: list[str] = []
+    in_doc = False
+    for line in docs:
+        stripped = line.strip()
+        if not in_doc and stripped.startswith("@"):
+            match = re.match(r"^@(\w+)(?:\s+(.*))?$", stripped)
+            if not match:
+                raise GeneratorError(f"{where}: malformed tag line {stripped!r}")
+            tag, value = match.group(1), (match.group(2) or "").strip()
+            if tag not in allowed:
+                raise GeneratorError(f"{where}: unknown tag '@{tag}' (allowed: {', '.join('@' + t for t in sorted(allowed))})")
+            if tag in tags:
+                raise GeneratorError(f"{where}: duplicate tag '@{tag}'")
+            tags[tag] = value
+        else:
+            in_doc = True
+            if stripped:
+                doc_lines.append(stripped)
+    return tags, _doc_text(doc_lines)
+
+
+def _check_csharp_type(rust_type: str, newtypes: dict[str, Newtype], enums: dict[str, EnumDef], where: str,
+                       external_newtypes: dict[str, Newtype] | None = None) -> str:
+    if rust_type in PRIMITIVES:
+        return PRIMITIVES[rust_type]
+    if rust_type in newtypes or rust_type in enums or (external_newtypes and rust_type in external_newtypes):
+        return rust_type
+    raise GeneratorError(
+        f"{where}: unknown or unsupported type '{rust_type}' (allowed: Rust primitives {', '.join(sorted(PRIMITIVES))}, "
+        "OperationModel newtypes/enums declared in common.rs)"
+    )
+
+
+def _validate_default(rust_type: str, default: str, range_text: str, csharp_type: str,
+                      newtypes: dict[str, Newtype], enums: dict[str, EnumDef], where: str,
+                      external_newtypes: dict[str, Newtype] | None = None) -> None:
+    if rust_type in INT_BOUNDS:
+        if not re.match(r"^-?\d+$", default):
+            raise GeneratorError(f"{where}: optional default {default!r} must be an integer literal")
+        value = int(default)
+        low, high = INT_BOUNDS[rust_type]
+        if value < low or value > high:
+            raise GeneratorError(f"{where}: optional default {default} is outside {rust_type} range {low}..={high}")
+        rng = re.match(r"^(-?\d+)\.\.=(-?\d+)$", range_text)
+        if rng and not (int(rng.group(1)) <= value <= int(rng.group(2))):
+            raise GeneratorError(f"{where}: optional default {default} is outside declared range {range_text}")
+    elif rust_type in newtypes or (external_newtypes and rust_type in external_newtypes):
+        if default != "default":
+            raise GeneratorError(f"{where}: optional newtype parameter default must be `default`")
+    elif rust_type == "bool":
+        if default not in ("true", "false"):
+            raise GeneratorError(f"{where}: optional bool default must be `true` or `false`")
+    elif rust_type in enums:
+        if default != "default" and default not in {v.name for v in enums[rust_type].values}:
+            raise GeneratorError(f"{where}: optional enum default must be `default` or a declared variant of {rust_type}")
+    else:
+        raise GeneratorError(f"{where}: optional default is not supported for type '{rust_type}'")
+
+
+def _parse_operation_struct(name: str, docs: list[str], fields: list[tuple[str, str, list[str]]],
+                            module: str, ids: dict[str, int], newtypes: dict[str, Newtype],
+                            enums: dict[str, EnumDef],
+                            external_newtypes: dict[str, Newtype] | None = None) -> Operation:
+    where = f"operation_model/{module}.rs:{name}"
+    allowed = {"op", "class", "target", "schema", "receipt", "authority", "capability", "returns"}
+    tags, doc = _split_tags(docs, where, allowed)
+    for required in ("op", "class", "target", "schema", "receipt", "authority", "capability"):
+        if required not in tags or not tags[required]:
+            raise GeneratorError(f"{where}: missing required tag '@{required}'")
+    op_match = re.match(r"^(\w+)\s+([A-Z][A-Za-z0-9]*)$", tags["op"])
+    if not op_match:
+        raise GeneratorError(f"{where}: '@op' must be `@op <ID_CONST> <Name>` (found {tags['op']!r})")
+    op_id = _resolve_op_symbol(op_match.group(1), ids, where)
+    op_name = op_match.group(2)
+    if name != op_name + "Op":
+        raise GeneratorError(f"{where}: struct name must be '{op_name}Op' to match '@op ... {op_name}'")
+    cls = tags["class"]
+    if cls not in EXECUTION_CLASSES:
+        raise GeneratorError(f"{where}: unknown execution class '{cls}'")
+    if cls not in SUPPORTED_CLASSES:
+        raise GeneratorError(f"{where}: execution class '{cls}' is declared in the vocabulary but not yet supported by the Phase 1 generator")
+    target = tags["target"]
+    if target not in TARGET_PARAM_TYPES and target not in ("None", "World"):
+        raise GeneratorError(f"{where}: unknown target kind '{target}'")
+    if target not in TARGETS_BY_CLASS[cls]:
+        raise GeneratorError(f"{where}: target kind '{target}' is not valid for execution class '{cls}' (allowed: {', '.join(sorted(TARGETS_BY_CLASS[cls]))})")
+    receipt = tags["receipt"]
+    if receipt != RECEIPT_BY_CLASS[cls]:
+        raise GeneratorError(f"{where}: receipt semantics '{receipt}' does not match execution class '{cls}' (required: {RECEIPT_BY_CLASS[cls]})")
+    authority = tags["authority"]
+    authority_values = {v.name for v in enums["AuthorityKind"].values} if "AuthorityKind" in enums else set()
+    if authority not in authority_values:
+        raise GeneratorError(f"{where}: unknown authority '{authority}'")
+    capability = tags["capability"]
+    if not re.match(r"^[A-Za-z0-9_.-]+$", capability):
+        raise GeneratorError(f"{where}: capability must be a non-empty token of letters/digits/._-")
+    if not re.match(r"^\d+$", tags["schema"]) or int(tags["schema"]) < 1:
+        raise GeneratorError(f"{where}: '@schema' must be a positive integer")
+    schema_version = int(tags["schema"])
+    if not doc:
+        raise GeneratorError(f"{where}: operation documentation is missing after its tags")
+
+    returns_type: str | None = None
+    returns_csharp: str | None = None
+    returns_doc: str | None = None
+    if cls == "ReadQuery":
+        if "returns" not in tags or not tags["returns"]:
+            raise GeneratorError(f"{where}: ReadQuery operations must declare '@returns <type> <doc>'")
+        rm = re.match(r"^([\w:]+)\s+(.+)$", tags["returns"])
+        if not rm:
+            raise GeneratorError(f"{where}: '@returns' must be `@returns <type> <doc>`")
+        returns_type = rm.group(1)
+        returns_csharp = _check_csharp_type(returns_type, newtypes, enums, where + " @returns", external_newtypes)
+        returns_doc = rm.group(2).strip()
+    elif "returns" in tags:
+        raise GeneratorError(f"{where}: '@returns' is only valid for ReadQuery operations")
+
+    # Range check against the class-specific reserved id range.
+    range_names = {
+        "LocalDeferredAction": ("LOCAL_ACTION_ID_MIN", "LOCAL_ACTION_ID_MAX"),
+        "ReplicatedPlayerCommand": ("REPLICATED_COMMAND_ID_MIN", "REPLICATED_COMMAND_ID_MAX"),
+        "ReadQuery": ("READ_QUERY_ID_MIN", "READ_QUERY_ID_MAX"),
+    }[cls]
+    low_id, high_id = ids[range_names[0]], ids[range_names[1]]
+    if not (low_id <= op_id <= high_id):
+        raise GeneratorError(f"{where}: operation id {op_id} is outside the {cls} range {low_id}..={high_id}")
+
+    params: list[OpParam] = []
+    seen_cs: set[str] = {"Target"}
+    seen_optional = False
+    for fname, rust_type, fdocs in fields:
+        fwhere = f"{where}.{fname}"
+        if not re.match(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", fname):
+            raise GeneratorError(f"{fwhere}: parameter field name must be snake_case")
+        if not fdocs:
+            raise GeneratorError(f"{fwhere}: parameter is missing its `/// @param <range> <required|optional=default>` tag")
+        pm = re.match(r"^@param\s+(\S+)\s+(required|optional=(\S+))$", fdocs[0].strip())
+        if not pm:
+            raise GeneratorError(f"{fwhere}: parameter doc must start with `@param <range> <required|optional=<default>>` (found {fdocs[0]!r})")
+        range_text = pm.group(1)
+        required = pm.group(2) == "required"
+        default = None if required else pm.group(3)
+        pdoc = _doc_text(fdocs[1:])
+        if not pdoc:
+            raise GeneratorError(f"{fwhere}: parameter documentation is missing after its @param tag")
+        csharp_type = _check_csharp_type(rust_type, newtypes, enums, fwhere, external_newtypes)
+        if range_text == "any":
+            pass
+        elif range_text == "nonzero":
+            if rust_type not in INT_BOUNDS and rust_type not in newtypes and not (external_newtypes and rust_type in external_newtypes):
+                raise GeneratorError(f"{fwhere}: range 'nonzero' is only valid for integer primitives and newtypes")
+        else:
+            rm = re.match(r"^(-?\d+)\.\.=(-?\d+)$", range_text)
+            if not rm:
+                raise GeneratorError(f"{fwhere}: range must be `any`, `nonzero` or `<min>..=<max>` (found {range_text!r})")
+            if rust_type not in INT_BOUNDS:
+                raise GeneratorError(f"{fwhere}: numeric range is only valid for integer primitive parameters, not '{rust_type}'")
+            low, high = int(rm.group(1)), int(rm.group(2))
+            type_low, type_high = INT_BOUNDS[rust_type]
+            if low > high or low < type_low or high > type_high:
+                raise GeneratorError(f"{fwhere}: range {range_text} is invalid or outside {rust_type} bounds {type_low}..={type_high}")
+        if not required:
+            assert default is not None
+            _validate_default(rust_type, default, range_text, csharp_type, newtypes, enums, fwhere, external_newtypes)
+        elif seen_optional:
+            raise GeneratorError(f"{fwhere}: required parameter cannot follow an optional parameter")
+        if not required:
+            seen_optional = True
+        cs_name = _pascal(fname)
+        if cs_name in seen_cs or cs_name in RESERVED_RECORD_NAMES:
+            raise GeneratorError(f"{fwhere}: C# property '{cs_name}' collides with another request member")
+        seen_cs.add(cs_name)
+        params.append(OpParam(fname, cs_name, _lower_camel(fname), rust_type, csharp_type, range_text, required, default, pdoc))
+    return Operation(op_id, op_name, cls, target, schema_version, receipt, authority, capability,
+                     returns_type, returns_csharp, returns_doc, doc, tuple(params), module)
+
+
+def _parse_hook_fields(fields: list[tuple[str, str, list[str]]], newtypes: dict[str, Newtype],
+                       enums: dict[str, EnumDef], where: str,
+                       external_newtypes: dict[str, Newtype] | None = None) -> tuple[HookField, ...]:
+    result: list[HookField] = []
+    seen: set[str] = set()
+    for fname, rust_type, fdocs in fields:
+        fwhere = f"{where}.{fname}"
+        if not re.match(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", fname):
+            raise GeneratorError(f"{fwhere}: hook field name must be snake_case")
+        doc = _doc_text(fdocs)
+        if not doc:
+            raise GeneratorError(f"{fwhere}: hook field is missing its documentation")
+        if fdocs[0].strip().startswith("@"):
+            raise GeneratorError(f"{fwhere}: hook field documentation must not start with a tag")
+        csharp_type = _check_csharp_type(rust_type, newtypes, enums, fwhere, external_newtypes)
+        cs_name = _pascal(fname)
+        if cs_name in seen or cs_name in RESERVED_RECORD_NAMES:
+            raise GeneratorError(f"{fwhere}: C# property '{cs_name}' collides with another hook record member")
+        seen.add(cs_name)
+        result.append(HookField(fname, cs_name, _lower_camel(fname), rust_type, csharp_type, doc))
+    return tuple(result)
+
+
+def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, Newtype],
+                        enums: dict[str, EnumDef],
+                        external_newtypes: dict[str, Newtype] | None = None) -> tuple[Hook, ...]:
+    structs = _parse_structs(path, "hooks")
+    payloads: dict[str, Hook] = {}
+    results: dict[str, tuple[HookField, ...]] = {}
+    for name, docs, fields in structs:
+        where = f"operation_model/hooks.rs:{name}"
+        if docs and docs[0].strip().startswith("@"):
+            tags, doc = _split_tags(docs, where, {"hook", "kind", "category"})
+            for required in ("hook", "kind", "category"):
+                if required not in tags or not tags[required]:
+                    raise GeneratorError(f"{where}: missing required tag '@{required}'")
+            hm = re.match(r"^(\w+)\s+([A-Z][A-Za-z0-9]*)$", tags["hook"])
+            if not hm:
+                raise GeneratorError(f"{where}: '@hook' must be `@hook <ID_CONST> <Name>`")
+            hook_id = _resolve_op_symbol(hm.group(1), ids, where)
+            hook_name = hm.group(2)
+            if name != hook_name + "HookPayload":
+                raise GeneratorError(f"{where}: payload struct name must be '{hook_name}HookPayload'")
+            if hook_name in payloads:
+                raise GeneratorError(f"{where}: duplicate hook '{hook_name}'")
+            kind = tags["kind"]
+            if "HookKind" not in enums or kind not in {v.name for v in enums["HookKind"].values}:
+                raise GeneratorError(f"{where}: unknown hook kind '{kind}'")
+            category = tags["category"]
+            if "HookCategory" not in enums or category not in {v.name for v in enums["HookCategory"].values}:
+                raise GeneratorError(f"{where}: unknown hook category '{category}'")
+            if not (ids["HOOK_ID_MIN"] <= hook_id <= ids["HOOK_ID_MAX"]):
+                raise GeneratorError(f"{where}: hook id {hook_id} is outside range {ids['HOOK_ID_MIN']}..={ids['HOOK_ID_MAX']}")
+            if not doc:
+                raise GeneratorError(f"{where}: hook documentation is missing after its tags")
+            payload_fields = _parse_hook_fields(fields, newtypes, enums, where, external_newtypes)
+            payloads[hook_name] = Hook(hook_id, hook_name, kind, category, doc, payload_fields, None, "hooks")
+        elif name.endswith("HookResult"):
+            hook_name = name[: -len("HookResult")]
+            if hook_name in results:
+                raise GeneratorError(f"{where}: duplicate hook result struct")
+            if docs and docs[0].strip().startswith("@"):
+                raise GeneratorError(f"{where}: hook result struct must use plain documentation, not tags")
+            if not _doc_text(docs):
+                raise GeneratorError(f"{where}: hook result struct is missing its documentation")
+            if any(line.strip().startswith("@") for line in docs):
+                raise GeneratorError(f"{where}: hook result documentation must not start with a tag")
+            results[hook_name] = _parse_hook_fields(fields, newtypes, enums, where, external_newtypes)
+        else:
+            raise GeneratorError(f"{where}: hook module struct must be a `@hook` payload or `<Name>HookResult` result")
+    for hook_name in results:
+        if hook_name not in payloads:
+            raise GeneratorError(f"operation_model/hooks.rs: result struct '{hook_name}HookResult' has no matching '{hook_name}HookPayload'")
+    hooks: list[Hook] = []
+    for hook_name, payload in payloads.items():
+        hooks.append(Hook(payload.id, payload.name, payload.kind, payload.category, payload.doc,
+                          payload.payload_fields, results.get(hook_name), "hooks"))
+    return tuple(hooks)
+
+
+def load_operation_model(model_dir: Path | str, read_newtypes: dict[str, Newtype] | None = None) -> OperationModel:
+    """Parses and validates the Operation/EventModel subtree of a ReadModel source directory."""
+    op_dir = Path(model_dir) / OPERATION_MODEL_MODULE
+    external_newtypes = dict(read_newtypes or {})
+    version, major, _modules = _parse_op_mod(op_dir / "mod.rs")
+    ids = _parse_op_ids((op_dir / "ids.rs").read_text(encoding="utf-8"))
+    newtypes_list, enums_list = _parse_common_types((op_dir / "common.rs").read_text(encoding="utf-8"), "operation_model/common.rs")
+    newtypes = {nt.name: nt for nt in newtypes_list}
+    enums = {en.name: en for en in enums_list}
+    if len(newtypes) != len(newtypes_list) or len(enums) != len(enums_list):
+        raise GeneratorError("operation_model/common.rs: duplicate type names")
+    for required_enum in ("ExecutionClass", "ReceiptSemantics", "AuthorityKind", "TargetKind",
+                          "ReceiptKind", "OperationStatus", "HookKind", "HookCategory"):
+        if required_enum not in enums:
+            raise GeneratorError(f"operation_model/common.rs: missing required enum '{required_enum}'")
+    for value in EXECUTION_CLASSES:
+        if value not in {v.name for v in enums["ExecutionClass"].values}:
+            raise GeneratorError(f"operation_model/common.rs: ExecutionClass is missing variant '{value}'")
+    for value in ("QueuedOnly", "AcceptedTentative", "Synchronous"):
+        if value not in {v.name for v in enums["ReceiptSemantics"].values}:
+            raise GeneratorError(f"operation_model/common.rs: ReceiptSemantics is missing variant '{value}'")
+    for value in ("Accepted", "Executed", "Refused"):
+        if value not in {v.name for v in enums["ReceiptKind"].values}:
+            raise GeneratorError(f"operation_model/common.rs: ReceiptKind is missing variant '{value}'")
+    for value in ("Ok", "InvalidArgument", "Unavailable", "Refused", "Limit", "VersionMismatch", "Unsupported"):
+        if value not in {v.name for v in enums["OperationStatus"].values}:
+            raise GeneratorError(f"operation_model/common.rs: OperationStatus is missing variant '{value}'")
+
+    operations: list[Operation] = []
+    for module in ("actions", "commands", "queries"):
+        for name, docs, fields in _parse_structs(op_dir / f"{module}.rs", module):
+            if not docs or not docs[0].strip().startswith("@op"):
+                raise GeneratorError(f"operation_model/{module}.rs:{name}: struct is missing a leading '@op' tag")
+            operations.append(_parse_operation_struct(name, docs, fields, module, ids, newtypes, enums, external_newtypes))
+    hooks = _parse_hooks_module(op_dir / "hooks.rs", ids, newtypes, enums, external_newtypes)
+
+    op_names = [o.name for o in operations]
+    op_ids = [o.id for o in operations]
+    if len(set(op_names)) != len(op_names):
+        raise GeneratorError(f"duplicate operation name(s): {sorted({n for n in op_names if op_names.count(n) > 1})}")
+    if len(set(op_ids)) != len(op_ids):
+        raise GeneratorError(f"duplicate operation id(s): {sorted({i for i in op_ids if op_ids.count(i) > 1})}")
+    hook_names = [h.name for h in hooks]
+    hook_ids = [h.id for h in hooks]
+    if len(set(hook_names)) != len(hook_names):
+        raise GeneratorError(f"duplicate hook name(s): {sorted({n for n in hook_names if hook_names.count(n) > 1})}")
+    if len(set(hook_ids)) != len(hook_ids):
+        raise GeneratorError(f"duplicate hook id(s): {sorted({i for i in hook_ids if hook_ids.count(i) > 1})}")
+    if not operations and not hooks:
+        raise GeneratorError("Operation/EventModel declares no operations or hooks")
+
+    # All generated type names must be unique across the binding assembly.
+    generated_names: list[str] = []
+    generated_names += [nt.name for nt in newtypes_list] + [en.name for en in enums_list]
+    for o in operations:
+        generated_names += [o.request_type, o.receipt_type, o.result_type, o.params_type]
+    for h in hooks:
+        generated_names += [h.payload_type, h.callback_type]
+        if h.result_type:
+            generated_names.append(h.result_type)
+    generated_names += [
+        "OperationDescriptor", "ParamDescriptor", "OperationGuards", "HookDescriptor",
+        "ILocalActionHost", "IReplicatedCommandHost", "IReadQueryHost",
+        "LocalActionProxy", "ReplicatedCommandProxy", "ReadQueryProxy",
+        "LocalActionIds", "LocalActionDescriptors", "ReplicatedCommandIds", "ReplicatedCommandDescriptors",
+        "ReadQueryIds", "ReadQueryDescriptors", "HookIds", "HookDescriptors",
+        "OperationContract", "FakeLocalActionHost", "FakeReplicatedCommandHost", "FakeReadQueryHost",
+    ]
+    duplicates = sorted({n for n in generated_names if generated_names.count(n) > 1})
+    if duplicates:
+        raise GeneratorError(f"generated C# operation type name collision(s): {', '.join(duplicates)}")
+    return OperationModel(version, major, ids, tuple(newtypes_list), tuple(enums_list), tuple(operations), tuple(hooks))
+
+
+# ---------------------------------------------------------------------------
+# Rust source parsing
+# ---------------------------------------------------------------------------
+
+
+def _doc_text(lines: list[str]) -> str:
+    return " ".join(line.strip() for line in lines if line.strip()).strip()
+
+
+def _split_tag(lines: list[str], expected_tag: str, where: str) -> str:
+    """Strips a leading ``@tag`` from the first doc line and returns the doc text."""
+    if not lines:
+        raise GeneratorError(f"{where}: missing documentation tag '@{expected_tag}'")
+    first = lines[0].strip()
+    match = re.match(r"^@" + re.escape(expected_tag) + r"(?:\s+(.*))?$", first)
+    if not match:
+        raise GeneratorError(f"{where}: documentation must start with '@{expected_tag} <doc>' (found {first!r})")
+    rest = ([match.group(1) or ""] + lines[1:])
+    doc = _doc_text(rest)
+    if not doc:
+        raise GeneratorError(f"{where}: '@{expected_tag}' must be followed by documentation text")
+    return doc
+
+
+def _parse_lib(lib_path: Path) -> tuple[str, int, list[str]]:
+    if not lib_path.is_file():
+        raise GeneratorError(f"missing ReadModel crate root: {lib_path}")
+    text = lib_path.read_text(encoding="utf-8")
+    version_match = re.search(r'pub\s+const\s+MODEL_VERSION\s*:\s*&str\s*=\s*"([^"]+)"\s*;', text)
+    major_match = re.search(r"pub\s+const\s+MODEL_MAJOR\s*:\s*u32\s*=\s*(\d+)\s*;", text)
+    if not version_match:
+        raise GeneratorError("lib.rs: missing `pub const MODEL_VERSION: &str = \"...\";`")
+    if not major_match:
+        raise GeneratorError("lib.rs: missing `pub const MODEL_MAJOR: u32 = N;`")
+    version = version_match.group(1)
+    if not re.match(r"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$", version):
+        raise GeneratorError(f"lib.rs: MODEL_VERSION {version!r} is not major.minor.patch semver")
+    major = int(major_match.group(1))
+    if int(version.split(".", 1)[0]) != major:
+        raise GeneratorError(f"lib.rs: MODEL_MAJOR {major} does not match MODEL_VERSION {version!r}")
+    declared_modules = re.findall(r"^\s*pub\s+mod\s+(\w+)\s*;\s*$", text, re.M)
+    if OPERATION_MODEL_MODULE not in declared_modules:
+        raise GeneratorError(f"lib.rs: missing `pub mod {OPERATION_MODEL_MODULE};` for the Operation/EventModel subtree")
+    modules = [module for module in declared_modules if module != OPERATION_MODEL_MODULE]
+    if not modules:
+        raise GeneratorError("lib.rs: no `pub mod <module>;` declarations found")
+    if len(set(modules)) != len(modules):
+        raise GeneratorError(f"lib.rs: duplicate module declarations: {modules}")
+    uses = re.findall(r"^\s*pub\s+use\s+(\w+)::\*;\s*$", text, re.M)
+    if OPERATION_MODEL_MODULE not in uses:
+        raise GeneratorError(f"lib.rs: `{OPERATION_MODEL_MODULE}` is not re-exported with `pub use {OPERATION_MODEL_MODULE}::*;`")
+    uses_set = set(uses) - {OPERATION_MODEL_MODULE}
+    for module in modules:
+        if module not in uses_set:
+            raise GeneratorError(f"lib.rs: module '{module}' is not re-exported with `pub use {module}::*;`")
+    for module in uses_set:
+        if module not in modules:
+            raise GeneratorError(f"lib.rs: `pub use {module}::*;` refers to an undeclared module")
+    return version, major, modules
+
+
+def _parse_field(declaration: str, docs: list[str], where: str) -> tuple[int, str, str, str]:
+    match = re.match(r"^pub\s+(\w+)\s*:\s*([\w:]+)\s*,?\s*$", declaration)
+    if not match:
+        raise GeneratorError(f"{where}: unsupported struct field line {declaration!r}")
+    name, rust_type = match.group(1), match.group(2)
+    if not docs:
+        raise GeneratorError(f"{where}.{name}: field is missing its `/// @id N <doc>` documentation")
+    tag = re.match(r"^@id\s+(\d+)(?:\s+(.*))?$", docs[0].strip())
+    if not tag:
+        raise GeneratorError(f"{where}.{name}: field doc must start with '@id N <doc>' (found {docs[0]!r})")
+    field_id = int(tag.group(1))
+    doc = _doc_text(([tag.group(2) or ""] + docs[1:]))
+    if not doc:
+        raise GeneratorError(f"{where}.{name}: field id {field_id} has no documentation text")
+    return field_id, name, rust_type, doc
+
+
+def _parse_module(module: str, path: Path) -> tuple[str | None, str, list[Newtype], list[EnumDef], list[Model]]:
+    if not path.is_file():
+        raise GeneratorError(f"lib.rs declares module '{module}' but {path} does not exist")
+    lines = path.read_text(encoding="utf-8").splitlines()
+    inner_docs: list[str] = []
+    index = 0
+    while index < len(lines):
+        stripped = lines[index].strip()
+        if not stripped:
+            index += 1
+            continue
+        if stripped.startswith("//!"):
+            inner_docs.append(stripped[3:].strip())
+            index += 1
+            continue
+        if stripped.startswith("#!["):
+            index += 1
+            continue
+        break
+
+    domain_name: str | None = None
+    domain_doc = ""
+    if inner_docs and inner_docs[0].startswith("@domain"):
+        tag = re.match(r"^@domain\s+([a-z][a-z0-9_]*)$", inner_docs[0])
+        if not tag:
+            raise GeneratorError(f"{module}.rs: malformed domain tag {inner_docs[0]!r}; expected `//! @domain <snake_name>`")
+        domain_name = tag.group(1)
+        if domain_name != module:
+            raise GeneratorError(f"{module}.rs: @domain '{domain_name}' must match the module name '{module}'")
+        domain_doc = _doc_text(inner_docs[1:])
+        if not domain_doc:
+            raise GeneratorError(f"{module}.rs: domain '{domain_name}' has no documentation after its @domain tag")
+    if module in SUPPORT_MODULES:
+        if domain_name is not None:
+            raise GeneratorError(f"{module}.rs: support module must not declare @domain")
+    elif domain_name is None:
+        raise GeneratorError(f"{module}.rs: domain module must start with `//! @domain {module}`")
+
+    newtypes: list[Newtype] = []
+    enums: list[EnumDef] = []
+    models: list[Model] = []
+    pending_docs: list[str] = []
+    pending_attrs: list[str] = []
+    i = index
+    n = len(lines)
+    while i < n:
+        raw = lines[i]
+        stripped = raw.strip()
+        i += 1
+        if not stripped:
+            continue
+        if stripped.startswith("///"):
+            pending_docs.append(stripped[3:].strip())
+            continue
+        if stripped.startswith("//"):
+            continue
+        if stripped.startswith("#["):
+            pending_attrs.append(stripped)
+            continue
+
+        newtype_match = re.match(r"^pub\s+struct\s+(\w+)\s*\(\s*pub\s+([\w:]+)\s*\)\s*;\s*$", stripped)
+        snapshot_match = re.match(r"^pub\s+struct\s+(\w+)\s*\{\s*$", stripped)
+        enum_match = re.match(r"^pub\s+enum\s+(\w+)\s*\{\s*$", stripped)
+        if newtype_match:
+            name, rust_type = newtype_match.group(1), newtype_match.group(2)
+            where = f"{module}.rs:{name}"
+            if not re.match(r"^[A-Z][A-Za-z0-9]*$", name):
+                raise GeneratorError(f"{where}: newtype name must be PascalCase")
+            if "#[repr(transparent)]" not in pending_attrs:
+                raise GeneratorError(f"{where}: newtype must carry #[repr(transparent)]")
+            if rust_type not in INTEGER_PRIMITIVES:
+                raise GeneratorError(f"{where}: newtype underlying type '{rust_type}' must be an integer primitive ({', '.join(sorted(INTEGER_PRIMITIVES))})")
+            doc = _split_tag(pending_docs, "value", where)
+            newtypes.append(Newtype(name, rust_type, PRIMITIVES[rust_type], doc, module))
+            pending_docs, pending_attrs = [], []
+            continue
+        if enum_match:
+            name = enum_match.group(1)
+            where = f"{module}.rs:{name}"
+            if not re.match(r"^[A-Z][A-Za-z0-9]*$", name):
+                raise GeneratorError(f"{where}: enum name must be PascalCase")
+            doc = _split_tag(pending_docs, "enum", where)
+            repr_match = None
+            for attr in pending_attrs:
+                repr_match = re.match(r"^#\[repr\((\w+)\)\]$", attr) or repr_match
+            rust_repr = repr_match.group(1) if repr_match else "i32"
+            if rust_repr not in INTEGER_PRIMITIVES:
+                raise GeneratorError(f"{where}: enum repr '{rust_repr}' must be an integer primitive")
+            values: list[EnumValue] = []
+            next_value = 0
+            variant_docs: list[str] = []
+            while True:
+                if i >= n:
+                    raise GeneratorError(f"{where}: unterminated enum body")
+                vraw = lines[i]
+                vst = vraw.strip()
+                i += 1
+                if vst == "}":
+                    break
+                if not vst or vst.startswith("//") and not vst.startswith("///"):
+                    continue
+                if vst.startswith("///"):
+                    variant_docs.append(vst[3:].strip())
+                    continue
+                if vst.startswith("#["):
+                    continue
+                variant = re.match(r"^([A-Z][A-Za-z0-9]*)\s*(?:=\s*(-?\d+))?\s*,?\s*$", vst)
+                if not variant:
+                    raise GeneratorError(f"{where}: unsupported enum variant line {vst!r}")
+                vname = variant.group(1)
+                vvalue = int(variant.group(2)) if variant.group(2) is not None else next_value
+                next_value = vvalue + 1
+                if not variant_docs:
+                    raise GeneratorError(f"{where}.{vname}: enum variant is missing its documentation")
+                if variant_docs[0].startswith("@"):
+                    raise GeneratorError(f"{where}.{vname}: enum variant must not carry a tag: {variant_docs[0]!r}")
+                values.append(EnumValue(vname, vvalue, _doc_text(variant_docs)))
+                variant_docs = []
+            if len(values) < 2:
+                raise GeneratorError(f"{where}: enum must declare at least two variants")
+            if len({v.name for v in values}) != len(values):
+                raise GeneratorError(f"{where}: duplicate enum variant names")
+            if len({v.value for v in values}) != len(values):
+                raise GeneratorError(f"{where}: duplicate enum variant values")
+            enums.append(EnumDef(name, rust_repr, PRIMITIVES[rust_repr], doc, tuple(values), module))
+            pending_docs, pending_attrs = [], []
+            continue
+        if snapshot_match:
+            name = snapshot_match.group(1)
+            where = f"{module}.rs:{name}"
+            if not re.match(r"^[A-Z][A-Za-z0-9]*$", name):
+                raise GeneratorError(f"{where}: model name must be PascalCase")
+            if not pending_docs:
+                raise GeneratorError(f"{where}: model is missing its documentation")
+            if pending_docs[0].startswith("@"):
+                raise GeneratorError(f"{where}: model documentation must not start with a tag (found {pending_docs[0]!r})")
+            mdoc = _doc_text(pending_docs)
+            raw_fields: list[tuple[int, str, str, str]] = []
+            field_docs: list[str] = []
+            field_attrs: list[str] = []
+            while True:
+                if i >= n:
+                    raise GeneratorError(f"{where}: unterminated struct body")
+                fraw = lines[i]
+                fst = fraw.strip()
+                i += 1
+                if fst == "}":
+                    break
+                if not fst or fst.startswith("//") and not fst.startswith("///"):
+                    continue
+                if fst.startswith("///"):
+                    field_docs.append(fst[3:].strip())
+                    continue
+                if fst.startswith("#["):
+                    field_attrs.append(fst)
+                    continue
+                if not re.match(r"^pub\s+\w+\s*:\s*[\w:]+\s*,?\s*$", fst):
+                    raise GeneratorError(f"{where}: unsupported struct field line {fst!r} (fields must be `pub name: Type,`)")
+                field_attrs = []
+                field_id, fname, frust_type, fdoc = _parse_field(fst, field_docs, where)
+                if not re.match(r"^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$", fname):
+                    raise GeneratorError(f"{where}.{fname}: field name must be snake_case")
+                raw_fields.append((field_id, fname, frust_type, fdoc))
+                field_docs = []
+            if not raw_fields:
+                raise GeneratorError(f"{where}: model declares no fields")
+            ids = [item[0] for item in raw_fields]
+            if ids != list(range(len(raw_fields))):
+                raise GeneratorError(
+                    f"{where}: field ids must be unique and contiguous from 0 in declaration order; found {ids}"
+                )
+            if len({item[1] for item in raw_fields}) != len(raw_fields):
+                raise GeneratorError(f"{where}: duplicate field names")
+            fields: list[Field] = []
+            for field_id, fname, frust_type, fdoc in raw_fields:
+                parts = [part for part in fname.split("_") if part]
+                cs_name = "".join(part[:1].upper() + part[1:] for part in parts)
+                param = cs_name[:1].lower() + cs_name[1:]
+                if param in CSHARP_KEYWORDS:
+                    param = "@" + param
+                fields.append(Field(field_id, fname, cs_name, param, frust_type, "", fdoc))
+            models.append(Model(name, module, module, mdoc, tuple(fields)))
+            pending_docs, pending_attrs = [], []
+            continue
+
+        if stripped.startswith("pub ") or stripped.startswith("impl "):
+            raise GeneratorError(f"{module}.rs: unsupported top-level item {stripped!r}")
+        # `use ...;` and other private glue lines are not part of the contract.
+        pending_docs, pending_attrs = [], []
+
+    return domain_name, domain_doc, newtypes, enums, models
+
+
+def load_model(model_dir: Path | str) -> ReadModel:
+    """Parses and validates every module of a ReadModel source directory."""
+    model_dir = Path(model_dir)
+    version, major, modules = _parse_lib(model_dir / "lib.rs")
+    newtypes: list[Newtype] = []
+    enums: list[EnumDef] = []
+    domains: list[Domain] = []
+    models: list[Model] = []
+    for module in modules:
+        domain_name, domain_doc, module_newtypes, module_enums, module_models = _parse_module(
+            module, model_dir / f"{module}.rs"
+        )
+        newtypes.extend(module_newtypes)
+        enums.extend(module_enums)
+        if domain_name is not None:
+            domains.append(Domain(domain_name, module, domain_doc, tuple(m.name for m in module_models)))
+        models.extend(module_models)
+
+    if not models:
+        raise GeneratorError("ReadModel declares no models")
+    if not domains:
+        raise GeneratorError("ReadModel declares no domain modules")
+
+    newtype_names = [t.name for t in newtypes]
+    enum_names = [e.name for e in enums]
+    enum_values = {e.name: {v.name for v in e.values} for e in enums}
+    model_names = [m.name for m in models]
+    for label, names in (("newtype", newtype_names), ("enum", enum_names), ("model", model_names)):
+        if len(set(names)) != len(names):
+            duplicates = sorted({name for name in names if names.count(name) > 1})
+            raise GeneratorError(f"duplicate {label} name(s): {', '.join(duplicates)}")
+
+    # Resolve field types and validate generated C# identifiers.
+    primitives = PRIMITIVES
+    resolved_models: list[Model] = []
+    for model in models:
+        record_name = record_type_name(model.name)
+        resolved_fields: list[Field] = []
+        seen_cs: set[str] = set()
+        for f in model.fields:
+            if f.type not in primitives and f.type not in newtype_names and f.type not in enum_names:
+                raise GeneratorError(
+                    f"{model.module}.rs:{model.name}.{f.name}: unknown or unsupported type '{f.type}' "
+                    f"(allowed: Rust primitives {', '.join(sorted(primitives))}, declared newtypes, declared enums)"
+                )
+            csharp_type = primitives.get(f.type, f.type)
+            if f.cs_name == record_name:
+                raise GeneratorError(f"{model.name}.{f.name}: C# property '{f.cs_name}' would collide with the enclosing record name '{record_name}'")
+            if f.cs_name in RESERVED_FIELD_NAMES:
+                raise GeneratorError(f"{model.name}.{f.name}: C# property '{f.cs_name}' collides with a generated member")
+            if f.cs_name in seen_cs:
+                raise GeneratorError(f"{model.name}.{f.name}: C# property '{f.cs_name}' is not unique within the model")
+            seen_cs.add(f.cs_name)
+            if f.cs_name == record_name + "Fields":
+                raise GeneratorError(f"{model.name}.{f.name}: C# constant '{f.cs_name}' collides with its generated fields class")
+            resolved_fields.append(Field(f.id, f.name, f.cs_name, f.param_name, f.type, csharp_type, f.doc))
+        resolved_models.append(Model(model.name, model.domain, model.module, model.doc, tuple(resolved_fields)))
+
+    # RFC 0002 R21 central naming map + collision check. Every model must map
+    # to exactly one canonical live-handle type and one explicit secondary
+    # <Canonical>Record DTO; generated public read types and internal helper
+    # types must be unique within the binding assembly.
+    public_read_names: list[str] = []
+    generated_type_names: list[str] = []
+    canonical_seen: dict[str, str] = {}
+    for m in resolved_models:
+        canonical = canonical_type_name(m.name)
+        record = record_type_name(m.name)
+        if canonical in canonical_seen:
+            raise GeneratorError(
+                f"canonical public type collision: '{canonical}' maps from both '{canonical_seen[canonical]}' and '{m.name}'"
+            )
+        canonical_seen[canonical] = m.name
+        handle_field_names(m)
+        public_read_names += [canonical, record]
+        generated_type_names += [canonical, record, record + "Fields", "Fake" + record + "Host"]
+    generated_type_names += newtype_names + enum_names
+    generated_type_names += sorted(SUPPORT_TYPE_NAMES | {
+        "IReadModelProvider", "ReadModelRuntime", "FakeReadModelProvider",
+    })
+    duplicates = sorted({name for name in generated_type_names if generated_type_names.count(name) > 1})
+    if duplicates:
+        raise GeneratorError(f"generated C# read type name collision(s): {', '.join(duplicates)}")
+    for name in public_read_names:
+        if name.endswith("Snapshot"):
+            raise GeneratorError(f"public read type '{name}' must not use the blanket *Snapshot suffix (R21)")
+        if name in INTERNAL_HELPER_TYPES:
+            raise GeneratorError(f"public read type '{name}' collides with internal generator scaffolding")
+
+    return ReadModel(version, major, tuple(newtypes), tuple(enums), tuple(domains), tuple(resolved_models))
+
+
+# ---------------------------------------------------------------------------
+# Schema
+# ---------------------------------------------------------------------------
+
+
+def canonical_json(value: object) -> str:
+    """Canonical normalized JSON used for the stable schema hash."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def build_schema(full: ReadModel) -> dict:
+    """Builds the machine schema dump; ``schema_hash`` is SHA-256 of the canonical body."""
+    domains = [
+        {"name": d.name, "module": d.module, "doc": d.doc, "models": list(d.models)}
+        for d in full.domains
+    ]
+    models: list[dict] = []
+    fields_flat: list[dict] = []
+    for m in full.models:
+        model_fields = []
+        for f in m.fields:
+            item = {
+                "id": f.id,
+                "name": f.name,
+                "field": f.cs_name,
+                "type": f.type,
+                "csharp_type": f.csharp_type,
+                "doc": f.doc,
+            }
+            model_fields.append(item)
+            fields_flat.append({"model": m.name, "domain": m.domain, **item})
+        models.append({
+            "name": m.name,
+            "domain": m.domain,
+            "doc": m.doc,
+            "canonical_name": canonical_type_name(m.name),
+            "record_name": record_type_name(m.name),
+            "handle_fields": list(handle_field_names(m)),
+            "field_count": len(model_fields),
+            "fields": model_fields,
+        })
+    types: list[dict] = []
+    for nt in full.newtypes:
+        types.append({
+            "name": nt.name,
+            "kind": "value",
+            "rust_type": nt.rust_type,
+            "csharp_type": nt.csharp_type,
+            "module": nt.module,
+            "doc": nt.doc,
+        })
+    for en in full.enums:
+        types.append({
+            "name": en.name,
+            "kind": "enum",
+            "rust_type": en.rust_repr,
+            "csharp_type": en.csharp_underlying,
+            "module": en.module,
+            "doc": en.doc,
+        })
+    enums = [
+        {
+            "name": en.name,
+            "rust_repr": en.rust_repr,
+            "csharp_underlying": en.csharp_underlying,
+            "doc": en.doc,
+            "values": [{"name": v.name, "value": v.value, "doc": v.doc} for v in en.values],
+        }
+        for en in full.enums
+    ]
+    body = {
+        "schema": "oreo.readmodel.v1",
+        "version": full.version,
+        "major": full.major,
+        "domains": domains,
+        "models": models,
+        "fields": fields_flat,
+        "types": types,
+        "enums": enums,
+        "docs": {
+            "coverage_table": DOCS_RELPATH,
+            "naming_map": NAMING_MAP_RELPATH,
+            "binding_project": BINDINGS_RELDIR,
+            "source": SOURCE_RELDIR,
+            "generator": GENERATOR_RELPATH,
+            "helper_visibility": "internal",
+            "primary_public_type": "canonical domain live handle (RFC 0002 R21/R22)",
+            "point_in_time_dto": "<canonical>Record",
+            "support_modules": list(SUPPORT_MODULES),
+            "domain_modules": [d.module for d in full.domains],
+            "model_count": len(models),
+            "field_count": len(fields_flat),
+            "value_type_count": len(full.newtypes),
+            "enum_count": len(full.enums),
+        },
+    }
+    schema_hash = hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
+    schema: dict = {
+        "schema": body["schema"],
+        "version": body["version"],
+        "major": body["major"],
+        "schema_hash": schema_hash,
+    }
+    for key in ("domains", "models", "fields", "types", "enums", "docs"):
+        schema[key] = body[key]
+    return schema
+
+
+# ---------------------------------------------------------------------------
+# C# emission
+# ---------------------------------------------------------------------------
+
+
+def _xml(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _cs_string(text: str) -> str:
+    return '"' + text.replace("\\", "\\\\").replace('"', '\\"').replace("\r", "\\r").replace("\n", "\\n") + '"'
+
+
+def _header(module: str) -> str:
+    return (
+        "// <auto-generated> DO NOT EDIT. "
+        f"Source: {SOURCE_RELDIR}/{module}.rs; regenerate with {GENERATOR_RELPATH}. "
+        "</auto-generated>"
+    )
+
+
+def _finish(lines: list[str]) -> str:
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def emit_ids(full: ReadModel, schema: dict) -> str:
+    lines = [_header("ids"), "#nullable enable", "", "using System;", "", "namespace Oreo.Extensions.Bindings;", ""]
+    for nt in full.newtypes:
+        lines += [
+            f"/// <summary>{_xml(nt.doc)}</summary>",
+            f"public readonly struct {nt.name} : IEquatable<{nt.name}>",
+            "{",
+            "    /// <summary>Raw underlying value; interpret it only through the model semantics.</summary>",
+            f"    public {nt.csharp_type} Value {{ get; }}",
+            "",
+            f"    /// <summary>Wraps a raw underlying value as a {nt.name}.</summary>",
+            f"    public {nt.name}({nt.csharp_type} value)",
+            "    {",
+            "        Value = value;",
+            "    }",
+            "",
+            "    /// <summary>Returns true when both handles carry the same raw value.</summary>",
+            f"    public bool Equals({nt.name} other) => Value == other.Value;",
+            "",
+            "    /// <inheritdoc />",
+            f"    public override bool Equals(object? obj) => obj is {nt.name} other && Equals(other);",
+            "",
+            "    /// <inheritdoc />",
+            "    public override int GetHashCode() => Value.GetHashCode();",
+            "",
+            "    /// <inheritdoc />",
+            "    public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);",
+            "",
+            "    /// <summary>Returns true when both handles carry the same raw value.</summary>",
+            f"    public static bool operator ==({nt.name} left, {nt.name} right) => left.Equals(right);",
+            "",
+            "    /// <summary>Returns true when both handles carry different raw values.</summary>",
+            f"    public static bool operator !=({nt.name} left, {nt.name} right) => !left.Equals(right);",
+            "}",
+            "",
+        ]
+    return _finish(lines)
+
+
+def emit_status(full: ReadModel, schema: dict) -> str:
+    lines = [_header("status"), "#nullable enable", "", "namespace Oreo.Extensions.Bindings;", ""]
+    for en in full.enums:
+        lines += [f"/// <summary>{_xml(en.doc)}</summary>", f"public enum {en.name} : {en.csharp_underlying}", "{"]
+        for index, value in enumerate(en.values):
+            comma = "," if index + 1 < len(en.values) else ""
+            lines.append(f"    /// <summary>{_xml(value.doc)}</summary>")
+            lines.append(f"    {value.name} = {value.value}{comma}")
+        lines += ["}", ""]
+    return _finish(lines)
+
+
+def _handle_fields(model: Model) -> list[Field]:
+    by_name = {field.name: field for field in model.fields}
+    return [by_name[name] for name in handle_field_names(model)]
+
+
+def _handle_params(model: Model) -> str:
+    return ", ".join(f"{field.csharp_type} {field.param_name}" for field in _handle_fields(model))
+
+
+def _handle_args(model: Model) -> str:
+    return ", ".join(field.param_name for field in _handle_fields(model))
+
+
+def _handle_value_expr(field: Field) -> str:
+    """Raw value expression for ToString/validation of a stored handle field."""
+    return f"_{field.param_name}.Value" if field.type not in PRIMITIVES else f"_{field.param_name}"
+
+
+def emit_record(model: Model, full: ReadModel, schema: dict) -> str:
+    """Emits the explicit secondary point-in-time DTO `<Canonical>Record` + internal field-id table."""
+    canonical = canonical_type_name(model.name)
+    record = record_type_name(model.name)
+    lines = [
+        _header(model.module), "#nullable enable", "", "using System;", "",
+        "namespace Oreo.Extensions.Bindings;", "",
+    ]
+    lines.append(
+        f"/// <summary>Explicit point-in-time DTO for one {_xml(canonical)}: {_xml(model.doc)} "
+        f"Values are copied at the read time and do NOT auto-update; use <see cref=\"{canonical}\"/> for live current reads. "
+        "The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>"
+    )
+    lines.append(f"public readonly struct {record} : IEquatable<{record}>")
+    lines.append("{")
+    lines.append("    /// <summary>Initializes every declared field in stable field-id order.</summary>")
+    lines.append(f"    public {record}(")
+    for index, field in enumerate(model.fields):
+        suffix = "," if index + 1 < len(model.fields) else ")"
+        lines.append(f"        {field.csharp_type} {field.param_name}{suffix}")
+    lines.append("    {")
+    for field in model.fields:
+        lines.append(f"        {field.cs_name} = {field.param_name};")
+    lines.append("    }")
+    lines.append("")
+    for field in model.fields:
+        lines.append(f"    /// <summary>{_xml(field.doc)}</summary>")
+        lines.append(f"    public {field.csharp_type} {field.cs_name} {{ get; }}")
+        lines.append("")
+    lines.append("    /// <inheritdoc />")
+    lines.append(f"    public bool Equals({record} other) =>")
+    for index, field in enumerate(model.fields):
+        prefix = "        " if index == 0 else "        && "
+        lines.append(f"{prefix}{field.cs_name} == other.{field.cs_name}")
+    lines[-1] += ";"
+    lines.append("")
+    lines.append("    /// <inheritdoc />")
+    lines.append(f"    public override bool Equals(object? obj) => obj is {record} other && Equals(other);")
+    lines.append("")
+    lines.append("    /// <inheritdoc />")
+    lines.append("    public override int GetHashCode()")
+    lines.append("    {")
+    lines.append("        var hash = new HashCode();")
+    for field in model.fields:
+        lines.append(f"        hash.Add({field.cs_name});")
+    lines.append("        return hash.ToHashCode();")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    /// <summary>Returns true when every declared field is equal.</summary>")
+    lines.append(f"    public static bool operator ==({record} left, {record} right) => left.Equals(right);")
+    lines.append("")
+    lines.append("    /// <summary>Returns true when any declared field differs.</summary>")
+    lines.append(f"    public static bool operator !=({record} left, {record} right) => !left.Equals(right);")
+    lines.append("}")
+    lines.append("")
+    lines.append(
+        f"/// <summary>Internal stable field ids for <see cref=\"{record}\"/> (generator/test scaffolding, not public SDK surface); "
+        f"append-only within ReadModel major {full.major}.</summary>"
+    )
+    lines.append(f"internal static class {record}Fields")
+    lines.append("{")
+    lines.append("    /// <summary>Number of declared fields in this model.</summary>")
+    lines.append(f"    public const int FieldCount = {len(model.fields)};")
+    lines.append("")
+    for field in model.fields:
+        lines.append(f"    /// <summary>Field id {field.id}: {_xml(field.doc)}</summary>")
+        lines.append(f"    public const int {field.cs_name} = {field.id};")
+    lines.append("}")
+    lines.append("")
+    return _finish(lines)
+
+
+def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
+    """Emits the canonical public live-handle domain type (RFC 0002 R21/R22)."""
+    canonical = canonical_type_name(model.name)
+    record = record_type_name(model.name)
+    handles = _handle_fields(model)
+    handle_names = {field.name for field in handles}
+    lines = [
+        _header(model.module), "#nullable enable", "", "using System;",
+        "using Oreo.Extensions.Bindings.Generated;", "",
+        "namespace Oreo.Extensions.Bindings;", "",
+        f"/// <summary>Live read-only handle for one {_xml(canonical)}: {_xml(model.doc)}</summary>",
+        "/// <remarks>",
+        "/// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>",
+        f"/// <para>Use <see cref=\"ReadState\"/> or <see cref=\"ToRecord\"/> for an explicit point-in-time <see cref=\"{record}\"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>",
+        "/// <para>Engine provider wiring is a Phase 2 task. Until a provider is bound to the internal runtime, live reads return a record whose status is <see cref=\"ReadStatus.HostUnavailable\"/>.</para>",
+        "/// </remarks>",
+        f"public readonly struct {canonical} : IEquatable<{canonical}>",
+        "{",
+    ]
+    for field in handles:
+        lines.append(f"    private readonly {field.csharp_type} _{field.param_name};")
+    lines.append("")
+    lines.append(f"    /// <summary>Creates a live handle for the given stable handle value(s). The handle only identifies the subject; each non-handle property read goes through the bound ReadModel provider.</summary>")
+    lines.append(f"    public {canonical}({_handle_params(model)})")
+    lines.append("    {")
+    if HANDLE_NONZERO.get(model.name, True):
+        for field in handles:
+            zero_expr = f"{field.param_name}.Value == 0UL" if field.type not in PRIMITIVES else f"(ulong){field.param_name} == 0UL"
+            lines += [
+                f"        if ({zero_expr})",
+                "        {",
+                f"            throw new ArgumentOutOfRangeException(nameof({field.param_name}), \"A zero handle is not valid for a live {canonical}.\");",
+                "        }",
+            ]
+    for field in handles:
+        lines.append(f"        _{field.param_name} = {field.param_name};")
+    lines += ["    }", ""]
+    for field in model.fields:
+        if field.name in handle_names:
+            lines.append(f"    /// <summary>{_xml(field.doc)} Stable handle stored on this live handle; it does not change.</summary>")
+            lines.append(f"    public {field.csharp_type} {field.cs_name} => _{field.param_name};")
+        else:
+            lines.append(f"    /// <summary>{_xml(field.doc)} Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>")
+            lines.append(f"    public {field.csharp_type} {field.cs_name} => ReadState().{field.cs_name};")
+        lines.append("")
+    lines += [
+        f"    /// <summary>Reads a point-in-time <see cref=\"{record}\"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>",
+        f"    public {record} ReadState() => ReadModelRuntime.Read{canonical}({', '.join('_' + field.param_name for field in handles)});",
+        "",
+        f"    /// <summary>Alias for <see cref=\"ReadState\"/>: returns a point-in-time <see cref=\"{record}\"/> copy frozen at the read time; it does not auto-update.</summary>",
+        f"    public {record} ToRecord() => ReadState();",
+        "",
+        "    /// <inheritdoc />",
+        f"    public bool Equals({canonical} other) =>",
+    ]
+    for index, field in enumerate(handles):
+        prefix = "        " if index == 0 else "        && "
+        lines.append(f"{prefix}_{field.param_name} == other._{field.param_name}")
+    lines[-1] += ";"
+    lines += [
+        "",
+        "    /// <inheritdoc />",
+        f"    public override bool Equals(object? obj) => obj is {canonical} other && Equals(other);",
+        "",
+        "    /// <inheritdoc />",
+        "    public override int GetHashCode()",
+        "    {",
+        "        var hash = new HashCode();",
+    ]
+    for field in handles:
+        lines.append(f"        hash.Add(_{field.param_name});")
+    lines += [
+        "        return hash.ToHashCode();",
+        "    }",
+        "",
+        "    /// <summary>Returns true when both live handles identify the same subject.</summary>",
+        f"    public static bool operator ==({canonical} left, {canonical} right) => left.Equals(right);",
+        "",
+        "    /// <summary>Returns true when the live handles identify different subjects.</summary>",
+        f"    public static bool operator !=({canonical} left, {canonical} right) => !left.Equals(right);",
+        "",
+        "    /// <inheritdoc />",
+        f"    public override string ToString() => $\"{canonical}({', '.join('{' + _handle_value_expr(field) + '}' for field in handles)})\";",
+        "}",
+        "",
+    ]
+    return _finish(lines)
+
+
+def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
+    """Emits the internal provider boundary, runtime registry and unavailable-record factories."""
+    lines = [
+        _header("ReadModelProvider"), "#nullable enable", "", "using System;", "using Oreo.Extensions.Bindings;", "",
+        "namespace Oreo.Extensions.Bindings.Generated;", "",
+        "/// <summary>Internal handwritten-provider boundary for canonical live handles. Engine/SDK wiring (Phase 2) implements this interface; generated public handles never expose it.</summary>",
+        "internal interface IReadModelProvider",
+        "{",
+    ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        lines += [
+            f"    /// <summary>Reads the current authoritative values for one {_xml(canonical)} as a point-in-time {_xml(record)}.</summary>",
+            f"    {record} Read{canonical}({_handle_params(model)});",
+            "",
+        ]
+    lines += [
+        "}",
+        "",
+        "/// <summary>Internal provider registry used by generated canonical live handles. Engine/SDK wiring is Phase 2; until a provider is bound, reads return a HostUnavailable record.</summary>",
+        "internal static class ReadModelRuntime",
+        "{",
+        "    private static IReadModelProvider? _provider;",
+        "",
+        "    /// <summary>Bound provider, or null when no engine wiring is installed.</summary>",
+        "    internal static IReadModelProvider? Provider { get => _provider; set => _provider = value; }",
+        "",
+    ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        lines += [
+            f"    /// <summary>Reads the current {_xml(canonical)} record from the bound provider, or a HostUnavailable record when none is bound.</summary>",
+            f"    internal static {record} Read{canonical}({_handle_params(model)}) => _provider is null ? Unavailable{canonical}({_handle_args(model)}) : _provider.Read{canonical}({_handle_args(model)});",
+            "",
+        ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        handles = {field.name for field in _handle_fields(model)}
+        ctor_args: list[str] = []
+        for field in model.fields:
+            if field.name in handles:
+                ctor_args.append(field.param_name)
+            elif field.type == "ReadStatus" or field.name == "status":
+                ctor_args.append("ReadStatus.HostUnavailable")
+            else:
+                ctor_args.append("default")
+        lines += [
+            f"    /// <summary>Builds a {_xml(record)} whose non-handle fields are default and whose status is HostUnavailable.</summary>",
+            f"    internal static {record} Unavailable{canonical}({_handle_params(model)}) => new {record}({', '.join(ctor_args)});",
+            "",
+        ]
+    lines += ["}", ""]
+    return _finish(lines)
+
+
+def _descriptor_line(model: Model, field: Field) -> str:
+    return (
+        f"        new FieldDescriptor({_cs_string(model.name)}, {_cs_string(model.domain)}, "
+        f"{_cs_string(field.cs_name)}, {field.id}, {_cs_string(field.type)}, "
+        f"{_cs_string(field.csharp_type)}, {_cs_string(field.doc)}),"
+    )
+
+
+def emit_descriptors(full: ReadModel, schema: dict) -> str:
+    lines = [
+        _header("ModelDescriptors"), "#nullable enable", "",
+        "using System.Collections.Generic;", "using Oreo.Extensions.Bindings;", "",
+        "namespace Oreo.Extensions.Bindings.Generated;", "",
+        "/// <summary>Internal descriptor for one declared ReadModel model (generator/test scaffolding; not public SDK surface).</summary>",
+        '/// <param name="Model">Stable model name.</param>',
+        '/// <param name="Domain">ReadModel domain module that declares the model.</param>',
+        '/// <param name="FieldCount">Number of declared fields.</param>',
+        '/// <param name="Fields">Field descriptors in stable field-id order.</param>',
+        "internal sealed record ModelDescriptor(string Model, string Domain, int FieldCount, IReadOnlyList<FieldDescriptor> Fields);",
+        "",
+        "/// <summary>Internal descriptor for one declared semantic field (generator/test scaffolding; not public SDK surface).</summary>",
+        '/// <param name="Model">Stable model name.</param>',
+        '/// <param name="Domain">ReadModel domain module that declares the field.</param>',
+        '/// <param name="Field">C# property name of the field.</param>',
+        '/// <param name="Id">Stable field id within the model.</param>',
+        '/// <param name="Type">ReadModel type name (Rust primitive, value newtype or enum name).</param>',
+        '/// <param name="CSharpType">Generated C# property type.</param>',
+        '/// <param name="Doc">Semantic documentation of the field.</param>',
+        "internal sealed record FieldDescriptor(string Model, string Domain, string Field, int Id, string Type, string CSharpType, string Doc);",
+        "",
+        f"/// <summary>Internal generated descriptor tables for ReadModel {_xml(full.version)} (not public SDK surface).</summary>",
+        "internal static class ReadModelDescriptors",
+        "{",
+        "    /// <summary>ReadModel contract version string.</summary>",
+        f"    public const string ModelVersion = {_cs_string(full.version)};",
+        "    /// <summary>Breaking-change major of the ReadModel contract.</summary>",
+        f"    public const int ModelMajor = {full.major};",
+        "    /// <summary>SHA-256 of the canonical normalized ReadModel schema.</summary>",
+        f"    public const string SchemaHash = {_cs_string(schema['schema_hash'])};",
+        "",
+    ]
+    for model in full.models:
+        lines.append(f"    /// <summary>Descriptors for every field of <see cref=\"{model.name}\"/> in stable field-id order.</summary>")
+        lines.append(f"    public static IReadOnlyList<FieldDescriptor> {model.name}FieldDescriptors {{ get; }} = new FieldDescriptor[]")
+        lines.append("    {")
+        for field in model.fields:
+            lines.append(_descriptor_line(model, field))
+        lines.append("    };")
+        lines.append("")
+    lines.append("    /// <summary>Every declared field across every model, in model declaration order then field-id order.</summary>")
+    lines.append("    public static IReadOnlyList<FieldDescriptor> AllFields { get; } = new FieldDescriptor[]")
+    lines.append("    {")
+    for model in full.models:
+        for field in model.fields:
+            lines.append(_descriptor_line(model, field))
+    lines.append("    };")
+    lines.append("")
+    lines.append("    /// <summary>Every declared model in ReadModel declaration order.</summary>")
+    lines.append("    public static IReadOnlyList<ModelDescriptor> Models { get; } = new ModelDescriptor[]")
+    lines.append("    {")
+    for model in full.models:
+        lines.append(
+            f"        new ModelDescriptor({_cs_string(model.name)}, {_cs_string(model.domain)}, "
+            f"{len(model.fields)}, {model.name}FieldDescriptors),"
+        )
+    lines.append("    };")
+    lines.append("}")
+    lines.append("")
+    return _finish(lines)
+
+
+def emit_contract_stubs(full: ReadModel, schema: dict, operations: OperationModel | None = None,
+                        operation_schema: dict | None = None) -> str:
+    total_fields = sum(len(m.fields) for m in full.models)
+    lines = [
+        _header("ReadModelContractStubs"), "#nullable enable", "",
+        "using System;", "using System.Collections.Generic;", "using Oreo.Extensions.Bindings;",
+        "using Oreo.Extensions.Bindings.Events;", "using Oreo.Extensions.Bindings.Operations;", "",
+        "namespace Oreo.Extensions.Bindings.Generated;", "",
+        "/// <summary>Internal generated ReadModel contract constants and self-check (generator/test scaffolding; not public SDK surface).</summary>",
+        "internal static class ReadModelContract",
+        "{",
+        "    /// <summary>ReadModel contract version string.</summary>",
+        "    public const string ModelVersion = ReadModelDescriptors.ModelVersion;",
+        "    /// <summary>Breaking-change major of the ReadModel contract.</summary>",
+        "    public const int ModelMajor = ReadModelDescriptors.ModelMajor;",
+        "    /// <summary>SHA-256 of the canonical normalized ReadModel schema.</summary>",
+        "    public const string SchemaHash = ReadModelDescriptors.SchemaHash;",
+        "    /// <summary>Number of declared models.</summary>",
+        f"    public const int ModelCount = {len(full.models)};",
+        "    /// <summary>Total number of declared fields across all models.</summary>",
+        f"    public const int FieldCount = {total_fields};",
+        "",
+        "    /// <summary>Returns the descriptor for a model name, or null when the model is unknown.</summary>",
+        "    public static ModelDescriptor? FindModel(string model)",
+        "    {",
+        "        for (var index = 0; index < ReadModelDescriptors.Models.Count; index++)",
+        "        {",
+        "            var descriptor = ReadModelDescriptors.Models[index];",
+        "            if (string.Equals(descriptor.Model, model, StringComparison.Ordinal))",
+        "            {",
+        "                return descriptor;",
+        "            }",
+        "        }",
+        "        return null;",
+        "    }",
+        "",
+        "    /// <summary>Verifies that generated descriptor tables and fake-host field coverage match the schema counts and field ids.</summary>",
+        "    public static void Verify()",
+        "    {",
+        "        if (ReadModelDescriptors.Models.Count != ModelCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"ReadModel model count mismatch: descriptors={ReadModelDescriptors.Models.Count}, schema={ModelCount}.\");",
+        "        }",
+        "        if (ReadModelDescriptors.AllFields.Count != FieldCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"ReadModel field count mismatch: descriptors={ReadModelDescriptors.AllFields.Count}, schema={FieldCount}.\");",
+        "        }",
+    ]
+    for model in full.models:
+        record = record_type_name(model.name)
+        lines += [
+            f"        if (ReadModelDescriptors.{model.name}FieldDescriptors.Count != {record}Fields.FieldCount)",
+            "        {",
+            f"            throw new InvalidOperationException(\"ReadModel field count mismatch for {model.name}.\");",
+            "        }",
+            f"        if (Fake{record}Host.FieldCount != {record}Fields.FieldCount)",
+            "        {",
+            f"            throw new InvalidOperationException(\"ReadModel fake-host field count mismatch for {model.name}.\");",
+            "        }",
+            f"        VerifyModel({_cs_string(model.name)}, ReadModelDescriptors.{model.name}FieldDescriptors, {record}Fields.FieldCount);",
+        ]
+    lines += [
+        "    }",
+        "",
+        "    private static void VerifyModel(string model, IReadOnlyList<FieldDescriptor> fields, int expectedFieldCount)",
+        "    {",
+        "        if (fields.Count != expectedFieldCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"{model}: descriptor count {fields.Count} does not match generated field count {expectedFieldCount}.\");",
+        "        }",
+        "        for (var index = 0; index < fields.Count; index++)",
+        "        {",
+        "            var field = fields[index];",
+        "            if (!string.Equals(field.Model, model, StringComparison.Ordinal))",
+        "            {",
+        "                throw new InvalidOperationException($\"{model}: descriptor {index} names model {field.Model}.\");",
+        "            }",
+        "            if (field.Id != index)",
+        "            {",
+        "                throw new InvalidOperationException($\"{model}: field {field.Field} has id {field.Id}; expected contiguous id {index}.\");",
+        "            }",
+        "        }",
+        "    }",
+        "}",
+        "",
+    ]
+    for model in full.models:
+        record = record_type_name(model.name)
+        canonical = canonical_type_name(model.name)
+        lines += [
+            f"/// <summary>Internal generated in-memory fake host for <see cref=\"{record}\"/> (the point-in-time DTO for <see cref=\"{canonical}\"/>). One typed slot per declared field; for contract tests only, never for production reads and not public SDK surface.</summary>",
+            f"internal sealed class Fake{record}Host",
+            "{",
+            "    /// <summary>Stable model name.</summary>",
+            f"    public const string ModelName = {_cs_string(model.name)};",
+            "",
+            "    /// <summary>Number of generated field slots.</summary>",
+            f"    public const int FieldCount = {record}Fields.FieldCount;",
+            "",
+            f"    private readonly object?[] _values = new object?[{record}Fields.FieldCount];",
+            "",
+        ]
+        for field in model.fields:
+            lines += [
+                f"    /// <summary>{_xml(field.doc)}</summary>",
+                f"    public {field.csharp_type} {field.cs_name}",
+                "    {",
+                f"        get => Get<{field.csharp_type}>({record}Fields.{field.cs_name});",
+                f"        set => Set({record}Fields.{field.cs_name}, value);",
+                "    }",
+                "",
+            ]
+        lines += [
+            "    /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>",
+            "    public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;",
+            "",
+            "    /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>",
+            "    public void Reset() => Array.Clear(_values, 0, _values.Length);",
+            "",
+            "    /// <summary>Builds the point-in-time record from every field slot in stable field-id order.</summary>",
+            f"    public {record} Build() => new {record}(",
+        ]
+        for index, field in enumerate(model.fields):
+            suffix = "," if index + 1 < len(model.fields) else ");"
+            lines.append(f"        {field.cs_name}{suffix}")
+        lines += [
+            "",
+            "    private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;",
+            "",
+            "    private void Set<T>(int fieldId, T value) => _values[fieldId] = value;",
+            "}",
+            "",
+        ]
+    lines += emit_fake_read_provider(full)
+    if operations is not None and operation_schema is not None:
+        lines += emit_operation_contract_sections(operations, operation_schema)
+    return _finish(lines)
+
+
+def emit_fake_read_provider(full: ReadModel) -> list[str]:
+    """Internal fake provider for canonical live handles (test scaffolding only)."""
+    lines = [
+        "/// <summary>Internal generated fake ReadModel provider for canonical live handles. Bind via ReadModelRuntime.Provider; for contract tests only and never public SDK surface.</summary>",
+        "internal sealed class FakeReadModelProvider : IReadModelProvider",
+        "{",
+    ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        params = _handle_params(model)
+        args = _handle_args(model)
+        func_types = ", ".join(field.csharp_type for field in _handle_fields(model))
+        lines += [
+            f"    /// <summary>Optional response for <see cref=\"{canonical}\"/> live reads; when null a HostUnavailable record is returned.</summary>",
+            f"    public Func<{func_types}, {record}>? On{canonical} {{ get; set; }}",
+            "",
+            f"    /// <summary>Returns the configured {_xml(record)} for the handle, or a HostUnavailable record.</summary>",
+            f"    public {record} Read{canonical}({params}) => On{canonical} is null ? ReadModelRuntime.Unavailable{canonical}({args}) : On{canonical}({args});",
+            "",
+        ]
+    lines += ["}", ""]
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# Operation/EventModel schema and C# emission
+# ---------------------------------------------------------------------------
+
+
+def _op_enum_dict(en: EnumDef) -> dict:
+    return {
+        "name": en.name,
+        "rust_repr": en.rust_repr,
+        "csharp_underlying": en.csharp_underlying,
+        "doc": en.doc,
+        "values": [{"name": v.name, "value": v.value, "doc": v.doc} for v in en.values],
+    }
+
+
+def build_operation_schema(full: OperationModel) -> dict:
+    """Builds the Operation/EventModel machine schema; hash covers the canonical body."""
+    operations: list[dict] = []
+    for o in full.operations:
+        operations.append({
+            "id": o.id,
+            "name": o.name,
+            "class": o.cls,
+            "target": o.target,
+            "target_type": o.target_type,
+            "schema_version": o.schema_version,
+            "receipt": o.receipt,
+            "authority": o.authority,
+            "capability": o.capability,
+            "synchronous": o.synchronous,
+            "returns": None if o.returns_type is None else {"type": o.returns_type, "csharp_type": o.returns_csharp_type, "doc": o.returns_doc},
+            "doc": o.doc,
+            "params": [
+                {
+                    "name": p.name, "field": p.cs_name, "type": p.type, "csharp_type": p.csharp_type,
+                    "range": p.range, "required": p.required, "default": p.default, "doc": p.doc,
+                }
+                for p in o.params
+            ],
+            "request_type": o.request_type,
+            "receipt_type": "" if o.synchronous else o.receipt_type,
+            "result_type": o.result_type,
+            "host_interface": o.host_interface,
+            "host_method": o.host_method,
+            "proxy": f"{o.proxy_class}.{o.proxy_method}",
+            "module": o.module,
+        })
+    hooks: list[dict] = []
+    for h in full.hooks:
+        hooks.append({
+            "id": h.id,
+            "name": h.name,
+            "kind": h.kind,
+            "category": h.category,
+            "doc": h.doc,
+            "payload_type": h.payload_type,
+            "result_type": h.result_type or "",
+            "callback_type": h.callback_type,
+            "payload": [
+                {"name": f.name, "field": f.cs_name, "type": f.type, "csharp_type": f.csharp_type, "doc": f.doc}
+                for f in h.payload_fields
+            ],
+            "result": None if h.result_fields is None else [
+                {"name": f.name, "field": f.cs_name, "type": f.type, "csharp_type": f.csharp_type, "doc": f.doc}
+                for f in h.result_fields
+            ],
+        })
+    types: list[dict] = []
+    for nt in full.newtypes:
+        types.append({"name": nt.name, "kind": "value", "rust_type": nt.rust_type, "csharp_type": nt.csharp_type, "doc": nt.doc})
+    for en in full.enums:
+        types.append({"name": en.name, "kind": "enum", "rust_type": en.rust_repr, "csharp_type": en.csharp_underlying, "doc": en.doc})
+    body = {
+        "schema": "oreo.operation-model.v1",
+        "version": full.version,
+        "major": full.major,
+        "ids": {name: full.ids[name] for name in sorted(full.ids)},
+        "types": types,
+        "enums": [_op_enum_dict(en) for en in full.enums],
+        "operations": operations,
+        "hooks": hooks,
+        "docs": {
+            "coverage_table": OP_DOCS_RELPATH,
+            "binding_project": BINDINGS_RELDIR,
+            "source": SOURCE_RELDIR + "/" + OPERATION_MODEL_MODULE,
+            "generator": GENERATOR_RELPATH,
+            "operation_count": len(operations),
+            "hook_count": len(hooks),
+            "local_action_count": sum(1 for o in full.operations if o.cls == "LocalDeferredAction"),
+            "replicated_command_count": sum(1 for o in full.operations if o.cls == "ReplicatedPlayerCommand"),
+            "read_query_count": sum(1 for o in full.operations if o.cls == "ReadQuery"),
+        },
+    }
+    schema_hash = hashlib.sha256(canonical_json(body).encode("utf-8")).hexdigest()
+    schema: dict = {
+        "schema": body["schema"],
+        "version": body["version"],
+        "major": body["major"],
+        "schema_hash": schema_hash,
+    }
+    for key in ("ids", "types", "enums", "operations", "hooks", "docs"):
+        schema[key] = body[key]
+    return schema
+
+
+def _emit_enum_lines(en: EnumDef, indent: str = "") -> list[str]:
+    lines = [
+        f"{indent}/// <summary>{_xml(en.doc)}</summary>",
+        f"{indent}public enum {en.name} : {en.csharp_underlying}",
+        f"{indent}{{",
+    ]
+    for index, value in enumerate(en.values):
+        comma = "," if index + 1 < len(en.values) else ""
+        lines.append(f"{indent}    /// <summary>{_xml(value.doc)}</summary>")
+        lines.append(f"{indent}    {value.name} = {value.value}{comma}")
+    lines += [f"{indent}}}", ""]
+    return lines
+
+
+def _emit_newtype_lines(nt: Newtype, indent: str = "") -> list[str]:
+    return [
+        f"{indent}/// <summary>{_xml(nt.doc)}</summary>",
+        f"{indent}public readonly struct {nt.name} : IEquatable<{nt.name}>",
+        f"{indent}{{",
+        f"{indent}    /// <summary>Raw underlying value; interpret it only through the model semantics.</summary>",
+        f"{indent}    public {nt.csharp_type} Value {{ get; }}",
+        "",
+        f"{indent}    /// <summary>Wraps a raw underlying value as a {nt.name}.</summary>",
+        f"{indent}    public {nt.name}({nt.csharp_type} value)",
+        f"{indent}    {{",
+        f"{indent}        Value = value;",
+        f"{indent}    }}",
+        "",
+        f"{indent}    /// <summary>Returns true when both values are equal.</summary>",
+        f"{indent}    public bool Equals({nt.name} other) => Value == other.Value;",
+        "",
+        f"{indent}    /// <inheritdoc />",
+        f"{indent}    public override bool Equals(object? obj) => obj is {nt.name} other && Equals(other);",
+        "",
+        f"{indent}    /// <inheritdoc />",
+        f"{indent}    public override int GetHashCode() => Value.GetHashCode();",
+        "",
+        f"{indent}    /// <inheritdoc />",
+        f"{indent}    public override string ToString() => Value.ToString(System.Globalization.CultureInfo.InvariantCulture);",
+        "",
+        f"{indent}    /// <summary>Returns true when both values are equal.</summary>",
+        f"{indent}    public static bool operator ==({nt.name} left, {nt.name} right) => left.Equals(right);",
+        "",
+        f"{indent}    /// <summary>Returns true when both values differ.</summary>",
+        f"{indent}    public static bool operator !=({nt.name} left, {nt.name} right) => !left.Equals(right);",
+        f"{indent}}}",
+        "",
+    ]
+
+
+def emit_operation_common(full: OperationModel, schema: dict) -> str:
+    lines = [
+        _header("operation_model/common"), "#nullable enable", "",
+        "using System;", "using System.Collections.Generic;", "",
+        "namespace Oreo.Extensions.Bindings.Operations;", "",
+        "// Shared Operation/EventModel vocabulary and value types. Generated; do not edit.",
+        "",
+    ]
+    for nt in full.newtypes:
+        lines += _emit_newtype_lines(nt)
+    for en in full.enums:
+        lines += _emit_enum_lines(en)
+    lines += [
+        "/// <summary>Descriptor for one operation parameter, including the implicit target parameter when the operation has one.</summary>",
+        '/// <param name="Name">Parameter name as declared in the OperationModel.</param>',
+        '/// <param name="Type">ReadModel type name (Rust primitive, value newtype or enum name).</param>',
+        '/// <param name="CSharpType">Generated C# parameter type.</param>',
+        '/// <param name="Range">Declared guard: `any`, `nonzero`, or inclusive `min..=max`.</param>',
+        '/// <param name="Required">True when the parameter must be supplied by the caller.</param>',
+        '/// <param name="Default">C# default literal text for optional parameters; null when required.</param>',
+        '/// <param name="Doc">Semantic documentation of the parameter.</param>',
+        "internal sealed record ParamDescriptor(string Name, string Type, string CSharpType, string Range, bool Required, string? Default, string Doc);",
+        "",
+        "/// <summary>Descriptor for one declared operation. Execution class and receipt semantics are part of the schema (RFC 0002 R14/R17).</summary>",
+        '/// <param name="Id">Stable operation id within its class range.</param>',
+        '/// <param name="Name">Stable operation name.</param>',
+        '/// <param name="Class">Execution/network class; LocalDeferredAction is never synchronized across peers by this declaration.</param>',
+        '/// <param name="Target">Semantic target kind.</param>',
+        '/// <param name="Authority">Authority/ownership boundary.</param>',
+        '/// <param name="SchemaVersion">Operation request schema version.</param>',
+        '/// <param name="Receipt">Receipt semantics: QueuedOnly, AcceptedTentative or Synchronous.</param>',
+        '/// <param name="Capability">Capability/admission token checked by the handwritten host.</param>',
+        '/// <param name="Synchronous">True only for ReadQuery; the call returns a typed result and no receipt.</param>',
+        '/// <param name="RequestType">Generated C# request record name.</param>',
+        '/// <param name="ReceiptType">Generated C# receipt record name; empty for synchronous ReadQuery operations.</param>',
+        '/// <param name="ResultType">Generated C# result record name (synchronous query value, or later execution outcome for queued operations).</param>',
+        '/// <param name="HostInterface">Handwritten host boundary interface.</param>',
+        '/// <param name="Method">Generated typed proxy method.</param>',
+        '/// <param name="Params">Typed parameter descriptors in request-constructor order.</param>',
+        '/// <param name="Doc">Operation documentation.</param>',
+        "internal sealed record OperationDescriptor(uint Id, string Name, ExecutionClass Class, TargetKind Target, AuthorityKind Authority, uint SchemaVersion, ReceiptSemantics Receipt, string Capability, bool Synchronous, string RequestType, string ReceiptType, string ResultType, string HostInterface, string Method, IReadOnlyList<ParamDescriptor> Params, string Doc);",
+        "",
+        "/// <summary>Generated mechanical argument guards. Handwritten hosts still own authorization, capacity and deep validation.</summary>",
+        "internal static class OperationGuards",
+        "{",
+        "    /// <summary>Throws ArgumentOutOfRangeException when a required handle value is zero.</summary>",
+        "    public static void RequireNonZero(ulong value, string paramName)",
+        "    {",
+        "        if (value == 0UL)",
+        "        {",
+        "            throw new ArgumentOutOfRangeException(paramName, value, \"A zero handle or reference is not valid for this parameter.\");",
+        "        }",
+        "    }",
+        "",
+        "    /// <summary>Throws ArgumentOutOfRangeException when a signed integer value is outside the inclusive range.</summary>",
+        "    public static void RequireRange(long value, long min, long max, string paramName)",
+        "    {",
+        "        if (value < min || value > max)",
+        "        {",
+        "            throw new ArgumentOutOfRangeException(paramName, value, $\"Value must be in the inclusive range {min}..={max}.\");",
+        "        }",
+        "    }",
+        "",
+        "    /// <summary>Throws ArgumentOutOfRangeException when an unsigned 64-bit value is outside the inclusive range.</summary>",
+        "    public static void RequireRange(ulong value, ulong min, ulong max, string paramName)",
+        "    {",
+        "        if (value < min || value > max)",
+        "        {",
+        "            throw new ArgumentOutOfRangeException(paramName, value, $\"Value must be in the inclusive range {min}..={max}.\");",
+        "        }",
+        "    }",
+        "}",
+        "",
+    ]
+    return _finish(lines)
+
+
+_OP_GROUP_META = {
+    "LocalDeferredAction": {
+        "file": "actions", "ids_class": "LocalActionIds", "desc_class": "LocalActionDescriptors",
+        "host_interface": "ILocalActionHost", "proxy_class": "LocalActionProxy",
+        "count_const": "LocalActionCount", "title": "local deferred 1C action",
+    },
+    "ReplicatedPlayerCommand": {
+        "file": "commands", "ids_class": "ReplicatedCommandIds", "desc_class": "ReplicatedCommandDescriptors",
+        "host_interface": "IReplicatedCommandHost", "proxy_class": "ReplicatedCommandProxy",
+        "count_const": "ReplicatedCommandCount", "title": "replicated player command",
+    },
+    "ReadQuery": {
+        "file": "queries", "ids_class": "ReadQueryIds", "desc_class": "ReadQueryDescriptors",
+        "host_interface": "IReadQueryHost", "proxy_class": "ReadQueryProxy",
+        "count_const": "ReadQueryCount", "title": "semantic read query",
+    },
+}
+
+
+def _op_param_rows(o: Operation) -> list[tuple[str, str, str, str, bool, str | None, str]]:
+    rows: list[tuple[str, str, str, str, bool, str | None, str]] = []
+    if o.target_type is not None:
+        rows.append(("target", o.target_type, o.target_type, "nonzero", True, None, TARGET_PARAM_DOCS[o.target]))
+    for p in o.params:
+        rows.append((p.name, p.type, p.csharp_type, p.range, p.required, p.default, p.doc))
+    return rows
+
+
+def _op_guard_lines(o: Operation, indent: str) -> list[str]:
+    lines: list[str] = []
+    if o.target_type is not None:
+        lines.append(f"{indent}OperationGuards.RequireNonZero(target.Value, nameof(target));")
+    for p in o.params:
+        arg = p.param_name
+        if p.range == "nonzero":
+            if p.type in INT_BOUNDS:
+                lines.append(f"{indent}OperationGuards.RequireNonZero((ulong){arg}, nameof({arg}));")
+            else:
+                lines.append(f"{indent}OperationGuards.RequireNonZero({arg}.Value, nameof({arg}));")
+        elif "..=" in p.range:
+            low, high = p.range.split("..=")
+            if p.type == "u64":
+                lines.append(f"{indent}OperationGuards.RequireRange((ulong){arg}, {low}UL, {high}UL, nameof({arg}));")
+            else:
+                lines.append(f"{indent}OperationGuards.RequireRange((long){arg}, {low}L, {high}L, nameof({arg}));")
+    return lines
+
+
+def _op_proxy_params(o: Operation) -> list[str]:
+    parts = [f"{o.host_interface} host"]
+    if o.target_type is not None:
+        parts.append(f"{o.target_type} target")
+    for p in o.params:
+        piece = f"{p.csharp_type} {p.param_name}"
+        if p.default is not None:
+            piece += f" = {p.default}"
+        parts.append(piece)
+    return parts
+
+
+def _op_descriptor_line(o: Operation) -> str:
+    receipt_type = "" if o.synchronous else o.receipt_type
+    return (
+        "        new OperationDescriptor("
+        f"{o.id}u, {_cs_string(o.name)}, ExecutionClass.{o.cls}, TargetKind.{o.target}, AuthorityKind.{o.authority}, "
+        f"{o.schema_version}u, ReceiptSemantics.{o.receipt}, {_cs_string(o.capability)}, "
+        f"{'true' if o.synchronous else 'false'}, {_cs_string(o.request_type)}, {_cs_string(receipt_type)}, "
+        f"{_cs_string(o.result_type)}, {_cs_string(o.host_interface)}, {_cs_string(o.proxy_class + '.' + o.proxy_method)}, "
+        f"{o.params_type}.All, {_cs_string(o.doc)}),"
+    )
+
+
+def _op_receipt_semantics_text(o: Operation) -> str:
+    if o.cls == "LocalDeferredAction":
+        return (
+            "Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. "
+            "The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback."
+        )
+    if o.cls == "ReplicatedPlayerCommand":
+        return (
+            "Accepted is tentative and NOT proof of execution: the intent is queued for the engine-owned command path. "
+            "Executed or Refused are reported later by the authoritative path; never infer success from an Accepted receipt."
+        )
+    return "Synchronous and side-effect free: the call returns a typed result with OperationStatus; no receipt and no deferred execution."
+
+
+def emit_operation_group(cls: str, ops: list[Operation], full: OperationModel, schema: dict) -> str:
+    meta = _OP_GROUP_META[cls]
+    lines = [
+        _header(f"operation_model/{meta['file']}"), "#nullable enable", "",
+        "using System;", "using System.Collections.Generic;", "using Oreo.Extensions.Bindings;", "",
+        "namespace Oreo.Extensions.Bindings.Operations;", "",
+    ]
+    # Stable ids.
+    lines += [
+        f"/// <summary>Stable ids for {cls} operations (append-only within OperationModel major {full.major}). Numeric values reuse the frozen bootstrap ABI ids where the seed is a migration of an existing verb.</summary>",
+        f"internal static class {meta['ids_class']}",
+        "{",
+    ]
+    for o in ops:
+        lines.append(f"    /// <summary>{_xml(o.name)} ({cls}, op id {o.id}).</summary>")
+        lines.append(f"    public const uint {o.name} = {o.id}u;")
+    lines += ["}", ""]
+    # Per-operation params descriptors, request/receipt/result records.
+    for o in ops:
+        rows = _op_param_rows(o)
+        lines += [
+            f"/// <summary>Typed parameter descriptors for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}); the implicit target comes first when the operation has one.</summary>",
+            f"internal static class {o.params_type}",
+            "{",
+            "    /// <summary>Every parameter in request-constructor order.</summary>",
+            "    public static IReadOnlyList<ParamDescriptor> All { get; } = new ParamDescriptor[]",
+            "    {",
+        ]
+        for name, rtype, ctype, rng, required, default, doc in rows:
+            default_expr = "null" if default is None else _cs_string(default)
+            lines.append(
+                f"        new ParamDescriptor({_cs_string(name)}, {_cs_string(rtype)}, {_cs_string(ctype)}, {_cs_string(rng)}, "
+                f"{'true' if required else 'false'}, {default_expr}, {_cs_string(doc)}),"
+            )
+        lines += ["    };", "}", ""]
+        ctor_parts: list[str] = []
+        if o.target_type is not None:
+            ctor_parts.append(f"{o.target_type} Target")
+        ctor_parts += [f"{p.csharp_type} {p.cs_name}" for p in o.params]
+        ctor_decl = ", ".join(ctor_parts)
+        lines += [
+            f"/// <summary>Typed request for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}, {cls}, target {o.target}, schema {o.schema_version}). {_xml(_op_receipt_semantics_text(o))}</summary>",
+            f"public sealed record {o.request_type}({ctor_decl});",
+            "",
+        ]
+        if cls == "LocalDeferredAction":
+            lines += [
+                f"/// <summary>Queued-only receipt for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}). Accepted means enqueued at the enqueue gate for the next safe-point drain, never executed synchronously; Refused carries a typed failure. The call never returns Executed.</summary>",
+                f"public sealed record {o.receipt_type}(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+                "{",
+                "    /// <summary>True: this receipt type is queued-only and is never proof of execution.</summary>",
+                "    public const bool IsQueuedOnly = true;",
+                "",
+                "    /// <summary>Creates an Accepted queued-only receipt for the given enqueue sequence.</summary>",
+                f"    public static {o.receipt_type} Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, \"Queued for the next safe-point drain; not yet executed.\");",
+                "",
+                "    /// <summary>Creates a typed refusal receipt; nothing was queued.</summary>",
+                f"    public static {o.receipt_type} Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);",
+                "}",
+                "",
+                f"/// <summary>Execution outcome for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> as reported later by the authoritative safe-point path (op id {o.id}). It is NOT returned synchronously by the proxy; a queued request may later produce Executed or Refused.</summary>",
+                f"public sealed record {o.result_type}(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+                "{",
+                "    /// <summary>Creates an Executed outcome for a request applied at the safe-point drain.</summary>",
+                f"    public static {o.result_type} Executed(ulong sequence) => new(sequence, ReceiptKind.Executed, OperationStatus.Ok, \"Applied at the safe-point drain.\");",
+                "",
+                "    /// <summary>Creates a Refused outcome for a queued request that failed at the safe-point drain.</summary>",
+                f"    public static {o.result_type} Refused(ulong sequence, OperationStatus status, string detail) => new(sequence, ReceiptKind.Refused, status, detail);",
+                "}",
+                "",
+            ]
+        elif cls == "ReplicatedPlayerCommand":
+            lines += [
+                f"/// <summary>Receipt for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}, schema {o.schema_version}). Accepted is tentative and NOT proof of execution; Executed/Refused are reported later by the authoritative engine command path.</summary>",
+                f"public sealed record {o.receipt_type}(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+                "{",
+                "    /// <summary>True: Accepted is tentative; this receipt alone never proves execution.</summary>",
+                "    public const bool IsTentative = true;",
+                "",
+                "    /// <summary>Creates a tentative Accepted receipt; the command is queued, not yet executed.</summary>",
+                f"    public static {o.receipt_type} Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, \"Accepted tentatively; not yet executed. Observe authoritative state in a later callback.\");",
+                "",
+                "    /// <summary>Creates an Executed receipt for a command committed by the authoritative command path.</summary>",
+                f"    public static {o.receipt_type} Executed(ulong sequence) => new(sequence, ReceiptKind.Executed, OperationStatus.Ok, \"Committed by the authoritative command path.\");",
+                "",
+                "    /// <summary>Creates a typed refusal receipt; the command was not accepted.</summary>",
+                f"    public static {o.receipt_type} Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);",
+                "}",
+                "",
+                f"/// <summary>Authoritative execution outcome for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> as reported later by the engine command path (op id {o.id}). It is NOT returned synchronously by the submit proxy.</summary>",
+                f"public sealed record {o.result_type}(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+                "{",
+                "    /// <summary>Creates an Executed outcome for a command committed by the authoritative path.</summary>",
+                f"    public static {o.result_type} Executed(ulong sequence) => new(sequence, ReceiptKind.Executed, OperationStatus.Ok, \"Committed by the authoritative command path.\");",
+                "",
+                "    /// <summary>Creates a Refused outcome for a command that failed on the authoritative path.</summary>",
+                f"    public static {o.result_type} Refused(ulong sequence, OperationStatus status, string detail) => new(sequence, ReceiptKind.Refused, status, detail);",
+                "}",
+                "",
+            ]
+        else:
+            lines += [
+                f"/// <summary>Synchronous result for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}, ReadQuery, schema {o.schema_version}). Status is Ok only when Value is meaningful; a non-Ok status means the relation could not be evaluated and Value is default.</summary>",
+                f"public sealed record {o.result_type}({o.returns_csharp_type} Value, OperationStatus Status, string Detail)",
+                "{",
+                "    /// <summary>Creates a successful result carrying the query value.</summary>",
+                f"    public static {o.result_type} Present({o.returns_csharp_type} value) => new(value, OperationStatus.Ok, string.Empty);",
+                "",
+                "    /// <summary>Creates a failed result with a typed non-Ok status; Value is default and must not be used.</summary>",
+                f"    public static {o.result_type} Failed(OperationStatus status, string detail) => new(default, status, detail);",
+                "}",
+                "",
+            ]
+    # Handwritten host boundary interface.
+    lines += [
+        f"/// <summary>Handwritten host boundary for {meta['title']} operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods.</summary>",
+        f"public interface {meta['host_interface']}",
+        "{",
+    ]
+    for o in ops:
+        ret = o.result_type if cls == "ReadQuery" else o.receipt_type
+        lines += [
+            f"    /// <summary>Handwritten {meta['title']} entry for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}, schema {o.schema_version}, capability {_xml(o.capability)}). {_xml(_op_receipt_semantics_text(o))}</summary>",
+            f"    {ret} {o.host_method}({o.request_type} request);",
+        ]
+    lines += ["}", ""]
+    # Generated typed proxy.
+    lines += [
+        f"/// <summary>Generated typed proxy for {meta['title']} operations. Each method validates mechanical argument ranges, builds the typed request and calls the handwritten host boundary. {_xml(_op_receipt_semantics_text(ops[0]) if ops else '')}</summary>",
+        f"public static class {meta['proxy_class']}",
+        "{",
+    ]
+    for o in ops:
+        ret = o.result_type if cls == "ReadQuery" else o.receipt_type
+        proxy_ctor_args = (["target"] if o.target_type is not None else []) + [p.param_name for p in o.params]
+        lines += [
+            f"    /// <summary>{_xml(o.doc)}</summary>",
+            f"    /// <remarks>Op id {o.id}, class {o.cls}, target {o.target}, schema {o.schema_version}, authority {o.authority}, capability {_xml(o.capability)}. {_xml(_op_receipt_semantics_text(o))}</remarks>",
+        ]
+        if o.returns_doc:
+            lines.append(f"    /// <returns>{_xml(o.returns_doc)}</returns>")
+        lines += [
+            f"    public static {ret} {o.proxy_method}({', '.join(_op_proxy_params(o))})",
+            "    {",
+            "        ArgumentNullException.ThrowIfNull(host);",
+        ]
+        lines += _op_guard_lines(o, "        ")
+        lines.append(f"        return host.{o.host_method}(new {o.request_type}({', '.join(proxy_ctor_args)}));")
+        lines += ["    }", ""]
+    lines += ["}", ""]
+    # Descriptors.
+    lines += [
+        f"/// <summary>Descriptors for every declared {cls} operation in declaration order.</summary>",
+        f"internal static class {meta['desc_class']}",
+        "{",
+        "    /// <summary>All declared operations of this class with ids, classes, guards and documentation.</summary>",
+        "    public static IReadOnlyList<OperationDescriptor> All { get; } = new OperationDescriptor[]",
+        "    {",
+    ]
+    for o in ops:
+        lines.append(_op_descriptor_line(o))
+    lines += ["    };", "}", ""]
+    return _finish(lines)
+
+
+def emit_hooks(full: OperationModel, schema: dict) -> str:
+    lines = [
+        _header("operation_model/hooks"), "#nullable enable", "",
+        "using System;", "using System.Collections.Generic;", "using Oreo.Extensions.Bindings;",
+        "using Oreo.Extensions.Bindings.Operations;", "",
+        "namespace Oreo.Extensions.Bindings.Events;", "",
+        "// Generated typed hook/event/decision signatures. Generated; do not edit.",
+        "",
+        f"/// <summary>Stable ids for EventModel hooks (append-only within OperationModel major {full.major}); numeric values reuse the frozen bootstrap hook ids.</summary>",
+        "internal static class HookIds",
+        "{",
+    ]
+    for h in full.hooks:
+        lines.append(f"    /// <summary>{_xml(h.name)} ({h.kind}, hook id {h.id}).</summary>")
+        lines.append(f"    public const uint {h.name} = {h.id}u;")
+    lines += [
+        "}",
+        "",
+        "/// <summary>Descriptor for one declared hook/event/decision signature.</summary>",
+        '/// <param name="Id">Stable hook id.</param>',
+        '/// <param name="Name">Stable hook name.</param>',
+        '/// <param name="Kind">Event (observational) or Decision (may edit payload/result).</param>',
+        '/// <param name="Category">Subject category supported by the handwritten dispatch.</param>',
+        '/// <param name="PayloadType">Generated typed payload record.</param>',
+        '/// <param name="ResultType">Generated typed result record; empty for observational events.</param>',
+        '/// <param name="CallbackType">Generated typed callback delegate.</param>',
+        '/// <param name="Doc">Hook documentation.</param>',
+        "internal sealed record HookDescriptor(uint Id, string Name, HookKind Kind, HookCategory Category, string PayloadType, string ResultType, string CallbackType, string Doc);",
+        "",
+        "/// <summary>Descriptors for every declared EventModel hook in declaration order.</summary>",
+        "internal static class HookDescriptors",
+        "{",
+        "    /// <summary>All declared hooks with ids, kinds, categories and typed callback signatures.</summary>",
+        "    public static IReadOnlyList<HookDescriptor> All { get; } = new HookDescriptor[]",
+        "    {",
+    ]
+    for h in full.hooks:
+        lines.append(
+            f"        new HookDescriptor({h.id}u, {_cs_string(h.name)}, HookKind.{h.kind}, HookCategory.{h.category}, "
+            f"{_cs_string(h.payload_type)}, {_cs_string(h.result_type or '')}, {_cs_string(h.callback_type)}, {_cs_string(h.doc)}),"
+        )
+    lines += ["    };", "}", ""]
+    for h in full.hooks:
+        lines += _emit_hook_record(
+            h.payload_type,
+            h.payload_fields,
+            f"Typed payload for the {_xml(h.name)} {h.kind.lower()} hook (hook id {h.id}, category {h.category}). {_xml(h.doc)}",
+        )
+        if h.result_fields is not None:
+            lines += _emit_hook_record(
+                h.result_type or "",
+                h.result_fields,
+                f"Typed result for the {_xml(h.name)} decision hook (hook id {h.id}). Properties are mutable so a handwritten callback can edit the decision result in place; the handwritten engine applies the decision-chain outcome.",
+            )
+            lines += [
+                f"/// <summary>Generated callback signature for the {_xml(h.name)} decision hook. The handwritten engine owns callsite placement, timing, ordering and decision-chain semantics.</summary>",
+                f"public delegate void {h.callback_type}({h.payload_type} payload, {h.result_type} result);",
+                "",
+            ]
+        else:
+            lines += [
+                f"/// <summary>Generated callback signature for the {_xml(h.name)} event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>",
+                f"public delegate void {h.callback_type}({h.payload_type} payload);",
+                "",
+            ]
+    return _finish(lines)
+
+
+def _emit_hook_record(type_name: str, fields: tuple[HookField, ...], summary: str) -> list[str]:
+    """Hook DTO record: positional camelCase constructor parameters with mutable PascalCase properties.
+
+    Decision callbacks receive the result by reference semantics (class record)
+    and may edit its properties in place; event payloads are likewise mutable
+    DTOs for forward compatibility without implying engine-side mutation.
+    """
+    if not fields:
+        return [f"/// <summary>{summary}</summary>", f"public sealed record {type_name}();", ""]
+    params = ", ".join(f"{f.csharp_type} {f.param_name}" for f in fields)
+    lines = [f"/// <summary>{summary}</summary>", f"public sealed record {type_name}({params})", "{"]
+    for f in fields:
+        lines.append(f"    /// <summary>{_xml(f.doc)}</summary>")
+        lines.append(f"    public {f.csharp_type} {f.cs_name} {{ get; set; }} = {f.param_name};")
+    lines += ["}", ""]
+    return lines
+
+
+def emit_operation_contract_sections(full: OperationModel, schema: dict) -> list[str]:
+    """Returns the Operation/EventModel contract + fake-host section appended to ReadModelContractStubs.g.cs."""
+    by_class = {cls: [o for o in full.operations if o.cls == cls] for cls in SUPPORTED_CLASSES}
+    lines: list[str] = [
+        "",
+        "// ---------------------------------------------------------------------------",
+        "// Operation/EventModel contract stubs (generated from operation_model/)",
+        "// ---------------------------------------------------------------------------",
+        "",
+        "/// <summary>Internal generated contract constants and self-check for the Operation/EventModel (generator/test scaffolding; not public SDK surface).</summary>",
+        "internal static class OperationContract",
+        "{",
+        "    /// <summary>Operation/EventModel contract version string.</summary>",
+        f"    public const string ModelVersion = {_cs_string(full.version)};",
+        "    /// <summary>Breaking-change major of the Operation/EventModel contract.</summary>",
+        f"    public const int ModelMajor = {full.major};",
+        "    /// <summary>SHA-256 of the canonical normalized Operation/EventModel schema.</summary>",
+        f"    public const string SchemaHash = {_cs_string(schema['schema_hash'])};",
+        "    /// <summary>Total number of declared operations.</summary>",
+        f"    public const int OperationCount = {len(full.operations)};",
+        "    /// <summary>Number of declared LocalDeferredAction operations.</summary>",
+        f"    public const int LocalActionCount = {len(by_class['LocalDeferredAction'])};",
+        "    /// <summary>Number of declared ReplicatedPlayerCommand operations.</summary>",
+        f"    public const int ReplicatedCommandCount = {len(by_class['ReplicatedPlayerCommand'])};",
+        "    /// <summary>Number of declared ReadQuery operations.</summary>",
+        f"    public const int ReadQueryCount = {len(by_class['ReadQuery'])};",
+        "    /// <summary>Number of declared hooks/events/decisions.</summary>",
+        f"    public const int HookCount = {len(full.hooks)};",
+        "",
+        "    /// <summary>Verifies descriptor counts, id uniqueness and fake-host coverage against the generated schema counts.</summary>",
+        "    public static void Verify()",
+        "    {",
+        "        var ids = new HashSet<uint>();",
+        "        if (LocalActionDescriptors.All.Count != LocalActionCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"OperationModel local action count mismatch: descriptors={LocalActionDescriptors.All.Count}, schema={LocalActionCount}.\");",
+        "        }",
+        "        if (ReplicatedCommandDescriptors.All.Count != ReplicatedCommandCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"OperationModel replicated command count mismatch: descriptors={ReplicatedCommandDescriptors.All.Count}, schema={ReplicatedCommandCount}.\");",
+        "        }",
+        "        if (ReadQueryDescriptors.All.Count != ReadQueryCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"OperationModel read query count mismatch: descriptors={ReadQueryDescriptors.All.Count}, schema={ReadQueryCount}.\");",
+        "        }",
+        "        if (LocalActionDescriptors.All.Count + ReplicatedCommandDescriptors.All.Count + ReadQueryDescriptors.All.Count != OperationCount)",
+        "        {",
+        "            throw new InvalidOperationException(\"OperationModel operation count mismatch across execution classes.\");",
+        "        }",
+        "        VerifyOperations(LocalActionDescriptors.All, ids);",
+        "        VerifyOperations(ReplicatedCommandDescriptors.All, ids);",
+        "        VerifyOperations(ReadQueryDescriptors.All, ids);",
+        "        if (HookDescriptors.All.Count != HookCount)",
+        "        {",
+        "            throw new InvalidOperationException($\"OperationModel hook count mismatch: descriptors={HookDescriptors.All.Count}, schema={HookCount}.\");",
+        "        }",
+        "        var hookIds = new HashSet<uint>();",
+        "        for (var index = 0; index < HookDescriptors.All.Count; index++)",
+        "        {",
+        "            var hook = HookDescriptors.All[index];",
+        "            if (!hookIds.Add(hook.Id))",
+        "            {",
+        "                throw new InvalidOperationException($\"OperationModel duplicate hook id {hook.Id}.\");",
+        "            }",
+        "        }",
+        "    }",
+        "",
+        "    private static void VerifyOperations(IReadOnlyList<OperationDescriptor> operations, HashSet<uint> ids)",
+        "    {",
+        "        for (var index = 0; index < operations.Count; index++)",
+        "        {",
+        "            var operation = operations[index];",
+        "            if (!ids.Add(operation.Id))",
+        "            {",
+        "                throw new InvalidOperationException($\"OperationModel duplicate operation id {operation.Id} ({operation.Name}).\");",
+        "            }",
+        "        }",
+        "    }",
+        "}",
+        "",
+    ]
+    # Fake hosts per execution class.
+    lines += [
+        "/// <summary>Internal generated fake host for LocalDeferredAction handlers. Records every request and returns an Accepted queued-only receipt by default; override On&lt;Name&gt; to simulate refusal or custom sequences. For contract tests only and not public SDK surface.</summary>",
+        "internal sealed class FakeLocalActionHost : ILocalActionHost",
+        "{",
+    ]
+    for o in by_class["LocalDeferredAction"]:
+        lines += [
+            f"    /// <summary>Requests received by <see cref=\"Enqueue{o.name}\"/> in call order.</summary>",
+            f"    public List<{o.request_type}> {o.name}Requests {{ get; }} = new List<{o.request_type}>();",
+            "",
+            f"    /// <summary>Optional override for <see cref=\"Enqueue{o.name}\"/>; when null an Accepted queued-only receipt is returned.</summary>",
+            f"    public Func<{o.request_type}, {o.receipt_type}>? On{o.name} {{ get; set; }}",
+            "",
+            f"    /// <summary>Records the request and returns the override receipt or an Accepted queued-only receipt.</summary>",
+            f"    public {o.receipt_type} Enqueue{o.name}({o.request_type} request)",
+            "    {",
+            "        ArgumentNullException.ThrowIfNull(request);",
+            f"        {o.name}Requests.Add(request);",
+            f"        return On{o.name} is null ? {o.receipt_type}.Accepted((ulong){o.name}Requests.Count) : On{o.name}(request);",
+            "    }",
+            "",
+        ]
+    lines += ["}", ""]
+    lines += [
+        "/// <summary>Internal generated fake host for ReplicatedPlayerCommand handlers. Records every request and returns a tentative Accepted receipt by default; override On&lt;Name&gt; to simulate refusal or later outcomes. For contract tests only and not public SDK surface; it performs no replication.</summary>",
+        "internal sealed class FakeReplicatedCommandHost : IReplicatedCommandHost",
+        "{",
+    ]
+    for o in by_class["ReplicatedPlayerCommand"]:
+        lines += [
+            f"    /// <summary>Requests received by <see cref=\"Submit{o.name}\"/> in call order.</summary>",
+            f"    public List<{o.request_type}> {o.name}Requests {{ get; }} = new List<{o.request_type}>();",
+            "",
+            f"    /// <summary>Optional override for <see cref=\"Submit{o.name}\"/>; when null a tentative Accepted receipt is returned.</summary>",
+            f"    public Func<{o.request_type}, {o.receipt_type}>? On{o.name} {{ get; set; }}",
+            "",
+            f"    /// <summary>Records the request and returns the override receipt or a tentative Accepted receipt.</summary>",
+            f"    public {o.receipt_type} Submit{o.name}({o.request_type} request)",
+            "    {",
+            "        ArgumentNullException.ThrowIfNull(request);",
+            f"        {o.name}Requests.Add(request);",
+            f"        return On{o.name} is null ? {o.receipt_type}.Accepted((ulong){o.name}Requests.Count) : On{o.name}(request);",
+            "    }",
+            "",
+        ]
+    lines += ["}", ""]
+    lines += [
+        "/// <summary>Internal generated fake host for ReadQuery providers. Records every request; returns the configured On&lt;Name&gt; result or a typed Unavailable result when no fake response is configured. For contract tests only and not public SDK surface.</summary>",
+        "internal sealed class FakeReadQueryHost : IReadQueryHost",
+        "{",
+    ]
+    for o in by_class["ReadQuery"]:
+        lines += [
+            f"    /// <summary>Requests received by <see cref=\"Execute{o.name}\"/> in call order.</summary>",
+            f"    public List<{o.request_type}> {o.name}Requests {{ get; }} = new List<{o.request_type}>();",
+            "",
+            f"    /// <summary>Optional response for <see cref=\"Execute{o.name}\"/>; when null a typed Unavailable result is returned.</summary>",
+            f"    public Func<{o.request_type}, {o.result_type}>? On{o.name} {{ get; set; }}",
+            "",
+            f"    /// <summary>Records the request and returns the configured result or a typed Unavailable result.</summary>",
+            f"    public {o.result_type} Execute{o.name}({o.request_type} request)",
+            "    {",
+            "        ArgumentNullException.ThrowIfNull(request);",
+            f"        {o.name}Requests.Add(request);",
+            f"        return On{o.name} is null ? {o.result_type}.Failed(OperationStatus.Unavailable, \"No fake {o.name} response configured.\") : On{o.name}(request);",
+            "    }",
+            "",
+        ]
+    lines += ["}", ""]
+    return lines
+
+
+# ---------------------------------------------------------------------------
+# Markdown coverage emission
+# ---------------------------------------------------------------------------
+
+
+def _md(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("|", "\\|").replace("\r", " ").replace("\n", " ").strip()
+
+
+def emit_coverage(full: ReadModel, schema: dict) -> str:
+    lines = [
+        f"<!-- <auto-generated> DO NOT EDIT. Source: {SOURCE_RELDIR}; regenerate with {GENERATOR_RELPATH}. </auto-generated> -->",
+        "",
+        "# ReadModel coverage",
+        "",
+        "Canonical semantic read-model declarations from `extensions/readmodel/src` and the",
+        "C# bindings generated from them. This table is generated; do not edit it by hand.",
+        "",
+        "## Summary",
+        "",
+        "| Property | Value |",
+        "| --- | --- |",
+        f"| ReadModel version | `{full.version}` (major `{full.major}`) |",
+        f"| Schema SHA-256 | `{schema['schema_hash']}` |",
+        f"| Domains | {len(full.domains)} |",
+        f"| Models | {len(full.models)} |",
+        f"| Fields | {len(schema['fields'])} |",
+        f"| Value newtypes | {len(full.newtypes)} |",
+        f"| Enums | {len(full.enums)} ({sum(len(e.values) for e in full.enums)} values) |",
+        f"| Generated C# project | `{BINDINGS_RELDIR}/Oreo.Extensions.Bindings.csproj` |",
+        f"| Machine schema | `{SCHEMA_RELPATH}` |",
+        "| Primary public read API | canonical live handles in `Oreo.Extensions.Bindings` (RFC 0002 R21/R22) |",
+        "| Point-in-time DTOs | explicit secondary `<Canonical>Record` structs (do not auto-update) |",
+        f"| Naming map | `{NAMING_MAP_RELPATH}` |",
+        "| Generator helpers/descriptors/fake hosts | `internal` only, never public SDK surface |",
+        "",
+        "## Domains and fields",
+        "",
+    ]
+    for domain in full.domains:
+        lines.append(f"### `{domain.name}`")
+        lines.append("")
+        lines.append(_md(domain.doc))
+        lines.append("")
+        domain_models = [m for m in full.models if m.domain == domain.name]
+        if not domain_models:
+            lines.append("_No models declared in this domain yet._")
+            lines.append("")
+            continue
+        for model in domain_models:
+            lines.append(f"#### `{model.name}`")
+            lines.append("")
+            lines.append(f"Public API: live handle `{canonical_type_name(model.name)}`; point-in-time DTO: `{record_type_name(model.name)}`.")
+            lines.append("")
+            lines.append(_md(model.doc))
+            lines.append("")
+            lines.append("| Field id | Field | Type | C# type | C# property | Documentation |")
+            lines.append("| ---: | --- | --- | --- | --- | --- |")
+            for field in model.fields:
+                lines.append(
+                    f"| {field.id} | `{field.name}` | `{field.type}` | `{field.csharp_type}` | "
+                    f"`{field.cs_name}` | {_md(field.doc)} |"
+                )
+            lines.append("")
+    lines += [
+        "## Value newtypes",
+        "",
+        "| Type | Rust underlying | C# underlying | Documentation |",
+        "| --- | --- | --- | --- |",
+    ]
+    for nt in full.newtypes:
+        lines.append(f"| `{nt.name}` | `{nt.rust_type}` | `{nt.csharp_type}` | {_md(nt.doc)} |")
+    lines += ["", "## Enums", ""]
+    for en in full.enums:
+        lines.append(f"### `{en.name}`")
+        lines.append("")
+        lines.append(_md(en.doc))
+        lines.append("")
+        lines.append("| Value | Numeric | Documentation |")
+        lines.append("| --- | ---: | --- |")
+        for value in en.values:
+            lines.append(f"| `{value.name}` | {value.value} | {_md(value.doc)} |")
+        lines.append("")
+    return _finish(lines)
+
+
+def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
+    by_class = {cls: [o for o in full.operations if o.cls == cls] for cls in SUPPORTED_CLASSES}
+    lines = [
+        f"<!-- <auto-generated> DO NOT EDIT. Source: {SOURCE_RELDIR}/{OPERATION_MODEL_MODULE}; regenerate with {GENERATOR_RELPATH}. </auto-generated> -->",
+        "",
+        "# Operation/EventModel coverage",
+        "",
+        "Canonical operation, command, query and hook/event/decision declarations from",
+        f"`{SOURCE_RELDIR}/{OPERATION_MODEL_MODULE}` and the typed C# proxies/records generated",
+        "from them. This table is generated; do not edit it by hand. Generation describes",
+        "mechanical surface only: handwritten engine code owns every actual effect, queue/",
+        "safe-point placement, authorization, replication/transport and hook callsite/timing.",
+        "",
+        "## Summary",
+        "",
+        "| Property | Value |",
+        "| --- | --- |",
+        f"| OperationModel version | `{full.version}` (major `{full.major}`) |",
+        f"| Schema SHA-256 | `{schema['schema_hash']}` |",
+        f"| Operations | {len(full.operations)} |",
+        f"| LocalDeferredAction | {len(by_class['LocalDeferredAction'])} |",
+        f"| ReplicatedPlayerCommand | {len(by_class['ReplicatedPlayerCommand'])} |",
+        f"| ReadQuery | {len(by_class['ReadQuery'])} |",
+        f"| Hooks/events/decisions | {len(full.hooks)} |",
+        f"| Machine schema | `{OP_SCHEMA_RELPATH}` |",
+        "",
+        "## Operations",
+        "",
+    ]
+    for cls in SUPPORTED_CLASSES:
+        ops = by_class[cls]
+        lines += [f"### {cls}", ""]
+        if not ops:
+            lines += ["_No operations declared in this execution class yet._", ""]
+            continue
+        lines += [
+            "| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Documentation |",
+            "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |",
+        ]
+        for o in ops:
+            lines.append(
+                f"| {o.id} | `{o.name}` | {o.target} | {o.schema_version} | {o.receipt} | {o.authority} | `{o.capability}` | "
+                f"`{o.proxy_class}.{o.proxy_method}` | {_md(o.doc)} |"
+            )
+        lines.append("")
+        for o in ops:
+            lines += [
+                f"#### `{o.name}` (op id {o.id})",
+                "",
+                _md(o.doc),
+                "",
+                "| Binding | Generated member |",
+                "| --- | --- |",
+                f"| Request | `{o.request_type}` |",
+                f"| Receipt | {('`' + o.receipt_type + '`') if not o.synchronous else '_none (synchronous query)_'} |",
+                f"| Result | `{o.result_type}` |",
+                f"| Host boundary | `{o.host_interface}.{o.host_method}` |",
+                f"| Typed proxy | `{o.proxy_class}.{o.proxy_method}` |",
+                f"| Parameter descriptors | `{o.params_type}.All` |",
+                "",
+            ]
+            if o.returns_type is not None:
+                lines += [
+                    f"Return value: `{o.returns_type}` (`{o.returns_csharp_type}`) — {_md(o.returns_doc or '')}",
+                    "",
+                ]
+            lines += [
+                "| Param | Rust field | Type | C# type | Range | Required | Default | Documentation |",
+                "| --- | --- | --- | --- | --- | --- | --- | --- |",
+            ]
+            for name, rtype, ctype, rng, required, default, doc in _op_param_rows(o):
+                default_text = "" if default is None else f"`{default}`"
+                lines.append(
+                    f"| `{name}` | `{name}` | `{rtype}` | `{ctype}` | `{rng}` | {'yes' if required else 'no'} | {default_text} | {_md(doc)} |"
+                )
+            lines += [
+                "",
+                f"Receipt semantics: {_md(_op_receipt_semantics_text(o))}",
+                "",
+            ]
+    lines += [
+        "## Hooks, events and decisions",
+        "",
+        "| Hook id | Name | Kind | Category | Payload | Result | Callback | Documentation |",
+        "| ---: | --- | --- | --- | --- | --- | --- | --- |",
+    ]
+    for h in full.hooks:
+        result_type = f"`{h.result_type}`" if h.result_type else "_none (event)_"
+        lines.append(
+            f"| {h.id} | `{h.name}` | {h.kind} | {h.category} | `{h.payload_type}` | {result_type} | `{h.callback_type}` | {_md(h.doc)} |"
+        )
+    lines.append("")
+    for h in full.hooks:
+        lines += [f"### `{h.name}` (hook id {h.id}, {h.kind}, {h.category})", "", _md(h.doc), ""]
+        lines += [
+            f"Payload `{h.payload_type}`:",
+            "",
+            "| Field | Rust field | Type | C# type | Documentation |",
+            "| --- | --- | --- | --- | --- |",
+        ]
+        if h.payload_fields:
+            for f in h.payload_fields:
+                lines.append(f"| `{f.cs_name}` | `{f.name}` | `{f.type}` | `{f.csharp_type}` | {_md(f.doc)} |")
+        else:
+            lines.append("| _none_ | | | | |")
+        lines.append("")
+        if h.result_fields is not None:
+            lines += [
+                f"Result `{h.result_type}` (decision hooks may edit these fields; the handwritten engine applies the chain outcome):",
+                "",
+                "| Field | Rust field | Type | C# type | Documentation |",
+                "| --- | --- | --- | --- | --- |",
+            ]
+            for f in h.result_fields:
+                lines.append(f"| `{f.cs_name}` | `{f.name}` | `{f.type}` | `{f.csharp_type}` | {_md(f.doc)} |")
+            lines.append("")
+        lines += [
+            f"Callback: `{h.callback_type}` — "
+            + ("`(payload, result)`; handwritten dispatch decides callsite, timing, ordering and chain semantics." if h.result_fields is not None else "`(payload)`; observational event, no result returned to the engine.")
+            ,
+            "",
+        ]
+    lines += [
+        "## Shared value types and enums",
+        "",
+        "| Type | Kind | Rust underlying | C# type | Documentation |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for nt in full.newtypes:
+        lines.append(f"| `{nt.name}` | value newtype | `{nt.rust_type}` | `{nt.csharp_type}` | {_md(nt.doc)} |")
+    for en in full.enums:
+        lines.append(f"| `{en.name}` | enum | `{en.rust_repr}` | `{en.csharp_underlying}` | {_md(en.doc)} |")
+    lines += ["", "### Enum values", ""]
+    for en in full.enums:
+        lines += [
+            f"#### `{en.name}`",
+            "",
+            "| Value | Numeric | Documentation |",
+            "| --- | ---: | --- |",
+        ]
+        for value in en.values:
+            lines.append(f"| `{value.name}` | {value.value} | {_md(value.doc)} |")
+        lines.append("")
+    return _finish(lines)
+
+
+def emit_naming_map(full: ReadModel, schema: dict) -> str:
+    """Central R21/R22 naming and live-read semantics map."""
+    lines = [
+        f"<!-- <auto-generated> DO NOT EDIT. Source: {GENERATOR_RELPATH} central naming configuration; regenerate with {GENERATOR_RELPATH}. </auto-generated> -->",
+        "",
+        "# ReadModel canonical naming map (RFC 0002 R21/R22)",
+        "",
+        "This is the single approved mapping from internal Rust ReadModel model names to the",
+        "generated public C# surface. The Rust names (`*Snapshot`) are internal contract names;",
+        "they are **never** emitted as public C# type names. The generator's central",
+        "`CANONICAL_TYPE_NAMES` / `HANDLE_FIELDS` configuration is the only place the mapping is",
+        "declared, and generation fails on any missing entry or generated-name collision.",
+        "",
+        "## Model -> canonical public type -> secondary DTO",
+        "",
+        "| Rust ReadModel model (internal contract) | Domain | Canonical public live-handle type (`Oreo.Extensions.Bindings`) | Secondary point-in-time DTO | Live-handle fields |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        handles = ", ".join(f"`{name}`" for name in handle_field_names(model))
+        lines.append(f"| `{model.name}` | `{model.domain}` | `{canonical}` | `{record}` | {handles} |")
+    lines += [
+        "",
+        f"ReadModel version `{full.version}` (major `{full.major}`). The schema SHA-256 is recorded in `{SCHEMA_RELPATH}`.",
+        "",
+        "## Live reads vs point-in-time copies (R22)",
+        "",
+        "* **Read-only is about C# authority, not frozen engine state.** The engine mutates health, ammo, mission, transport, timers and cached metadata continuously.",
+        "* **Canonical live handle** (`Techno`, `House`, `ObjectType`, `MapCell`, `Weapon`, `Projectile`, `Anim`, `SuperWeapon`, `ConfigSection`, `Transport`, `Art`): stores only the stable semantic handle. Every non-handle property performs a live read of the current authoritative value at the access point through the internal provider boundary; it is never cached and is not documented as constant.",
+        "* **`ReadState()` / `ToRecord()`** on a live handle returns the explicit `<Canonical>Record` DTO: a point-in-time copy frozen at the read time that does **not** auto-update. Reading the same property later requires another live read or another `ReadState()` call.",
+        "* **No public setters or raw pointers.** Generated canonical handles expose read-only properties only. C# writes go through generated operations/commands (`LocalDeferredAction`, `ReplicatedPlayerCommand`) or hook decision results; handwritten engine code owns the actual effect, queue/safe-point, replication and timing rules.",
+        "* **Phase 1 provider gap.** Engine/SDK provider wiring is Phase 2. The generated `IReadModelProvider` / `ReadModelRuntime` / `FakeReadModelProvider` boundary is `internal`; until a provider is bound, live reads return a record with `ReadStatus.HostUnavailable` and default values. Nothing here claims engine integration is complete.",
+        "",
+        "## Public vs internal generated surface",
+        "",
+        "| Surface | Visibility | Members |",
+        "| --- | --- | --- |",
+        "| Canonical domain live handles | `public` | " + ", ".join(f"`{canonical_type_name(m.name)}`" for m in full.models) + " |",
+        "| Point-in-time DTOs | `public` (explicit secondary names) | " + ", ".join(f"`{record_type_name(m.name)}`" for m in full.models) + " |",
+        "| Semantic handles and status | `public` | " + ", ".join(f"`{nt.name}`" for nt in full.newtypes) + ", `ReadStatus` |",
+        "| Operation requests/receipts/results, host interfaces, typed proxies, hook payload/result records and callback delegates, operation enums | `public` | `Generated/Operations/*.g.cs`, `Generated/Events/Hooks.g.cs` |",
+        "| Field id tables | `internal` | `<Record>Fields` |",
+        "| Descriptors and contract self-checks | `internal` | `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`, `ReadModelContract`, `OperationContract`, `OperationDescriptor`, `ParamDescriptor`, `HookDescriptor` |",
+        "| Provider boundary and fake hosts | `internal` (test-only scaffolding) | `IReadModelProvider`, `ReadModelRuntime`, `FakeReadModelProvider`, `Fake<Record>Host`, `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost` |",
+        "| Operation/hook ids, param tables, descriptors, guards | `internal` | `LocalActionIds`, `LocalActionDescriptors`, `ReplicatedCommandIds`, `ReplicatedCommandDescriptors`, `ReadQueryIds`, `ReadQueryDescriptors`, `HookIds`, `HookDescriptors`, `*OpParams`, `OperationGuards` |",
+        "",
+        "## Collision and naming rules",
+        "",
+        "* Every Rust model must have exactly one entry in `CANONICAL_TYPE_NAMES`; the canonical name must be PascalCase, must not end in `Snapshot`, `Record` or `Data`, and must be unique across all generated public read types.",
+        "* The secondary DTO is always `<Canonical>Record`; it must not collide with a canonical type, newtype, enum or internal helper name.",
+        "* No generated public read type may be named `*Snapshot` or reuse an internal helper name; `--check` and the architecture tests enforce this.",
+        "* Rust model names (`TechnoSnapshot`, ...) remain in the machine schema and internal descriptor tables for traceability, never as mod-facing C# types.",
+        "* **Bootstrap overlap (temporary):** the frozen preview.2 handwritten SDK still declares `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, etc. Generated canonical types are `Oreo.Extensions.Bindings.Techno`, `Oreo.Extensions.Bindings.House`, etc. Phase 2 migrates/removes the handwritten bootstrap surface and forwards the SDK to these generated types; until then, mod code should import only the namespace it intends to use. This overlap is tracked in the migration matrix and is not a second generated type.",
+        "",
+        "## Phase 2 wiring note",
+        "",
+        "Engine providers implement the internal `IReadModelProvider` (one `Read<Canonical>` method per domain) and bind it through `ReadModelRuntime`. Generated canonical handles, their live properties, `ReadState()`/`ToRecord()` and the `*Record` DTOs are already in place; the handwritten engine adapter and SDK forwarding are intentionally not part of Phase 1 and no engine binary or real client is touched by this generator.",
+        "",
+    ]
+    return _finish(lines)
+
+
+# ---------------------------------------------------------------------------
+# Rendering, writing and checking
+# ---------------------------------------------------------------------------
+
+
+def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str]:
+    """Renders every generated artifact (ReadModel + Operation/EventModel) in memory."""
+    schema = build_schema(full)
+    operation_schema = build_operation_schema(operations)
+    outputs: dict[str, str] = {}
+    outputs[SCHEMA_RELPATH] = json.dumps(schema, indent=2, ensure_ascii=True) + "\n"
+    outputs[DOCS_RELPATH] = emit_coverage(full, schema)
+    outputs[NAMING_MAP_RELPATH] = emit_naming_map(full, schema)
+    outputs[OP_SCHEMA_RELPATH] = json.dumps(operation_schema, indent=2, ensure_ascii=True) + "\n"
+    outputs[OP_DOCS_RELPATH] = emit_operation_coverage(operations, operation_schema)
+    outputs[f"{GENERATED_RELDIR}/Ids.g.cs"] = emit_ids(full, schema)
+    outputs[f"{GENERATED_RELDIR}/Status.g.cs"] = emit_status(full, schema)
+    outputs[f"{GENERATED_RELDIR}/ReadModelProvider.g.cs"] = emit_readmodel_provider(full, schema)
+    outputs[f"{GENERATED_RELDIR}/ModelDescriptors.g.cs"] = emit_descriptors(full, schema)
+    outputs[f"{GENERATED_RELDIR}/ReadModelContractStubs.g.cs"] = emit_contract_stubs(full, schema, operations, operation_schema)
+    for model in full.models:
+        outputs[f"{GENERATED_RELDIR}/{model.domain}/{canonical_type_name(model.name)}.g.cs"] = emit_canonical(model, full, schema)
+        outputs[f"{GENERATED_RELDIR}/{model.domain}/{record_type_name(model.name)}.g.cs"] = emit_record(model, full, schema)
+    outputs[f"{GENERATED_RELDIR}/Operations/Common.g.cs"] = emit_operation_common(operations, operation_schema)
+    for cls, meta in _OP_GROUP_META.items():
+        group_ops = [o for o in operations.operations if o.cls == cls]
+        file_name = meta["file"][0].upper() + meta["file"][1:] + ".g.cs"
+        outputs[f"{GENERATED_RELDIR}/Operations/{file_name}"] = emit_operation_group(cls, group_ops, operations, operation_schema)
+    outputs[f"{GENERATED_RELDIR}/Events/Hooks.g.cs"] = emit_hooks(operations, operation_schema)
+    return outputs
+
+
+def generate_outputs(model_dir: Path | str) -> dict[str, str]:
+    """Parses a model directory (ReadModel + Operation/EventModel) and renders every artifact in memory."""
+    full = load_model(model_dir)
+    return render_outputs(full, load_operation_model(model_dir, {nt.name: nt for nt in full.newtypes}))
+
+
+def _extra_outputs(out_root: Path, expected: set[str]) -> list[str]:
+    problems: list[str] = []
+    generated_dir = out_root / GENERATED_RELDIR
+    if generated_dir.is_dir():
+        for path in sorted(generated_dir.rglob("*")):
+            if path.is_file():
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    problems.append(f"extra generated file: {rel}")
+    project_dir = out_root / BINDINGS_RELDIR
+    if project_dir.is_dir():
+        for path in sorted(project_dir.rglob("*.cs")):
+            rel = path.relative_to(out_root).as_posix()
+            parts = path.relative_to(project_dir).parts
+            if parts and parts[0] in ("obj", "bin"):
+                continue
+            if rel.startswith(GENERATED_RELDIR + "/"):
+                continue  # already reported above as an extra generated file
+            if rel not in expected:
+                problems.append(f"handwritten C# is not allowed in the generated binding project: {rel}")
+    schema_dir = out_root / "specs" / "readmodel"
+    if schema_dir.is_dir():
+        # Only generator-owned schema dumps are considered. Other files in this
+        # directory (for example the hand-maintained freeze-baseline.json) are
+        # never inspected, overwritten or removed by this generator.
+        for pattern in GENERATED_SCHEMA_PATTERNS:
+            for path in sorted(schema_dir.glob(pattern)):
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    problems.append(f"extra generated schema file: {rel}")
+    return problems
+
+
+def check_outputs(outputs: dict[str, str], out_root: Path | str) -> list[str]:
+    """Returns a list of missing/drifted/extra generated outputs; empty means in sync."""
+    out_root = Path(out_root)
+    problems: list[str] = []
+    for rel, content in outputs.items():
+        path = out_root / rel
+        if not path.is_file():
+            problems.append(f"missing generated file: {rel}")
+        elif path.read_bytes() != content.encode("utf-8"):
+            problems.append(f"out-of-date generated file: {rel}")
+    problems += _extra_outputs(out_root, set(outputs))
+    return problems
+
+
+def write_outputs(outputs: dict[str, str], out_root: Path | str) -> tuple[list[str], list[str]]:
+    """Writes all outputs under ``out_root`` and prunes stale generator-owned files.
+
+    Returns ``(written, removed)`` where ``written`` lists files whose bytes
+    changed and ``removed`` lists stale generated files that were deleted.
+    """
+    out_root = Path(out_root)
+    expected = set(outputs)
+    written: list[str] = []
+    removed: list[str] = []
+    for rel, content in outputs.items():
+        path = out_root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        data = content.encode("utf-8")
+        if not path.is_file() or path.read_bytes() != data:
+            path.write_bytes(data)
+            written.append(rel)
+    generated_dir = out_root / GENERATED_RELDIR
+    if generated_dir.is_dir():
+        for path in sorted(generated_dir.rglob("*"), reverse=True):
+            if path.is_file():
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    path.unlink()
+                    removed.append(rel)
+            elif path.is_dir():
+                try:
+                    path.rmdir()
+                except OSError:
+                    pass
+    schema_dir = out_root / "specs" / "readmodel"
+    if schema_dir.is_dir():
+        # Prune only stale generator-owned schema dumps; never touch other
+        # files in this directory (e.g. freeze-baseline.json).
+        for pattern in GENERATED_SCHEMA_PATTERNS:
+            for path in sorted(schema_dir.glob(pattern)):
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    path.unlink()
+                    removed.append(rel)
+    return written, removed
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Generate Oreo ReadModel C# bindings, schema dump and coverage table from extensions/readmodel/src."
+    )
+    parser.add_argument("--check", action="store_true", help="regenerate in memory and fail on any diff, missing or extra generated file")
+    parser.add_argument("--root", type=Path, default=None, help="repository root (default: this script's repository)")
+    parser.add_argument("--model-dir", type=Path, default=None, help="ReadModel Rust src directory (default: <root>/extensions/readmodel/src)")
+    parser.add_argument("--out-root", type=Path, default=None, help="output root for generated files (default: <root>)")
+    args = parser.parse_args(argv)
+    root = (args.root or ROOT).resolve()
+    model_dir = (args.model_dir or (root / "extensions" / "readmodel" / "src")).resolve()
+    out_root = (args.out_root or root).resolve()
+
+    try:
+        full = load_model(model_dir)
+        operations = load_operation_model(model_dir, {nt.name: nt for nt in full.newtypes})
+        outputs = render_outputs(full, operations)
+    except GeneratorError as exc:
+        print(f"readmodel_gen: error: {exc}", file=sys.stderr)
+        return 2
+
+    schema = build_schema(full)
+    operation_schema = build_operation_schema(operations)
+    total_fields = len(schema["fields"])
+    summary = (
+        f"{len(full.domains)} domains, {len(full.models)} models, {total_fields} fields, "
+        f"{len(full.newtypes)} value newtypes, {len(full.enums)} enums; "
+        f"ReadModel {full.version} (major {full.major}) schema {schema['schema_hash']}; "
+        f"{len(operations.operations)} operations ({sum(1 for o in operations.operations if o.cls == 'LocalDeferredAction')} actions, "
+        f"{sum(1 for o in operations.operations if o.cls == 'ReplicatedPlayerCommand')} commands, "
+        f"{sum(1 for o in operations.operations if o.cls == 'ReadQuery')} queries), {len(operations.hooks)} hooks; "
+        f"OperationModel {operations.version} (major {operations.major}) schema {operation_schema['schema_hash']}"
+    )
+
+    if args.check:
+        problems = check_outputs(outputs, out_root)
+        if problems:
+            for problem in problems:
+                print(f"readmodel_gen: {problem}", file=sys.stderr)
+            print(f"readmodel_gen: --check FAILED ({len(problems)} problem(s)); regenerate with {GENERATOR_RELPATH}", file=sys.stderr)
+            return 1
+        print(f"readmodel_gen: --check OK ({len(outputs)} generated files in sync; {summary})")
+        return 0
+
+    written, removed = write_outputs(outputs, out_root)
+    print(f"readmodel_gen: wrote {len(written)} file(s), removed {len(removed)} stale file(s); {summary}")
+    for rel in written:
+        print(f"  wrote   {rel}")
+    for rel in removed:
+        print(f"  removed {rel}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

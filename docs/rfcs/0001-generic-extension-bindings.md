@@ -21,7 +21,17 @@
 > hook signatures may be added in `TypedApi.cs`, `ext_native.rs`,
 > `extension_ini.rs`, harnesses or docs. Generated public operations do not
 > remove handwritten engine effects, authorization, replication, ordering or
-> callsite/timing responsibilities.
+> callsite/timing responsibilities. Public mod-facing generated members keep
+> canonical engine/SDK domain names (`Techno`, `House`, `ObjectType`,
+> `MapCell`, ...); blanket `*Snapshot` names are not the primary API.
+> "Read-only" is a C# access boundary, not engine immutability: the engine
+> mutates state continuously, live reads see current authoritative values,
+> and writes go through generated operations/commands or decisions; explicit
+> batch/point-in-time DTOs are secondary (`*Record`/`*Data`).
+> Per RFC 0002 R23 the canonical model must live with the engine/provider or
+> be exported from existing engine registries (one authored declaration);
+> the public SDK repository receives generated schema/bindings, not a
+> separately hand-maintained Rust model mirror.
 
 ## 1. Why this RFC exists
 

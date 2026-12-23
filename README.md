@@ -20,7 +20,17 @@ packs.
 > dedicated domain-aligned C# binding library (`Oreo.Extensions.Bindings`)
 > chain. Generated methods only cover public signatures/types/protocol and
 > mechanical validation; engine effects, authorization, network replication
-> and hook timing remain handwritten. See
+> and hook timing remain handwritten. Public mod-facing names keep the
+> canonical domain names (`Techno`, `House`, `ObjectType`, `MapCell`, ...);
+> generated read-only properties/methods live on those domain types rather
+> than blanket `*Snapshot` primary classes, and read-only means C# observes
+> engine-mutated state without raw write authority (writes use generated
+> operations/commands). Per RFC 0002 R23, the canonical declarations are
+> engine/provider-owned (or exported from existing engine registries); this
+> public SDK repository contains generated schema/bindings, not a separately
+> hand-maintained second Rust model. Engine core types are not annotated or
+> restructured for bindings: the provider/adapter lives in a separate
+> engine-side module/crate and reuses existing Reader/rules/ART accessors. See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).
 

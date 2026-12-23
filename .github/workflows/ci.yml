@@ -16,6 +16,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
+      - name: Check generated ReadModel and Operation/EventModel bindings
+        run: python3 tools/readmodel_gen/readmodel_gen.py --check
+      - name: Test ReadModel/OperationModel generator (add-field + add-operation fixtures)
+        run: python3 -m unittest discover -s tools/readmodel_gen -p "test_*.py"
+      - name: Check ReadModel freeze baseline (no new manual read/operation ids)
+        run: python3 tools/readmodel_freeze/check_freeze.py
+      - name: Build generated binding library
+        run: dotnet build extensions/src/Oreo.Extensions.Bindings/Oreo.Extensions.Bindings.csproj -c Release
       - name: Build SDK, raw ABI, generators
         run: |
           dotnet build extensions/src/Oreo.Extensions.Sdk/Oreo.Extensions.Sdk.csproj -c Release
@@ -56,6 +64,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+      - name: Check ReadModel/OperationModel contract crate
+        run: cargo check --manifest-path extensions/readmodel/Cargo.toml --offline
       - name: Build and test CoreCLR bridge
         run: |
           cargo test --manifest-path ext-coreclr-bridge/Cargo.toml

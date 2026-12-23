@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Handwritten project metadata only. Everything under Generated/ is emitted
+    from extensions/readmodel/src by tools/readmodel_gen/readmodel_gen.py
+    (RFC 0002). Do not add handwritten .cs files to this project and do not
+    reference Oreo.Extensions.Sdk or Oreo.Extensions.Sdk.Raw: the generated
+    binding assembly is the bottom of the managed read/operation boundary.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <IsAotCompatible>true</IsAotCompatible>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Oreo.Extensions.Bindings</AssemblyName>
+    <RootNamespace>Oreo.Extensions.Bindings</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,13 @@
+[package]
+name = "oreo-ext-readmodel"
+version = "0.1.0"
+edition = "2024"
+description = "Canonical semantic ReadModel contract declarations for generated Oreo extension bindings."
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+

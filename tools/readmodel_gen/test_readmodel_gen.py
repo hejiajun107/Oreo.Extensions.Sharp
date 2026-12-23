@@ -1,0 +1,1056 @@
+#!/usr/bin/env python3
+"""ReadModel + Operation/EventModel generator tests (RFC 0002 Phase 1).
+
+Run from the repository root:
+    python -m unittest discover -s tools/readmodel_gen -p "test_*.py"
+
+Coverage:
+  * baseline: committed generated outputs match the generator (--check),
+    schema hashes are reproducible, headers are DO NOT EDIT;
+  * fixture (1): add one fixture-only read field to the Rust fixture model and
+    update only its handwritten provider stub; regenerate into a temp tree and
+    assert the C# binding struct, descriptors, contract/fake-host stubs, schema
+    JSON and coverage docs change mechanically (plus compile the temp output);
+  * fixture (2): add one fixture-only operation to the fixture OperationModel
+    and update only its handwritten effect-handler stub; assert the typed C#
+    method/request/receipt/result/ids/descriptor, contract stub, schema JSON and
+    coverage docs change mechanically (plus compile the temp output);
+  * architecture guard: generated files are DO NOT EDIT and the frozen manual
+    read-only / operation surface (TypedApi.cs, ext_native.rs, native ABI
+    schema + lock) has not gained any hand-written property or action ids;
+  * --check failure modes: diff, missing file, extra generated file, stray
+    handwritten C# in the generated binding project, and unrelated files in
+    specs/readmodel (freeze-baseline.json) must be ignored/never deleted.
+"""
+from __future__ import annotations
+
+import difflib
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+
+import readmodel_gen as gen  # noqa: E402
+
+PROD_MODEL_DIR = ROOT / "extensions" / "readmodel" / "src"
+FIXTURES = HERE / "fixtures"
+BINDINGS_CSPROJ = ROOT / gen.BINDINGS_RELDIR / "Oreo.Extensions.Bindings.csproj"
+EXT_NATIVE = ROOT / "Oreo" / "src" / "sim" / "ext_native.rs"
+
+READMODEL_SCHEMA = "specs/readmodel/readmodel.v1.json"
+OPERATION_SCHEMA = "specs/readmodel/operation-model.v1.json"
+READMODEL_DOCS = "docs/generated/readmodel-coverage.md"
+OPERATION_DOCS = "docs/generated/operation-model-coverage.md"
+NAMING_MAP_DOCS = "docs/generated/readmodel-naming-map.md"
+GENERATED = gen.GENERATED_RELDIR
+READ_TECHNO_LIVE = f"{GENERATED}/techno/FixtureTechno.g.cs"
+READ_TECHNO = f"{GENERATED}/techno/FixtureTechnoRecord.g.cs"
+READ_TRANSPORT_LIVE = f"{GENERATED}/transport/FixtureTransport.g.cs"
+READ_TRANSPORT_RECORD = f"{GENERATED}/transport/FixtureTransportRecord.g.cs"
+READ_DESCRIPTORS = f"{GENERATED}/ModelDescriptors.g.cs"
+CONTRACT_STUBS = f"{GENERATED}/ReadModelContractStubs.g.cs"
+READ_PROVIDER = f"{GENERATED}/ReadModelProvider.g.cs"
+OP_ACTIONS = f"{GENERATED}/Operations/Actions.g.cs"
+OP_COMMON = f"{GENERATED}/Operations/Common.g.cs"
+OP_COMMANDS = f"{GENERATED}/Operations/Commands.g.cs"
+OP_QUERIES = f"{GENERATED}/Operations/Queries.g.cs"
+OP_HOOKS = f"{GENERATED}/Events/Hooks.g.cs"
+
+
+def run_cli(*args: object) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(HERE / "readmodel_gen.py"), *[str(a) for a in args]],
+        cwd=str(ROOT), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
+    )
+
+
+def line_diff(old: str, new: str) -> tuple[list[str], list[str]]:
+    """Returns (removed_lines, added_lines) from a zero-context unified diff."""
+    removed: list[str] = []
+    added: list[str] = []
+    for line in difflib.unified_diff(old.splitlines(), new.splitlines(), lineterm="", n=0):
+        if line.startswith("---") or line.startswith("+++") or line.startswith("@@"):
+            continue
+        if line.startswith("-"):
+            removed.append(line[1:])
+        elif line.startswith("+"):
+            added.append(line[1:])
+    return removed, added
+
+
+def changed_paths(old: dict[str, str], new: dict[str, str]) -> set[str]:
+    return {path for path in set(old) | set(new) if old.get(path) != new.get(path)}
+
+
+def sha256_text(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def copy_fixture_tree(destination: Path) -> Path:
+    shutil.copytree(FIXTURES, destination)
+    return destination
+
+
+def snapshot_tree(root: Path) -> dict[str, str]:
+    return {
+        path.relative_to(root).as_posix(): sha256_text(path.read_text(encoding="utf-8"))
+        for path in sorted(root.rglob("*")) if path.is_file()
+    }
+
+
+def compile_generated_bindings(test: unittest.TestCase, out_root: Path) -> None:
+    """Compiles a temp generated binding tree with the real handwritten csproj."""
+    dotnet = shutil.which("dotnet")
+    if not dotnet:
+        return
+    project_dir = out_root / gen.BINDINGS_RELDIR
+    project_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(BINDINGS_CSPROJ, project_dir / "Oreo.Extensions.Bindings.csproj")
+    env = dict(os.environ)
+    env.update({"DOTNET_CLI_TELEMETRY_OPTOUT": "1", "DOTNET_NOLOGO": "1", "DOTNET_CLI_UI_LANGUAGE": "en"})
+    result = subprocess.run(
+        [dotnet, "build", str(project_dir / "Oreo.Extensions.Bindings.csproj"), "-c", "Release", "--nologo", "-v:q"],
+        cwd=str(out_root), env=env, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
+    )
+    test.assertEqual(result.returncode, 0, f"temp generated bindings failed to compile:\n{result.stdout}\n{result.stderr}")
+    test.assertIn("0 Warning(s)", result.stdout, result.stdout)
+    test.assertIn("0 Error(s)", result.stdout, result.stdout)
+
+
+def compile_rust_fixture(test: unittest.TestCase, source: Path, output: Path) -> None:
+    """Compiles a handwritten fixture provider/handler against the fixture model with rustc."""
+    rustc = shutil.which("rustc")
+    if not rustc:
+        return
+    result = subprocess.run(
+        [rustc, "--edition", "2024", "--crate-type", "lib", str(source), "-o", str(output), "-D", "warnings"],
+        cwd=str(source.parent), capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=180,
+    )
+    test.assertEqual(result.returncode, 0, f"fixture rustc compile failed for {source}:\n{result.stdout}\n{result.stderr}")
+
+
+class BaselineTests(unittest.TestCase):
+    def test_check_passes_on_committed_outputs(self) -> None:
+        result = run_cli("--check")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("--check OK", result.stdout)
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        self.assertEqual(gen.check_outputs(outputs, ROOT), [])
+
+    def test_committed_outputs_match_generator_byte_for_byte(self) -> None:
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        self.assertEqual(len(outputs), 37)
+        for rel, content in outputs.items():
+            path = ROOT / rel
+            self.assertTrue(path.is_file(), f"missing committed generated file {rel}")
+            self.assertEqual(path.read_bytes(), content.encode("utf-8"), f"committed generated file drifted: {rel}")
+
+    def test_schema_hashes_are_reproducible(self) -> None:
+        for rel in (READMODEL_SCHEMA, OPERATION_SCHEMA):
+            schema = json.loads((ROOT / rel).read_text(encoding="utf-8"))
+            body = {key: value for key, value in schema.items() if key != "schema_hash"}
+            self.assertEqual(schema["schema_hash"], hashlib.sha256(gen.canonical_json(body).encode("utf-8")).hexdigest(), rel)
+            self.assertRegex(schema["schema_hash"], r"^[0-9a-f]{64}$")
+        read_schema = json.loads((ROOT / READMODEL_SCHEMA).read_text(encoding="utf-8"))
+        op_schema = json.loads((ROOT / OPERATION_SCHEMA).read_text(encoding="utf-8"))
+        self.assertEqual((read_schema["version"], read_schema["major"]), ("1.0.0", 1))
+        self.assertEqual((op_schema["version"], op_schema["major"]), ("1.0.0", 1))
+        self.assertEqual(len(read_schema["domains"]), 11)
+        self.assertEqual(len(read_schema["models"]), 11)
+        self.assertEqual(len(read_schema["fields"]), 75)
+        self.assertEqual(len(read_schema["types"]), 8)  # 7 newtypes + ReadStatus
+        self.assertEqual(len(read_schema["enums"]), 1)
+        self.assertEqual(len(read_schema["enums"][0]["values"]), 8)
+        self.assertEqual([(m["canonical_name"], m["record_name"]) for m in read_schema["models"]], [
+            ("Techno", "TechnoRecord"), ("Transport", "TransportRecord"), ("ObjectType", "ObjectTypeRecord"),
+            ("Art", "ArtRecord"), ("House", "HouseRecord"), ("Weapon", "WeaponRecord"),
+            ("Projectile", "ProjectileRecord"), ("Anim", "AnimRecord"), ("SuperWeapon", "SuperWeaponRecord"),
+            ("MapCell", "MapCellRecord"), ("ConfigSection", "ConfigSectionRecord"),
+        ])
+        self.assertEqual(read_schema["docs"]["naming_map"], NAMING_MAP_DOCS)
+        self.assertEqual(read_schema["docs"]["helper_visibility"], "internal")
+        self.assertEqual(op_schema["docs"]["operation_count"], 18)
+        self.assertEqual(op_schema["docs"]["local_action_count"], 16)
+        self.assertEqual(op_schema["docs"]["replicated_command_count"], 1)
+        self.assertEqual(op_schema["docs"]["read_query_count"], 1)
+        self.assertEqual(op_schema["docs"]["hook_count"], 5)
+
+    def test_operation_model_seeds_and_semantics(self) -> None:
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        schema = json.loads(outputs[OPERATION_SCHEMA])
+        operations = {op["name"]: op for op in schema["operations"]}
+        self.assertEqual(len(operations), 18)
+        damage = operations["Damage"]
+        self.assertEqual((damage["id"], damage["class"], damage["target"], damage["receipt"]), (1006, "LocalDeferredAction", "Techno", "QueuedOnly"))
+        self.assertEqual(damage["params"][0]["range"], "0..=2147483647")
+        self.assertEqual(damage["proxy"], "LocalActionProxy.Damage")
+        self.assertEqual(damage["request_type"], "DamageOpRequest")
+        self.assertEqual(damage["receipt_type"], "DamageOpReceipt")
+        self.assertEqual(damage["result_type"], "DamageOpResult")
+        grant = operations["GrantCredits"]
+        self.assertEqual((grant["id"], grant["class"], grant["target"], grant["schema_version"], grant["receipt"], grant["authority"]),
+                         (1, "ReplicatedPlayerCommand", "House", 1, "AcceptedTentative", "LocalIssuer"))
+        self.assertEqual(grant["params"][0]["range"], "1..=500")
+        self.assertEqual(grant["proxy"], "ReplicatedCommandProxy.SubmitGrantCredits")
+        can_enter = operations["CanEnter"]
+        self.assertEqual((can_enter["id"], can_enter["class"], can_enter["target"], can_enter["receipt"], can_enter["synchronous"]),
+                         (2001, "ReadQuery", "None", "Synchronous", True))
+        self.assertEqual(can_enter["returns"]["type"], "bool")
+        self.assertEqual(can_enter["receipt_type"], "")
+        self.assertEqual([p["name"] for p in can_enter["params"]], ["passenger", "transport"])
+        self.assertEqual({op["id"] for op in schema["operations"]},
+                         {1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1010, 1015, 1016, 1022, 1024, 1026, 1035, 1, 2001})
+        hooks = {hook["name"]: hook for hook in schema["hooks"]}
+        self.assertEqual({name: (hook["id"], hook["kind"], hook["category"]) for name, hook in hooks.items()}, {
+            "FrameEnd": (1, "Event", "Global"),
+            "ObjectCreated": (4, "Event", "Global"),
+            "TechnoUpdate": (6, "Event", "Techno"),
+            "TechnoReceiveDamage": (16, "Decision", "Techno"),
+            "TakeDamage": (17, "Decision", "Techno"),
+        })
+        self.assertEqual([f["name"] for f in hooks["TechnoReceiveDamage"]["payload"]],
+                         ["subject", "attacker", "warhead", "damage", "distance", "ignore_defenses", "prevent_passenger_escape", "attacking_house"])
+        self.assertEqual([f["name"] for f in hooks["TechnoReceiveDamage"]["result"]], ["damage", "handled", "has_result"])
+        self.assertEqual(hooks["FrameEnd"]["payload"], [])
+        self.assertEqual(hooks["FrameEnd"]["result"], None)
+        actions = outputs[OP_ACTIONS]
+        for snippet in [
+            "public const uint Damage = 1006u;",
+            "public sealed record DamageOpRequest(ObjectId Target, int Amount);",
+            "public sealed record DamageOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "public const bool IsQueuedOnly = true;",
+            "public sealed record DamageOpResult(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "public static DamageOpReceipt Damage(ILocalActionHost host, ObjectId target, int amount)",
+            "OperationGuards.RequireRange((long)amount, 0L, 2147483647L, nameof(amount));",
+            'new OperationDescriptor(1006u, "Damage", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.Damage", false,',
+        ]:
+            self.assertIn(snippet, actions)
+        commands = outputs[OP_COMMANDS]
+        for snippet in [
+            "public sealed record GrantCreditsOpRequest(HouseId Target, int Amount);",
+            "public const bool IsTentative = true;",
+            "public static GrantCreditsOpReceipt Accepted(ulong sequence)",
+            "public static GrantCreditsOpReceipt Executed(ulong sequence)",
+            "public static GrantCreditsOpReceipt Refused(OperationStatus status, string detail)",
+            "public static GrantCreditsOpReceipt SubmitGrantCredits(IReplicatedCommandHost host, HouseId target, int amount)",
+            "OperationGuards.RequireRange((long)amount, 1L, 500L, nameof(amount));",
+        ]:
+            self.assertIn(snippet, commands)
+        queries = outputs[OP_QUERIES]
+        for snippet in [
+            "public sealed record CanEnterOpRequest(ObjectId Passenger, ObjectId Transport);",
+            "public sealed record CanEnterOpResult(bool Value, OperationStatus Status, string Detail)",
+            "public static CanEnterOpResult Present(bool value)",
+            "public static CanEnterOpResult Failed(OperationStatus status, string detail)",
+            "public static CanEnterOpResult CanEnter(IReadQueryHost host, ObjectId passenger, ObjectId transport)",
+        ]:
+            self.assertIn(snippet, queries)
+        hooks_cs = outputs[OP_HOOKS]
+        for snippet in [
+            "public sealed record TechnoReceiveDamageHookPayload(ObjectId subject, ObjectId attacker, WarheadRef warhead, long damage, int distance, bool ignoreDefenses, bool preventPassengerEscape, HouseId attackingHouse)",
+            "    public ObjectId Subject { get; set; } = subject;",
+            "    public long Damage { get; set; } = damage;",
+            "    public HouseId AttackingHouse { get; set; } = attackingHouse;",
+            "public sealed record TechnoReceiveDamageHookResult(long damage, bool handled, bool hasResult)",
+            "    public bool Handled { get; set; } = handled;",
+            "    public bool HasResult { get; set; } = hasResult;",
+            "public delegate void TechnoReceiveDamageHookCallback(TechnoReceiveDamageHookPayload payload, TechnoReceiveDamageHookResult result);",
+            "public delegate void FrameEndHookCallback(FrameEndHookPayload payload);",
+            "public sealed record FrameEndHookPayload();",
+            "public const uint TechnoReceiveDamage = 16u;",
+        ]:
+            self.assertIn(snippet, hooks_cs)
+        stubs = outputs[CONTRACT_STUBS]
+        for snippet in [
+            "internal static class OperationContract",
+            "public const int OperationCount = 18;",
+            "internal sealed class FakeLocalActionHost : ILocalActionHost",
+            "public DamageOpReceipt EnqueueDamage(DamageOpRequest request)",
+            "internal sealed class FakeReplicatedCommandHost : IReplicatedCommandHost",
+            "public GrantCreditsOpReceipt SubmitGrantCredits(GrantCreditsOpRequest request)",
+            "internal sealed class FakeReadQueryHost : IReadQueryHost",
+            "public CanEnterOpResult ExecuteCanEnter(CanEnterOpRequest request)",
+            "internal static class ReadModelContract",
+            "internal sealed class FakeTechnoRecordHost",
+            "internal sealed class FakeReadModelProvider : IReadModelProvider",
+        ]:
+            self.assertIn(snippet, stubs)
+        # Canonical public names and explicit secondary DTOs (RFC 0002 R21/R22).
+        for canonical, record, domain in [
+            ("Techno", "TechnoRecord", "techno"), ("House", "HouseRecord", "house"),
+            ("ObjectType", "ObjectTypeRecord", "object_type"), ("MapCell", "MapCellRecord", "map"),
+            ("Weapon", "WeaponRecord", "weapon"), ("Projectile", "ProjectileRecord", "projectile"),
+            ("Anim", "AnimRecord", "anim"), ("SuperWeapon", "SuperWeaponRecord", "superweapon"),
+            ("ConfigSection", "ConfigSectionRecord", "config"), ("Transport", "TransportRecord", "transport"),
+            ("Art", "ArtRecord", "art"),
+        ]:
+            live = outputs[f"{GENERATED}/{domain}/{canonical}.g.cs"]
+            dto = outputs[f"{GENERATED}/{domain}/{record}.g.cs"]
+            self.assertIn(f"public readonly struct {canonical} : IEquatable<{canonical}>", live)
+            self.assertIn(f"public {record} ReadState()", live)
+            self.assertIn(f"public {record} ToRecord()", live)
+            self.assertIn(f"public readonly struct {record} : IEquatable<{record}>", dto)
+            self.assertIn(f"internal static class {record}Fields", dto)
+        self.assertIn("public int Health => ReadState().Health;", outputs[f"{GENERATED}/techno/Techno.g.cs"])
+        self.assertIn("public ObjectId Subject => _subject;", outputs[f"{GENERATED}/techno/Techno.g.cs"])
+        self.assertIn("public long Credits => ReadState().Credits;", outputs[f"{GENERATED}/house/House.g.cs"])
+        self.assertIn("public ushort CellX => _cellX;", outputs[f"{GENERATED}/map/MapCell.g.cs"])
+        self.assertIn(NAMING_MAP_DOCS, outputs)
+        self.assertIn("| `TechnoSnapshot` | `techno` | `Techno` | `TechnoRecord` | `subject` |", outputs[NAMING_MAP_DOCS])
+
+
+class FixtureReadFieldTests(unittest.TestCase):
+    def _baseline(self, tmp: Path) -> tuple[Path, dict[str, str]]:
+        fixtures = copy_fixture_tree(tmp / "fixtures")
+        source = fixtures / "readmodel" / "src"
+        outputs = gen.generate_outputs(source)
+        gen.write_outputs(outputs, tmp / "baseline-out")
+        return fixtures, outputs
+
+    def test_fixture_baseline_generation_is_deterministic_and_separate(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-") as td:
+            tmp = Path(td)
+            fixtures = copy_fixture_tree(tmp / "fixtures")
+            source = fixtures / "readmodel" / "src"
+            first = gen.generate_outputs(source)
+            second = gen.generate_outputs(source)
+            self.assertEqual(first, second)
+            self.assertEqual(gen.check_outputs(first, tmp / "out-a"), [p for p in gen.check_outputs(first, tmp / "out-a") if p.startswith("missing")])
+            gen.write_outputs(first, tmp / "out-a")
+            self.assertEqual(gen.check_outputs(first, tmp / "out-a"), [])
+            prod = gen.generate_outputs(PROD_MODEL_DIR)
+            self.assertNotEqual(json.loads(first[READMODEL_SCHEMA])["schema_hash"], json.loads(prod[READMODEL_SCHEMA])["schema_hash"])
+            self.assertNotEqual(json.loads(first[OPERATION_SCHEMA])["schema_hash"], json.loads(prod[OPERATION_SCHEMA])["schema_hash"])
+            self.assertIn("FixtureTechnoRecord", first[READ_TECHNO])
+            self.assertIn("public readonly struct FixtureTechno : IEquatable<FixtureTechno>", first[READ_TECHNO_LIVE])
+            self.assertIn("FixtureHealOpRequest", first[OP_ACTIONS])
+            for path in first:
+                self.assertNotIn("fixture_read_provider", path)
+                self.assertNotIn("fixture_effect_handler", path)
+                self.assertNotIn("fixture_read_provider", first[path])
+                self.assertNotIn("fixture_effect_handler", first[path])
+
+    def test_add_one_read_field_regenerates_every_layer_mechanically(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-field-") as td:
+            tmp = Path(td)
+            fixtures, base = self._baseline(tmp)
+            source = fixtures / "readmodel" / "src"
+            before = snapshot_tree(fixtures)
+
+            # (1) Model change: append one fixture-only field (id 4) to FixtureTechnoSnapshot.
+            techno = source / "techno.rs"
+            techno_text = techno.read_text(encoding="utf-8")
+            self.assertTrue(techno_text.rstrip().endswith("}"))
+            new_field = (
+                "    /// @id 4 Resolved type's bound armor index.\n"
+                "    pub armor_type: u8,\n"
+                "}\n"
+            )
+            techno.write_text(techno_text.rstrip()[:-1] + new_field, encoding="utf-8", newline="\n")
+            # (2) Handwritten provider change only (not a generator input).
+            provider = fixtures / "provider" / "fixture_read_provider.rs"
+            provider_text = provider.read_text(encoding="utf-8")
+            self.assertIn("        status: ReadStatus::Present,\n", provider_text)
+            provider.write_text(
+                provider_text.replace("        status: ReadStatus::Present,\n", "        status: ReadStatus::Present,\n        armor_type: 7,\n"),
+                encoding="utf-8", newline="\n",
+            )
+            after = snapshot_tree(fixtures)
+            changed_inputs = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
+            self.assertEqual(changed_inputs, {"readmodel/src/techno.rs", "provider/fixture_read_provider.rs"})
+
+            # Regenerate into a fresh temp output tree with the real CLI.
+            out_root = tmp / "out"
+            result = run_cli("--model-dir", source, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            new = gen.generate_outputs(source)
+            self.assertEqual(set(new), set(base))
+            self.assertEqual(changed_paths(base, new), {
+                READ_TECHNO, READ_TECHNO_LIVE, READ_DESCRIPTORS, CONTRACT_STUBS, READ_PROVIDER, READMODEL_SCHEMA, READMODEL_DOCS,
+            })
+            for rel in changed_paths(base, new):
+                self.assertEqual((out_root / rel).read_bytes(), new[rel].encode("utf-8"), rel)
+            # Operation outputs and other read-model files are untouched by a read field.
+            for rel in (OPERATION_SCHEMA, OPERATION_DOCS, OP_ACTIONS, OP_COMMON, OP_COMMANDS, OP_QUERIES, OP_HOOKS,
+                        READ_TRANSPORT_RECORD, READ_TRANSPORT_LIVE, NAMING_MAP_DOCS,
+                        f"{GENERATED}/Ids.g.cs", f"{GENERATED}/Status.g.cs"):
+                self.assertEqual(base[rel], new[rel], rel)
+            op_marker = "// Operation/EventModel contract stubs"
+            self.assertEqual(base[CONTRACT_STUBS].split(op_marker)[1], new[CONTRACT_STUBS].split(op_marker)[1])
+
+            # --- secondary point-in-time DTO (FixtureTechnoRecord.g.cs): exact mechanical additions
+            removed, added = line_diff(base[READ_TECHNO], new[READ_TECHNO])
+            added_stripped = [line.strip() for line in added]
+            self.assertIn("public readonly struct FixtureTechnoRecord : IEquatable<FixtureTechnoRecord>", new[READ_TECHNO])
+            self.assertIn("internal static class FixtureTechnoRecordFields", new[READ_TECHNO])
+            self.assertEqual(removed, [
+                "        ReadStatus status)",
+                "        && Status == other.Status;",
+                "    public const int FieldCount = 4;",
+            ])
+            for snippet in [
+                "        ReadStatus status,",
+                "        byte armorType)",
+                "        ArmorType = armorType;",
+                "    /// <summary>Resolved type's bound armor index.</summary>",
+                "    public byte ArmorType { get; }",
+                "        && Status == other.Status",
+                "        && ArmorType == other.ArmorType;",
+                "        hash.Add(ArmorType);",
+                "    /// <summary>Field id 4: Resolved type's bound armor index.</summary>",
+                "    public const int ArmorType = 4;",
+                "    public const int FieldCount = 5;",
+            ]:
+                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated addition in {READ_TECHNO}: {snippet!r}")
+            for line in added:
+                if line.strip() and "armortype" not in line.lower() and line not in (
+                    "        ReadStatus status,",
+                    "        && Status == other.Status",
+                    "    public const int FieldCount = 5;",
+                    "    /// <summary>Resolved type's bound armor index.</summary>",
+                    "    /// <summary>Field id 4: Resolved type's bound armor index.</summary>",
+                ):
+                    self.fail(f"unexpected non-ArmorType addition in {READ_TECHNO}: {line!r}")
+
+            # --- canonical live handle (FixtureTechno.g.cs): pure insertion of the live property
+            removed, added = line_diff(base[READ_TECHNO_LIVE], new[READ_TECHNO_LIVE])
+            self.assertEqual(removed, [], "adding a read field must only insert the live property into the canonical handle")
+            self.assertEqual(added, [
+                "    /// <summary>Resolved type's bound armor index. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>",
+                "    public byte ArmorType => ReadState().ArmorType;",
+                "",
+            ])
+            self.assertIn("public readonly struct FixtureTechno : IEquatable<FixtureTechno>", new[READ_TECHNO_LIVE])
+            self.assertIn("public FixtureTechnoRecord ReadState() => ReadModelRuntime.ReadFixtureTechno(_subject);", new[READ_TECHNO_LIVE])
+
+            # --- internal provider: unavailable-record factory gains the new field's default ---
+            removed, added = line_diff(base[READ_PROVIDER], new[READ_PROVIDER])
+            self.assertEqual(removed, [
+                "    internal static FixtureTechnoRecord UnavailableFixtureTechno(ObjectId subject) => new FixtureTechnoRecord(subject, default, default, ReadStatus.HostUnavailable);",
+            ])
+            self.assertEqual(added, [
+                "    internal static FixtureTechnoRecord UnavailableFixtureTechno(ObjectId subject) => new FixtureTechnoRecord(subject, default, default, ReadStatus.HostUnavailable, default);",
+            ])
+
+            # --- descriptors: exact additions ----------------------------------
+            old_schema = json.loads(base[READMODEL_SCHEMA])
+            new_schema = json.loads(new[READMODEL_SCHEMA])
+            removed, added = line_diff(base[READ_DESCRIPTORS], new[READ_DESCRIPTORS])
+            self.assertEqual(removed, [
+                f"    public const string SchemaHash = \"{old_schema['schema_hash']}\";",
+                "        new ModelDescriptor(\"FixtureTechnoSnapshot\", \"techno\", 4, FixtureTechnoSnapshotFieldDescriptors),",
+            ])
+            self.assertEqual(len(added), 4)
+            self.assertEqual(added[0], f"    public const string SchemaHash = \"{new_schema['schema_hash']}\";")
+            self.assertEqual(added[1], "        new FieldDescriptor(\"FixtureTechnoSnapshot\", \"techno\", \"ArmorType\", 4, \"u8\", \"byte\", \"Resolved type's bound armor index.\"),")
+            self.assertEqual(added[2], "        new FieldDescriptor(\"FixtureTechnoSnapshot\", \"techno\", \"ArmorType\", 4, \"u8\", \"byte\", \"Resolved type's bound armor index.\"),")
+            self.assertEqual(added[3], "        new ModelDescriptor(\"FixtureTechnoSnapshot\", \"techno\", 5, FixtureTechnoSnapshotFieldDescriptors),")
+
+            # --- contract/fake-host stub: exact additions ----------------------
+            removed, added = line_diff(base[CONTRACT_STUBS], new[CONTRACT_STUBS])
+            added_stripped = [line.strip() for line in added]
+            self.assertEqual(removed, [
+                "    public const int FieldCount = 7;",
+                "        Status);",
+            ])
+            for snippet in [
+                "    public const int FieldCount = 8;",
+                "    /// <summary>Resolved type's bound armor index.</summary>",
+                "    public byte ArmorType",
+                "        get => Get<byte>(FixtureTechnoRecordFields.ArmorType);",
+                "        set => Set(FixtureTechnoRecordFields.ArmorType, value);",
+                "        Status,",
+                "        ArmorType);",
+            ]:
+                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated addition in contract stubs: {snippet!r}")
+            for line in added:
+                if line.strip() and line not in (
+                    "    public const int FieldCount = 8;",
+                    "        Status,",
+                    "    {",
+                    "    }",
+                    "    /// <summary>Resolved type's bound armor index.</summary>",
+                ):
+                    self.assertIn("ArmorType", line, f"unexpected non-ArmorType addition in contract stubs: {line!r}")
+
+            # --- schema JSON: exact structural change --------------------------
+            expected_field = {"id": 4, "name": "armor_type", "field": "ArmorType", "type": "u8", "csharp_type": "byte",
+                              "doc": "Resolved type's bound armor index."}
+            self.assertEqual(new_schema["schema_hash"], hashlib.sha256(gen.canonical_json({k: v for k, v in new_schema.items() if k != "schema_hash"}).encode("utf-8")).hexdigest())
+            self.assertNotEqual(new_schema["schema_hash"], old_schema["schema_hash"])
+            self.assertEqual(old_schema["models"][0]["field_count"], 4)
+            self.assertEqual(new_schema["models"][0]["field_count"], 5)
+            self.assertEqual(new_schema["models"][0]["fields"][:4], old_schema["models"][0]["fields"])
+            self.assertEqual(new_schema["models"][0]["fields"][4], expected_field)
+            self.assertEqual(new_schema["models"][1:], old_schema["models"][1:])
+            self.assertEqual(new_schema["fields"], old_schema["fields"][:4] + [{"model": "FixtureTechnoSnapshot", "domain": "techno", **expected_field}] + old_schema["fields"][4:])
+            self.assertEqual(new_schema["domains"], old_schema["domains"])
+            self.assertEqual(new_schema["types"], old_schema["types"])
+            self.assertEqual(new_schema["enums"], old_schema["enums"])
+            self.assertEqual(new_schema["docs"]["field_count"], 8)
+            self.assertEqual(old_schema["docs"]["field_count"], 7)
+            new_docs = {k: v for k, v in new_schema["docs"].items() if k != "field_count"}
+            old_docs = {k: v for k, v in old_schema["docs"].items() if k != "field_count"}
+            self.assertEqual(new_docs, old_docs)
+            self.assertEqual(old_schema["models"][0]["canonical_name"], "FixtureTechno")
+            self.assertEqual(old_schema["models"][0]["record_name"], "FixtureTechnoRecord")
+            self.assertEqual(new_schema["models"][0]["canonical_name"], "FixtureTechno")
+
+            # --- coverage docs: row + counts + hash only -----------------------
+            removed, added = line_diff(base[READMODEL_DOCS], new[READMODEL_DOCS])
+            self.assertEqual(removed, [
+                f"| Schema SHA-256 | `{old_schema['schema_hash']}` |",
+                "| Fields | 7 |",
+            ])
+            self.assertEqual(added, [
+                f"| Schema SHA-256 | `{new_schema['schema_hash']}` |",
+                "| Fields | 8 |",
+                "| 4 | `armor_type` | `u8` | `byte` | `ArmorType` | Resolved type's bound armor index. |",
+            ])
+
+            # --- temp output compiles (bindings + handwritten provider) --------
+            compile_generated_bindings(self, out_root)
+            compile_rust_fixture(self, fixtures / "provider" / "fixture_read_provider.rs", tmp / "fixture_read_provider.rlib")
+            # Provider stub was hand-edited with the new field; it is never generated.
+            self.assertIn("armor_type: 7,", (fixtures / "provider" / "fixture_read_provider.rs").read_text(encoding="utf-8"))
+
+
+class FixtureOperationTests(unittest.TestCase):
+    def test_add_one_operation_regenerates_every_layer_mechanically(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-fixture-op-") as td:
+            tmp = Path(td)
+            fixtures = copy_fixture_tree(tmp / "fixtures")
+            source = fixtures / "readmodel" / "src"
+            base = gen.generate_outputs(source)
+            gen.write_outputs(base, tmp / "baseline-out")
+            before = snapshot_tree(fixtures)
+
+            # (1) Model change: declare one fixture-only operation (id 1030).
+            ids_path = source / "operation_model" / "ids.rs"
+            ids_path.write_text(
+                ids_path.read_text(encoding="utf-8").rstrip()
+                + "\n\n/// Fixture LocalDeferredAction id for `FixturePulse`.\npub const OP_FIXTURE_PULSE: u32 = 1030;\n",
+                encoding="utf-8", newline="\n",
+            )
+            actions_path = source / "operation_model" / "actions.rs"
+            actions_path.write_text(
+                actions_path.read_text(encoding="utf-8").rstrip()
+                + "\n\n/// @op OP_FIXTURE_PULSE FixturePulse\n"
+                "/// @class LocalDeferredAction\n"
+                "/// @target Techno\n"
+                "/// @schema 1\n"
+                "/// @receipt QueuedOnly\n"
+                "/// @authority LocalWorld\n"
+                "/// @capability fixture-action.FixturePulse\n"
+                "/// Fixture-only queued pulse: applies a bounded fixture amount to the target at the safe-point drain. Queued-only; the call returns no synchronous result.\n"
+                "pub struct FixturePulseOp {\n"
+                "    /// @param 1..=100 required\n"
+                "    /// Positive fixture pulse amount; inclusive range 1..=100.\n"
+                "    pub amount: i32,\n"
+                "}\n",
+                encoding="utf-8", newline="\n",
+            )
+            # (2) Handwritten effect handler change only (never a generator input/output).
+            handler_path = fixtures / "provider" / "fixture_effect_handler.rs"
+            handler_text = handler_path.read_text(encoding="utf-8")
+            marker = "        _ => None,\n"
+            self.assertIn(marker, handler_text)
+            arm = (
+                "        OP_FIXTURE_PULSE => {\n"
+                "            let request = FixturePulseOp { amount };\n"
+                "            if target.0 == 0 || request.amount < 1 || request.amount > 100 {\n"
+                "                return None;\n"
+                "            }\n"
+                "            Some(FixtureActionReceipt {\n"
+                "                sequence: 2,\n"
+                "                accepted: true,\n"
+                "            })\n"
+                "        }\n"
+            )
+            handler_path.write_text(handler_text.replace(marker, arm + marker), encoding="utf-8", newline="\n")
+            after = snapshot_tree(fixtures)
+            changed_inputs = {path for path in set(before) | set(after) if before.get(path) != after.get(path)}
+            self.assertEqual(changed_inputs, {
+                "readmodel/src/operation_model/ids.rs",
+                "readmodel/src/operation_model/actions.rs",
+                "provider/fixture_effect_handler.rs",
+            })
+
+            out_root = tmp / "out"
+            result = run_cli("--model-dir", source, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            new = gen.generate_outputs(source)
+            self.assertEqual(set(new), set(base))
+            self.assertEqual(changed_paths(base, new), {OP_ACTIONS, CONTRACT_STUBS, OPERATION_SCHEMA, OPERATION_DOCS})
+            for rel in changed_paths(base, new):
+                self.assertEqual((out_root / rel).read_bytes(), new[rel].encode("utf-8"), rel)
+            for rel in (READMODEL_SCHEMA, READMODEL_DOCS, NAMING_MAP_DOCS, READ_TECHNO, READ_TECHNO_LIVE, READ_DESCRIPTORS, READ_PROVIDER,
+                        f"{GENERATED}/Ids.g.cs", f"{GENERATED}/Status.g.cs", READ_TRANSPORT_RECORD, READ_TRANSPORT_LIVE, OP_COMMON, OP_COMMANDS, OP_QUERIES, OP_HOOKS):
+                self.assertEqual(base[rel], new[rel], rel)
+
+            # --- Actions.g.cs: pure insertion of the complete typed surface ----
+            removed, added = line_diff(base[OP_ACTIONS], new[OP_ACTIONS])
+            added_stripped = [line.strip() for line in added]
+            self.assertEqual(removed, [], "adding an operation must only insert generated lines into Actions.g.cs")
+            for snippet in [
+                "    /// <summary>FixturePulse (LocalDeferredAction, op id 1030).</summary>",
+                "    public const uint FixturePulse = 1030u;",
+                "internal static class FixturePulseOpParams",
+                "public sealed record FixturePulseOpRequest(ObjectId Target, int Amount);",
+                "public sealed record FixturePulseOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+                "public const bool IsQueuedOnly = true;",
+                "public static FixturePulseOpReceipt Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, \"Queued for the next safe-point drain; not yet executed.\");",
+                "public static FixturePulseOpReceipt Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);",
+                "public sealed record FixturePulseOpResult(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+                "public static FixturePulseOpResult Executed(ulong sequence)",
+                "FixturePulseOpReceipt EnqueueFixturePulse(FixturePulseOpRequest request);",
+                "public static FixturePulseOpReceipt FixturePulse(ILocalActionHost host, ObjectId target, int amount)",
+                "OperationGuards.RequireNonZero(target.Value, nameof(target));",
+                "OperationGuards.RequireRange((long)amount, 1L, 100L, nameof(amount));",
+                "return host.EnqueueFixturePulse(new FixturePulseOpRequest(target, amount));",
+                'new ParamDescriptor("amount", "i32", "int", "1..=100", true, null, "Positive fixture pulse amount; inclusive range 1..=100."),',
+                'new OperationDescriptor(1030u, "FixturePulse", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "fixture-action.FixturePulse", false, "FixturePulseOpRequest", "FixturePulseOpReceipt", "FixturePulseOpResult", "ILocalActionHost", "LocalActionProxy.FixturePulse", FixturePulseOpParams.All, "Fixture-only queued pulse: applies a bounded fixture amount to the target at the safe-point drain. Queued-only; the call returns no synchronous result."),',
+            ]:
+                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated operation addition: {snippet!r}")
+            # The baseline FixtureHeal surface is still present and unchanged in the diff.
+            self.assertIn("public sealed record FixtureHealOpRequest(ObjectId Target, int Amount);", new[OP_ACTIONS])
+            self.assertIn("public static FixtureHealOpReceipt FixtureHeal(ILocalActionHost host, ObjectId target, int amount)", new[OP_ACTIONS])
+
+            # --- contract/fake-host stub: counts, hash and fake coverage --------
+            old_schema = json.loads(base[OPERATION_SCHEMA])
+            new_schema = json.loads(new[OPERATION_SCHEMA])
+            removed, added = line_diff(base[CONTRACT_STUBS], new[CONTRACT_STUBS])
+            added_stripped = [line.strip() for line in added]
+            self.assertEqual(removed, [
+                f"    public const string SchemaHash = \"{old_schema['schema_hash']}\";",
+                "    public const int OperationCount = 1;",
+                "    public const int LocalActionCount = 1;",
+            ])
+            for snippet in [
+                f"    public const string SchemaHash = \"{new_schema['schema_hash']}\";",
+                "    public const int OperationCount = 2;",
+                "    public const int LocalActionCount = 2;",
+                "    /// <summary>Requests received by <see cref=\"EnqueueFixturePulse\"/> in call order.</summary>",
+                "    public List<FixturePulseOpRequest> FixturePulseRequests { get; } = new List<FixturePulseOpRequest>();",
+                "    public Func<FixturePulseOpRequest, FixturePulseOpReceipt>? OnFixturePulse { get; set; }",
+                "    public FixturePulseOpReceipt EnqueueFixturePulse(FixturePulseOpRequest request)",
+                "        return OnFixturePulse is null ? FixturePulseOpReceipt.Accepted((ulong)FixturePulseRequests.Count) : OnFixturePulse(request);",
+            ]:
+                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated contract-stub addition: {snippet!r}")
+            for line in added:
+                if line.strip() and "fixturepulse" not in line.lower() and line not in (
+                    f"    public const string SchemaHash = \"{new_schema['schema_hash']}\";",
+                    "    public const int OperationCount = 2;",
+                    "    public const int LocalActionCount = 2;",
+                    "    /// <summary>Records the request and returns the override receipt or an Accepted queued-only receipt.</summary>",
+                    "    {",
+                    "    }",
+                    "        ArgumentNullException.ThrowIfNull(request);",
+                ):
+                    self.fail(f"unexpected non-FixturePulse addition in contract stubs: {line!r}")
+
+            # --- schema JSON: exact structural change --------------------------
+            self.assertEqual(new_schema["schema_hash"], hashlib.sha256(gen.canonical_json({k: v for k, v in new_schema.items() if k != "schema_hash"}).encode("utf-8")).hexdigest())
+            self.assertNotEqual(new_schema["schema_hash"], old_schema["schema_hash"])
+            self.assertEqual(new_schema["ids"], {**old_schema["ids"], "OP_FIXTURE_PULSE": 1030})
+            self.assertEqual(new_schema["operations"][0], old_schema["operations"][0])
+            self.assertEqual(len(old_schema["operations"]), 1)
+            self.assertEqual(len(new_schema["operations"]), 2)
+            expected_op = {
+                "id": 1030, "name": "FixturePulse", "class": "LocalDeferredAction", "target": "Techno", "target_type": "ObjectId",
+                "schema_version": 1, "receipt": "QueuedOnly", "authority": "LocalWorld", "capability": "fixture-action.FixturePulse",
+                "synchronous": False, "returns": None,
+                "doc": "Fixture-only queued pulse: applies a bounded fixture amount to the target at the safe-point drain. Queued-only; the call returns no synchronous result.",
+                "params": [{"name": "amount", "field": "Amount", "type": "i32", "csharp_type": "int", "range": "1..=100", "required": True, "default": None,
+                            "doc": "Positive fixture pulse amount; inclusive range 1..=100."}],
+                "request_type": "FixturePulseOpRequest", "receipt_type": "FixturePulseOpReceipt", "result_type": "FixturePulseOpResult",
+                "host_interface": "ILocalActionHost", "host_method": "EnqueueFixturePulse",
+                "proxy": "LocalActionProxy.FixturePulse", "module": "actions",
+            }
+            self.assertEqual(new_schema["operations"][1], expected_op)
+            for key in ("schema", "version", "major", "types", "enums", "hooks"):
+                self.assertEqual(new_schema[key], old_schema[key], key)
+            for key in ("coverage_table", "binding_project", "source", "generator", "replicated_command_count", "read_query_count", "hook_count"):
+                self.assertEqual(new_schema["docs"][key], old_schema["docs"][key], key)
+            self.assertEqual(old_schema["docs"]["operation_count"], 1)
+            self.assertEqual(new_schema["docs"]["operation_count"], 2)
+            self.assertEqual(old_schema["docs"]["local_action_count"], 1)
+            self.assertEqual(new_schema["docs"]["local_action_count"], 2)
+
+            # --- coverage docs: new summary/detail rows + counts + hash --------
+            removed, added = line_diff(base[OPERATION_DOCS], new[OPERATION_DOCS])
+            added_stripped = [line.strip() for line in added]
+            self.assertEqual(removed, [
+                f"| Schema SHA-256 | `{old_schema['schema_hash']}` |",
+                "| Operations | 1 |",
+                "| LocalDeferredAction | 1 |",
+            ])
+            for snippet in [
+                f"| Schema SHA-256 | `{new_schema['schema_hash']}` |",
+                "| Operations | 2 |",
+                "| LocalDeferredAction | 2 |",
+                "| 1030 | `FixturePulse` | Techno | 1 | QueuedOnly | LocalWorld | `fixture-action.FixturePulse` | `LocalActionProxy.FixturePulse` | Fixture-only queued pulse: applies a bounded fixture amount to the target at the safe-point drain. Queued-only; the call returns no synchronous result. |",
+                "#### `FixturePulse` (op id 1030)",
+                "| Request | `FixturePulseOpRequest` |",
+                "| Receipt | `FixturePulseOpReceipt` |",
+                "| Result | `FixturePulseOpResult` |",
+                "| Host boundary | `ILocalActionHost.EnqueueFixturePulse` |",
+                "| Typed proxy | `LocalActionProxy.FixturePulse` |",
+                "| `amount` | `amount` | `i32` | `int` | `1..=100` | yes |  | Positive fixture pulse amount; inclusive range 1..=100. |",
+            ]:
+                self.assertTrue(any(snippet.strip() in line for line in added_stripped), f"missing generated docs addition: {snippet!r}")
+            # Baseline operation docs remain intact.
+            self.assertIn("#### `FixtureHeal` (op id 1031)", new[OPERATION_DOCS])
+
+            # --- temp output compiles (bindings + handwritten effect handler) --
+            compile_generated_bindings(self, out_root)
+            compile_rust_fixture(self, fixtures / "provider" / "fixture_effect_handler.rs", tmp / "fixture_effect_handler.rlib")
+            self.assertIn("OP_FIXTURE_PULSE => {", (fixtures / "provider" / "fixture_effect_handler.rs").read_text(encoding="utf-8"))
+
+
+class CheckModeTests(unittest.TestCase):
+    def _temp_outputs(self, tmp: Path) -> Path:
+        out_root = tmp / "repo"
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        gen.write_outputs(outputs, out_root)
+        project_dir = out_root / gen.BINDINGS_RELDIR
+        shutil.copy2(BINDINGS_CSPROJ, project_dir / "Oreo.Extensions.Bindings.csproj")
+        return out_root
+
+    def _check(self, out_root: Path) -> subprocess.CompletedProcess[str]:
+        return run_cli("--check", "--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+
+    def test_check_detects_diff_missing_and_extra_files(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-check-") as td:
+            tmp = Path(td)
+            out_root = self._temp_outputs(tmp)
+            self.assertEqual(self._check(out_root).returncode, 0)
+
+            # 1) Drifted schema JSON.
+            schema = out_root / READMODEL_SCHEMA
+            schema.write_text(schema.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"out-of-date generated file: {READMODEL_SCHEMA}", result.stderr)
+            schema.write_bytes(gen.generate_outputs(PROD_MODEL_DIR)[READMODEL_SCHEMA].encode("utf-8"))
+
+            # 2) Missing docs file.
+            docs = out_root / OPERATION_DOCS
+            docs.unlink()
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"missing generated file: {OPERATION_DOCS}", result.stderr)
+            docs.write_bytes(gen.generate_outputs(PROD_MODEL_DIR)[OPERATION_DOCS].encode("utf-8"))
+
+            # 3) Drifted C# operation file.
+            actions = out_root / OP_ACTIONS
+            actions.write_text(actions.read_text(encoding="utf-8") + "// hand edit\n", encoding="utf-8")
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"out-of-date generated file: {OP_ACTIONS}", result.stderr)
+            actions.write_bytes(gen.generate_outputs(PROD_MODEL_DIR)[OP_ACTIONS].encode("utf-8"))
+
+            # 4) Extra generated file under Generated/.
+            extra = out_root / GENERATED / "Operations" / "Stale.g.cs"
+            extra.write_text("// stale\n", encoding="utf-8")
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(f"extra generated file: {GENERATED}/Operations/Stale.g.cs", result.stderr)
+            extra.unlink()
+
+            # 5) Extra generator-owned schema dump.
+            extra_schema = out_root / "specs/readmodel/readmodel.v9.json"
+            extra_schema.write_text("{}\n", encoding="utf-8")
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("extra generated schema file: specs/readmodel/readmodel.v9.json", result.stderr)
+            extra_schema.unlink()
+
+            # 6) Stray handwritten C# in the generated binding project.
+            stray = out_root / gen.BINDINGS_RELDIR / "Handwritten.cs"
+            stray.write_text("namespace Oreo.Extensions.Bindings; internal static class Handwritten { }\n", encoding="utf-8")
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("handwritten C# is not allowed in the generated binding project", result.stderr)
+            stray.unlink()
+
+            self.assertEqual(self._check(out_root).returncode, 0)
+
+    def test_freeze_baseline_is_ignored_and_never_deleted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-freeze-ignore-") as td:
+            tmp = Path(td)
+            out_root = self._temp_outputs(tmp)
+            sentinel = out_root / "specs" / "readmodel" / "freeze-baseline.json"
+            sentinel_text = '{"sentinel": "lead-owned freeze baseline; generator must not touch"}\n'
+            sentinel.write_text(sentinel_text, encoding="utf-8")
+            # --check ignores the non-generator file.
+            result = self._check(out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            # Write mode also leaves it untouched.
+            result = run_cli("--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue(sentinel.is_file(), "generator deleted unrelated specs/readmodel/freeze-baseline.json")
+            self.assertEqual(sentinel.read_text(encoding="utf-8"), sentinel_text)
+            self.assertEqual(self._check(out_root).returncode, 0)
+
+
+class GeneratorValidationTests(unittest.TestCase):
+    def test_rejects_duplicate_or_non_contiguous_field_ids(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-invalid-field-") as td:
+            fixtures = copy_fixture_tree(Path(td) / "fixtures")
+            source = fixtures / "readmodel" / "src"
+            techno = source / "techno.rs"
+            text = techno.read_text(encoding="utf-8")
+            techno.write_text(text.replace("/// @id 2 Current hit points", "/// @id 1 Current hit points"), encoding="utf-8")
+            with self.assertRaises(gen.GeneratorError) as ctx:
+                gen.generate_outputs(source)
+            self.assertIn("field ids must be unique and contiguous", str(ctx.exception))
+
+    def test_rejects_invalid_operation_range_and_receipt_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-invalid-op-") as td:
+            fixtures = copy_fixture_tree(Path(td) / "fixtures")
+            source = fixtures / "readmodel" / "src"
+            actions = source / "operation_model" / "actions.rs"
+            original = actions.read_text(encoding="utf-8")
+            actions.write_text(original.replace("/// @param 1..=1000 required", "/// @param 1..=0 required"), encoding="utf-8")
+            with self.assertRaises(gen.GeneratorError) as ctx:
+                gen.generate_outputs(source)
+            self.assertIn("range 1..=0 is invalid", str(ctx.exception))
+            actions.write_text(original.replace("/// @receipt QueuedOnly", "/// @receipt AcceptedTentative"), encoding="utf-8")
+            with self.assertRaises(gen.GeneratorError) as ctx:
+                gen.generate_outputs(source)
+            self.assertIn("receipt semantics 'AcceptedTentative' does not match execution class 'LocalDeferredAction'", str(ctx.exception))
+
+    def test_rejects_duplicate_operation_id(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="readmodel-dup-op-") as td:
+            fixtures = copy_fixture_tree(Path(td) / "fixtures")
+            source = fixtures / "readmodel" / "src"
+            actions = source / "operation_model" / "actions.rs"
+            actions.write_text(
+                actions.read_text(encoding="utf-8").rstrip()
+                + "\n\n/// @op OP_FIXTURE_HEAL FixtureHealAgain\n"
+                "/// @class LocalDeferredAction\n/// @target Techno\n/// @schema 1\n/// @receipt QueuedOnly\n"
+                "/// @authority LocalWorld\n/// @capability fixture-action.FixtureHealAgain\n"
+                "/// Duplicate-id fixture operation used only to prove the generator rejects it.\n"
+                "pub struct FixtureHealAgainOp {}\n",
+                encoding="utf-8",
+            )
+            with self.assertRaises(gen.GeneratorError) as ctx:
+                gen.generate_outputs(source)
+            self.assertIn("duplicate operation id(s): [1031]", str(ctx.exception))
+
+
+class ArchitectureGuardTests(unittest.TestCase):
+    """RFC 0002 R1 freeze: generated bindings only; manual read/action/hook ids unchanged."""
+
+    def test_generated_files_are_do_not_edit(self) -> None:
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        csharp = [rel for rel in outputs if rel.endswith(".cs")]
+        docs = [rel for rel in outputs if rel.endswith(".md")]
+        self.assertEqual(len(csharp), 32)
+        self.assertEqual(len(docs), 3)
+        for rel in csharp:
+            self.assertTrue(outputs[rel].startswith("// <auto-generated> DO NOT EDIT."), rel)
+        for rel in docs:
+            self.assertTrue(outputs[rel].startswith("<!-- <auto-generated> DO NOT EDIT."), rel)
+        for rel in outputs:
+            if rel.endswith((".cs", ".md")):
+                self.assertIn("regenerate with tools/readmodel_gen/readmodel_gen.py", outputs[rel].splitlines()[0], rel)
+
+    def test_canonical_naming_and_internal_helpers(self) -> None:
+        """RFC 0002 R21/R22/G8: canonical public live handles + secondary *Record DTOs; helpers internal."""
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        schema = json.loads(outputs[READMODEL_SCHEMA])
+        public_types: set[str] = set()
+        for model in schema["models"]:
+            canonical = model["canonical_name"]
+            record = model["record_name"]
+            domain = model["domain"]
+            live = outputs[f"{GENERATED}/{domain}/{canonical}.g.cs"]
+            dto = outputs[f"{GENERATED}/{domain}/{record}.g.cs"]
+            public_types.update([canonical, record])
+            self.assertNotIn("Snapshot", canonical)
+            self.assertEqual(record, canonical + "Record")
+            self.assertIn(f"public readonly struct {canonical} : IEquatable<{canonical}>", live)
+            self.assertIn(f"public {record} ReadState()", live)
+            self.assertIn(f"public {record} ToRecord() => ReadState();", live)
+            self.assertIn(f"public readonly struct {record} : IEquatable<{record}>", dto)
+            self.assertIn(f"internal static class {record}Fields", dto)
+            self.assertNotIn(f"public static class {record}Fields", dto)
+            # R22: live handle exposes no public setter; non-handle properties are live reads.
+            self.assertNotRegex(live, r"\{\s*get;\s*set;")
+            self.assertNotRegex(live, r"\bset\s*=>")
+            self.assertNotRegex(live, r"\bpublic\s+[\w<>\[\]?]+\s+\w+\s*\{\s*get;\s*set;")
+            self.assertIn("not immutable engine state", live)
+            self.assertIn("Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.", live)
+            self.assertIn("point-in-time", live)
+            self.assertIn("does not auto-update", live)
+            self.assertIn("ReadStatus.HostUnavailable", live)
+            self.assertIn("do NOT auto-update", dto)
+        self.assertEqual(len(public_types), 22)
+        # No blanket *Snapshot primary public type, no public *Fields table, no public descriptor/fake-host/contract types.
+        for rel, content in outputs.items():
+            if not rel.endswith(".cs"):
+                continue
+            self.assertNotRegex(content, r"\bpublic\s+(?:readonly\s+)?(?:sealed\s+)?(?:static\s+)?(?:struct|class|record|enum)\s+\w*Snapshot\w*", rel)
+            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+\w*Fields\b", rel)
+            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+(?:Fake\w*Host|ReadModelDescriptors|ReadModelContract|OperationContract|OperationGuards|OperationDescriptor|ParamDescriptor|HookDescriptor|HookIds|HookDescriptors|LocalActionIds|LocalActionDescriptors|ReplicatedCommandIds|ReplicatedCommandDescriptors|ReadQueryIds|ReadQueryDescriptors|IReadModelProvider|ReadModelRuntime|FakeReadModelProvider)\b", rel)
+        # Internal scaffolding is present and internal.
+        stubs = outputs[CONTRACT_STUBS]
+        for snippet in (
+            "internal static class ReadModelContract", "internal static class OperationContract",
+            "internal sealed class FakeTechnoRecordHost", "internal sealed class FakeLocalActionHost",
+            "internal sealed class FakeReplicatedCommandHost", "internal sealed class FakeReadQueryHost",
+            "internal sealed class FakeReadModelProvider : IReadModelProvider",
+        ):
+            self.assertIn(snippet, stubs)
+        self.assertIn("internal static class ReadModelRuntime", outputs[READ_PROVIDER])
+        self.assertIn("internal interface IReadModelProvider", outputs[READ_PROVIDER])
+        self.assertIn("internal sealed record ModelDescriptor", outputs[READ_DESCRIPTORS])
+        self.assertIn("internal sealed record FieldDescriptor", outputs[READ_DESCRIPTORS])
+        self.assertIn("internal static class ReadModelDescriptors", outputs[READ_DESCRIPTORS])
+        for rel in (OP_ACTIONS, OP_COMMANDS, OP_QUERIES, OP_COMMON, OP_HOOKS):
+            content = outputs[rel]
+            self.assertNotRegex(content, r"\bpublic\s+(?:static\s+|sealed\s+)?(?:class|record|struct)\s+\w*(?:Ids|Descriptors|Params|Guards|Descriptor)\b", rel)
+        for snippet in (
+            "internal static class LocalActionIds", "internal static class LocalActionDescriptors",
+            "internal static class ReplicatedCommandIds", "internal static class ReadQueryIds",
+            "internal static class OperationGuards", "internal sealed record OperationDescriptor",
+            "internal sealed record ParamDescriptor",
+        ):
+            self.assertIn(snippet, outputs[OP_ACTIONS] + outputs[OP_COMMANDS] + outputs[OP_QUERIES] + outputs[OP_COMMON])
+        for snippet in ("internal static class HookIds", "internal sealed record HookDescriptor", "internal static class HookDescriptors"):
+            self.assertIn(snippet, outputs[OP_HOOKS])
+        # Public operation surface remains public: typed requests/receipts/results, host boundaries, proxies, hook DTOs/delegates.
+        for snippet in (
+            "public sealed record DamageOpRequest", "public sealed record DamageOpReceipt", "public sealed record DamageOpResult",
+            "public interface ILocalActionHost", "public static class LocalActionProxy",
+        ):
+            self.assertIn(snippet, outputs[OP_ACTIONS])
+        for snippet in (
+            "public sealed record GrantCreditsOpRequest", "public sealed record GrantCreditsOpReceipt", "public sealed record GrantCreditsOpResult",
+            "public interface IReplicatedCommandHost", "public static class ReplicatedCommandProxy",
+        ):
+            self.assertIn(snippet, outputs[OP_COMMANDS])
+        for snippet in ("public sealed record CanEnterOpRequest", "public sealed record CanEnterOpResult", "public static class ReadQueryProxy"):
+            self.assertIn(snippet, outputs[OP_QUERIES])
+        for snippet in (
+            "public sealed record TechnoReceiveDamageHookPayload", "public sealed record TechnoReceiveDamageHookResult",
+            "public delegate void TechnoReceiveDamageHookCallback", "public delegate void FrameEndHookCallback",
+        ):
+            self.assertIn(snippet, outputs[OP_HOOKS])
+        # Naming map documents every model -> canonical -> record mapping and the live-read vs point-in-time rule.
+        naming = outputs[NAMING_MAP_DOCS]
+        for model in schema["models"]:
+            self.assertIn(f"| `{model['name']}` | `{model['domain']}` | `{model['canonical_name']}` | `{model['record_name']}` |", naming)
+        self.assertIn("Live reads vs point-in-time copies", naming)
+        self.assertIn("does **not** auto-update", naming)
+        self.assertIn("Phase 2", naming)
+
+    def test_binding_project_is_handwritten_metadata_only(self) -> None:
+        text = BINDINGS_CSPROJ.read_text(encoding="utf-8")
+        for snippet in (
+            "<TargetFramework>net10.0</TargetFramework>",
+            "<Nullable>enable</Nullable>",
+            "<IsAotCompatible>true</IsAotCompatible>",
+            "<LangVersion>latest</LangVersion>",
+            "<AssemblyName>Oreo.Extensions.Bindings</AssemblyName>",
+            "<RootNamespace>Oreo.Extensions.Bindings</RootNamespace>",
+            "<TreatWarningsAsErrors>true</TreatWarningsAsErrors>",
+        ):
+            self.assertIn(snippet, text)
+        self.assertNotIn("ProjectReference", text)
+        self.assertNotIn("PackageReference", text)
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        project_dir = ROOT / gen.BINDINGS_RELDIR
+        for path in project_dir.rglob("*.cs"):
+            parts = path.relative_to(project_dir).parts
+            if parts[0] in ("bin", "obj"):
+                continue
+            rel = path.relative_to(ROOT).as_posix()
+            self.assertIn(rel, outputs, f"handwritten C# is not allowed in the generated binding project: {rel}")
+        generated_on_disk = {
+            path.relative_to(ROOT).as_posix() for path in (project_dir / "Generated").rglob("*") if path.is_file()
+        }
+        self.assertEqual(generated_on_disk, {rel for rel in outputs if rel.startswith(GENERATED + "/")})
+
+    def test_no_new_manual_read_or_operation_ids_in_frozen_surface(self) -> None:
+        # Frozen baseline: public root HEAD 5f2f55d (Round 86), before RFC 0002 Phase 1.
+        schema = json.loads((ROOT / "specs/abi/native-abi.v1.json").read_text(encoding="utf-8"))
+        lock = json.loads((ROOT / "specs/abi/native-abi.lock.json").read_text(encoding="utf-8"))
+        props = {c["name"]: int(c["expr"], 0) for c in schema["constants"]["OreoProperty"]["consts"]}
+        actions = {c["name"]: int(c["expr"], 0) for c in schema["constants"]["OreoAction"]["consts"]}
+        hooks = {
+            c["name"]: int(c["expr"], 0) for c in schema["constants"]["OreoAbi"]["consts"]
+            if c["name"].startswith("Hook") and not c["name"].startswith("HookCall")
+        }
+        self.assertEqual(len(props), 41, "OreoProperty manual ids changed; declare read fields in ReadModel instead")
+        self.assertEqual(len(actions), 19, "OreoAction manual ids changed; declare operations in OperationModel instead")
+        self.assertEqual(len(hooks), 23, "Hook ids changed; declare events in OperationModel instead")
+        self.assertEqual((props["PassengerSlotFirst"], props["PassengerSlotCount"]), (300, 128))
+        self.assertEqual(len([k for k in lock["ids"] if k.startswith("const:OreoProperty.")]), 41)
+        self.assertEqual(len([k for k in lock["ids"] if k.startswith("const:OreoAction.")]), 19)
+
+        typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
+        property_refs = re.findall(r"OreoProperty\.(\w+)", typed_api)
+        action_refs = re.findall(r"OreoAction\.(\w+)", typed_api)
+        self.assertEqual(len(property_refs), 56, "TypedApi.cs OreoProperty references changed; manual read bindings are frozen")
+        self.assertEqual(len(set(property_refs)), 41, "TypedApi.cs gained a hand-written OreoProperty id; use generated ReadModel bindings")
+        self.assertEqual(len(action_refs), 15, "TypedApi.cs OreoAction references changed; manual operation wrappers are frozen")
+        self.assertEqual(len(set(action_refs)), 15, "TypedApi.cs gained a hand-written OreoAction id; use generated OperationModel proxies")
+        self.assertEqual(len(re.findall(r"QueueAction\(", typed_api)), 16, "TypedApi.cs gained a hand-written QueueAction wrapper; declare it in OperationModel")
+        self.assertNotIn("ReadModel", typed_api, "TypedApi.cs must not hand-bind generated ReadModel ids")
+        self.assertNotIn("OperationModel", typed_api, "TypedApi.cs must not hand-bind generated OperationModel ids")
+
+        # Generated bindings never reference the frozen manual property/action enums.
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        for rel, content in outputs.items():
+            if rel.endswith(".cs"):
+                # Documentation comments may mention the frozen bootstrap ids by
+                # name as migration provenance; generated executable code must not.
+                code = "\n".join(line for line in content.splitlines() if not line.lstrip().startswith("//"))
+                code = re.sub(r'"(?:\\.|[^"\\])*"', '""', code)
+                self.assertNotIn("OreoProperty", code, rel)
+                self.assertNotIn("OreoAction", code, rel)
+                self.assertNotIn("OreoAbi.", code, rel)
+
+        # ext_native.rs is local-only (Oreo/ is not part of the public checkout); when present, guard its host_get arms.
+        if EXT_NATIVE.is_file():
+            text = EXT_NATIVE.read_text(encoding="utf-8")
+            start = text.index('unsafe extern "C" fn host_get(')
+            end = text.index('unsafe extern "C" fn host_set(', start)
+            body = text[start:end]
+            ids: set[int] = set()
+            symbolic: list[str] = []
+            for line in body.splitlines():
+                match = re.match(
+                    r"^((?:\d+|HOST_PROPERTY_\w+)(?:\s*(?:\||\.\.=)\s*(?:\d+|HOST_PROPERTY_\w+))*)\s*=>", line.strip()
+                )
+                if not match:
+                    continue
+                for part in re.split(r"\s*\|\s*", match.group(1)):
+                    if "..=" in part:
+                        low, high = part.split("..=")
+                        if low.strip().isdigit() and high.strip().isdigit():
+                            ids.update(range(int(low), int(high) + 1))
+                    elif part.strip().isdigit():
+                        ids.add(int(part.strip()))
+                    else:
+                        symbolic.append(part.strip())
+            self.assertEqual(len(ids), 160, "ext_native.rs host_get gained/lost manual read property ids; use ReadModel instead")
+            self.assertEqual(sorted(x for x in ids if x > 250), [251, 252, 253, 254] + list(range(300, 428)))
+            self.assertEqual(symbolic, [], "ext_native.rs host_get gained a symbolic manual property arm; use ReadModel instead")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

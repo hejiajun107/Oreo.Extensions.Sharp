@@ -88,6 +88,12 @@ expanded manually, the more expensive and unsafe the eventual migration.
   documentation tables.
 - A dedicated generated C# binding assembly whose file/module structure
   mirrors the Rust ReadModel domain modules.
+- **Canonical public naming:** mod-facing types/members keep the engine/SDK
+  domain names (`Techno`, `House`, `ObjectType`, `MapCell`, ...); generated
+  read-only properties and operation methods live on those domain types.
+  Blanket suffixes such as `*Snapshot` are not the primary public API;
+  point-in-time/batch DTOs are explicitly secondary (`*Record`/`*Data`) and
+  generated descriptors/fake hosts are internal/test-only.
 - Batch/snapshot access as the primary read path; individual convenience
   getters are optional generated sugar, not the only public surface.
 - Deterministic status/missing/empty semantics and ABI layout checks generated
@@ -122,14 +128,19 @@ expanded manually, the more expensive and unsafe the eventual migration.
 | Rust Operation/EventModel contract modules | platform + engine review | Canonical source of operation IDs, target/params/ranges, result/receipt/status, execution class, network class, hook/event/decision signatures and docs; one operation/event declared once |
 | Engine effect/command/hook implementation | engine developers (handwritten) | Executes the engine-side effect, queue/commit placement, authorization/replication/ordering, callsite/timing; never re-declares public ids/signatures/param packing |
 | ABI descriptors / wire interop / assertions | generator | Generated from ReadModel/OperationModel schema; never hand edited |
-| `Oreo.Extensions.Bindings` (C# binding library) | generator | Entirely generated (apart from project metadata/license); read snapshots/enums/ids/batch APIs AND typed operation/event proxies/request/result/receipt types |
-| `Oreo.Extensions.Sdk` typed facade | platform | Thin handwritten ergonomics/business sugar/diagnostics; generated operation/read proxies or forwarding, no hand-maintained field/verb/id mappings |
+| `Oreo.Extensions.Bindings` (C# binding library) | generator | Entirely generated (apart from project metadata/license); low-level DTO records/enums/ids/batch APIs, descriptors and typed operation/event proxies/request/result/receipt types; public domain-named surfaces are re-exposed/forwarded through canonical SDK domain types, not `*Snapshot` primary types |
+| `Oreo.Extensions.Sdk` typed facade | platform + generated partials | Public canonical domain types (`Techno`, `House`, `ObjectType`, `MapCell`, ...) with generated read-only properties and generated operation methods; handwritten code only ergonomics/business sugar/diagnostics; no hand-maintained field/verb/id mappings |
 | Extension pack | mod author | Consumes typed SDK/bindings; never private engine access |
 
-### Canonical model location (target)
+### Canonical model location (target: engine/provider-owned)
 
-A dedicated Rust contract crate (working name `oreo-ext-readmodel` or
-`Oreo/ext-host/read_model`), with modules aligned to domains:
+The canonical declarations live beside the handwritten engine adapter/provider
+(or are generated from an existing engine property/operation registry). The
+exact crate name is an implementation detail; an engine-owned annotated Rust
+crate/module such as `Oreo/ext-host/read_model` — or a contract crate that the
+engine/provider itself depends on and owns — is the source of truth. The
+public SDK repository contains generated schema/bindings, not a handwritten
+mirror. Modules align to domains:
 
 ```text
 read_model/
@@ -158,10 +169,23 @@ operation_model/
   hooks.rs          # hook/event/decision signatures, payload/result, supported categories
 ```
 
-The exact crate name is an implementation detail; the **single source,
-module-aligned, generated output** rules are not. The generator may read
-annotated Rust definitions and emit a machine-readable schema; that emitted
-schema is a checked build artifact, not a second hand-maintained source.
+The generator reads the engine-owned annotated definitions/registry and emits
+a machine-readable schema; that emitted schema is a checked build artifact,
+not a second hand-maintained source. The `extensions/readmodel/` files present
+in the Phase-1 scaffold are provisional: they may validate the generator
+pipeline but are not accepted as the canonical engine contract or as an
+additional manual model to keep in sync. Before Phase 2 the same declarations
+(and provider binding) move to the engine/provider-owned source, or are
+derived from the existing engine registry; the SDK copy is then generated or
+removed.
+
+“Engine/provider-owned” here means **owned/reviewed by the engine side of the
+extension boundary**, not embedded into engine core internals. The preferred
+layout is a standalone provider/adapter crate or dedicated adapter module
+depending on the engine. Engine core structs remain unannotated and unaware of
+the binding layer. If crate visibility prevents reuse, the minimal change is to
+expose an existing read-only accessor or add a thin adapter accessor beside the
+engine boundary — never tag every internal field.
 
 ## 5. Normative rules
 
@@ -315,6 +339,97 @@ RFC lands.
   batch operations are preferred where callers would otherwise loop over many
   per-object calls. Feature-specific operation names are forbidden unless the
   feature itself is a documented generic extension surface.
+- **R21 — Canonical public naming, no blanket suffix.** The primary public
+  type/member names MUST be the approved domain names matching engine/SDK
+  vocabulary, e.g. `Techno`, `House`, `ObjectType`, `MapCell`, `Weapon`,
+  `Projectile`, `Anim`, `SuperWeapon`, `ConfigSection` (existing public names
+  such as `AnimType`/`TypeReference` keep their approved mapping). Generated
+  read-only properties/methods are exposed on these domain types (generated
+  partials/source-generator members or generated forwarding on the SDK live
+  handle). `TechnoSnapshot`, `HouseSnapshot`, `ObjectTypeSnapshot`,
+  `AnimSnapshot`, etc. MUST NOT be the primary mod-facing type names invented
+  only because the data came from a snapshot read. Point-in-time/batch value
+  DTOs, when they must be public/advanced, use explicit secondary names such
+  as `TechnoRecord`/`TechnoData` (and `[EditorBrowsable(Never)]` if not
+  intended for normal mod code); `*SnapshotFields`, `Fake*SnapshotHost`,
+  `ModelDescriptors`, `ReadModelContract*` and similar generator/test
+  scaffolding MUST be `internal` or placed in test assemblies, never normal
+  public SDK surface. Generator naming is central configuration with a
+  collision check (no second `Oreo.Extensions.Bindings.Techno` competing with
+  `Oreo.Extensions.Techno`).
+- **R22 — Read-only C# access, not immutable engine.** Read-only describes the
+  C# extension's authority to observe/request, not whether engine state
+  changes. The engine mutates health, ammo, mission, transport, timers and
+  cached metadata continuously; generated properties on a live handle read
+  the current authoritative value at the callback/access point and MUST NOT
+  be documented as constant. C# writes MUST go through generated operations/
+  commands or Hook decision results; no generated public property may offer a
+  raw setter or pointer into mutable engine state. A value read into a
+  separate `ReadRecord`/`ReadState()` batch DTO is a point-in-time copy and is
+  explicitly documented as not auto-updating. Generated docs must explain
+  this live-read vs point-in-time distinction.
+- **R23 — One authored contract, engine/provider-owned; no handwritten SDK
+  copy.** The canonical ReadModel/OperationEventModel declarations MUST live
+  with the handwritten engine adapter/provider that fills/executes them
+  (engine-owned crate/module or an engine property/operation registry),
+  annotated so a build macro/xtask exports the schema. A separate handwritten
+  contract crate kept in the SDK repository as a second source of truth is
+  forbidden. The public SDK repository receives generated schema/bindings
+  (and the generator); it does not hand-author a parallel Rust model. If a
+  lightweight contract crate exists for compile-time checking, it MUST be the
+  same engine-owned package/dependency consumed by the provider, not a
+  manually maintained mirror. The Phase-1 `extensions/readmodel/src/*.rs`
+  prototype is a generator scaffold only and MUST be relocated/replaced by
+  the engine-owned annotated source before Phase 2/freeze; deleting or
+  bypassing it for the canonical provider is expected, not a regression.
+- **R24 — No annotation/invasive changes on engine internal types;
+  adapter-owned contract.** R23 does NOT mean sprinkling
+  `#[derive(OreoReadModel)]`/semantic tags over engine core structs
+  (`Techno`/`Simulation`/`EntityStore`/`ObjectType`/`ArtRegistry` etc.). The
+  canonical model and provider live in a **separate provider/adapter Rust crate
+  or dedicated adapter module** (`ext_host/read_model` or an extension-adapter
+  crate) that depends on the engine; the engine core MUST NOT depend on
+  generated bindings. Existing read paths (`ext_modules::Reader`, rules/ART
+  lookup) are reused. A field backed by already-exposed engine data requires
+  only an adapter model declaration/source mapping and NO change to engine core
+  types. Only when genuinely new data has no accessible path may the adapter
+  add one small handwritten accessor at the adapter/ext-host boundary (not
+  annotate or restructure core types). A public binding is never a reason to
+  modify engine core layout/behavior; annotations belong on adapter-owned
+  model structs/registry entries, not engine internals.
+
+### 5.1 Public API shape: domain names first
+
+The ordinary mod-author experience MUST look like this (names illustrative of
+the approved mapping; generated properties/methods are not handwritten):
+
+```csharp
+Techno tank = context.Techno(handle);
+int hp = tank.Health;                  // generated read-only on live domain type
+int capacity = tank.PassengerCapacity;
+bool can = tank.CanEnter(transport);   // generated ReadQuery proxy
+tank.Heal(50);                         // generated LocalDeferredAction proxy
+tank.AttachAnimation(anim, ...);       // generated operation proxy
+
+House house = context.House(...);
+long credits = house.Credits;
+house.AddMoney(100);                   // generated action proxy; engine provider owns effect
+```
+
+The generated `Oreo.Extensions.Bindings` assembly may contain low-level
+`TechnoRecord`/`HouseRecord`/`ObjectTypeInfo` DTOs and batch functions for
+advanced callers, but normal mod code MUST NOT be required to spell
+`TechnoSnapshot`/`HouseSnapshot`/`ObjectTypeSnapshot`. The public domain type
+is the one canonical type; snapshot/DTO suffixes are reserved for explicit
+point-in-time or transport APIs. Generator helper classes (fields tables,
+fake hosts, descriptors, contract stubs) are internal/test-only.
+
+Read-only here means C# can read live authoritative values without raw write
+authority; it does not mean the engine freezes those fields. `tank.Health`
+is a live read (current callback-time value); a `TechnoRecord`/`ReadState()`
+copy is frozen at the read time. Any write must use a generated operation/
+command or decision result, which follows the handwritten engine effect/
+queue/network/replay rules.
 
 ## 6. Coverage target: complete semantic read model
 
@@ -408,20 +523,36 @@ existing-mechanism operation for real should follow the same path.
   status/enum/methods, all public typed verbs in TypedApi, Host actions/verbs,
   generator-exported hook/decision callbacks, D21 GrantCredits, UI commands;
   list generated vs handwritten parts and owners in the migration matrix.
+- Treat the early `extensions/readmodel/src/*.rs` scaffold (if present) as a
+  generator prototype, not the canonical engine contract: do not add new
+  manual fields/operations there as a second source. Its declarations/checks
+  MAY be reused as input to moving the canonical source into the
+  engine/provider-owned crate/registry in Phase 1 (R23).
 
 ### Phase 1 — ReadModel + OperationModel + generator + binding library skeleton
 
 - Create the Rust ReadModel contract modules and Operation/EventModel modules;
   establish the generator (or coordinated suite) over both and checked schema
-  dumps with CI `--check`.
+  dumps with CI `--check`. These canonical declarations MUST be
+  engine/provider-owned (R23), ideally generated from existing engine
+  property/operation registries where they already exist; relocate/replace
+  the provisional `extensions/readmodel` scaffold rather than keeping a
+  handwritten SDK copy.
 - Create `Oreo.Extensions.Bindings` generated C# project (or approved successor
   name) with domain-split generated files; wire generated layout/descriptor
   assertions. Raw wire interop may remain in generated `Sdk.Raw` beneath it.
+  Establish the canonical public naming map per R21; generated mod-facing
+  members target the approved domain types (`Techno`, `House`, `ObjectType`,
+  `MapCell`, ...), not `*Snapshot` primary types; keep generator helper/
+  descriptor/fake-host classes internal or test-only.
 - Establish two generator fixture tests: (1) add one fixture-only read field
   to a test model/provider; (2) add one fixture-only operation to an
   OperationModel test with an existing effect path; regenerate and verify C#
   binding/method + ids/request/result/receipt + descriptor + doc table +
   contract stub all change with no manual secondary edits.
+- Prove the canonical source is the same engine-owned declaration/provider
+  that fills/executes values (no separate hand-maintained contract in the SDK
+  repo); public SDK artifacts/schema are generated from it.
 
 ### Phase 2 — Migrate all current manual read bindings and public verbs/events
 
@@ -451,6 +582,12 @@ existing-mechanism operation for real should follow the same path.
   manual duplicate public signatures/ids/packing remain in `TypedApi.cs`,
   Raw generated files, fake-host tables or docs; queued-only/receipt status
   matches existing behavior exactly.
+- Acceptance 2C (naming): the ordinary public surface uses approved domain
+  names (`Techno`, `House`, `ObjectType`, `MapCell`, ...) with generated
+  read-only properties/methods; no `*Snapshot` primary type is required in
+  normal mod code; only explicit batch/point-in-time DTOs use `*Record`/
+  `*Data`; all generated `*Fields`/`Fake*Host`/descriptor/contract helpers
+  are `internal` or in test assemblies.
 
 ### Phase 3 — Complete semantic coverage + split host modules
 
@@ -492,6 +629,20 @@ existing-mechanism operation for real should follow the same path.
   C# binding library + descriptors/assertions/docs/tests; generator `--check`
   in CI; no hand-edited generated files; fixture field and fixture operation
   both regenerate mechanically.
+- **G9 (Single authored engine-owned source):** the canonical
+  ReadModel/OperationEventModel is engine/provider-owned and annotated/derived
+  from the engine registry (R23); the handwritten provider fills/executes that
+  same declaration; no hand-maintained `extensions/readmodel` mirror remains
+  as a second source in the public SDK repo; generated schema/bindings in SDK
+  trace back to that one source.
+- **G10 (Minimal engine intrusion):** the provider/adapter is separate from
+  engine core types (engine core has no dependency on generated bindings and
+  no per-field binding annotations/layout changes on `Techno`/`Simulation`/
+  `EntityStore`/`ObjectType`/`ArtRegistry`); fields already reachable through
+  `Reader`/rules/ART require only adapter model declarations and no new core
+  code; genuinely new fields require at most a small adapter/ext-host
+  accessor. Architecture tests/review confirm the engine core diff is empty or
+  limited to documented thin visibility/accessor changes, not per-field edits.
 - **G3 (Migration parity):** all pre-existing read-only properties/keys/roster
   migrated with 0 behavior/status regressions; hand-written field maps removed;
   adding one simple fixture field requires only model/provider + regenerate.
@@ -515,8 +666,16 @@ existing-mechanism operation for real should follow the same path.
   (if needed) handwritten handler/effect + regenerate; C# typed method/request
   /receipt/ids/tests/docs appear automatically. New established operations
   follow this path, not hand-written SDK verbs.
+- **G8 (Canonical naming + read-only semantics):** approved R21 naming map is
+  enforced by generated API review/tests; normal mod code uses canonical
+  domain names with generated read-only live properties and generated
+  operation methods, not blanket `*Snapshot` names; generator helper/fake-host
+  types are internal/test-only or clearly hidden advanced surface; generated
+  docs distinguish live current reads from point-in-time `ReadState()`/
+  `*Record` copies and state that engine mutates fields continuously, while
+  C# writes only through generated operations/commands/decisions.
 
-Until G2–G7 are met, the preview.2 read-only additions and hand-written verbs
+Until G2–G10 are met, the preview.2 read-only additions and hand-written verbs
 remain experimental bootstrap APIs; documentation must say so and MUST NOT
 present them as the complete general read/operation model or expand them
 field by field/verb by verb.
@@ -539,7 +698,16 @@ field by field/verb by verb.
   exposed through generated proxies.
 - Package topology may evolve (generated binding assembly as part of the SDK
   package or a dedicated package); that packaging decision remains with SDK
-  release review. The binding source and generated boundary are mandatory now.
+  release review. The binding source, generated boundary and canonical R21
+  public naming are mandatory now; the current `*Snapshot` names in the
+  Phase-1 draft are provisional and MUST be renamed/mapped before any preview
+  or consumer freezes them.
+- The current Phase-1 `extensions/readmodel` Rust declarations are also
+  provisional scaffold (R23): the final canonical declarations must be
+  engine/provider-owned or generated from existing engine registries; the
+  SDK repository must not require hand-maintaining a second Rust model in
+  parallel with engine providers. Public SDK builds/CI may validate generated
+  artifacts/schema, while engine CI owns the source and regenerates them.
 
 ## 10. One-line rule
 

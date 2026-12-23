@@ -1,0 +1,1223 @@
+{
+  "schema": "oreo.operation-model.v1",
+  "version": "1.0.0",
+  "major": 1,
+  "schema_hash": "c93cc67a6622591f7cfefffcf711b30180969ed4a385f0e3be1dff0622f1bc6a",
+  "ids": {
+    "HOOK_FRAME_END": 1,
+    "HOOK_ID_MAX": 23,
+    "HOOK_ID_MIN": 1,
+    "HOOK_OBJECT_CREATED": 4,
+    "HOOK_TAKE_DAMAGE": 17,
+    "HOOK_TECHNO_RECEIVE_DAMAGE": 16,
+    "HOOK_TECHNO_UPDATE": 6,
+    "LOCAL_ACTION_ID_MAX": 1035,
+    "LOCAL_ACTION_ID_MIN": 1000,
+    "OP_ADD_MONEY": 1015,
+    "OP_ALLOW_TYPE": 1016,
+    "OP_ATTACH_ANIMATION": 1003,
+    "OP_CAN_ENTER": 2001,
+    "OP_CONVERT_TO": 1035,
+    "OP_CREATE_OBJECT": 1008,
+    "OP_DAMAGE": 1006,
+    "OP_DETONATE_WARHEAD": 1026,
+    "OP_FIRE_WEAPON": 1000,
+    "OP_GRANT_CREDITS": 1,
+    "OP_HEAL": 1007,
+    "OP_KILL": 1005,
+    "OP_LAUNCH_SUPER_WEAPON": 1001,
+    "OP_MODIFY": 1022,
+    "OP_PLAY_ANIMATION": 1002,
+    "OP_REMOVE": 1004,
+    "OP_SET_VAR": 1024,
+    "OP_TELEPORT": 1010,
+    "READ_QUERY_ID_MAX": 2999,
+    "READ_QUERY_ID_MIN": 2001,
+    "REPLICATED_COMMAND_ID_MAX": 99,
+    "REPLICATED_COMMAND_ID_MIN": 1
+  },
+  "types": [
+    {
+      "name": "CellRef",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "doc": "Stable reference to one map cell in the operation wire vocabulary. Zero is not a valid cell."
+    },
+    {
+      "name": "WarheadRef",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "doc": "Opaque warhead reference supplied by an engine hook callsite. Zero means no warhead reference."
+    },
+    {
+      "name": "ExecutionClass",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Execution and network class of a public operation (RFC 0002 R14)."
+    },
+    {
+      "name": "ReceiptSemantics",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "What a generated call returns and when execution becomes authoritative (RFC 0002 R17)."
+    },
+    {
+      "name": "AuthorityKind",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Authority/ownership boundary that decides whether an operation may run (RFC 0002 R14)."
+    },
+    {
+      "name": "TargetKind",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Semantic target kind of an operation; determines the implicit typed target argument."
+    },
+    {
+      "name": "ReceiptKind",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Kind of a receipt produced by an operation (RFC 0002 R17)."
+    },
+    {
+      "name": "OperationStatus",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Typed outcome status carried by operation receipts and query results."
+    },
+    {
+      "name": "HookKind",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Kind of an EventModel hook signature."
+    },
+    {
+      "name": "HookCategory",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Subject category supported by an EventModel hook."
+    }
+  ],
+  "enums": [
+    {
+      "name": "ExecutionClass",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Execution and network class of a public operation (RFC 0002 R14).",
+      "values": [
+        {
+          "name": "ReadQuery",
+          "value": 0,
+          "doc": "Synchronous, side-effect free computed query evaluated by a host/provider."
+        },
+        {
+          "name": "LocalDeferredAction",
+          "value": 1,
+          "doc": "Locally queued deferred action applied at the next safe-point drain; never synchronized across peers by this declaration."
+        },
+        {
+          "name": "ReplicatedPlayerCommand",
+          "value": 2,
+          "doc": "Authoritative player command submitted through the engine-owned command/transport path."
+        },
+        {
+          "name": "ReplicatedDeterministicAction",
+          "value": 3,
+          "doc": "Action submitted through an approved deterministic engine mechanism; no such mechanism is generated here."
+        },
+        {
+          "name": "PresentationOnly",
+          "value": 4,
+          "doc": "Local presentation/UI-only operation with no authoritative mutation."
+        }
+      ]
+    },
+    {
+      "name": "ReceiptSemantics",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "What a generated call returns and when execution becomes authoritative (RFC 0002 R17).",
+      "values": [
+        {
+          "name": "QueuedOnly",
+          "value": 0,
+          "doc": "The call returns a queued-only receipt (Accepted means enqueued for the safe-point drain, not executed)."
+        },
+        {
+          "name": "AcceptedTentative",
+          "value": 1,
+          "doc": "The call returns a tentative Accepted receipt; execution or refusal is reported later by the authoritative command path."
+        },
+        {
+          "name": "Synchronous",
+          "value": 2,
+          "doc": "The call returns a synchronous result; there is no receipt or deferred execution."
+        }
+      ]
+    },
+    {
+      "name": "AuthorityKind",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Authority/ownership boundary that decides whether an operation may run (RFC 0002 R14).",
+      "values": [
+        {
+          "name": "LocalWorld",
+          "value": 0,
+          "doc": "The local authoritative world/simulation owns the effect; callers only enqueue."
+        },
+        {
+          "name": "LocalIssuer",
+          "value": 1,
+          "doc": "The local issuing player's house owns the request; the engine command pipeline authorizes and replicates it."
+        },
+        {
+          "name": "EngineCommandPipeline",
+          "value": 2,
+          "doc": "An engine-owned replicated command pipeline owns admission, ordering and execution."
+        },
+        {
+          "name": "HostReadOnly",
+          "value": 3,
+          "doc": "Read-only host/provider evaluation with no state mutation."
+        }
+      ]
+    },
+    {
+      "name": "TargetKind",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Semantic target kind of an operation; determines the implicit typed target argument.",
+      "values": [
+        {
+          "name": "None",
+          "value": 0,
+          "doc": "No implicit target argument; all inputs are explicit parameters."
+        },
+        {
+          "name": "World",
+          "value": 1,
+          "doc": "World-scoped operation with no single object/house target."
+        },
+        {
+          "name": "Techno",
+          "value": 2,
+          "doc": "Target is a Techno `ObjectId`."
+        },
+        {
+          "name": "House",
+          "value": 3,
+          "doc": "Target is a `HouseId`."
+        },
+        {
+          "name": "Cell",
+          "value": 4,
+          "doc": "Target is a `CellRef`."
+        }
+      ]
+    },
+    {
+      "name": "ReceiptKind",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Kind of a receipt produced by an operation (RFC 0002 R17).",
+      "values": [
+        {
+          "name": "Accepted",
+          "value": 0,
+          "doc": "The request was accepted/queued but is not yet executed; never proof of execution."
+        },
+        {
+          "name": "Executed",
+          "value": 1,
+          "doc": "The authoritative path committed the effect."
+        },
+        {
+          "name": "Refused",
+          "value": 2,
+          "doc": "The request was refused; `OperationStatus` and detail carry the typed failure."
+        }
+      ]
+    },
+    {
+      "name": "OperationStatus",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Typed outcome status carried by operation receipts and query results.",
+      "values": [
+        {
+          "name": "Ok",
+          "value": 0,
+          "doc": "The operation or query succeeded."
+        },
+        {
+          "name": "InvalidArgument",
+          "value": 1,
+          "doc": "The caller supplied an invalid argument, handle or range value."
+        },
+        {
+          "name": "Unavailable",
+          "value": 2,
+          "doc": "The host/provider is unavailable in the current runtime."
+        },
+        {
+          "name": "Refused",
+          "value": 3,
+          "doc": "The host or authoritative path refused the request."
+        },
+        {
+          "name": "Limit",
+          "value": 4,
+          "doc": "A capacity, rate or bounded-queue limit was reached."
+        },
+        {
+          "name": "VersionMismatch",
+          "value": 5,
+          "doc": "The command/API schema version is not accepted by the host."
+        },
+        {
+          "name": "Unsupported",
+          "value": 6,
+          "doc": "The operation or query is not supported by this host or target."
+        }
+      ]
+    },
+    {
+      "name": "HookKind",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Kind of an EventModel hook signature.",
+      "values": [
+        {
+          "name": "Event",
+          "value": 0,
+          "doc": "Observational event callback; no decision result is returned to the engine."
+        },
+        {
+          "name": "Decision",
+          "value": 1,
+          "doc": "Decision hook that may edit the payload/result before the engine continues."
+        }
+      ]
+    },
+    {
+      "name": "HookCategory",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Subject category supported by an EventModel hook.",
+      "values": [
+        {
+          "name": "Global",
+          "value": 0,
+          "doc": "Global/engine callback with no single subject category."
+        },
+        {
+          "name": "Techno",
+          "value": 1,
+          "doc": "Techno (infantry, unit, building, aircraft) subject hook."
+        },
+        {
+          "name": "Anim",
+          "value": 2,
+          "doc": "Anim subject hook."
+        },
+        {
+          "name": "Bullet",
+          "value": 3,
+          "doc": "Projectile/bullet subject hook."
+        },
+        {
+          "name": "House",
+          "value": 4,
+          "doc": "House subject hook."
+        },
+        {
+          "name": "SuperWeapon",
+          "value": 5,
+          "doc": "Superweapon subject hook."
+        }
+      ]
+    }
+  ],
+  "operations": [
+    {
+      "id": 1000,
+      "name": "FireWeapon",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.FireWeapon",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues FireWeapon for the target Techno's current attack target (existing OreoAction.FireWeapon = 1000). Weapon slot 0 is primary and 1 is secondary; defaults to 0. Queued-only; no synchronous result.",
+      "params": [
+        {
+          "name": "weapon_slot",
+          "field": "WeaponSlot",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=1",
+          "required": false,
+          "default": "0",
+          "doc": "Weapon slot to fire: 0 primary or 1 secondary; defaults to 0."
+        }
+      ],
+      "request_type": "FireWeaponOpRequest",
+      "receipt_type": "FireWeaponOpReceipt",
+      "result_type": "FireWeaponOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueFireWeapon",
+      "proxy": "LocalActionProxy.FireWeapon",
+      "module": "actions"
+    },
+    {
+      "id": 1001,
+      "name": "LaunchSuperWeapon",
+      "class": "LocalDeferredAction",
+      "target": "House",
+      "target_type": "HouseId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.LaunchSuperWeapon",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues LaunchSuperWeapon for the target house and one of its superweapon order indices (existing OreoAction.LaunchSuperWeapon = 1001). Queued-only; charge/targeting validation remains handwritten at the drain.",
+      "params": [
+        {
+          "name": "order_index",
+          "field": "OrderIndex",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2147483647",
+          "required": true,
+          "default": null,
+          "doc": "Zero-based superweapon order index owned by the target house."
+        }
+      ],
+      "request_type": "LaunchSuperWeaponOpRequest",
+      "receipt_type": "LaunchSuperWeaponOpReceipt",
+      "result_type": "LaunchSuperWeaponOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueLaunchSuperWeapon",
+      "proxy": "LocalActionProxy.LaunchSuperWeapon",
+      "module": "actions"
+    },
+    {
+      "id": 1002,
+      "name": "PlayAnimation",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.PlayAnimation",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues a new animation at the target Techno's current cell (existing OreoAction.SpawnAnim = 1002). Queued-only; the spawn happens at the safe-point drain.",
+      "params": [
+        {
+          "name": "animation",
+          "field": "Animation",
+          "type": "AnimTypeId",
+          "csharp_type": "AnimTypeId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Anim type handle to spawn at the target's current cell."
+        }
+      ],
+      "request_type": "PlayAnimationOpRequest",
+      "receipt_type": "PlayAnimationOpReceipt",
+      "result_type": "PlayAnimationOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueuePlayAnimation",
+      "proxy": "LocalActionProxy.PlayAnimation",
+      "module": "actions"
+    },
+    {
+      "id": 1003,
+      "name": "AttachAnimation",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.AttachAnimation",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues an animation attached to the target Techno (existing OreoAction.AttachAnim = 1003). Queued-only; attachment happens at the safe-point drain.",
+      "params": [
+        {
+          "name": "animation",
+          "field": "Animation",
+          "type": "AnimTypeId",
+          "csharp_type": "AnimTypeId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Anim type handle to attach to the target."
+        }
+      ],
+      "request_type": "AttachAnimationOpRequest",
+      "receipt_type": "AttachAnimationOpReceipt",
+      "result_type": "AttachAnimationOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueAttachAnimation",
+      "proxy": "LocalActionProxy.AttachAnimation",
+      "module": "actions"
+    },
+    {
+      "id": 1004,
+      "name": "Remove",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.Remove",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues Remove for the target Techno (existing OreoAction.Remove = 1004); UnInit runs at the safe-point drain. Queued-only; removing an object already inside UnInit is refused at enqueue by the handwritten host.",
+      "params": [],
+      "request_type": "RemoveOpRequest",
+      "receipt_type": "RemoveOpReceipt",
+      "result_type": "RemoveOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueRemove",
+      "proxy": "LocalActionProxy.Remove",
+      "module": "actions"
+    },
+    {
+      "id": 1005,
+      "name": "Kill",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.Kill",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues Kill for the target Techno (existing OreoAction.Kill = 1005; C4Warhead direct damage). Queued-only; death settlement happens at the safe-point drain.",
+      "params": [],
+      "request_type": "KillOpRequest",
+      "receipt_type": "KillOpReceipt",
+      "result_type": "KillOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueKill",
+      "proxy": "LocalActionProxy.Kill",
+      "module": "actions"
+    },
+    {
+      "id": 1006,
+      "name": "Damage",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.Damage",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues Damage against the target Techno (existing OreoAction.Damage = 1006). Real warhead/armor settlement happens at the safe-point drain; the call returns only a queued-only receipt and never a synchronous result.",
+      "params": [
+        {
+          "name": "amount",
+          "field": "Amount",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2147483647",
+          "required": true,
+          "default": null,
+          "doc": "Non-negative damage amount; real warhead/armor settlement happens at the drain."
+        }
+      ],
+      "request_type": "DamageOpRequest",
+      "receipt_type": "DamageOpReceipt",
+      "result_type": "DamageOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueDamage",
+      "proxy": "LocalActionProxy.Damage",
+      "module": "actions"
+    },
+    {
+      "id": 1007,
+      "name": "Heal",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.Heal",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues Heal for the target Techno (existing OreoAction.Heal = 1007). Amount must be positive; healing settles at the safe-point drain. Queued-only; no synchronous result.",
+      "params": [
+        {
+          "name": "amount",
+          "field": "Amount",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "1..=2147483647",
+          "required": true,
+          "default": null,
+          "doc": "Positive healing amount; the existing host rejects non-positive values at enqueue."
+        }
+      ],
+      "request_type": "HealOpRequest",
+      "receipt_type": "HealOpReceipt",
+      "result_type": "HealOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueHeal",
+      "proxy": "LocalActionProxy.Heal",
+      "module": "actions"
+    },
+    {
+      "id": 1008,
+      "name": "CreateObject",
+      "class": "LocalDeferredAction",
+      "target": "Cell",
+      "target_type": "CellRef",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.CreateObject",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues CreateObject of one resolved object type at the target map cell (existing OreoAction.CreateObject = 1008). Queued-only; placement/terrain validation and creation happen at the safe-point drain.",
+      "params": [
+        {
+          "name": "object_type",
+          "field": "ObjectType",
+          "type": "TypeId",
+          "csharp_type": "TypeId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Object type handle to instantiate."
+        }
+      ],
+      "request_type": "CreateObjectOpRequest",
+      "receipt_type": "CreateObjectOpReceipt",
+      "result_type": "CreateObjectOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueCreateObject",
+      "proxy": "LocalActionProxy.CreateObject",
+      "module": "actions"
+    },
+    {
+      "id": 1010,
+      "name": "Teleport",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.Teleport",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues Teleport of the target Techno to a destination map cell (existing OreoAction.Teleport = 1010). Queued-only; destination/chrono-warp validation happens at the drain.",
+      "params": [
+        {
+          "name": "destination",
+          "field": "Destination",
+          "type": "CellRef",
+          "csharp_type": "CellRef",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Destination map cell reference; zero is not a valid cell."
+        }
+      ],
+      "request_type": "TeleportOpRequest",
+      "receipt_type": "TeleportOpReceipt",
+      "result_type": "TeleportOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueTeleport",
+      "proxy": "LocalActionProxy.Teleport",
+      "module": "actions"
+    },
+    {
+      "id": 1015,
+      "name": "AddMoney",
+      "class": "LocalDeferredAction",
+      "target": "House",
+      "target_type": "HouseId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.AddMoney",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues AddMoney for the target house (existing OreoAction.AddMoney = 1015). Signed credit delta; queued-only and never visible as a same-callback overlay. Observe authoritative credits through HouseSnapshot.Credits in a later callback.",
+      "params": [
+        {
+          "name": "amount",
+          "field": "Amount",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "any",
+          "required": true,
+          "default": null,
+          "doc": "Signed credit delta applied to the target house at the safe-point drain."
+        }
+      ],
+      "request_type": "AddMoneyOpRequest",
+      "receipt_type": "AddMoneyOpReceipt",
+      "result_type": "AddMoneyOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueAddMoney",
+      "proxy": "LocalActionProxy.AddMoney",
+      "module": "actions"
+    },
+    {
+      "id": 1016,
+      "name": "AllowType",
+      "class": "LocalDeferredAction",
+      "target": "House",
+      "target_type": "HouseId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.AllowType",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues AllowType for the target house (existing OreoAction.AllowType = 1016). Queued-only; no synchronous result or readback.",
+      "params": [
+        {
+          "name": "object_type",
+          "field": "ObjectType",
+          "type": "TypeId",
+          "csharp_type": "TypeId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Object type handle to allow for the target house."
+        }
+      ],
+      "request_type": "AllowTypeOpRequest",
+      "receipt_type": "AllowTypeOpReceipt",
+      "result_type": "AllowTypeOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueAllowType",
+      "proxy": "LocalActionProxy.AllowType",
+      "module": "actions"
+    },
+    {
+      "id": 1022,
+      "name": "Modify",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.Modify",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues a timed stat modifier for the target Techno (existing OreoAction.Modify = 1022; formerly the Modify action/TryModify path). Queued-only: the real modifier handle is bound at the safe-point drain and is not returned to callers; manage modifiers through frames and group. No synchronous result or readback.",
+      "params": [
+        {
+          "name": "stat",
+          "field": "Stat",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2147483647",
+          "required": true,
+          "default": null,
+          "doc": "Modifier stat identifier (ModifierStat value)."
+        },
+        {
+          "name": "op",
+          "field": "Op",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2",
+          "required": true,
+          "default": null,
+          "doc": "Modifier operation: 0 = Add, 1 = Multiply, 2 = Override."
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "type": "i64",
+          "csharp_type": "long",
+          "range": "any",
+          "required": true,
+          "default": null,
+          "doc": "Modifier operand value; interpretation depends on the stat and operation."
+        },
+        {
+          "name": "frames",
+          "field": "Frames",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "-1..=2147483647",
+          "required": false,
+          "default": "-1",
+          "doc": "Duration in frames; -1 means unlimited. Defaults to -1."
+        },
+        {
+          "name": "group",
+          "field": "Group",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2147483647",
+          "required": false,
+          "default": "0",
+          "doc": "Modifier exclusion group; 0 means ungrouped. Defaults to 0."
+        }
+      ],
+      "request_type": "ModifyOpRequest",
+      "receipt_type": "ModifyOpReceipt",
+      "result_type": "ModifyOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueModify",
+      "proxy": "LocalActionProxy.Modify",
+      "module": "actions"
+    },
+    {
+      "id": 1024,
+      "name": "SetVar",
+      "class": "LocalDeferredAction",
+      "target": "World",
+      "target_type": null,
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.SetVar",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result.",
+      "params": [
+        {
+          "name": "variable_id",
+          "field": "VariableId",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2147483647",
+          "required": true,
+          "default": null,
+          "doc": "Variable identifier to assign."
+        },
+        {
+          "name": "value",
+          "field": "Value",
+          "type": "i64",
+          "csharp_type": "long",
+          "range": "any",
+          "required": true,
+          "default": null,
+          "doc": "Value to assign to the variable."
+        }
+      ],
+      "request_type": "SetVarOpRequest",
+      "receipt_type": "SetVarOpReceipt",
+      "result_type": "SetVarOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueSetVar",
+      "proxy": "LocalActionProxy.SetVar",
+      "module": "actions"
+    },
+    {
+      "id": 1026,
+      "name": "DetonateWarhead",
+      "class": "LocalDeferredAction",
+      "target": "Cell",
+      "target_type": "CellRef",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.DetonateWarhead",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues DetonateWarhead at the target map cell (existing OreoAction.DetonateWarhead = 1026). Queued-only; damage settlement happens at the safe-point drain.",
+      "params": [
+        {
+          "name": "damage",
+          "field": "Damage",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "0..=2147483647",
+          "required": true,
+          "default": null,
+          "doc": "Non-negative damage amount for the detonation."
+        }
+      ],
+      "request_type": "DetonateWarheadOpRequest",
+      "receipt_type": "DetonateWarheadOpReceipt",
+      "result_type": "DetonateWarheadOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueDetonateWarhead",
+      "proxy": "LocalActionProxy.DetonateWarhead",
+      "module": "actions"
+    },
+    {
+      "id": 1035,
+      "name": "ConvertTo",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.ConvertTo",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain.",
+      "params": [
+        {
+          "name": "object_type",
+          "field": "ObjectType",
+          "type": "TypeId",
+          "csharp_type": "TypeId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Object type handle to convert the target into."
+        }
+      ],
+      "request_type": "ConvertToOpRequest",
+      "receipt_type": "ConvertToOpReceipt",
+      "result_type": "ConvertToOpResult",
+      "host_interface": "ILocalActionHost",
+      "host_method": "EnqueueConvertTo",
+      "proxy": "LocalActionProxy.ConvertTo",
+      "module": "actions"
+    },
+    {
+      "id": 1,
+      "name": "GrantCredits",
+      "class": "ReplicatedPlayerCommand",
+      "target": "House",
+      "target_type": "HouseId",
+      "schema_version": 1,
+      "receipt": "AcceptedTentative",
+      "authority": "LocalIssuer",
+      "capability": "ui-commands.GrantCredits",
+      "synchronous": false,
+      "returns": null,
+      "doc": "D21 GrantCredits seed: requests one engine-owned grant of authoritative credits to the local issuing house. Amount must be in 1..=500. An Accepted receipt is tentative: the intent is queued for the post-dispatch OutList drain and is NOT yet executed. Executed/Refused are reported later by the authoritative command path; observe actual credits through HouseSnapshot.Credits in a later callback, never by an optimistic local write. The handwritten engine keeps authorization, issuer, dedupe/cap, replication, checksum and replay rules.",
+      "params": [
+        {
+          "name": "amount",
+          "field": "Amount",
+          "type": "i32",
+          "csharp_type": "int",
+          "range": "1..=500",
+          "required": true,
+          "default": null,
+          "doc": "Amount of authoritative credits to grant; inclusive range 1..=500 (the D21 v1 cap)."
+        }
+      ],
+      "request_type": "GrantCreditsOpRequest",
+      "receipt_type": "GrantCreditsOpReceipt",
+      "result_type": "GrantCreditsOpResult",
+      "host_interface": "IReplicatedCommandHost",
+      "host_method": "SubmitGrantCredits",
+      "proxy": "ReplicatedCommandProxy.SubmitGrantCredits",
+      "module": "commands"
+    },
+    {
+      "id": 2001,
+      "name": "CanEnter",
+      "class": "ReadQuery",
+      "target": "None",
+      "target_type": null,
+      "schema_version": 1,
+      "receipt": "Synchronous",
+      "authority": "HostReadOnly",
+      "capability": "query.CanEnter",
+      "synchronous": true,
+      "returns": {
+        "type": "bool",
+        "csharp_type": "bool",
+        "doc": "True when the passenger may enter the transport under the current rules and transport state; false with a non-Ok status when the relation cannot be evaluated."
+      },
+      "doc": "Evaluates the transport/passenger CanEnter relation for one pair of stable handles. Side-effect free; per-pair acceptance reasons are a later OperationModel/ReadModel extension.",
+      "params": [
+        {
+          "name": "passenger",
+          "field": "Passenger",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Stable handle of the passenger object."
+        },
+        {
+          "name": "transport",
+          "field": "Transport",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Stable handle of the transport or garrison building."
+        }
+      ],
+      "request_type": "CanEnterOpRequest",
+      "receipt_type": "",
+      "result_type": "CanEnterOpResult",
+      "host_interface": "IReadQueryHost",
+      "host_method": "ExecuteCanEnter",
+      "proxy": "ReadQueryProxy.CanEnter",
+      "module": "queries"
+    }
+  ],
+  "hooks": [
+    {
+      "id": 16,
+      "name": "TechnoReceiveDamage",
+      "kind": "Decision",
+      "category": "Techno",
+      "doc": "Payload for the TechnoReceiveDamage decision hook (existing Hook 16). Fields mirror the bootstrap callsite payload; the handwritten engine decides when and how often the decision chain runs.",
+      "payload_type": "TechnoReceiveDamageHookPayload",
+      "result_type": "TechnoReceiveDamageHookResult",
+      "callback_type": "TechnoReceiveDamageHookCallback",
+      "payload": [
+        {
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the Techno receiving damage."
+        },
+        {
+          "name": "attacker",
+          "field": "Attacker",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the attacking object; zero when the damage has no attacker."
+        },
+        {
+          "name": "warhead",
+          "field": "Warhead",
+          "type": "WarheadRef",
+          "csharp_type": "WarheadRef",
+          "doc": "Opaque warhead reference supplied by the callsite; zero when none."
+        },
+        {
+          "name": "damage",
+          "field": "Damage",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Incoming damage amount before decision edits."
+        },
+        {
+          "name": "distance",
+          "field": "Distance",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Distance between attacker and subject in engine distance units."
+        },
+        {
+          "name": "ignore_defenses",
+          "field": "IgnoreDefenses",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the damage ignores defensive modifiers."
+        },
+        {
+          "name": "prevent_passenger_escape",
+          "field": "PreventPassengerEscape",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when passengers are prevented from escaping a destroyed transport."
+        },
+        {
+          "name": "attacking_house",
+          "field": "AttackingHouse",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of the attacking house; zero when none."
+        }
+      ],
+      "result": [
+        {
+          "name": "damage",
+          "field": "Damage",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Damage value after decision hooks; starts at the incoming damage."
+        },
+        {
+          "name": "handled",
+          "field": "Handled",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when a hook handled the damage decision."
+        },
+        {
+          "name": "has_result",
+          "field": "HasResult",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the decision chain produced an explicit result."
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "name": "TakeDamage",
+      "kind": "Decision",
+      "category": "Techno",
+      "doc": "Payload for the TakeDamage decision hook (existing Hook 17). Fields mirror the bootstrap callsite payload; the handwritten engine owns decision-chain timing and application.",
+      "payload_type": "TakeDamageHookPayload",
+      "result_type": "TakeDamageHookResult",
+      "callback_type": "TakeDamageHookCallback",
+      "payload": [
+        {
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the Techno taking damage."
+        },
+        {
+          "name": "attacker",
+          "field": "Attacker",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the attacking object; zero when the damage has no attacker."
+        },
+        {
+          "name": "warhead",
+          "field": "Warhead",
+          "type": "WarheadRef",
+          "csharp_type": "WarheadRef",
+          "doc": "Opaque warhead reference supplied by the callsite; zero when none."
+        },
+        {
+          "name": "damage",
+          "field": "Damage",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Incoming damage amount before decision edits."
+        }
+      ],
+      "result": [
+        {
+          "name": "damage",
+          "field": "Damage",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Damage value after decision hooks; starts at the incoming damage."
+        },
+        {
+          "name": "handled",
+          "field": "Handled",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when a hook handled the damage decision."
+        },
+        {
+          "name": "has_result",
+          "field": "HasResult",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the decision chain produced an explicit result."
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "name": "TechnoUpdate",
+      "kind": "Event",
+      "category": "Techno",
+      "doc": "Payload for the TechnoUpdate event hook (existing Hook 6). The handwritten engine dispatches it per Techno update and keeps callsite timing; type-bound filtering stays in the handwritten dispatch.",
+      "payload_type": "TechnoUpdateHookPayload",
+      "result_type": "",
+      "callback_type": "TechnoUpdateHookCallback",
+      "payload": [
+        {
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the Techno being updated."
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": 4,
+      "name": "ObjectCreated",
+      "kind": "Event",
+      "category": "Global",
+      "doc": "Payload for the ObjectCreated event hook (existing Hook 4). The handwritten engine dispatches it when an object is created and keeps callsite timing.",
+      "payload_type": "ObjectCreatedHookPayload",
+      "result_type": "",
+      "callback_type": "ObjectCreatedHookCallback",
+      "payload": [
+        {
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the newly created object."
+        },
+        {
+          "name": "category",
+          "field": "Category",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Object category code of the created object."
+        },
+        {
+          "name": "owner",
+          "field": "Owner",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of the owning house; zero when unowned."
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": 1,
+      "name": "FrameEnd",
+      "kind": "Event",
+      "category": "Global",
+      "doc": "Payload for the FrameEnd event hook (existing Hook 1). The frame counter and context stay on the handwritten dispatch boundary, so the payload is intentionally empty.",
+      "payload_type": "FrameEndHookPayload",
+      "result_type": "",
+      "callback_type": "FrameEndHookCallback",
+      "payload": [],
+      "result": null
+    }
+  ],
+  "docs": {
+    "coverage_table": "docs/generated/operation-model-coverage.md",
+    "binding_project": "extensions/src/Oreo.Extensions.Bindings",
+    "source": "extensions/readmodel/src/operation_model",
+    "generator": "tools/readmodel_gen/readmodel_gen.py",
+    "operation_count": 18,
+    "hook_count": 5,
+    "local_action_count": 16,
+    "replicated_command_count": 1,
+    "read_query_count": 1
+  }
+}

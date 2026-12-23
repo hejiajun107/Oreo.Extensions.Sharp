@@ -18,11 +18,27 @@ finished when it builds, is tested and unblocks its consumer.
 > Operation/EventModel** → generated, domain-module-aligned C# binding library
 > **`Oreo.Extensions.Bindings`** → thin handwritten `Oreo.Extensions.Sdk`
 > ergonomics. Slice 1–4 consumer work below is gated on this P0 migration.
+> Public names follow RFC 0002 R21: generated read-only properties/methods
+> live on canonical engine/SDK domain types (`Techno`, `House`, `ObjectType`,
+> `MapCell`, ...); blanket `*Snapshot` names are not the primary mod API.
+> Point-in-time/batch DTOs use explicit secondary `*Record`/`*Data` names,
+> and generator `*Fields`/`Fake*Host`/descriptor helpers stay internal/test-only.
+> Per RFC 0002 R23, the canonical ReadModel/OperationModel declarations live
+> with the engine/provider that fills/executes them (or are exported from
+> existing engine registries); the public SDK gets generated schema/bindings,
+> not a hand-maintained second Rust model. The current Phase-1
+> `extensions/readmodel/` scaffold is provisional and must be relocated/
+> replaced by that single engine-owned source before Phase 2/freeze.
+> R24 bounds the engine changes: declarations/provider live in a separate
+> engine-side adapter crate/module, NOT as annotations or layout changes on
+> engine core types; fields already exposed by `Reader`/rules/ART need only
+> adapter model declarations, and genuinely new data needs at most one small
+> adapter accessor.
 > See [RFC 0002 — Generated read models and dedicated binding library](rfcs/0002-generated-read-models-and-binding-library.md).
 
 ## P0 — Generated ReadModel + Operation/EventModel + dedicated binding library (RFC 0002, mandatory)
 
-- [ ] **Phase 0 — Freeze the wrong growth path (immediate):** no new manual
+- [x] **Phase 0 — Freeze the wrong growth path (immediate):** no new manual
       read-only bindings/ids or hand-written public operation/method wrappers;
       mark R86 point bindings, C1 alpha, existing TypedApi verbs and D21
       GrantCredits as bootstrap/experimental in docs; inventory existing read
@@ -30,10 +46,29 @@ finished when it builds, is tested and unblocks its consumer.
       continue only within the frozen surface (new replicated operations must
       be declared in OperationModel or get a written waiver).
 - [ ] **Phase 1 — Contract + generator:** create the module-aligned Rust
-      ReadModel and Operation/EventModel contract/provider boundaries; build
-      the generator over both; create generated `Oreo.Extensions.Bindings`
+      ReadModel and Operation/EventModel contract/provider boundaries as
+      **engine/provider-owned single source of truth (R23)**; build the
+      generator over that source/exported schema; create generated `Oreo.Extensions.Bindings`
       (domain-split files, no hand-written read or method mappings); generator
       `--check` in CI; fixture field AND fixture operation regenerate fully.
+      Establish the canonical R21 public naming map and generated members on
+      domain types; no `*Snapshot` primary names; helper/fake-host types
+      internal/test-only. Relocate the provisional `extensions/readmodel/`
+      scaffold to the engine/provider-owned canonical source; do not keep a
+      manually mirrored SDK contract. Keep the adapter/provider separate from
+      engine core types (R24); no per-field annotations on engine internals.
+
+> **Phase 1 provisional scaffold status (12:00–13:00 iteration):** a working
+> generator chain and provisional public scaffold landed: 11-domain Rust
+> `extensions/readmodel` contract + 18-operation/5-hook Operation/EventModel,
+> generator `--check`, 16 fixture/validation tests (add-field + add-operation),
+> generated `Oreo.Extensions.Bindings` with R21 canonical live-handle names
+> (`Techno`/`House`/`ObjectType`/`MapCell`/…), secondary `*Record` DTOs,
+> internal helpers, generated schemas/docs, and CI checks. Per **R23/R24/G9**
+> this public `extensions/readmodel/` is **provisional only** and must be
+> relocated/replaced by the engine/provider-owned annotated source before
+> Phase 2 acceptance and freeze; no engine provider is wired yet and these
+> generated types are not yet the public mod API. Phase 1 remains open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
@@ -42,7 +77,9 @@ finished when it builds, is tested and unblocks its consumer.
       GrantCredits into ReadModel/OperationEventModel; generated C# proxies/
       request/result/receipts replace hand-written signatures/packing while
       actual engine effects/queues/auth/replication stay handwritten; parity
-      0 regression; delete duplicate hand maps/signatures.
+      0 regression; delete duplicate hand maps/signatures; verify normal mod
+      API uses canonical domain names and no `*Snapshot` primary DTO; verify
+      generated SDK artifacts trace to the engine-owned model only.
 - [ ] **Phase 3 — Complete semantic breadth + split host modules:** audit and
       cover Techno/House/Type/ART/Weapon/Warhead/Projectile/Bullet/Anim/SuperWeapon/
       Map/Cell/relations (`CanEnter`, transport, weapons, warheads, etc.),
@@ -57,15 +94,22 @@ finished when it builds, is tested and unblocks its consumer.
       then resume Slice 1+ feature wiring and cut a new preview with generated
       surfaces.
 
-**Acceptance gates (RFC 0002 §8, G1–G7):** no new manual read fields or manual
+**Acceptance gates (RFC 0002 §8, G1–G10):** no new manual read fields or manual
 public operation wrappers since freeze; generator diff-check + dedicated
 binding assembly; 0 parity regression for all legacy read bindings, typed
 verbs and hook/decision signatures; adding a simple fixture field or fixture
 operation requires only model/provider/handler + regenerate; D21
 GrantCredits is a generated `ReplicatedPlayerCommand` proxy with handwritten
 engine authorization/replication; C1 typed meets Mars H1; consumer proof
-passes. Until these gates pass, preview.2 read-only APIs and handwritten verbs
-are experimental bootstrap surface, not the complete general model.
+passes; naming/read-only semantics gate G8 passes (canonical domain names,
+live read-only properties vs engine mutation, point-in-time DTOs secondary,
+generator helpers hidden); G9 single engine/provider-owned canonical source
+passes (provider fills/executes the same declaration; no handwritten SDK
+readmodel mirror remains). Until these gates pass, preview.2 read-only APIs
+and handwritten verbs are experimental bootstrap surface, not the complete
+general model; G10 minimal engine intrusion passes (no annotations/layout
+changes on engine core types; adapter-only; existing Reader/rules/ART fields
+need no new core code).
 
 ## Now — public foundation
 

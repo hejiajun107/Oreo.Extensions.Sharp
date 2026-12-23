@@ -59,23 +59,29 @@ def main() -> int:
     if hooks != {k: int(v) for k, v in base.get("hooks", {}).items()}:
         fail("hook/event ids changed; declare typed operations/events in Operation/EventModel instead")
 
-    text = EXT_INI.read_text(encoding="utf-8")
-    m = re.search(r"pub const EXTENSION_INI_TYPE_TEXT_KEYS: &\[&str\] = &\[(.*?)\];", text, re.S)
-    if not m:
-        fail("EXTENSION_INI_TYPE_TEXT_KEYS declaration not found")
-    keys = re.findall(r'"([^"]+)"', m.group(1))
-    if keys != base["type_text_keys"]:
-        fail(f"category-5 type text keys changed: {keys!r}")
-
-    cats = {int(v): name for name, v in re.findall(r"pub const (EXTENSION_INI_CATEGORY_[A-Z_]+): u8 = (\d+);", text)}
     expected_cats = {0: "EXTENSION_INI_CATEGORY_TECHNO", 1: "EXTENSION_INI_CATEGORY_ANIM", 2: "EXTENSION_INI_CATEGORY_PROJECTILE", 3: "EXTENSION_INI_CATEGORY_SUPERWEAPON", 4: "EXTENSION_INI_CATEGORY_FEATURE", 5: "EXTENSION_INI_CATEGORY_TYPE_TEXT"}
-    if cats != expected_cats:
-        fail(f"extension INI categories changed: {cats!r}")
+    keys = list(base["type_text_keys"])
+    if EXT_INI.is_file():
+        # Full local checkout (Oreo engine nested but gitignored in the public
+        # repository): also verify the engine-side declarations. Public CI
+        # checkouts do not contain Oreo/, so the machine baseline above is the
+        # authoritative frozen snapshot there.
+        text = EXT_INI.read_text(encoding="utf-8")
+        m = re.search(r"pub const EXTENSION_INI_TYPE_TEXT_KEYS: &\[&str\] = &\[(.*?)\];", text, re.S)
+        if not m:
+            fail("EXTENSION_INI_TYPE_TEXT_KEYS declaration not found")
+        keys = re.findall(r'"([^"]+)"', m.group(1))
+        if keys != base["type_text_keys"]:
+            fail(f"category-5 type text keys changed: {keys!r}")
+        cats = {int(v): name for name, v in re.findall(r"pub const (EXTENSION_INI_CATEGORY_[A-Z_]+): u8 = (\d+);", text)}
+        if cats != expected_cats:
+            fail(f"extension INI categories changed: {cats!r}")
 
     print(
         f"readmodel-freeze: OK: {len(props)} OreoProperty ids, {len(actions)} OreoAction ids, "
         f"{len(hooks)} hook ids, {len(keys)} category-5 keys, "
-        f"roster {roster['first']}..{roster['first'] + roster['count'] - 1}, categories 0..5 match freeze baseline"
+        f"roster {roster['first']}..{roster['first'] + roster['count'] - 1}, categories 0..5 match freeze baseline "
+        f"(engine Rust declarations {'verified' if EXT_INI.is_file() else 'not present in public checkout; baseline checked'})"
     )
     return 0
 

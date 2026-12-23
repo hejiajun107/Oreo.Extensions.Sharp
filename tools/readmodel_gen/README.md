@@ -1,0 +1,139 @@
+# ReadModel + Operation/EventModel generator (RFC 0002 Phase 1)
+
+One Python-stdlib generator reads the annotated Rust contract crate
+`extensions/readmodel/` and emits every mechanical layer of the dedicated
+binding assembly. The canonical declarations are ordinary compilable Rust
+types; the generator only reads doc-comment tags and never executes Rust.
+
+## Commands
+
+Run from the repository root:
+
+```text
+python tools/readmodel_gen/readmodel_gen.py                 # regenerate all checked-in outputs
+python tools/readmodel_gen/readmodel_gen.py --check         # fail on any diff/missing/extra generated file
+python -m unittest discover -s tools/readmodel_gen -p "test_*.py"
+```
+
+Optional path overrides for fixture runs: `--model-dir <dir>` (default
+`extensions/readmodel/src`) and `--out-root <dir>` (default repository root).
+`--root <dir>` changes both defaults.
+
+## Inputs (single source of truth)
+
+`extensions/readmodel/src/`
+
+* `lib.rs` — `MODEL_VERSION` / `MODEL_MAJOR`, module declarations and
+  re-exports.
+* `ids.rs` — semantic handle newtypes (`/// @value <doc>`).
+* `status.rs` — `ReadStatus` enum (`/// @enum <doc>`).
+* domain modules `techno.rs`, `transport.rs`, `object_type.rs`, `art.rs`,
+  `house.rs`, `weapon.rs`, `projectile.rs`, `anim.rs`, `superweapon.rs`,
+  `map.rs`, `config.rs` — each starts with `//! @domain <module>` and declares
+  `pub struct <Model> { ... }` snapshots whose fields carry
+  `/// @id N <doc>` tags. Field ids must be unique, contiguous from 0 in
+  declaration order, and are append-only within a major.
+* `operation_model/` — `mod.rs` (`OP_MODEL_VERSION` / `OP_MODEL_MAJOR`),
+  `ids.rs` (`pub const NAME: u32 = N;` ids + ranges; operation/hook tags
+  reference these constants by name), `common.rs` (shared newtypes/enums),
+  `actions.rs` / `commands.rs` / `queries.rs` (`pub struct <Name>Op { ... }`
+  with `@op`, `@class`, `@target`, `@schema`, `@receipt`, `@authority`,
+  `@capability`, optional `@returns`; fields carry `@param <range>
+  <required|optional=default>`), and `hooks.rs` (`@hook <ID> <Name>`,
+  `@kind`, `@category` payload structs plus optional `<Name>HookResult`
+  decision-result structs).
+
+Handwritten code lives outside the generator inputs: the binding project's
+`Oreo.Extensions.Bindings.csproj`, engine providers/effect handlers, and
+handwritten contract tests. `tools/readmodel_gen/fixtures/provider/` holds
+fixture-only provider/handler stubs used to prove that boundary.
+
+## Outputs (checked in; every file is generated, never hand-edited)
+
+| Output | Purpose |
+| --- | --- |
+| `specs/readmodel/readmodel.v1.json` | ReadModel machine schema, counts, canonical SHA-256 |
+| `specs/readmodel/operation-model.v1.json` | Operation/EventModel machine schema, ids, guards, receipts, SHA-256 |
+| `docs/generated/readmodel-coverage.md` | ReadModel field coverage tables |
+| `docs/generated/readmodel-naming-map.md` | Central R21 naming map: Rust model -> canonical public live handle -> secondary `*Record` DTO, live-read vs point-in-time rules, public/internal surface |
+| `docs/generated/operation-model-coverage.md` | Operation/command/query/hook coverage tables |
+| `extensions/src/Oreo.Extensions.Bindings/Generated/Ids.g.cs` | Handle newtypes |
+| `.../Generated/Status.g.cs` | `ReadStatus` enum |
+| `.../Generated/<domain>/<Canonical>.g.cs` | Public canonical live handle (`Techno`, `House`, `ObjectType`, `MapCell`, ...): stable handle + generated read-only live properties + `ReadState()` / `ToRecord()` |
+| `.../Generated/<domain>/<Canonical>Record.g.cs` | Public explicit point-in-time DTO (`TechnoRecord`, ...) + `internal` `<Record>Fields` id table |
+| `.../Generated/ReadModelProvider.g.cs` | `internal` provider boundary `IReadModelProvider`, runtime registry `ReadModelRuntime`, `HostUnavailable` record factories |
+| `.../Generated/ModelDescriptors.g.cs` | `internal` `FieldDescriptor` / `ModelDescriptor` tables for every field |
+| `.../Generated/ReadModelContractStubs.g.cs` | `internal` ReadModel + Operation contract checks, fake read/operation hosts |
+| `.../Generated/Operations/Common.g.cs` | Shared operation enums, descriptors, argument guards |
+| `.../Generated/Operations/Actions.g.cs` | LocalDeferredAction ids, typed requests/receipts/results, proxy + host boundary, descriptors |
+| `.../Generated/Operations/Commands.g.cs` | ReplicatedPlayerCommand ids, request/receipt/result, submit proxy + host boundary, descriptors |
+| `.../Generated/Operations/Queries.g.cs` | ReadQuery ids, request/result, query proxy + host boundary, descriptors |
+| `.../Generated/Events/Hooks.g.cs` | Hook ids/descriptors, typed payload/result records and callback delegates |
+
+Generated files carry a `DO NOT EDIT` header. The generator owns only the
+files listed above plus the `Generated/` tree and `readmodel.v*.json` /
+`operation-model.v*.json` schema dumps. Other files in `specs/readmodel/`
+(notably the lead-owned `freeze-baseline.json`) are never read, rewritten or
+deleted, and `--check` ignores them.
+
+## Canonical public naming (RFC 0002 R21/R22)
+
+* Rust `*Snapshot` names are internal contract names and are **never** emitted
+  as public C# types. `CANONICAL_TYPE_NAMES` / `HANDLE_FIELDS` in the generator
+  are the single naming map: `TechnoSnapshot -> Techno` + `TechnoRecord`,
+  `HouseSnapshot -> House` + `HouseRecord`, `ObjectTypeSnapshot -> ObjectType`
+  + `ObjectTypeRecord`, `MapCellSnapshot -> MapCell` + `MapCellRecord`, and so
+  on for `Weapon`, `Projectile`, `Anim`, `SuperWeapon`, `ConfigSection`,
+  `Transport`, `Art`. Generation fails on a missing mapping or any generated
+  type-name collision; the architecture tests reject public `*Snapshot` types.
+* A canonical live handle stores only its stable semantic handle field(s) and
+  exposes generated read-only properties. Non-handle properties perform a live
+  read of the current authoritative record at the access point; they are not
+  cached. `ReadState()` / `ToRecord()` return the explicit `<Canonical>Record`
+  point-in-time copy, which does **not** auto-update. Engine state changes
+  continuously; read-only means no C# write authority, not immutable engine
+  state. Writes go through generated operations/commands or hook decisions.
+* Engine provider wiring is Phase 2. The generated `IReadModelProvider` /
+  `ReadModelRuntime` / `FakeReadModelProvider` boundary is `internal`; until a
+  provider is bound, live reads return a record with
+  `ReadStatus.HostUnavailable` and default non-handle values.
+* All generator/test scaffolding is `internal`: `<Record>Fields`,
+  `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`,
+  `ReadModelContract`, `OperationContract`, `OperationDescriptor`,
+  `ParamDescriptor`, `OperationGuards`, `HookDescriptor`, `*Ids`,
+  `*Descriptors`, `*OpParams`, `Fake<Record>Host`, `FakeReadModelProvider`,
+  `FakeLocalActionHost`, `FakeReplicatedCommandHost`, `FakeReadQueryHost`.
+  Public surface is limited to canonical live handles, `*Record` DTOs,
+  semantic handles/`ReadStatus`, operation request/receipt/result records,
+  operation host interfaces/proxies, hook payload/result records and callback
+  delegates, and operation enums.
+
+## Semantics encoded by generation
+
+* `LocalDeferredAction` proxies return `<Name>OpReceipt` only: `Accepted` means
+  queued for the next safe-point drain, never executed synchronously;
+  `IsQueuedOnly` is generated `true`. `<Name>OpResult` describes the later
+  safe-point outcome (`Executed`/`Refused`) and is not returned by the proxy.
+* `ReplicatedPlayerCommand` proxies return a tentative `<Name>OpReceipt`
+  (`IsTentative = true`); `Accepted` is not proof of execution. `Executed` /
+  `Refused` are reported later by the authoritative engine path.
+* `ReadQuery` proxies are synchronous and side-effect free, returning
+  `<Name>OpResult(Value, Status, Detail)`.
+* Argument guards (`OperationGuards.RequireNonZero` / `RequireRange`) cover
+  declared targets and parameter ranges. Authorization, admission/capacity,
+  queue/safe-point placement, ordering, replication and hook callsite/timing
+  remain handwritten engine responsibilities.
+
+## Phase 1 limitations
+
+* The models are curated skeletons, not yet complete semantic coverage; the
+  handwritten SDK/engine is not wired to generated proxies yet (Phase 2).
+* Raw wire interop/layout assertions and Rust decode/validate/dispatch tables
+  are not generated yet; only the semantic C# surface, descriptors, contract
+  stubs, schema and docs are emitted.
+* `ReplicatedDeterministicAction` and `PresentationOnly` exist in the
+  execution-class vocabulary but are not yet accepted by the Phase 1
+  generator.
+* Strings/arrays/optional value payloads and per-field presence status are not
+  yet modelled; `ReadStatus` is carried as a snapshot-level field.
+* No engine binary is rebuilt and no real client is run by this chain.

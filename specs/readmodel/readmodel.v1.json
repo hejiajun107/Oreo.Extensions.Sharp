@@ -1,0 +1,1741 @@
+{
+  "schema": "oreo.readmodel.v1",
+  "version": "1.0.0",
+  "major": 1,
+  "schema_hash": "c46d345050b3143e6e276390cee474eb7b47cd1460de28f91ad53158409b7ed8",
+  "domains": [
+    {
+      "name": "techno",
+      "module": "techno",
+      "doc": "Semantic snapshot fields for one Techno (infantry, unit, building, aircraft). Phase 1 skeleton: core identity, health/armor, economy hold, transport summary, facing, and the public type/presence flags already known to the engine. Weapons, ammo, mission/target, disguise and modifier details are added to this model in later phases, never as separate manual bindings.",
+      "models": [
+        "TechnoSnapshot"
+      ]
+    },
+    {
+      "name": "transport",
+      "module": "transport",
+      "doc": "Roster summary for a transport or garrison building. Phase 1 declares only the identity and aggregate counts. Individual roster entries (ordered passenger subject handles and their per-pair CanEnter relation) move into this domain in a later phase; they are not declared as fixed manual slot ids.",
+      "models": [
+        "TransportSnapshot"
+      ]
+    },
+    {
+      "name": "object_type",
+      "module": "object_type",
+      "doc": "Resolved numeric rules metadata for one object type. Phase 1 declares the authored numeric values and flags already exposed as read-only type metadata. String lookups, armor lists and record-style metadata are added to this domain in later phases.",
+      "models": [
+        "ObjectTypeSnapshot"
+      ]
+    },
+    {
+      "name": "art",
+      "module": "art",
+      "doc": "Resolved ART presence flags for one object type. Phase 1 exposes presence only: whether a resolved ART entry provides a cameo-family identifier. It deliberately exposes no filesystem path, no probing result and no image contents. Resolved identifiers/text and palette or anim references are added to this domain in later phases.",
+      "models": [
+        "ArtSnapshot"
+      ]
+    },
+    {
+      "name": "house",
+      "module": "house",
+      "doc": "Minimal house identity and economy snapshot. Phase 1 deliberately stays small: identity and the authoritative credits balance. Side, color, power, alliance and defeat-state fields are added to this domain in later phases.",
+      "models": [
+        "HouseSnapshot"
+      ]
+    },
+    {
+      "name": "weapon",
+      "module": "weapon",
+      "doc": "Resolved weapon descriptor fields (Phase 1 skeleton). Identity and authored damage/range/reload values only. Warhead references and per-weapon descriptors are added to this domain in later phases.",
+      "models": [
+        "WeaponSnapshot"
+      ]
+    },
+    {
+      "name": "projectile",
+      "module": "projectile",
+      "doc": "Phase 1 identity skeleton for one projectile in flight. Lifecycle/target/damage state is added to this domain in later phases.",
+      "models": [
+        "ProjectileSnapshot"
+      ]
+    },
+    {
+      "name": "anim",
+      "module": "anim",
+      "doc": "Phase 1 identity skeleton for one anim instance. Frame/lifecycle state is added to this domain in later phases.",
+      "models": [
+        "AnimSnapshot"
+      ]
+    },
+    {
+      "name": "superweapon",
+      "module": "superweapon",
+      "doc": "Phase 1 identity and ownership skeleton for one superweapon instance. Charge/timer and targeting state is added to this domain in later phases.",
+      "models": [
+        "SuperWeaponSnapshot"
+      ]
+    },
+    {
+      "name": "map",
+      "module": "map",
+      "doc": "Phase 1 map-cell coordinate skeleton. Terrain, flags and relationships are added to this domain in a later phase; the coordinate pair is already a stable semantic identity for a cell.",
+      "models": [
+        "MapCellSnapshot"
+      ]
+    },
+    {
+      "name": "config",
+      "module": "config",
+      "doc": "Phase 1 functional-config section summary skeleton. Typed values, defaults/range/enum validation, explicit-empty vs missing and scenario/epoch reload semantics are added in later phases. A section's status already distinguishes Missing from a present section with zero keys.",
+      "models": [
+        "ConfigSectionSnapshot"
+      ]
+    }
+  ],
+  "models": [
+    {
+      "name": "TechnoSnapshot",
+      "domain": "techno",
+      "doc": "Semantic snapshot for one Techno.",
+      "canonical_name": "Techno",
+      "record_name": "TechnoRecord",
+      "handle_fields": [
+        "subject"
+      ],
+      "field_count": 23,
+      "fields": [
+        {
+          "id": 0,
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable subject handle of this Techno."
+        },
+        {
+          "id": 1,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."
+        },
+        {
+          "id": 2,
+          "name": "owner",
+          "field": "Owner",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of the owning house; zero when unowned."
+        },
+        {
+          "id": 3,
+          "name": "category",
+          "field": "Category",
+          "type": "u8",
+          "csharp_type": "byte",
+          "doc": "Object category code of the resolved type."
+        },
+        {
+          "id": 4,
+          "name": "health",
+          "field": "Health",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Current hit points (integer health, non-negative)."
+        },
+        {
+          "id": 5,
+          "name": "strength",
+          "field": "Strength",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."
+        },
+        {
+          "id": 6,
+          "name": "health_percent",
+          "field": "HealthPercent",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."
+        },
+        {
+          "id": 7,
+          "name": "experience_percent",
+          "field": "ExperiencePercent",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Veterancy value in percent (100 = veteran, 200 = elite)."
+        },
+        {
+          "id": 8,
+          "name": "storage",
+          "field": "Storage",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Miner hold or slave cargo, in bales."
+        },
+        {
+          "id": 9,
+          "name": "transport_subject",
+          "field": "TransportSubject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."
+        },
+        {
+          "id": 10,
+          "name": "passenger_count",
+          "field": "PassengerCount",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Loaded cargo passenger count plus any building garrison occupants."
+        },
+        {
+          "id": 11,
+          "name": "transport_space_left",
+          "field": "TransportSpaceLeft",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+        },
+        {
+          "id": 12,
+          "name": "passenger_capacity",
+          "field": "PassengerCapacity",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+        },
+        {
+          "id": 13,
+          "name": "size_limit",
+          "field": "SizeLimit",
+          "type": "f64",
+          "csharp_type": "double",
+          "doc": "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."
+        },
+        {
+          "id": 14,
+          "name": "armor_type",
+          "field": "ArmorType",
+          "type": "u8",
+          "csharp_type": "byte",
+          "doc": "Resolved type's bound armor index (not an armor multiplier)."
+        },
+        {
+          "id": 15,
+          "name": "facing",
+          "field": "Facing",
+          "type": "u8",
+          "csharp_type": "byte",
+          "doc": "Body facing byte (0..255, where 256 steps make a full turn)."
+        },
+        {
+          "id": 16,
+          "name": "turret_facing",
+          "field": "TurretFacing",
+          "type": "u8",
+          "csharp_type": "byte",
+          "doc": "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."
+        },
+        {
+          "id": 17,
+          "name": "insignificant",
+          "field": "Insignificant",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."
+        },
+        {
+          "id": 18,
+          "name": "dont_score",
+          "field": "DontScore",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."
+        },
+        {
+          "id": 19,
+          "name": "cloaked",
+          "field": "Cloaked",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True while the object's cloak is active (cloaked or cloaking)."
+        },
+        {
+          "id": 20,
+          "name": "door_open",
+          "field": "DoorOpen",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."
+        },
+        {
+          "id": 21,
+          "name": "animating",
+          "field": "Animating",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True for a building whose working body animation is active; false otherwise."
+        },
+        {
+          "id": 22,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "TransportSnapshot",
+      "domain": "transport",
+      "doc": "Semantic roster summary for one transport or garrison building.",
+      "canonical_name": "Transport",
+      "record_name": "TransportRecord",
+      "handle_fields": [
+        "subject"
+      ],
+      "field_count": 7,
+      "fields": [
+        {
+          "id": 0,
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the transport or garrison building."
+        },
+        {
+          "id": 1,
+          "name": "passenger_count",
+          "field": "PassengerCount",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Number of passengers currently carried: loaded cargo plus building garrison occupants."
+        },
+        {
+          "id": 2,
+          "name": "capacity",
+          "field": "Capacity",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+        },
+        {
+          "id": 3,
+          "name": "space_left",
+          "field": "SpaceLeft",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+        },
+        {
+          "id": 4,
+          "name": "roster_slot_first",
+          "field": "RosterSlotFirst",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."
+        },
+        {
+          "id": 5,
+          "name": "roster_slot_count",
+          "field": "RosterSlotCount",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."
+        },
+        {
+          "id": 6,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "doc": "Resolved numeric metadata for one object type.",
+      "canonical_name": "ObjectType",
+      "record_name": "ObjectTypeRecord",
+      "handle_fields": [
+        "type_name_hash"
+      ],
+      "field_count": 12,
+      "fields": [
+        {
+          "id": 0,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+        },
+        {
+          "id": 1,
+          "name": "passenger_capacity",
+          "field": "PassengerCapacity",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+        },
+        {
+          "id": 2,
+          "name": "size_limit",
+          "field": "SizeLimit",
+          "type": "f64",
+          "csharp_type": "double",
+          "doc": "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."
+        },
+        {
+          "id": 3,
+          "name": "cost",
+          "field": "Cost",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Cost= value in credits."
+        },
+        {
+          "id": 4,
+          "name": "strength",
+          "field": "Strength",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Strength= maximum hit points."
+        },
+        {
+          "id": 5,
+          "name": "speed",
+          "field": "Speed",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Speed= movement speed as resolved from rules."
+        },
+        {
+          "id": 6,
+          "name": "sight",
+          "field": "Sight",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Sight= sight range in cells."
+        },
+        {
+          "id": 7,
+          "name": "tech_level",
+          "field": "TechLevel",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored TechLevel= as resolved from rules."
+        },
+        {
+          "id": 8,
+          "name": "points",
+          "field": "Points",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Points= score value."
+        },
+        {
+          "id": 9,
+          "name": "insignificant",
+          "field": "Insignificant",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the type authors Insignificant=yes."
+        },
+        {
+          "id": 10,
+          "name": "dont_score",
+          "field": "DontScore",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the type authors DontScore=yes."
+        },
+        {
+          "id": 11,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "ArtSnapshot",
+      "domain": "art",
+      "doc": "Resolved ART cameo presence flags for one object type.",
+      "canonical_name": "Art",
+      "record_name": "ArtRecord",
+      "handle_fields": [
+        "type_name_hash"
+      ],
+      "field_count": 8,
+      "fields": [
+        {
+          "id": 0,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+        },
+        {
+          "id": 1,
+          "name": "has_cameo",
+          "field": "HasCameo",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."
+        },
+        {
+          "id": 2,
+          "name": "has_alt_cameo",
+          "field": "HasAltCameo",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."
+        },
+        {
+          "id": 3,
+          "name": "has_cameo_pcx",
+          "field": "HasCameoPcx",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."
+        },
+        {
+          "id": 4,
+          "name": "has_alt_cameo_pcx",
+          "field": "HasAltCameoPcx",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."
+        },
+        {
+          "id": 5,
+          "name": "has_cameo_picture",
+          "field": "HasCameoPicture",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."
+        },
+        {
+          "id": 6,
+          "name": "has_alt_cameo_picture",
+          "field": "HasAltCameoPicture",
+          "type": "bool",
+          "csharp_type": "bool",
+          "doc": "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."
+        },
+        {
+          "id": 7,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "HouseSnapshot",
+      "domain": "house",
+      "doc": "Semantic economy snapshot for one house.",
+      "canonical_name": "House",
+      "record_name": "HouseRecord",
+      "handle_fields": [
+        "house_id"
+      ],
+      "field_count": 3,
+      "fields": [
+        {
+          "id": 0,
+          "name": "house_id",
+          "field": "HouseId",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of this house."
+        },
+        {
+          "id": 1,
+          "name": "credits",
+          "field": "Credits",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "Current authoritative credits balance, in credits."
+        },
+        {
+          "id": 2,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "WeaponSnapshot",
+      "domain": "weapon",
+      "doc": "Resolved descriptor for one weapon type.",
+      "canonical_name": "Weapon",
+      "record_name": "WeaponRecord",
+      "handle_fields": [
+        "type_name_hash"
+      ],
+      "field_count": 5,
+      "fields": [
+        {
+          "id": 0,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."
+        },
+        {
+          "id": 1,
+          "name": "damage",
+          "field": "Damage",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Damage= value per hit."
+        },
+        {
+          "id": 2,
+          "name": "range",
+          "field": "Range",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored Range= value as resolved from rules."
+        },
+        {
+          "id": 3,
+          "name": "rof",
+          "field": "Rof",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Authored ROF= reload delay as resolved from rules."
+        },
+        {
+          "id": 4,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "ProjectileSnapshot",
+      "domain": "projectile",
+      "doc": "Semantic identity snapshot for one projectile.",
+      "canonical_name": "Projectile",
+      "record_name": "ProjectileRecord",
+      "handle_fields": [
+        "subject"
+      ],
+      "field_count": 4,
+      "fields": [
+        {
+          "id": 0,
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable subject handle of this projectile."
+        },
+        {
+          "id": 1,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."
+        },
+        {
+          "id": 2,
+          "name": "owner",
+          "field": "Owner",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of the house that owns this projectile; zero when unowned."
+        },
+        {
+          "id": 3,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "AnimSnapshot",
+      "domain": "anim",
+      "doc": "Semantic identity snapshot for one anim.",
+      "canonical_name": "Anim",
+      "record_name": "AnimRecord",
+      "handle_fields": [
+        "subject"
+      ],
+      "field_count": 3,
+      "fields": [
+        {
+          "id": 0,
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable subject handle of this anim."
+        },
+        {
+          "id": 1,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."
+        },
+        {
+          "id": 2,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "SuperWeaponSnapshot",
+      "domain": "superweapon",
+      "doc": "Semantic identity snapshot for one superweapon instance.",
+      "canonical_name": "SuperWeapon",
+      "record_name": "SuperWeaponRecord",
+      "handle_fields": [
+        "subject"
+      ],
+      "field_count": 4,
+      "fields": [
+        {
+          "id": 0,
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable subject handle of this superweapon instance."
+        },
+        {
+          "id": 1,
+          "name": "type_name_hash",
+          "field": "TypeNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."
+        },
+        {
+          "id": 2,
+          "name": "owner",
+          "field": "Owner",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of the house that owns this superweapon; zero when unowned."
+        },
+        {
+          "id": 3,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "MapCellSnapshot",
+      "domain": "map",
+      "doc": "Semantic snapshot for one map cell's coordinates.",
+      "canonical_name": "MapCell",
+      "record_name": "MapCellRecord",
+      "handle_fields": [
+        "cell_x",
+        "cell_y"
+      ],
+      "field_count": 3,
+      "fields": [
+        {
+          "id": 0,
+          "name": "cell_x",
+          "field": "CellX",
+          "type": "u16",
+          "csharp_type": "ushort",
+          "doc": "Cell X coordinate, in map cells from the west edge."
+        },
+        {
+          "id": 1,
+          "name": "cell_y",
+          "field": "CellY",
+          "type": "u16",
+          "csharp_type": "ushort",
+          "doc": "Cell Y coordinate, in map cells from the north edge."
+        },
+        {
+          "id": 2,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+        }
+      ]
+    },
+    {
+      "name": "ConfigSectionSnapshot",
+      "domain": "config",
+      "doc": "Semantic summary for one merged functional-config section.",
+      "canonical_name": "ConfigSection",
+      "record_name": "ConfigSectionRecord",
+      "handle_fields": [
+        "section_name_hash"
+      ],
+      "field_count": 3,
+      "fields": [
+        {
+          "id": 0,
+          "name": "section_name_hash",
+          "field": "SectionNameHash",
+          "type": "u64",
+          "csharp_type": "ulong",
+          "doc": "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."
+        },
+        {
+          "id": 1,
+          "name": "entry_count",
+          "field": "EntryCount",
+          "type": "u32",
+          "csharp_type": "uint",
+          "doc": "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."
+        },
+        {
+          "id": 2,
+          "name": "status",
+          "field": "Status",
+          "type": "ReadStatus",
+          "csharp_type": "ReadStatus",
+          "doc": "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."
+        }
+      ]
+    }
+  ],
+  "fields": [
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 0,
+      "name": "subject",
+      "field": "Subject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "doc": "Stable subject handle of this Techno."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 1,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned resolved type name; stable type lookup key."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 2,
+      "name": "owner",
+      "field": "Owner",
+      "type": "HouseId",
+      "csharp_type": "HouseId",
+      "doc": "Stable handle of the owning house; zero when unowned."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 3,
+      "name": "category",
+      "field": "Category",
+      "type": "u8",
+      "csharp_type": "byte",
+      "doc": "Object category code of the resolved type."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 4,
+      "name": "health",
+      "field": "Health",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Current hit points (integer health, non-negative)."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 5,
+      "name": "strength",
+      "field": "Strength",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 6,
+      "name": "health_percent",
+      "field": "HealthPercent",
+      "type": "i64",
+      "csharp_type": "long",
+      "doc": "Current health as an integer percentage of Strength (Health * 100 / Strength); 0 when Strength is 0. Int64 because an extreme legal Health value can exceed Int32 when Strength is small."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 7,
+      "name": "experience_percent",
+      "field": "ExperiencePercent",
+      "type": "i64",
+      "csharp_type": "long",
+      "doc": "Veterancy value in percent (100 = veteran, 200 = elite)."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 8,
+      "name": "storage",
+      "field": "Storage",
+      "type": "i64",
+      "csharp_type": "long",
+      "doc": "Miner hold or slave cargo, in bales."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 9,
+      "name": "transport_subject",
+      "field": "TransportSubject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "doc": "Subject handle of the transport or garrison building carrying this object; zero when this object is not transported."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 10,
+      "name": "passenger_count",
+      "field": "PassengerCount",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Loaded cargo passenger count plus any building garrison occupants."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 11,
+      "name": "transport_space_left",
+      "field": "TransportSpaceLeft",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Remaining transport space: Passengers= less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 12,
+      "name": "passenger_capacity",
+      "field": "PassengerCapacity",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 13,
+      "name": "size_limit",
+      "field": "SizeLimit",
+      "type": "f64",
+      "csharp_type": "double",
+      "doc": "Resolved type's SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when the type cannot be resolved."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 14,
+      "name": "armor_type",
+      "field": "ArmorType",
+      "type": "u8",
+      "csharp_type": "byte",
+      "doc": "Resolved type's bound armor index (not an armor multiplier)."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 15,
+      "name": "facing",
+      "field": "Facing",
+      "type": "u8",
+      "csharp_type": "byte",
+      "doc": "Body facing byte (0..255, where 256 steps make a full turn)."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 16,
+      "name": "turret_facing",
+      "field": "TurretFacing",
+      "type": "u8",
+      "csharp_type": "byte",
+      "doc": "Turret facing byte (0..255); a building reports its body facing, and 0 when there is no turret or turret facing."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 17,
+      "name": "insignificant",
+      "field": "Insignificant",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved type authors Insignificant=yes; reads type metadata, not a per-object flag."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 18,
+      "name": "dont_score",
+      "field": "DontScore",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved type authors DontScore=yes; reads type metadata, not end-of-match score state."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 19,
+      "name": "cloaked",
+      "field": "Cloaked",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True while the object's cloak is active (cloaked or cloaking)."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 20,
+      "name": "door_open",
+      "field": "DoorOpen",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True while the object's door is not closed (a WeaponsFactory= or Gate= building, or a vehicle with Passengers=)."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 21,
+      "name": "animating",
+      "field": "Animating",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True for a building whose working body animation is active; false otherwise."
+    },
+    {
+      "model": "TechnoSnapshot",
+      "domain": "techno",
+      "id": 22,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 0,
+      "name": "subject",
+      "field": "Subject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "doc": "Stable handle of the transport or garrison building."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 1,
+      "name": "passenger_count",
+      "field": "PassengerCount",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Number of passengers currently carried: loaded cargo plus building garrison occupants."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 2,
+      "name": "capacity",
+      "field": "Capacity",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Resolved type's raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 3,
+      "name": "space_left",
+      "field": "SpaceLeft",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Remaining transport space: capacity less the loaded cargo's Size=, or MaxNumberOccupants= less occupants; never negative."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 4,
+      "name": "roster_slot_first",
+      "field": "RosterSlotFirst",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Zero-based index of this transport's first slot in the snapshot's global passenger roster; 0 when the roster is empty."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 5,
+      "name": "roster_slot_count",
+      "field": "RosterSlotCount",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Number of consecutive slots this transport owns in the snapshot's global passenger roster; slots [roster_slot_first, roster_slot_first + roster_slot_count) resolve to passenger subject handles."
+    },
+    {
+      "model": "TransportSnapshot",
+      "domain": "transport",
+      "id": 6,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 0,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 1,
+      "name": "passenger_capacity",
+      "field": "PassengerCapacity",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Raw signed Passengers= hold capacity; negative and zero authored values are preserved as authored."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 2,
+      "name": "size_limit",
+      "field": "SizeLimit",
+      "type": "f64",
+      "csharp_type": "double",
+      "doc": "SizeLimit= value as an IEEE-754 binary64 number in engine size units; +0.0 when unavailable."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 3,
+      "name": "cost",
+      "field": "Cost",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Cost= value in credits."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 4,
+      "name": "strength",
+      "field": "Strength",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Strength= maximum hit points."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 5,
+      "name": "speed",
+      "field": "Speed",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Speed= movement speed as resolved from rules."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 6,
+      "name": "sight",
+      "field": "Sight",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Sight= sight range in cells."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 7,
+      "name": "tech_level",
+      "field": "TechLevel",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored TechLevel= as resolved from rules."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 8,
+      "name": "points",
+      "field": "Points",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Points= score value."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 9,
+      "name": "insignificant",
+      "field": "Insignificant",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the type authors Insignificant=yes."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 10,
+      "name": "dont_score",
+      "field": "DontScore",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the type authors DontScore=yes."
+    },
+    {
+      "model": "ObjectTypeSnapshot",
+      "domain": "object_type",
+      "id": 11,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 0,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned type name; stable type lookup key."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 1,
+      "name": "has_cameo",
+      "field": "HasCameo",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved ART entry provides a primary cameo identifier (Cameo=)."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 2,
+      "name": "has_alt_cameo",
+      "field": "HasAltCameo",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved ART entry provides an alternate cameo identifier (AltCameo=)."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 3,
+      "name": "has_cameo_pcx",
+      "field": "HasCameoPcx",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved ART entry provides a primary PCX cameo identifier (CameoPCX=)."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 4,
+      "name": "has_alt_cameo_pcx",
+      "field": "HasAltCameoPcx",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved ART entry provides an alternate PCX cameo identifier (AltCameoPCX=)."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 5,
+      "name": "has_cameo_picture",
+      "field": "HasCameoPicture",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved ART entry provides a primary cameo picture identifier (CameoPicture=); no file is opened or probed."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 6,
+      "name": "has_alt_cameo_picture",
+      "field": "HasAltCameoPicture",
+      "type": "bool",
+      "csharp_type": "bool",
+      "doc": "True when the resolved ART entry provides an alternate cameo picture identifier (AltCameoPicture=); no file is opened or probed."
+    },
+    {
+      "model": "ArtSnapshot",
+      "domain": "art",
+      "id": 7,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "HouseSnapshot",
+      "domain": "house",
+      "id": 0,
+      "name": "house_id",
+      "field": "HouseId",
+      "type": "HouseId",
+      "csharp_type": "HouseId",
+      "doc": "Stable handle of this house."
+    },
+    {
+      "model": "HouseSnapshot",
+      "domain": "house",
+      "id": 1,
+      "name": "credits",
+      "field": "Credits",
+      "type": "i64",
+      "csharp_type": "long",
+      "doc": "Current authoritative credits balance, in credits."
+    },
+    {
+      "model": "HouseSnapshot",
+      "domain": "house",
+      "id": 2,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "WeaponSnapshot",
+      "domain": "weapon",
+      "id": 0,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned weapon type name; stable lookup key."
+    },
+    {
+      "model": "WeaponSnapshot",
+      "domain": "weapon",
+      "id": 1,
+      "name": "damage",
+      "field": "Damage",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Damage= value per hit."
+    },
+    {
+      "model": "WeaponSnapshot",
+      "domain": "weapon",
+      "id": 2,
+      "name": "range",
+      "field": "Range",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored Range= value as resolved from rules."
+    },
+    {
+      "model": "WeaponSnapshot",
+      "domain": "weapon",
+      "id": 3,
+      "name": "rof",
+      "field": "Rof",
+      "type": "i32",
+      "csharp_type": "int",
+      "doc": "Authored ROF= reload delay as resolved from rules."
+    },
+    {
+      "model": "WeaponSnapshot",
+      "domain": "weapon",
+      "id": 4,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "ProjectileSnapshot",
+      "domain": "projectile",
+      "id": 0,
+      "name": "subject",
+      "field": "Subject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "doc": "Stable subject handle of this projectile."
+    },
+    {
+      "model": "ProjectileSnapshot",
+      "domain": "projectile",
+      "id": 1,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached."
+    },
+    {
+      "model": "ProjectileSnapshot",
+      "domain": "projectile",
+      "id": 2,
+      "name": "owner",
+      "field": "Owner",
+      "type": "HouseId",
+      "csharp_type": "HouseId",
+      "doc": "Stable handle of the house that owns this projectile; zero when unowned."
+    },
+    {
+      "model": "ProjectileSnapshot",
+      "domain": "projectile",
+      "id": 3,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "AnimSnapshot",
+      "domain": "anim",
+      "id": 0,
+      "name": "subject",
+      "field": "Subject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "doc": "Stable subject handle of this anim."
+    },
+    {
+      "model": "AnimSnapshot",
+      "domain": "anim",
+      "id": 1,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned anim type name; stable lookup key."
+    },
+    {
+      "model": "AnimSnapshot",
+      "domain": "anim",
+      "id": 2,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "SuperWeaponSnapshot",
+      "domain": "superweapon",
+      "id": 0,
+      "name": "subject",
+      "field": "Subject",
+      "type": "ObjectId",
+      "csharp_type": "ObjectId",
+      "doc": "Stable subject handle of this superweapon instance."
+    },
+    {
+      "model": "SuperWeaponSnapshot",
+      "domain": "superweapon",
+      "id": 1,
+      "name": "type_name_hash",
+      "field": "TypeNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key."
+    },
+    {
+      "model": "SuperWeaponSnapshot",
+      "domain": "superweapon",
+      "id": 2,
+      "name": "owner",
+      "field": "Owner",
+      "type": "HouseId",
+      "csharp_type": "HouseId",
+      "doc": "Stable handle of the house that owns this superweapon; zero when unowned."
+    },
+    {
+      "model": "SuperWeaponSnapshot",
+      "domain": "superweapon",
+      "id": 3,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "MapCellSnapshot",
+      "domain": "map",
+      "id": 0,
+      "name": "cell_x",
+      "field": "CellX",
+      "type": "u16",
+      "csharp_type": "ushort",
+      "doc": "Cell X coordinate, in map cells from the west edge."
+    },
+    {
+      "model": "MapCellSnapshot",
+      "domain": "map",
+      "id": 1,
+      "name": "cell_y",
+      "field": "CellY",
+      "type": "u16",
+      "csharp_type": "ushort",
+      "doc": "Cell Y coordinate, in map cells from the north edge."
+    },
+    {
+      "model": "MapCellSnapshot",
+      "domain": "map",
+      "id": 2,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Snapshot-level read outcome; field values are authoritative only when Present."
+    },
+    {
+      "model": "ConfigSectionSnapshot",
+      "domain": "config",
+      "id": 0,
+      "name": "section_name_hash",
+      "field": "SectionNameHash",
+      "type": "u64",
+      "csharp_type": "ulong",
+      "doc": "FNV-1a 64-bit hash of the fully qualified merged section name; stable lookup key."
+    },
+    {
+      "model": "ConfigSectionSnapshot",
+      "domain": "config",
+      "id": 1,
+      "name": "entry_count",
+      "field": "EntryCount",
+      "type": "u32",
+      "csharp_type": "uint",
+      "doc": "Number of merged keys present in the section; 0 is a present-but-empty section, not Missing."
+    },
+    {
+      "model": "ConfigSectionSnapshot",
+      "domain": "config",
+      "id": 2,
+      "name": "status",
+      "field": "Status",
+      "type": "ReadStatus",
+      "csharp_type": "ReadStatus",
+      "doc": "Section read outcome: Present when the section resolves, Missing when it is absent (distinct from a present empty section)."
+    }
+  ],
+  "types": [
+    {
+      "name": "ObjectId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one engine object (Techno, projectile, anim, ...). Zero means no object."
+    },
+    {
+      "name": "HouseId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one house. Zero means no house."
+    },
+    {
+      "name": "TypeId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one resolved object type. Zero means no type."
+    },
+    {
+      "name": "WeaponTypeId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one resolved weapon type. Zero means no weapon type."
+    },
+    {
+      "name": "ProjectileTypeId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one resolved projectile type. Zero means no projectile type."
+    },
+    {
+      "name": "AnimTypeId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one resolved anim type. Zero means no anim type."
+    },
+    {
+      "name": "SuperWeaponTypeId",
+      "kind": "value",
+      "rust_type": "u64",
+      "csharp_type": "ulong",
+      "module": "ids",
+      "doc": "Stable handle for one resolved superweapon type. Zero means no superweapon type."
+    },
+    {
+      "name": "ReadStatus",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "module": "status",
+      "doc": "Uniform outcome of reading a semantic snapshot or field."
+    }
+  ],
+  "enums": [
+    {
+      "name": "ReadStatus",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Uniform outcome of reading a semantic snapshot or field.",
+      "values": [
+        {
+          "name": "Present",
+          "value": 0,
+          "doc": "The value is present and valid for the requested subject."
+        },
+        {
+          "name": "Missing",
+          "value": 1,
+          "doc": "The subject exists but the requested semantic value is absent."
+        },
+        {
+          "name": "Unsupported",
+          "value": 2,
+          "doc": "The requested semantic value is not supported for this subject or domain."
+        },
+        {
+          "name": "InvalidArgument",
+          "value": 3,
+          "doc": "The caller supplied an invalid handle, index or argument."
+        },
+        {
+          "name": "Gone",
+          "value": 4,
+          "doc": "The subject no longer exists (destroyed, unloaded or out of range)."
+        },
+        {
+          "name": "Overflow",
+          "value": 5,
+          "doc": "The value exists but does not fit the declared fixed-size representation."
+        },
+        {
+          "name": "AccessRefused",
+          "value": 6,
+          "doc": "The host refused access to the requested state under current policy."
+        },
+        {
+          "name": "HostUnavailable",
+          "value": 7,
+          "doc": "The engine host or provider is not available in the current runtime."
+        }
+      ]
+    }
+  ],
+  "docs": {
+    "coverage_table": "docs/generated/readmodel-coverage.md",
+    "naming_map": "docs/generated/readmodel-naming-map.md",
+    "binding_project": "extensions/src/Oreo.Extensions.Bindings",
+    "source": "extensions/readmodel/src",
+    "generator": "tools/readmodel_gen/readmodel_gen.py",
+    "helper_visibility": "internal",
+    "primary_public_type": "canonical domain live handle (RFC 0002 R21/R22)",
+    "point_in_time_dto": "<canonical>Record",
+    "support_modules": [
+      "ids",
+      "status"
+    ],
+    "domain_modules": [
+      "techno",
+      "transport",
+      "object_type",
+      "art",
+      "house",
+      "weapon",
+      "projectile",
+      "anim",
+      "superweapon",
+      "map",
+      "config"
+    ],
+    "model_count": 11,
+    "field_count": 75,
+    "value_type_count": 7,
+    "enum_count": 1
+  }
+}
