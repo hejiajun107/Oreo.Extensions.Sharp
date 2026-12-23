@@ -255,5 +255,12 @@ generator34/34, freeze/ABI OK. Not yet rebuilt into exe or real muted tested;
 explicit-Empty save/reload persistence, epoch reload API and generator-emitted
 typed schemas remain open.
 
+**C1 typed validated (03:42):** real muted debug+release probes prove
+Found/Empty/Missing; natural r86-c1-final PASS (core6589/integration10/merged
+6599/Pack.All55 filtered7150, diff0, parity same); strict FRESH full fastloop
+default19/19 and AllPacks42/42, 0 warnings/errors, new pack pins. Pending:
+explicit-Empty binary persistence, epoch reload API, generator-emitted typed
+schemas, Phase4 consumer proof/preview.3.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

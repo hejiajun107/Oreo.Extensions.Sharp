@@ -319,6 +319,22 @@ finished when it builds, is tested and unblocks its consumer.
 > rebuilt into exe/clients or tested on real muted client**; save/reload of
 > explicit Empty marker and scenario/epoch reload API remain pending; typed
 > schemas are handwritten SDK descriptors not yet generator-emitted.
+>
+> **C1 typed rebuilt and validated (03:42):** debug `dac7aacd…` &
+> release `848ba2f0…` rebuilt from clean Oreo `ee50f36`; real muted hidden
+> probes on both (map override `Label=HelloMars, Count=7, EmptyKey=`) return
+> `Found HelloMars/7`, **`Empty empty_len=0`**, **`Missing`**, exit0/180
+> frames/audio0/clean unload. Natural `r86-c1-final` **PASS** (34/34;
+> core **6589/11/605=7205** +4 rules tests → extension_ini20; integration
+> rebuilt **10/10**; merged **6599/11/605=7215**; Pack.All **55/0/7150
+> filtered**; failed diff0; parity identical). Strict `-RequireFreshHost`
+> full fastloop default **19/19 FRESH** (55.02s) and AllPacks **42/42 FRESH**
+> (140.67s), 0 warnings/errors, 18 native +11 CoreCLR packs +6 probes rebuilt
+> & passing (checks 27/116/94/98/305/452); new pins recorded (Pack.All native
+> `78a7464c…` 1,547,264B; CoreCLR Pack.CoreClr `c2053f77…`; UiGrantDemo
+> `300b5d6e…` unregistered). Still pending: explicit-Empty binary save/reload
+> persistence, epoch reload API, generator-emitted typed schemas, Phase4
+> Mars/AttachEffect consumer proof, `ext_native.rs` split, next preview.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
