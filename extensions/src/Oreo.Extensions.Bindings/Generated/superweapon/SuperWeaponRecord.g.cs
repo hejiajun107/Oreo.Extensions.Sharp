@@ -24,13 +24,13 @@ public readonly struct SuperWeaponRecord : IEquatable<SuperWeaponRecord>
     /// <summary>Stable subject handle of this superweapon instance.</summary>
     public ObjectId Subject { get; }
 
-    /// <summary>FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key.</summary>
+    /// <summary>FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. Deferred: the type id is public on the instance, but no public stable subject handle resolves the instance from the target.</summary>
     public ulong TypeNameHash { get; }
 
-    /// <summary>Stable handle of the house that owns this superweapon; zero when unowned.</summary>
+    /// <summary>Stable handle of the house that owns this superweapon; zero when unowned. Deferred: owner is public on the instance, but no public stable subject handle resolves the instance from the target.</summary>
     public HouseId Owner { get; }
 
-    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. All non-identity fields are deferred, so collectors report Unsupported rather than a zero-valued success.</summary>
     public ReadStatus Status { get; }
 
     /// <inheritdoc />
@@ -69,10 +69,10 @@ internal static class SuperWeaponRecordFields
 
     /// <summary>Field id 0: Stable subject handle of this superweapon instance.</summary>
     public const int Subject = 0;
-    /// <summary>Field id 1: FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key.</summary>
+    /// <summary>Field id 1: FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. Deferred: the type id is public on the instance, but no public stable subject handle resolves the instance from the target.</summary>
     public const int TypeNameHash = 1;
-    /// <summary>Field id 2: Stable handle of the house that owns this superweapon; zero when unowned.</summary>
+    /// <summary>Field id 2: Stable handle of the house that owns this superweapon; zero when unowned. Deferred: owner is public on the instance, but no public stable subject handle resolves the instance from the target.</summary>
     public const int Owner = 2;
-    /// <summary>Field id 3: Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    /// <summary>Field id 3: Snapshot-level read outcome; field values are authoritative only when Present. All non-identity fields are deferred, so collectors report Unsupported rather than a zero-valued success.</summary>
     public const int Status = 3;
 }

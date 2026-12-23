@@ -17,8 +17,8 @@ pub mod readmodel;
 mod generic_adapter;
 
 use generic_adapter::{
-    Adapter, ArtField, ConstantName, EngineReadPort, ReadTarget, TypeField, ValueSlot,
-    WarheadField, WeaponField, custom_source_id,
+    Adapter, AnimField, ArtField, ConstantName, EngineReadPort, MapCellField, ProjectileField,
+    ReadTarget, TypeField, ValueSlot, WarheadField, WeaponField, custom_source_id,
 };
 use readmodel::*;
 
@@ -48,6 +48,18 @@ impl EngineReadPort for FixturePort {
     }
 
     fn read_warhead_field(&self, _target: ReadTarget, _field: WarheadField) -> ValueSlot {
+        ValueSlot::unsupported()
+    }
+
+    fn read_projectile_field(&self, _target: ReadTarget, _field: ProjectileField) -> ValueSlot {
+        ValueSlot::unsupported()
+    }
+
+    fn read_anim_field(&self, _target: ReadTarget, _field: AnimField) -> ValueSlot {
+        ValueSlot::unsupported()
+    }
+
+    fn read_map_cell_field(&self, _target: ReadTarget, _field: MapCellField) -> ValueSlot {
         ValueSlot::unsupported()
     }
 

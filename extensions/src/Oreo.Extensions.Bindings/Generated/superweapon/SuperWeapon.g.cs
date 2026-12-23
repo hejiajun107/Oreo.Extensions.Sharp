@@ -29,13 +29,13 @@ public readonly struct SuperWeapon : IEquatable<SuperWeapon>
     /// <summary>Stable subject handle of this superweapon instance. Stable handle stored on this live handle; it does not change.</summary>
     public ObjectId Subject => _subject;
 
-    /// <summary>FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. Deferred: the type id is public on the instance, but no public stable subject handle resolves the instance from the target. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ulong TypeNameHash => ReadState().TypeNameHash;
 
-    /// <summary>Stable handle of the house that owns this superweapon; zero when unowned. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Stable handle of the house that owns this superweapon; zero when unowned. Deferred: owner is public on the instance, but no public stable subject handle resolves the instance from the target. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public HouseId Owner => ReadState().Owner;
 
-    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. All non-identity fields are deferred, so collectors report Unsupported rather than a zero-valued success. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
 
     /// <summary>Reads a point-in-time <see cref="SuperWeaponRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>

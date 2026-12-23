@@ -555,12 +555,46 @@ pub fn fill_projectile(adapter: &Adapter<'_>, target: ReadTarget) -> ProjectileS
 fn decode_projectile(adapter: &Adapter<'_>, target: ReadTarget) -> Result<ProjectileSnapshot, ReadStatus> {
     let subject = ObjectId(adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[0].source).to_u64()?);
     let type_name_hash = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[1].source).to_u64()?;
-    let owner = HouseId(adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[2].source).to_u64()?);
+    let (owner, owner_status) = match adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[2].source).to_u64().map(HouseId) {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (HouseId(0), status),
+    };
+    let position_x = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[4].source).to_i32()?;
+    let position_y = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[5].source).to_i32()?;
+    let position_z = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[6].source).to_i32()?;
+    let velocity_x = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[7].source).to_f64()?;
+    let velocity_y = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[8].source).to_f64()?;
+    let velocity_z = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[9].source).to_f64()?;
+    let speed_leptons_per_frame = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[10].source).to_u16()?;
+    let base_damage = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[11].source).to_i32()?;
+    let area_damage = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[12].source).to_i32()?;
+    let warhead_name_hash = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[13].source).to_u64()?;
+    let arm_timer_remaining = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[14].source).to_i32()?;
+    let arm_timer_duration = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[15].source).to_i32()?;
+    let source_id = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[16].source).to_u64()?;
+    let on_bridge = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[17].source).to_bool()?;
+    let tracks_target = adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[18].source).to_bool()?;
     Ok(ProjectileSnapshot {
         subject,
         type_name_hash,
         owner,
+        owner_status,
         status: ReadStatus::Present,
+        position_x,
+        position_y,
+        position_z,
+        velocity_x,
+        velocity_y,
+        velocity_z,
+        speed_leptons_per_frame,
+        base_damage,
+        area_damage,
+        warhead_name_hash,
+        arm_timer_remaining,
+        arm_timer_duration,
+        source_id,
+        on_bridge,
+        tracks_target,
     })
 }
 
@@ -569,7 +603,23 @@ fn fallback_projectile(target: ReadTarget, status: ReadStatus) -> ProjectileSnap
         subject: ObjectId(target.subject),
         type_name_hash: 0,
         owner: HouseId(0),
+        owner_status: status,
         status: status,
+        position_x: 0,
+        position_y: 0,
+        position_z: 0,
+        velocity_x: 0.0,
+        velocity_y: 0.0,
+        velocity_z: 0.0,
+        speed_leptons_per_frame: 0,
+        base_damage: 0,
+        area_damage: 0,
+        warhead_name_hash: 0,
+        arm_timer_remaining: 0,
+        arm_timer_duration: 0,
+        source_id: 0,
+        on_bridge: false,
+        tracks_target: false,
     }
 }
 
@@ -599,10 +649,40 @@ pub fn fill_anim(adapter: &Adapter<'_>, target: ReadTarget) -> AnimSnapshot {
 fn decode_anim(adapter: &Adapter<'_>, target: ReadTarget) -> Result<AnimSnapshot, ReadStatus> {
     let subject = ObjectId(adapter.read_slot(&target, &ANIM_FIELD_SOURCES[0].source).to_u64()?);
     let type_name_hash = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[1].source).to_u64()?;
+    let world_x = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[3].source).to_i32()?;
+    let world_y = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[4].source).to_i32()?;
+    let world_z = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[5].source).to_i32()?;
+    let current_frame = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[6].source).to_i32()?;
+    let frame_step = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[7].source).to_i32()?;
+    let delay_remaining = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[8].source).to_i32()?;
+    let rate_reload = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[9].source).to_u16()?;
+    let loop_remaining = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[10].source).to_u8()?;
+    let effective_end = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[11].source).to_i32()?;
+    let effective_loop_end = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[12].source).to_i32()?;
+    let z_adjust = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[13].source).to_i32()?;
+    let draw_flags = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[14].source).to_u32()?;
+    let inactive = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[15].source).to_bool()?;
+    let paused = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[16].source).to_bool()?;
+    let completed = adapter.read_slot(&target, &ANIM_FIELD_SOURCES[17].source).to_bool()?;
     Ok(AnimSnapshot {
         subject,
         type_name_hash,
         status: ReadStatus::Present,
+        world_x,
+        world_y,
+        world_z,
+        current_frame,
+        frame_step,
+        delay_remaining,
+        rate_reload,
+        loop_remaining,
+        effective_end,
+        effective_loop_end,
+        z_adjust,
+        draw_flags,
+        inactive,
+        paused,
+        completed,
     })
 }
 
@@ -611,6 +691,21 @@ fn fallback_anim(target: ReadTarget, status: ReadStatus) -> AnimSnapshot {
         subject: ObjectId(target.subject),
         type_name_hash: 0,
         status: status,
+        world_x: 0,
+        world_y: 0,
+        world_z: 0,
+        current_frame: 0,
+        frame_step: 0,
+        delay_remaining: 0,
+        rate_reload: 0,
+        loop_remaining: 0,
+        effective_end: 0,
+        effective_loop_end: 0,
+        z_adjust: 0,
+        draw_flags: 0,
+        inactive: false,
+        paused: false,
+        completed: false,
     }
 }
 
@@ -684,10 +779,52 @@ pub fn fill_map_cell(adapter: &Adapter<'_>, target: ReadTarget) -> MapCellSnapsh
 fn decode_map_cell(adapter: &Adapter<'_>, target: ReadTarget) -> Result<MapCellSnapshot, ReadStatus> {
     let cell_x = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[0].source).to_u16()?;
     let cell_y = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[1].source).to_u16()?;
+    let map_width = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[3].source).to_u16()?;
+    let map_height = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[4].source).to_u16()?;
+    let land_type = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[5].source).to_u8()?;
+    let base_land_type = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[6].source).to_u8()?;
+    let slope_type = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[7].source).to_u8()?;
+    let template_height = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[8].source).to_u8()?;
+    let height_in_pixels = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[9].source).to_i8()?;
+    let level = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[10].source).to_u8()?;
+    let zone_type = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[11].source).to_u8()?;
+    let ground_walk_blocked = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[12].source).to_bool()?;
+    let base_ground_walk_blocked = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[13].source).to_bool()?;
+    let base_build_blocked = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[14].source).to_bool()?;
+    let overlay_blocks = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[15].source).to_bool()?;
+    let outside_playfield = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[16].source).to_bool()?;
+    let has_bridge_deck = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[17].source).to_bool()?;
+    let bridge_walkable = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[18].source).to_bool()?;
+    let bridge_transition = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[19].source).to_bool()?;
+    let bridge_deck_level = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[20].source).to_u8()?;
+    let bridge_flags = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[21].source).to_u32()?;
+    let final_tile_index = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[22].source).to_i32()?;
+    let final_sub_tile = adapter.read_slot(&target, &MAP_CELL_FIELD_SOURCES[23].source).to_u8()?;
     Ok(MapCellSnapshot {
         cell_x,
         cell_y,
         status: ReadStatus::Present,
+        map_width,
+        map_height,
+        land_type,
+        base_land_type,
+        slope_type,
+        template_height,
+        height_in_pixels,
+        level,
+        zone_type,
+        ground_walk_blocked,
+        base_ground_walk_blocked,
+        base_build_blocked,
+        overlay_blocks,
+        outside_playfield,
+        has_bridge_deck,
+        bridge_walkable,
+        bridge_transition,
+        bridge_deck_level,
+        bridge_flags,
+        final_tile_index,
+        final_sub_tile,
     })
 }
 
@@ -696,6 +833,27 @@ fn fallback_map_cell(target: ReadTarget, status: ReadStatus) -> MapCellSnapshot 
         cell_x: target.cell_x,
         cell_y: target.cell_y,
         status: status,
+        map_width: 0,
+        map_height: 0,
+        land_type: 0,
+        base_land_type: 0,
+        slope_type: 0,
+        template_height: 0,
+        height_in_pixels: 0,
+        level: 0,
+        zone_type: 0,
+        ground_walk_blocked: false,
+        base_ground_walk_blocked: false,
+        base_build_blocked: false,
+        overlay_blocks: false,
+        outside_playfield: false,
+        has_bridge_deck: false,
+        bridge_walkable: false,
+        bridge_transition: false,
+        bridge_deck_level: 0,
+        bridge_flags: 0,
+        final_tile_index: 0,
+        final_sub_tile: 0,
     }
 }
 

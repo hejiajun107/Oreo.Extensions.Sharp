@@ -72,8 +72,8 @@ INTEGER_PRIMITIVES = {"u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"}
 # source kind plus a closed argument; conversion/bits semantics are explicit.
 SOURCE_KINDS = (
     "target", "reader", "type_field", "art_presence", "weapon_field",
-    "warhead_field", "house_credits", "constant", "custom", "deferred",
-    "computed",
+    "warhead_field", "projectile_field", "anim_field", "map_cell_field",
+    "house_credits", "constant", "custom", "deferred", "computed",
 )
 CONVERSIONS = (
     "identity", "raw_i64", "raw_u64", "handle_u64", "f64_bits", "bool_nonzero",
@@ -136,6 +136,77 @@ WARHEAD_FIELDS = {
     "conventional": ("bool", "bool_nonzero"),
     "penetrates_bunker": ("bool", "bool_nonzero"),
     "prone_damage_f64": ("f64", "f64_bits"),
+}
+# Live projectile fields read through the public Projectile getters of the
+# store entry addressed by the snapshot subject handle.
+PROJECTILE_FIELDS = {
+    "type_name_hash": ("u64", "raw_u64"),
+    "position_x": ("i32", "narrow_i32"),
+    "position_y": ("i32", "narrow_i32"),
+    "position_z": ("i32", "narrow_i32"),
+    "velocity_x": ("f64", "f64_bits"),
+    "velocity_y": ("f64", "f64_bits"),
+    "velocity_z": ("f64", "f64_bits"),
+    "speed_leptons_per_frame": ("u16", "narrow_u16"),
+    "base_damage": ("i32", "narrow_i32"),
+    "area_damage": ("i32", "narrow_i32"),
+    "warhead_name_hash": ("u64", "raw_u64"),
+    "arm_timer_remaining": ("i32", "narrow_i32"),
+    "arm_timer_duration": ("i32", "narrow_i32"),
+    "source_id": ("u64", "raw_u64"),
+    "on_bridge": ("bool", "bool_nonzero"),
+    "tracks_target": ("bool", "bool_nonzero"),
+}
+# Live anim fields read through public AnimObject getters for the subject.
+ANIM_FIELDS = {
+    "type_name_hash": ("u64", "raw_u64"),
+    "world_x": ("i32", "narrow_i32"),
+    "world_y": ("i32", "narrow_i32"),
+    "world_z": ("i32", "narrow_i32"),
+    "current_frame": ("i32", "narrow_i32"),
+    "frame_step": ("i32", "narrow_i32"),
+    "delay_remaining": ("i32", "narrow_i32"),
+    "rate_reload": ("u16", "narrow_u16"),
+    "loop_remaining": ("u8", "narrow_u8"),
+    "effective_end": ("i32", "narrow_i32"),
+    "effective_loop_end": ("i32", "narrow_i32"),
+    "z_adjust": ("i32", "narrow_i32"),
+    "draw_flags": ("u32", "narrow_u32"),
+    "inactive": ("bool", "bool_nonzero"),
+    "paused": ("bool", "bool_nonzero"),
+    "completed": ("bool", "bool_nonzero"),
+}
+# Resolved map-cell fields read from the live ResolvedTerrainGrid cell at the
+# target coordinate pair.
+MAP_CELL_FIELDS = {
+    "map_width": ("u16", "narrow_u16"),
+    "map_height": ("u16", "narrow_u16"),
+    "land_type": ("u8", "narrow_u8"),
+    "base_land_type": ("u8", "narrow_u8"),
+    "slope_type": ("u8", "narrow_u8"),
+    "template_height": ("u8", "narrow_u8"),
+    "height_in_pixels": ("i8", "narrow_i32"),
+    "level": ("u8", "narrow_u8"),
+    "zone_type": ("u8", "narrow_u8"),
+    "ground_walk_blocked": ("bool", "bool_nonzero"),
+    "base_ground_walk_blocked": ("bool", "bool_nonzero"),
+    "base_build_blocked": ("bool", "bool_nonzero"),
+    "overlay_blocks": ("bool", "bool_nonzero"),
+    "outside_playfield": ("bool", "bool_nonzero"),
+    "has_bridge_deck": ("bool", "bool_nonzero"),
+    "bridge_walkable": ("bool", "bool_nonzero"),
+    "bridge_transition": ("bool", "bool_nonzero"),
+    "bridge_deck_level": ("u8", "narrow_u8"),
+    "bridge_flags": ("u32", "narrow_u32"),
+    "final_tile_index": ("i32", "narrow_i32"),
+    "final_sub_tile": ("u8", "narrow_u8"),
+}
+FIELD_SOURCE_TABLES = {
+    "weapon_field": WEAPON_FIELDS,
+    "warhead_field": WARHEAD_FIELDS,
+    "projectile_field": PROJECTILE_FIELDS,
+    "anim_field": ANIM_FIELDS,
+    "map_cell_field": MAP_CELL_FIELDS,
 }
 CONSTANT_FIELDS = {"roster_slot_first", "roster_slot_count"}
 # Field type -> expected conversion for source families whose semantics are
@@ -312,7 +383,7 @@ class FieldSource:
             return f"reader({self.arg}) {self.conversion}"
         if self.kind in (
             "target", "type_field", "art_presence", "weapon_field", "warhead_field",
-            "constant", "deferred",
+            "projectile_field", "anim_field", "map_cell_field", "constant", "deferred",
         ):
             return f"{self.kind}({self.arg}) {self.conversion}"
         if self.kind == "computed":
@@ -1222,8 +1293,8 @@ def _parse_source(line: str, rust_type: str, where: str) -> FieldSource:
         if rust_type != "bool" or conversion != "bool_nonzero":
             raise GeneratorError(f"{where}: art_presence({arg}) requires bool with conversion bool_nonzero (found {rust_type} {conversion})")
         return FieldSource(kind, arg, conversion)
-    if kind in ("weapon_field", "warhead_field"):
-        table = WEAPON_FIELDS if kind == "weapon_field" else WARHEAD_FIELDS
+    if kind in FIELD_SOURCE_TABLES:
+        table = FIELD_SOURCE_TABLES[kind]
         if arg not in table:
             raise GeneratorError(f"{where}: {kind} source must name one of {', '.join(table)} (found {arg!r})")
         expected_type, expected_conversion = table[arg]
@@ -2114,6 +2185,9 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
                   ("alt_cameo_picture", "AltCameoPicture")]
     weapon_fields = [(name, "".join(part[:1].upper() + part[1:] for part in name.split("_"))) for name in WEAPON_FIELDS]
     warhead_fields = [(name, "".join(part[:1].upper() + part[1:] for part in name.split("_"))) for name in WARHEAD_FIELDS]
+    projectile_fields = [(name, _pascal(name)) for name in PROJECTILE_FIELDS]
+    anim_fields = [(name, _pascal(name)) for name in ANIM_FIELDS]
+    map_cell_fields = [(name, _pascal(name)) for name in MAP_CELL_FIELDS]
     constants = [("roster_slot_first", "RosterSlotFirst"), ("roster_slot_count", "RosterSlotCount")]
     lines = [
         _header("ReadModelProvider"), "#nullable enable", "", "using System;", "using Oreo.Extensions.Bindings;", "",
@@ -2229,6 +2303,36 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
     lines += [
         "}",
         "",
+        "/// <summary>Closed generic live projectile fields readable by the generic port (not per-model methods).</summary>",
+        "internal enum ReadProjectileField",
+        "{",
+    ]
+    for index, (snake, cs_name) in enumerate(projectile_fields):
+        lines.append(f"    /// <summary>Generic projectile field '{snake}'.</summary>")
+        lines.append(f"    {cs_name} = {index},")
+    lines += [
+        "}",
+        "",
+        "/// <summary>Closed generic live anim fields readable by the generic port (not per-model methods).</summary>",
+        "internal enum ReadAnimField",
+        "{",
+    ]
+    for index, (snake, cs_name) in enumerate(anim_fields):
+        lines.append(f"    /// <summary>Generic anim field '{snake}'.</summary>")
+        lines.append(f"    {cs_name} = {index},")
+    lines += [
+        "}",
+        "",
+        "/// <summary>Closed generic resolved map-cell fields readable by the generic port (not per-model methods).</summary>",
+        "internal enum ReadMapCellField",
+        "{",
+    ]
+    for index, (snake, cs_name) in enumerate(map_cell_fields):
+        lines.append(f"    /// <summary>Generic map-cell field '{snake}'.</summary>")
+        lines.append(f"    {cs_name} = {index},")
+    lines += [
+        "}",
+        "",
         "/// <summary>Closed generic ART cameo-family presence fields readable by the generic port.</summary>",
         "internal enum ReadArtField",
         "{",
@@ -2260,6 +2364,12 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field);",
         "    /// <summary>Reads a generic resolved warhead field.</summary>",
         "    ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field);",
+        "    /// <summary>Reads a generic live projectile field for the target subject handle.</summary>",
+        "    ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field);",
+        "    /// <summary>Reads a generic live anim field for the target subject handle.</summary>",
+        "    ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field);",
+        "    /// <summary>Reads a generic resolved map-cell field for the target coordinate pair.</summary>",
+        "    ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field);",
         "    /// <summary>Reads a generic resolved ART cameo-family presence flag.</summary>",
         "    ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field);",
         "    /// <summary>Reads a house's authoritative credits balance.</summary>",
@@ -2281,6 +2391,12 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    public Func<ReadTarget, ReadWeaponField, ValueSlot>? OnWeaponField { get; set; }",
         "    /// <summary>Optional handler for generic resolved warhead field reads.</summary>",
         "    public Func<ReadTarget, ReadWarheadField, ValueSlot>? OnWarheadField { get; set; }",
+        "    /// <summary>Optional handler for generic live projectile field reads.</summary>",
+        "    public Func<ReadTarget, ReadProjectileField, ValueSlot>? OnProjectileField { get; set; }",
+        "    /// <summary>Optional handler for generic live anim field reads.</summary>",
+        "    public Func<ReadTarget, ReadAnimField, ValueSlot>? OnAnimField { get; set; }",
+        "    /// <summary>Optional handler for generic resolved map-cell field reads.</summary>",
+        "    public Func<ReadTarget, ReadMapCellField, ValueSlot>? OnMapCellField { get; set; }",
         "    /// <summary>Optional handler for generic ART presence reads.</summary>",
         "    public Func<ReadTarget, ReadArtField, ValueSlot>? OnArtPresence { get; set; }",
         "    /// <summary>Optional handler for house credits reads.</summary>",
@@ -2298,6 +2414,12 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    public ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field) => OnWeaponField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnWeaponField(target, field);",
         "    /// <inheritdoc />",
         "    public ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field) => OnWarheadField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnWarheadField(target, field);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field) => OnProjectileField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnProjectileField(target, field);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field) => OnAnimField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnAnimField(target, field);",
+        "    /// <inheritdoc />",
+        "    public ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field) => OnMapCellField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnMapCellField(target, field);",
         "    /// <inheritdoc />",
         "    public ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field) => OnArtPresence is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnArtPresence(target, field);",
         "    /// <inheritdoc />",
@@ -2418,6 +2540,9 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
     """Emits the generic C# port router, typed decoding helpers and per-model fillers."""
     weapon_fields = [(name, "".join(part[:1].upper() + part[1:] for part in name.split("_"))) for name in WEAPON_FIELDS]
     warhead_fields = [(name, "".join(part[:1].upper() + part[1:] for part in name.split("_"))) for name in WARHEAD_FIELDS]
+    projectile_fields = [(name, _pascal(name)) for name in PROJECTILE_FIELDS]
+    anim_fields = [(name, _pascal(name)) for name in ANIM_FIELDS]
+    map_cell_fields = [(name, _pascal(name)) for name in MAP_CELL_FIELDS]
     lines = [
         _header("ReadModelFillers"), "#nullable enable", "", "using System;", "using System.Globalization;",
         "using Oreo.Extensions.Bindings;", "", "namespace Oreo.Extensions.Bindings.Generated;", "",
@@ -2568,6 +2693,15 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         "            case \"warhead_field\":",
         "                raw = port.ReadWarheadField(target, ParseWarheadField(field.SourceArg));",
         "                break;",
+        "            case \"projectile_field\":",
+        "                raw = port.ReadProjectileField(target, ParseProjectileField(field.SourceArg));",
+        "                break;",
+        "            case \"anim_field\":",
+        "                raw = port.ReadAnimField(target, ParseAnimField(field.SourceArg));",
+        "                break;",
+        "            case \"map_cell_field\":",
+        "                raw = port.ReadMapCellField(target, ParseMapCellField(field.SourceArg));",
+        "                break;",
         "            case \"art_presence\":",
         "                raw = port.ReadArtPresence(target, ParseArtField(field.SourceArg));",
         "                break;",
@@ -2635,6 +2769,33 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         lines.append(f'        "{snake}" => ReadWarheadField.{cs_name},')
     lines += [
         "        _ => throw new InvalidOperationException(\"Unknown generic warhead field: \" + arg + \".\"),",
+        "    };",
+        "",
+        "    private static ReadProjectileField ParseProjectileField(string arg) => arg switch",
+        "    {",
+    ]
+    for snake, cs_name in projectile_fields:
+        lines.append(f'        "{snake}" => ReadProjectileField.{cs_name},')
+    lines += [
+        "        _ => throw new InvalidOperationException(\"Unknown generic projectile field: \" + arg + \".\"),",
+        "    };",
+        "",
+        "    private static ReadAnimField ParseAnimField(string arg) => arg switch",
+        "    {",
+    ]
+    for snake, cs_name in anim_fields:
+        lines.append(f'        "{snake}" => ReadAnimField.{cs_name},')
+    lines += [
+        "        _ => throw new InvalidOperationException(\"Unknown generic anim field: \" + arg + \".\"),",
+        "    };",
+        "",
+        "    private static ReadMapCellField ParseMapCellField(string arg) => arg switch",
+        "    {",
+    ]
+    for snake, cs_name in map_cell_fields:
+        lines.append(f'        "{snake}" => ReadMapCellField.{cs_name},')
+    lines += [
+        "        _ => throw new InvalidOperationException(\"Unknown generic map-cell field: \" + arg + \".\"),",
         "    };",
         "",
         "    private static ReadArtField ParseArtField(string arg) => arg switch",
@@ -2828,7 +2989,7 @@ def emit_descriptors(full: ReadModel, schema: dict) -> str:
         '/// <param name="Type">ReadModel type name (Rust primitive, value newtype or enum name).</param>',
         '/// <param name="CSharpType">Generated C# property type.</param>',
         '/// <param name="Source">Canonical @source descriptor including conversion semantics.</param>',
-        '/// <param name="SourceKind">Closed source family (target/reader/type_field/weapon_field/warhead_field/art_presence/house_credits/constant/custom/deferred/computed).</param>',
+        '/// <param name="SourceKind">Closed source family (target/reader/type_field/weapon_field/warhead_field/projectile_field/anim_field/map_cell_field/art_presence/house_credits/constant/custom/deferred/computed).</param>',
         '/// <param name="SourceArg">Closed source argument (property id, field name, constant or custom source name).</param>',
         '/// <param name="Conversion">Conversion/narrowing semantics applied to the raw read slot.</param>',
         '/// <param name="SourceId">Stable custom source id when SourceKind is custom; otherwise 0.</param>',
@@ -4062,7 +4223,7 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "",
         "## Generic source-routed adapter (R25/G11)",
         "",
-        "Every field declares one closed `@source` mapping (`target`, `reader`, `type_field`, `weapon_field`, `warhead_field`, `art_presence`, `house_credits`, `constant`, `custom`, `deferred`, `computed`) with explicit conversion semantics. Generated Rust fillers (`extensions/readmodel/src/generated/`) route fields through the handwritten lightweight `Adapter` and generic `EngineReadPort`; generated C# fillers route through the internal generic `IReadModelPort`. There are no per-field or per-model handwritten provider methods. Fields with no exported generic read path are explicitly `deferred` and yield `Unsupported`, never a silent zero. Only genuine adapter-derivable gaps register a small custom source function in the adapter registry. Engine host/port binding and SDK forwarding remain separate integration work; no engine binary or real client is touched by this generator.",
+        "Every field declares one closed `@source` mapping (`target`, `reader`, `type_field`, `weapon_field`, `warhead_field`, `projectile_field`, `anim_field`, `map_cell_field`, `art_presence`, `house_credits`, `constant`, `custom`, `deferred`, `computed`) with explicit conversion semantics. Generated Rust fillers (`extensions/readmodel/src/generated/`) route fields through the handwritten lightweight `Adapter` and generic `EngineReadPort`; generated C# fillers route through the internal generic `IReadModelPort`. There are no per-field or per-model handwritten provider methods. Fields with no exported generic read path are explicitly `deferred` and yield `Unsupported`, never a silent zero. Only genuine adapter-derivable gaps register a small custom source function in the adapter registry. Engine host/port binding and SDK forwarding remain separate integration work; no engine binary or real client is touched by this generator.",
         "",
     ]
     return _finish(lines)
@@ -4103,6 +4264,15 @@ def _rust_source_expr(source: FieldSource) -> str:
     if source.kind == "warhead_field":
         variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
         return f"SourceSpec::warhead_field(WarheadField::{variant}, Conversion::{conv})"
+    if source.kind == "projectile_field":
+        variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
+        return f"SourceSpec::projectile_field(ProjectileField::{variant}, Conversion::{conv})"
+    if source.kind == "anim_field":
+        variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
+        return f"SourceSpec::anim_field(AnimField::{variant}, Conversion::{conv})"
+    if source.kind == "map_cell_field":
+        variant = "".join(part[:1].upper() + part[1:] for part in source.arg.split("_"))
+        return f"SourceSpec::map_cell_field(MapCellField::{variant}, Conversion::{conv})"
     if source.kind == "house_credits":
         return "SourceSpec::house_credits()"
     if source.kind == "constant":
@@ -4126,8 +4296,8 @@ def emit_rust_source_table(full: ReadModel, schema: dict) -> str:
         "//! source family, argument and conversion semantics.",
         "",
         "use crate::provider::{",
-        "    ArtField, ConstantName, Conversion, FieldSource, ModelSource, SourceSpec, TypeField,",
-        "    WarheadField, WeaponField,",
+        "    AnimField, ArtField, ConstantName, Conversion, FieldSource, MapCellField, ModelSource,",
+        "    ProjectileField, SourceSpec, TypeField, WarheadField, WeaponField,",
         "};",
         "",
     ]
@@ -4273,9 +4443,21 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
                 continue
             read_expr = _rust_read_expr(field, full, model)
             if field.optional:
-                if not read_expr.endswith("?"):
-                    raise GeneratorError(f"generated Rust optional read for {model.name}.{field.name} must end with '?'")
-                read_expr = read_expr[:-1]
+                newtype_names = {nt.name for nt in full.newtypes}
+                if field.type in newtype_names:
+                    # A newtype read is `Wrapper(adapter.read_slot(..).to_u64()?)`;
+                    # for an optional field keep the wrapper in the Result mapping
+                    # so the failed status/default pair is produced by the match.
+                    prefix = f"{field.type}("
+                    if not (read_expr.startswith(prefix) and read_expr.endswith("?)")):
+                        raise GeneratorError(
+                            f"generated Rust optional newtype read for {model.name}.{field.name} has an unexpected shape"
+                        )
+                    read_expr = read_expr[len(prefix):-2] + f".map({field.type})"
+                else:
+                    if not read_expr.endswith("?"):
+                        raise GeneratorError(f"generated Rust optional read for {model.name}.{field.name} must end with '?'")
+                    read_expr = read_expr[:-1]
                 default = _rust_default_expr(field, full)
                 lines += [
                     f"    let ({field.name}, {field.name}_status) = match {read_expr} {{",

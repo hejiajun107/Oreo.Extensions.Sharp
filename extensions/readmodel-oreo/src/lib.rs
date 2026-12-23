@@ -11,16 +11,19 @@
 #![forbid(unsafe_code)]
 
 use oreo_ext_readmodel::provider::{
-    Adapter, ArtField, ConstantName, EngineReadPort, ReadTarget, TypeField, ValueSlot,
-    WarheadField, WeaponField,
+    Adapter, AnimField, ArtField, ConstantName, EngineReadPort, MapCellField, ProjectileField,
+    ReadTarget, TypeField, ValueSlot, WarheadField, WeaponField,
 };
 use vera20k_core::map::entities::EntityCategory;
+use vera20k_core::map::resolved_terrain::{ResolvedTerrainCell, ResolvedTerrainGrid};
 use vera20k_core::rules::object_type::ObjectType;
 use vera20k_core::rules::ruleset::RuleSet;
 use vera20k_core::rules::warhead_type::WarheadType;
 use vera20k_core::rules::weapon_type::WeaponType;
+use vera20k_core::sim::anim_class::AnimObject;
 use vera20k_core::sim::combat::TargetKind;
 use vera20k_core::sim::game_entity::GameEntity;
+use vera20k_core::sim::projectile::Projectile;
 use vera20k_core::sim::world::Simulation;
 
 /// Native house reference bit used by the Host `Owner` property: a house
@@ -124,6 +127,31 @@ impl<'a> OreoPort<'a> {
         self.rules
             .warheads_iter()
             .find(|warhead| type_name_hash(&warhead.id) == hash)
+    }
+
+    /// Resolves one live projectile from the public projectile store.
+    fn projectile(&self, subject: u64) -> Option<&'a Projectile> {
+        self.sim.projectiles().get(subject)
+    }
+
+    /// Resolves one live anim from the public anim store accessor.
+    fn anim(&self, subject: u64) -> Option<&'a AnimObject> {
+        self.sim.anim(subject)
+    }
+
+    /// Resolves the live resolved-terrain grid and one in-bounds cell.
+    fn terrain_cell(
+        &self,
+        target: ReadTarget,
+    ) -> Option<(&'a ResolvedTerrainGrid, &'a ResolvedTerrainCell)> {
+        let grid = self.sim.resolved_terrain()?;
+        let cell = grid.cell(target.cell_x, target.cell_y)?;
+        Some((grid, cell))
+    }
+
+    /// FNV-1a 64-bit hash of an interned name; a missing intern entry is None.
+    fn interned_name_hash(&self, id: vera20k_core::sim::intern::InternedId) -> Option<u64> {
+        self.sim.interner().try_resolve(id).map(type_name_hash)
     }
 
     /// Decodes a house handle into its registration index. The canonical form
@@ -483,6 +511,125 @@ impl EngineReadPort for OreoPort<'_> {
         }
     }
 
+    fn read_projectile_field(&self, target: ReadTarget, field: ProjectileField) -> ValueSlot {
+        let Some(projectile) = self.projectile(target.subject) else {
+            return ValueSlot::gone();
+        };
+        let payload = projectile.payload();
+        let frame = self.sim.session().binary_frame() as i32;
+        match field {
+            // No attached named projectile type is the documented Present zero;
+            // a named id that no longer resolves is Missing, never zero.
+            ProjectileField::TypeNameHash => match payload.projectile_type() {
+                None => ValueSlot::u64(0),
+                Some(id) => match self.interned_name_hash(id) {
+                    Some(hash) => ValueSlot::u64(hash),
+                    None => ValueSlot::missing(),
+                },
+            },
+            ProjectileField::PositionX => ValueSlot::i64(i64::from(projectile.position().x)),
+            ProjectileField::PositionY => ValueSlot::i64(i64::from(projectile.position().y)),
+            ProjectileField::PositionZ => ValueSlot::i64(i64::from(projectile.position().z)),
+            // Native binary64 bits travel in the integer slot; the adapter's
+            // F64Bits conversion reinterprets them as a binary64 value.
+            ProjectileField::VelocityX => {
+                ValueSlot::i64(projectile.velocity().x.bits() as i64)
+            }
+            ProjectileField::VelocityY => {
+                ValueSlot::i64(projectile.velocity().y.bits() as i64)
+            }
+            ProjectileField::VelocityZ => {
+                ValueSlot::i64(projectile.velocity().z.bits() as i64)
+            }
+            ProjectileField::SpeedLeptonsPerFrame => {
+                ValueSlot::i64(i64::from(projectile.speed_leptons_per_frame()))
+            }
+            ProjectileField::BaseDamage => ValueSlot::i64(i64::from(payload.base_damage)),
+            ProjectileField::AreaDamage => ValueSlot::i64(i64::from(payload.area_damage())),
+            ProjectileField::WarheadNameHash => match self.interned_name_hash(payload.warhead) {
+                Some(hash) => ValueSlot::u64(hash),
+                None => ValueSlot::missing(),
+            },
+            ProjectileField::ArmTimerRemaining => {
+                ValueSlot::i64(i64::from(projectile.arm_timer().remaining(frame)))
+            }
+            ProjectileField::ArmTimerDuration => {
+                ValueSlot::i64(i64::from(projectile.arm_timer().duration()))
+            }
+            ProjectileField::SourceId => ValueSlot::u64(projectile.source_id()),
+            ProjectileField::OnBridge => ValueSlot::bool(projectile.on_bridge()),
+            ProjectileField::TracksTarget => ValueSlot::bool(projectile.tracks_target()),
+        }
+    }
+
+    fn read_anim_field(&self, target: ReadTarget, field: AnimField) -> ValueSlot {
+        let Some(anim) = self.anim(target.subject) else {
+            return ValueSlot::gone();
+        };
+        let runtime = anim.runtime();
+        match field {
+            AnimField::TypeNameHash => match self.interned_name_hash(anim.type_id()) {
+                Some(hash) => ValueSlot::u64(hash),
+                None => ValueSlot::missing(),
+            },
+            // Absolute world coordinate through the public resolver: stored
+            // coordinate plus the live owner's coordinate when attached.
+            AnimField::WorldX => match self.sim.anim_absolute_coord(target.subject) {
+                Some(coord) => ValueSlot::i64(i64::from(coord.x)),
+                None => ValueSlot::missing(),
+            },
+            AnimField::WorldY => match self.sim.anim_absolute_coord(target.subject) {
+                Some(coord) => ValueSlot::i64(i64::from(coord.y)),
+                None => ValueSlot::missing(),
+            },
+            AnimField::WorldZ => match self.sim.anim_absolute_coord(target.subject) {
+                Some(coord) => ValueSlot::i64(i64::from(coord.z)),
+                None => ValueSlot::missing(),
+            },
+            AnimField::CurrentFrame => ValueSlot::i64(i64::from(runtime.current_frame)),
+            AnimField::FrameStep => ValueSlot::i64(i64::from(runtime.frame_step)),
+            AnimField::DelayRemaining => ValueSlot::i64(i64::from(runtime.delay_remaining)),
+            AnimField::RateReload => ValueSlot::i64(i64::from(runtime.rate_reload)),
+            AnimField::LoopRemaining => ValueSlot::i64(i64::from(runtime.loop_remaining)),
+            AnimField::EffectiveEnd => ValueSlot::i64(i64::from(anim.effective_end())),
+            AnimField::EffectiveLoopEnd => ValueSlot::i64(i64::from(anim.effective_loop_end())),
+            AnimField::ZAdjust => ValueSlot::i64(i64::from(anim.z_adjust())),
+            AnimField::DrawFlags => ValueSlot::i64(i64::from(anim.draw_flags())),
+            AnimField::Inactive => ValueSlot::bool(runtime.inactive),
+            AnimField::Paused => ValueSlot::bool(runtime.paused),
+            AnimField::Completed => ValueSlot::bool(anim.completed()),
+        }
+    }
+
+    fn read_map_cell_field(&self, target: ReadTarget, field: MapCellField) -> ValueSlot {
+        let Some((grid, cell)) = self.terrain_cell(target) else {
+            return ValueSlot::missing();
+        };
+        match field {
+            MapCellField::MapWidth => ValueSlot::i64(i64::from(grid.width())),
+            MapCellField::MapHeight => ValueSlot::i64(i64::from(grid.height())),
+            MapCellField::LandType => ValueSlot::i64(i64::from(cell.land_type)),
+            MapCellField::BaseLandType => ValueSlot::i64(i64::from(cell.base_land_type)),
+            MapCellField::SlopeType => ValueSlot::i64(i64::from(cell.slope_type)),
+            MapCellField::TemplateHeight => ValueSlot::i64(i64::from(cell.template_height)),
+            MapCellField::HeightInPixels => ValueSlot::i64(i64::from(cell.height_in_pixels)),
+            MapCellField::Level => ValueSlot::i64(i64::from(cell.level)),
+            MapCellField::ZoneType => ValueSlot::i64(i64::from(cell.zone_type)),
+            MapCellField::GroundWalkBlocked => ValueSlot::bool(cell.ground_walk_blocked),
+            MapCellField::BaseGroundWalkBlocked => ValueSlot::bool(cell.base_ground_walk_blocked),
+            MapCellField::BaseBuildBlocked => ValueSlot::bool(cell.base_build_blocked),
+            MapCellField::OverlayBlocks => ValueSlot::bool(cell.overlay_blocks),
+            MapCellField::OutsidePlayfield => ValueSlot::bool(cell.outside_playfield),
+            MapCellField::HasBridgeDeck => ValueSlot::bool(cell.has_bridge_deck),
+            MapCellField::BridgeWalkable => ValueSlot::bool(cell.bridge_walkable),
+            MapCellField::BridgeTransition => ValueSlot::bool(cell.bridge_transition),
+            MapCellField::BridgeDeckLevel => ValueSlot::i64(i64::from(cell.bridge_deck_level)),
+            MapCellField::BridgeFlags => ValueSlot::i64(i64::from(cell.bridge_flags())),
+            MapCellField::FinalTileIndex => ValueSlot::i64(i64::from(cell.final_tile_index)),
+            MapCellField::FinalSubTile => ValueSlot::i64(i64::from(cell.final_sub_tile)),
+        }
+    }
+
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
         let Some(object) = self.object_by_hash(target.type_name_hash) else {
             return ValueSlot::missing();
@@ -562,24 +709,35 @@ pub fn as_engine_port<'a>(port: &'a OreoPort<'a>) -> &'a dyn EngineReadPort {
 mod tests {
     use super::*;
     use oreo_ext_readmodel::generated::source_table::{
-        ART_FIELD_SOURCES, OBJECT_TYPE_FIELD_SOURCES, TECHNO_FIELD_SOURCES,
+        ANIM_FIELD_SOURCES, ART_FIELD_SOURCES, MAP_CELL_FIELD_SOURCES,
+        OBJECT_TYPE_FIELD_SOURCES, PROJECTILE_FIELD_SOURCES, TECHNO_FIELD_SOURCES,
         TRANSPORT_FIELD_SOURCES, WARHEAD_FIELD_SOURCES, WEAPON_FIELD_SOURCES,
     };
     use oreo_ext_readmodel::generated::snapshots::{
-        collect_art, collect_object_type, collect_techno, collect_transport, collect_warhead,
-        collect_weapon,
+        collect_anim, collect_art, collect_map_cell, collect_object_type, collect_projectile,
+        collect_techno, collect_transport, collect_warhead, collect_weapon,
     };
     use oreo_ext_readmodel::provider::{
-        Conversion, SlotValue, SourceSpec, WarheadField, WeaponField,
+        AnimField, Conversion, MapCellField, ProjectileField, SlotValue, SourceSpec,
+        WarheadField, WeaponField,
     };
     use oreo_ext_readmodel::{HouseId, ObjectId, ReadStatus};
+    use vera20k_core::map::resolved_terrain::{test_flat_cell, test_grid};
+    use vera20k_core::rules::art_data::ArtRegistry;
     use vera20k_core::rules::ini_parser::IniFile;
     use vera20k_core::sim::ammo::TechnoAmmo;
+    use vera20k_core::sim::anim_class::AnimWorldCoord;
     use vera20k_core::sim::cloak_disguise::DisguiseRuntime;
+    use vera20k_core::sim::components::AnimClassSpawnDescriptor;
     use vera20k_core::sim::game_entity::GameEntity;
     use vera20k_core::sim::house_state::HouseState;
     use vera20k_core::sim::movement::FacingClass;
     use vera20k_core::sim::passenger::{PassengerCargo, PassengerRole};
+    use vera20k_core::sim::projectile::{
+        ProjectileCollisionPolicy, ProjectileCoord, ProjectilePayload, ProjectileSpawn,
+        ProjectileTarget, ProjectileTrajectory, ProjectileVelocity, ProjectileVisualState,
+        TargetExpiryPolicy,
+    };
 
     const RULES_INI: &str = "\
 [General]\n\
@@ -1449,5 +1607,251 @@ Conventional=yes\n";
         assert_eq!(missing.type_name_hash, unknown);
         assert_eq!((missing.cell_spread, missing.cell_inset, missing.percent_at_max), (0.0, 0.0, 0.0));
         assert!(!missing.wall && !missing.conventional);
+    }
+
+    fn projectile_spawn(
+        projectile_type: Option<vera20k_core::sim::intern::InternedId>,
+        warhead: vera20k_core::sim::intern::InternedId,
+    ) -> ProjectileSpawn {
+        ProjectileSpawn {
+            native_unique_id: 4242,
+            line_trail: None,
+            flat: false,
+            source_id: 1001,
+            origin: ProjectileCoord::new(256, -128, 64),
+            target: ProjectileTarget::None,
+            initial_target_position: ProjectileCoord::new(1024, 768, 96),
+            payload: ProjectilePayload::new(65, warhead, projectile_type, true)
+                .with_damage_multiplier(128),
+            speed_leptons_per_frame: 102,
+            velocity: ProjectileVelocity::new(3, -4, 5),
+            trajectory: ProjectileTrajectory::Straight,
+            guidance: None,
+            visual: ProjectileVisualState::new(0, 0, 0),
+            arm_frames: 30,
+            fuse_frames: None,
+            ranged_fuse: false,
+            tracks_target: true,
+            target_expiry: TargetExpiryPolicy::DetonateAtLastKnown,
+            collision: ProjectileCollisionPolicy::NONE,
+        }
+    }
+
+    #[test]
+    fn real_projectile_fields_are_read_from_public_store() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let mut sim = Simulation::new();
+        sim.intern_rule_type_ids(&rules);
+        let projectile_type = sim.interner_mut_for_test().intern("InvisibleLow");
+        let warhead = sim.interner_mut_for_test().intern("AP");
+        // The spawned arm timer starts at frame 0; at frame 18 a 30-frame
+        // timer has 12 frames remaining.
+        sim.session_mut_for_test().set_binary_frame_for_test(18);
+        let id = 0x9001;
+        let spawned = sim
+            .projectiles_mut_for_test()
+            .spawn(id, projectile_spawn(Some(projectile_type), warhead));
+        assert_eq!(spawned, id);
+        sim.projectiles_mut_for_test()
+            .get_mut(id)
+            .expect("spawned projectile")
+            .set_on_bridge_for_test(true);
+
+        // A second projectile with no named projectile type keeps the
+        // documented Present zero hash instead of a fabricated type name.
+        let anon_id = 0x9003;
+        sim.projectiles_mut_for_test()
+            .spawn(anon_id, projectile_spawn(None, warhead));
+
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let p = collect_projectile(&adapter, ObjectId(id));
+        assert_eq!(p.status, ReadStatus::Present);
+        assert_eq!(p.subject, ObjectId(id));
+        assert_eq!(p.type_name_hash, type_name_hash("InvisibleLow"));
+        // Owner has no authoritative public export: optional status is
+        // Unsupported and the value is the default zero, never inferred.
+        assert_eq!(p.owner, HouseId(0));
+        assert_eq!(p.owner_status, ReadStatus::Unsupported);
+        assert_eq!((p.position_x, p.position_y, p.position_z), (256, -128, 64));
+        assert_eq!((p.velocity_x, p.velocity_y, p.velocity_z), (3.0, -4.0, 5.0));
+        assert_eq!(p.speed_leptons_per_frame, 102);
+        assert_eq!((p.base_damage, p.area_damage), (65, 32));
+        assert_eq!(p.warhead_name_hash, type_name_hash("AP"));
+        assert_eq!((p.arm_timer_remaining, p.arm_timer_duration), (12, 30));
+        assert_eq!(p.source_id, 1001);
+        assert!(p.on_bridge);
+        assert!(p.tracks_target);
+
+        // Source-table slots route through the generic family/conversion.
+        let target = ReadTarget::subject(id);
+        assert_eq!(adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[4].source).to_i32(), Ok(256));
+        assert_eq!(adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[7].source).to_f64(), Ok(3.0));
+        assert_eq!(adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[14].source).to_i32(), Ok(12));
+        assert_eq!(
+            port.read_projectile_field(target, ProjectileField::VelocityY).value,
+            Some(SlotValue::I64((-4.0_f64).to_bits() as i64))
+        );
+
+        let anon = collect_projectile(&adapter, ObjectId(anon_id));
+        assert_eq!(anon.status, ReadStatus::Present);
+        assert_eq!(anon.type_name_hash, 0, "no attached named projectile type is Present zero");
+        assert_eq!(anon.warhead_name_hash, type_name_hash("AP"));
+
+        // An absent live projectile is Gone, never a zero-valued success.
+        let missing = collect_projectile(&adapter, ObjectId(0x9002));
+        assert_eq!(missing.status, ReadStatus::Gone);
+        assert_eq!(missing.subject, ObjectId(0x9002));
+        assert_eq!(
+            (missing.type_name_hash, missing.position_x, missing.base_damage, missing.on_bridge),
+            (0, 0, 0, false)
+        );
+    }
+
+    #[test]
+    fn real_anim_fields_are_read_from_public_store_and_accessors() {
+        let ini = IniFile::from_str("[Animations]\n0=EXPLODE\n");
+        let art = IniFile::from_str("[EXPLODE]\nStart=2\nEnd=9\nRate=400\nLoopCount=3\n");
+        let mut rules =
+            RuleSet::from_ini_with_fixed_art_for_test(&ini, &art).expect("real anim rules parse");
+        let mut registry = ArtRegistry::from_ini(&art);
+        registry.bind_anim_frame_count_for_test("EXPLODE", 10);
+        rules.install_art_fixture(registry);
+        let mut sim = Simulation::new();
+        sim.intern_rule_type_ids(&rules);
+        let anim_type = sim.interner_mut_for_test().intern("EXPLODE");
+        let world = AnimWorldCoord { x: 1280, y: 1536, z: 64 };
+        let (rx, ry, sx, sy, z) = world.to_cell_sub_z();
+        let id = sim
+            .spawn_anim_at_world(
+                &rules,
+                AnimClassSpawnDescriptor::new(anim_type, rx, ry, sx, sy, z),
+                world,
+            )
+            .expect("real anim constructed");
+
+        {
+            let anim = sim.anims_mut_for_test().get_mut(id).expect("anim present");
+            let coord = anim.world_coord_mut_for_test();
+            coord.x = 1280;
+            coord.y = 1536;
+            coord.z = 64;
+            let runtime = anim.runtime_mut_for_test();
+            runtime.current_frame = 7;
+            runtime.frame_step = 2;
+            runtime.delay_remaining = -3;
+            runtime.rate_reload = 5;
+            runtime.loop_remaining = 4;
+            runtime.inactive = true;
+            runtime.paused = true;
+        }
+        let live = sim.anim(id).expect("live anim");
+        let expected_end = live.effective_end();
+        let expected_loop_end = live.effective_loop_end();
+        let expected_z_adjust = live.z_adjust();
+        let expected_draw_flags = live.draw_flags();
+        let expected_completed = live.completed();
+
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let a = collect_anim(&adapter, ObjectId(id));
+        assert_eq!(a.status, ReadStatus::Present);
+        assert_eq!(a.subject, ObjectId(id));
+        assert_eq!(a.type_name_hash, type_name_hash("EXPLODE"));
+        assert_eq!((a.world_x, a.world_y, a.world_z), (1280, 1536, 64));
+        assert_eq!((a.current_frame, a.frame_step, a.delay_remaining), (7, 2, -3));
+        assert_eq!(a.rate_reload, 5);
+        assert_eq!(a.loop_remaining, 4);
+        assert_eq!(a.effective_end, expected_end);
+        assert_eq!(a.effective_loop_end, expected_loop_end);
+        assert_eq!(a.z_adjust, expected_z_adjust);
+        assert_eq!(a.draw_flags, expected_draw_flags);
+        assert!(a.inactive);
+        assert!(a.paused);
+        assert_eq!(a.completed, expected_completed);
+        assert!(a.effective_end >= 9, "authored End=9 is reflected in the resolved end");
+        assert_eq!(port.read_anim_field(ReadTarget::subject(id), AnimField::CurrentFrame).to_i32(), Ok(7));
+        assert_eq!(adapter.read_slot(&ReadTarget::subject(id), &ANIM_FIELD_SOURCES[1].source).to_u64(), Ok(type_name_hash("EXPLODE")));
+
+        let missing = collect_anim(&adapter, ObjectId(0xdead_beef));
+        assert_eq!(missing.status, ReadStatus::Gone);
+        assert_eq!(missing.subject, ObjectId(0xdead_beef));
+        assert_eq!((missing.type_name_hash, missing.world_x, missing.current_frame), (0, 0, 0));
+        assert!(!missing.inactive && !missing.paused && !missing.completed);
+    }
+
+    #[test]
+    fn real_map_cell_fields_are_read_from_resolved_terrain() {
+        let mut sim = Simulation::new();
+        let grid = test_grid(8, 6, |x, y| {
+            let mut cell = test_flat_cell(x, y);
+            if (x, y) == (3, 5) {
+                cell.land_type = 3;
+                cell.base_land_type = 4;
+                cell.slope_type = 1;
+                cell.template_height = 2;
+                cell.height_in_pixels = -7;
+                cell.level = 5;
+                cell.zone_type = 2;
+                cell.ground_walk_blocked = true;
+                cell.base_ground_walk_blocked = false;
+                cell.base_build_blocked = true;
+                cell.overlay_blocks = true;
+                cell.outside_playfield = false;
+                cell.has_bridge_deck = true;
+                cell.bridge_walkable = true;
+                cell.bridge_transition = false;
+                cell.bridge_deck_level = 5;
+                cell.bridge_facts.raw_flags = 0x0010_0001;
+                cell.final_tile_index = 123;
+                cell.final_sub_tile = 2;
+            }
+            cell
+        });
+        sim.install_resolved_terrain_for_new_map(grid);
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let cell = collect_map_cell(&adapter, 3, 5);
+        assert_eq!(cell.status, ReadStatus::Present);
+        assert_eq!((cell.cell_x, cell.cell_y), (3, 5));
+        assert_eq!((cell.map_width, cell.map_height), (8, 6));
+        assert_eq!(cell.land_type, 3);
+        assert_eq!(cell.base_land_type, 4);
+        assert_eq!(cell.slope_type, 1);
+        assert_eq!(cell.template_height, 2);
+        assert_eq!(cell.height_in_pixels, -7);
+        assert_eq!((cell.level, cell.zone_type), (5, 2));
+        assert!(cell.ground_walk_blocked);
+        assert!(!cell.base_ground_walk_blocked);
+        assert!(cell.base_build_blocked);
+        assert!(cell.overlay_blocks);
+        assert!(!cell.outside_playfield);
+        assert!(cell.has_bridge_deck);
+        assert!(cell.bridge_walkable);
+        assert!(!cell.bridge_transition);
+        assert_eq!(cell.bridge_deck_level, 5);
+        assert_eq!(cell.bridge_flags, 0x0010_0001);
+        assert_eq!((cell.final_tile_index, cell.final_sub_tile), (123, 2));
+        assert_eq!(adapter.read_slot(&ReadTarget::cell(3, 5), &MAP_CELL_FIELD_SOURCES[3].source).to_u16(), Ok(8));
+        assert_eq!(port.read_map_cell_field(ReadTarget::cell(3, 5), MapCellField::HeightInPixels).to_i8(), Ok(-7));
+
+        // Out-of-bounds coordinates are Missing, never zero cells.
+        for target in [ReadTarget::cell(9, 5), ReadTarget::cell(8, 0), ReadTarget::cell(0, 6)] {
+            let raw = port.read_map_cell_field(target, MapCellField::LandType);
+            assert_eq!(raw.status, ReadStatus::Missing);
+        }
+        // A simulation without an installed resolved terrain grid has no cells.
+        let empty_sim = Simulation::new();
+        let empty_port = OreoPort::new(&empty_sim, &rules);
+        assert_eq!(
+            empty_port.read_map_cell_field(ReadTarget::cell(0, 0), MapCellField::LandType).status,
+            ReadStatus::Missing
+        );
+        let outside = collect_map_cell(&adapter, 9, 5);
+        assert_eq!(outside.status, ReadStatus::Missing);
+        assert_eq!((outside.cell_x, outside.cell_y), (9, 5));
+        assert_eq!((outside.map_width, outside.land_type, outside.height_in_pixels), (0, 0, 0));
+        assert!(!outside.has_bridge_deck);
     }
 }

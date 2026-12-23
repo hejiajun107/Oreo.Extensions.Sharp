@@ -5,18 +5,60 @@ using System;
 
 namespace Oreo.Extensions.Bindings;
 
-/// <summary>Explicit point-in-time DTO for one MapCell: Semantic snapshot for one map cell's coordinates. Values are copied at the read time and do NOT auto-update; use <see cref="MapCell"/> for live current reads. The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>
+/// <summary>Explicit point-in-time DTO for one MapCell: Semantic snapshot for one resolved map cell. Values are copied at the read time and do NOT auto-update; use <see cref="MapCell"/> for live current reads. The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>
 public readonly struct MapCellRecord : IEquatable<MapCellRecord>
 {
     /// <summary>Initializes every declared field in stable field-id order.</summary>
     public MapCellRecord(
         ushort cellX,
         ushort cellY,
-        ReadStatus status)
+        ReadStatus status,
+        ushort mapWidth,
+        ushort mapHeight,
+        byte landType,
+        byte baseLandType,
+        byte slopeType,
+        byte templateHeight,
+        sbyte heightInPixels,
+        byte level,
+        byte zoneType,
+        bool groundWalkBlocked,
+        bool baseGroundWalkBlocked,
+        bool baseBuildBlocked,
+        bool overlayBlocks,
+        bool outsidePlayfield,
+        bool hasBridgeDeck,
+        bool bridgeWalkable,
+        bool bridgeTransition,
+        byte bridgeDeckLevel,
+        uint bridgeFlags,
+        int finalTileIndex,
+        byte finalSubTile)
     {
         CellX = cellX;
         CellY = cellY;
         Status = status;
+        MapWidth = mapWidth;
+        MapHeight = mapHeight;
+        LandType = landType;
+        BaseLandType = baseLandType;
+        SlopeType = slopeType;
+        TemplateHeight = templateHeight;
+        HeightInPixels = heightInPixels;
+        Level = level;
+        ZoneType = zoneType;
+        GroundWalkBlocked = groundWalkBlocked;
+        BaseGroundWalkBlocked = baseGroundWalkBlocked;
+        BaseBuildBlocked = baseBuildBlocked;
+        OverlayBlocks = overlayBlocks;
+        OutsidePlayfield = outsidePlayfield;
+        HasBridgeDeck = hasBridgeDeck;
+        BridgeWalkable = bridgeWalkable;
+        BridgeTransition = bridgeTransition;
+        BridgeDeckLevel = bridgeDeckLevel;
+        BridgeFlags = bridgeFlags;
+        FinalTileIndex = finalTileIndex;
+        FinalSubTile = finalSubTile;
     }
 
     /// <summary>Cell X coordinate, in map cells from the west edge.</summary>
@@ -28,11 +70,95 @@ public readonly struct MapCellRecord : IEquatable<MapCellRecord>
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public ReadStatus Status { get; }
 
+    /// <summary>Resolved terrain grid width in cells.</summary>
+    public ushort MapWidth { get; }
+
+    /// <summary>Resolved terrain grid height in cells.</summary>
+    public ushort MapHeight { get; }
+
+    /// <summary>Current resolved `CellClass+0xEC` land type after TMP and overlay derivation; not the reduced movement zone.</summary>
+    public byte LandType { get; }
+
+    /// <summary>Underlying land type before any overlay override (tiberium, road, bridge recalc).</summary>
+    public byte BaseLandType { get; }
+
+    /// <summary>Raw slope type byte.</summary>
+    public byte SlopeType { get; }
+
+    /// <summary>Registered pristine TMP `+0x28` template height byte.</summary>
+    public byte TemplateHeight { get; }
+
+    /// <summary>Signed low-byte pixel height of the pristine TMP effective-height formula.</summary>
+    public sbyte HeightInPixels { get; }
+
+    /// <summary>Current resolved cell level.</summary>
+    public byte Level { get; }
+
+    /// <summary>Cached movement zone classification (0..=7: ground, crushable overlay, wall, beach, water, building/terrain object, impassable, outside).</summary>
+    public byte ZoneType { get; }
+
+    /// <summary>True when terrain or overlays block ground walking.</summary>
+    public bool GroundWalkBlocked { get; }
+
+    /// <summary>True when base terrain blocks walking, excluding overlays and terrain objects.</summary>
+    public bool BaseGroundWalkBlocked { get; }
+
+    /// <summary>True when the base terrain blocks building placement.</summary>
+    public bool BaseBuildBlocked { get; }
+
+    /// <summary>True when the current overlay blocks the cell.</summary>
+    public bool OverlayBlocks { get; }
+
+    /// <summary>True when the cell lies outside the production playfield.</summary>
+    public bool OutsidePlayfield { get; }
+
+    /// <summary>True when the cell structurally carries a bridge deck.</summary>
+    public bool HasBridgeDeck { get; }
+
+    /// <summary>True when the bridge deck is walkable.</summary>
+    public bool BridgeWalkable { get; }
+
+    /// <summary>True when the cell is a bridge transition.</summary>
+    public bool BridgeTransition { get; }
+
+    /// <summary>Bridge deck level byte.</summary>
+    public byte BridgeDeckLevel { get; }
+
+    /// <summary>Raw bridge facts flags (`BridgeCellFacts::raw_flags`).</summary>
+    public uint BridgeFlags { get; }
+
+    /// <summary>Final resolved terrain tile index, signed (includes the engine's no-tile sentinel).</summary>
+    public int FinalTileIndex { get; }
+
+    /// <summary>Final resolved terrain sub-tile index.</summary>
+    public byte FinalSubTile { get; }
+
     /// <inheritdoc />
     public bool Equals(MapCellRecord other) =>
         CellX == other.CellX
         && CellY == other.CellY
-        && Status == other.Status;
+        && Status == other.Status
+        && MapWidth == other.MapWidth
+        && MapHeight == other.MapHeight
+        && LandType == other.LandType
+        && BaseLandType == other.BaseLandType
+        && SlopeType == other.SlopeType
+        && TemplateHeight == other.TemplateHeight
+        && HeightInPixels == other.HeightInPixels
+        && Level == other.Level
+        && ZoneType == other.ZoneType
+        && GroundWalkBlocked == other.GroundWalkBlocked
+        && BaseGroundWalkBlocked == other.BaseGroundWalkBlocked
+        && BaseBuildBlocked == other.BaseBuildBlocked
+        && OverlayBlocks == other.OverlayBlocks
+        && OutsidePlayfield == other.OutsidePlayfield
+        && HasBridgeDeck == other.HasBridgeDeck
+        && BridgeWalkable == other.BridgeWalkable
+        && BridgeTransition == other.BridgeTransition
+        && BridgeDeckLevel == other.BridgeDeckLevel
+        && BridgeFlags == other.BridgeFlags
+        && FinalTileIndex == other.FinalTileIndex
+        && FinalSubTile == other.FinalSubTile;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is MapCellRecord other && Equals(other);
@@ -44,6 +170,27 @@ public readonly struct MapCellRecord : IEquatable<MapCellRecord>
         hash.Add(CellX);
         hash.Add(CellY);
         hash.Add(Status);
+        hash.Add(MapWidth);
+        hash.Add(MapHeight);
+        hash.Add(LandType);
+        hash.Add(BaseLandType);
+        hash.Add(SlopeType);
+        hash.Add(TemplateHeight);
+        hash.Add(HeightInPixels);
+        hash.Add(Level);
+        hash.Add(ZoneType);
+        hash.Add(GroundWalkBlocked);
+        hash.Add(BaseGroundWalkBlocked);
+        hash.Add(BaseBuildBlocked);
+        hash.Add(OverlayBlocks);
+        hash.Add(OutsidePlayfield);
+        hash.Add(HasBridgeDeck);
+        hash.Add(BridgeWalkable);
+        hash.Add(BridgeTransition);
+        hash.Add(BridgeDeckLevel);
+        hash.Add(BridgeFlags);
+        hash.Add(FinalTileIndex);
+        hash.Add(FinalSubTile);
         return hash.ToHashCode();
     }
 
@@ -58,7 +205,7 @@ public readonly struct MapCellRecord : IEquatable<MapCellRecord>
 internal static class MapCellRecordFields
 {
     /// <summary>Number of declared fields in this model.</summary>
-    public const int FieldCount = 3;
+    public const int FieldCount = 24;
 
     /// <summary>Field id 0: Cell X coordinate, in map cells from the west edge.</summary>
     public const int CellX = 0;
@@ -66,4 +213,46 @@ internal static class MapCellRecordFields
     public const int CellY = 1;
     /// <summary>Field id 2: Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public const int Status = 2;
+    /// <summary>Field id 3: Resolved terrain grid width in cells.</summary>
+    public const int MapWidth = 3;
+    /// <summary>Field id 4: Resolved terrain grid height in cells.</summary>
+    public const int MapHeight = 4;
+    /// <summary>Field id 5: Current resolved `CellClass+0xEC` land type after TMP and overlay derivation; not the reduced movement zone.</summary>
+    public const int LandType = 5;
+    /// <summary>Field id 6: Underlying land type before any overlay override (tiberium, road, bridge recalc).</summary>
+    public const int BaseLandType = 6;
+    /// <summary>Field id 7: Raw slope type byte.</summary>
+    public const int SlopeType = 7;
+    /// <summary>Field id 8: Registered pristine TMP `+0x28` template height byte.</summary>
+    public const int TemplateHeight = 8;
+    /// <summary>Field id 9: Signed low-byte pixel height of the pristine TMP effective-height formula.</summary>
+    public const int HeightInPixels = 9;
+    /// <summary>Field id 10: Current resolved cell level.</summary>
+    public const int Level = 10;
+    /// <summary>Field id 11: Cached movement zone classification (0..=7: ground, crushable overlay, wall, beach, water, building/terrain object, impassable, outside).</summary>
+    public const int ZoneType = 11;
+    /// <summary>Field id 12: True when terrain or overlays block ground walking.</summary>
+    public const int GroundWalkBlocked = 12;
+    /// <summary>Field id 13: True when base terrain blocks walking, excluding overlays and terrain objects.</summary>
+    public const int BaseGroundWalkBlocked = 13;
+    /// <summary>Field id 14: True when the base terrain blocks building placement.</summary>
+    public const int BaseBuildBlocked = 14;
+    /// <summary>Field id 15: True when the current overlay blocks the cell.</summary>
+    public const int OverlayBlocks = 15;
+    /// <summary>Field id 16: True when the cell lies outside the production playfield.</summary>
+    public const int OutsidePlayfield = 16;
+    /// <summary>Field id 17: True when the cell structurally carries a bridge deck.</summary>
+    public const int HasBridgeDeck = 17;
+    /// <summary>Field id 18: True when the bridge deck is walkable.</summary>
+    public const int BridgeWalkable = 18;
+    /// <summary>Field id 19: True when the cell is a bridge transition.</summary>
+    public const int BridgeTransition = 19;
+    /// <summary>Field id 20: Bridge deck level byte.</summary>
+    public const int BridgeDeckLevel = 20;
+    /// <summary>Field id 21: Raw bridge facts flags (`BridgeCellFacts::raw_flags`).</summary>
+    public const int BridgeFlags = 21;
+    /// <summary>Field id 22: Final resolved terrain tile index, signed (includes the engine's no-tile sentinel).</summary>
+    public const int FinalTileIndex = 22;
+    /// <summary>Field id 23: Final resolved terrain sub-tile index.</summary>
+    public const int FinalSubTile = 23;
 }

@@ -154,6 +154,15 @@ internal static class ReadModelPortRouter
             case "warhead_field":
                 raw = port.ReadWarheadField(target, ParseWarheadField(field.SourceArg));
                 break;
+            case "projectile_field":
+                raw = port.ReadProjectileField(target, ParseProjectileField(field.SourceArg));
+                break;
+            case "anim_field":
+                raw = port.ReadAnimField(target, ParseAnimField(field.SourceArg));
+                break;
+            case "map_cell_field":
+                raw = port.ReadMapCellField(target, ParseMapCellField(field.SourceArg));
+                break;
             case "art_presence":
                 raw = port.ReadArtPresence(target, ParseArtField(field.SourceArg));
                 break;
@@ -237,6 +246,74 @@ internal static class ReadModelPortRouter
         "penetrates_bunker" => ReadWarheadField.PenetratesBunker,
         "prone_damage_f64" => ReadWarheadField.ProneDamageF64,
         _ => throw new InvalidOperationException("Unknown generic warhead field: " + arg + "."),
+    };
+
+    private static ReadProjectileField ParseProjectileField(string arg) => arg switch
+    {
+        "type_name_hash" => ReadProjectileField.TypeNameHash,
+        "position_x" => ReadProjectileField.PositionX,
+        "position_y" => ReadProjectileField.PositionY,
+        "position_z" => ReadProjectileField.PositionZ,
+        "velocity_x" => ReadProjectileField.VelocityX,
+        "velocity_y" => ReadProjectileField.VelocityY,
+        "velocity_z" => ReadProjectileField.VelocityZ,
+        "speed_leptons_per_frame" => ReadProjectileField.SpeedLeptonsPerFrame,
+        "base_damage" => ReadProjectileField.BaseDamage,
+        "area_damage" => ReadProjectileField.AreaDamage,
+        "warhead_name_hash" => ReadProjectileField.WarheadNameHash,
+        "arm_timer_remaining" => ReadProjectileField.ArmTimerRemaining,
+        "arm_timer_duration" => ReadProjectileField.ArmTimerDuration,
+        "source_id" => ReadProjectileField.SourceId,
+        "on_bridge" => ReadProjectileField.OnBridge,
+        "tracks_target" => ReadProjectileField.TracksTarget,
+        _ => throw new InvalidOperationException("Unknown generic projectile field: " + arg + "."),
+    };
+
+    private static ReadAnimField ParseAnimField(string arg) => arg switch
+    {
+        "type_name_hash" => ReadAnimField.TypeNameHash,
+        "world_x" => ReadAnimField.WorldX,
+        "world_y" => ReadAnimField.WorldY,
+        "world_z" => ReadAnimField.WorldZ,
+        "current_frame" => ReadAnimField.CurrentFrame,
+        "frame_step" => ReadAnimField.FrameStep,
+        "delay_remaining" => ReadAnimField.DelayRemaining,
+        "rate_reload" => ReadAnimField.RateReload,
+        "loop_remaining" => ReadAnimField.LoopRemaining,
+        "effective_end" => ReadAnimField.EffectiveEnd,
+        "effective_loop_end" => ReadAnimField.EffectiveLoopEnd,
+        "z_adjust" => ReadAnimField.ZAdjust,
+        "draw_flags" => ReadAnimField.DrawFlags,
+        "inactive" => ReadAnimField.Inactive,
+        "paused" => ReadAnimField.Paused,
+        "completed" => ReadAnimField.Completed,
+        _ => throw new InvalidOperationException("Unknown generic anim field: " + arg + "."),
+    };
+
+    private static ReadMapCellField ParseMapCellField(string arg) => arg switch
+    {
+        "map_width" => ReadMapCellField.MapWidth,
+        "map_height" => ReadMapCellField.MapHeight,
+        "land_type" => ReadMapCellField.LandType,
+        "base_land_type" => ReadMapCellField.BaseLandType,
+        "slope_type" => ReadMapCellField.SlopeType,
+        "template_height" => ReadMapCellField.TemplateHeight,
+        "height_in_pixels" => ReadMapCellField.HeightInPixels,
+        "level" => ReadMapCellField.Level,
+        "zone_type" => ReadMapCellField.ZoneType,
+        "ground_walk_blocked" => ReadMapCellField.GroundWalkBlocked,
+        "base_ground_walk_blocked" => ReadMapCellField.BaseGroundWalkBlocked,
+        "base_build_blocked" => ReadMapCellField.BaseBuildBlocked,
+        "overlay_blocks" => ReadMapCellField.OverlayBlocks,
+        "outside_playfield" => ReadMapCellField.OutsidePlayfield,
+        "has_bridge_deck" => ReadMapCellField.HasBridgeDeck,
+        "bridge_walkable" => ReadMapCellField.BridgeWalkable,
+        "bridge_transition" => ReadMapCellField.BridgeTransition,
+        "bridge_deck_level" => ReadMapCellField.BridgeDeckLevel,
+        "bridge_flags" => ReadMapCellField.BridgeFlags,
+        "final_tile_index" => ReadMapCellField.FinalTileIndex,
+        "final_sub_tile" => ReadMapCellField.FinalSubTile,
+        _ => throw new InvalidOperationException("Unknown generic map-cell field: " + arg + "."),
     };
 
     private static ReadArtField ParseArtField(string arg) => arg switch
@@ -577,12 +654,38 @@ internal static class ReadModelFillers
         {
             var subject = new ObjectId(ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[0])));
             var typeNameHash = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[1]));
-            var owner = new HouseId(ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[2])));
-            return new ProjectileRecord(subject, typeNameHash, owner, ReadStatus.Present);
+            HouseId owner = default;
+            ReadStatus ownerStatus;
+            try
+            {
+                owner = new HouseId(ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[2])));
+                ownerStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                owner = default;
+                ownerStatus = optionalFailure.Status;
+            }
+            var positionX = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[4]));
+            var positionY = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[5]));
+            var positionZ = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[6]));
+            var velocityX = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[7]));
+            var velocityY = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[8]));
+            var velocityZ = ReadSlotReader.ReadF64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[9]));
+            var speedLeptonsPerFrame = ReadSlotReader.ReadU16(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[10]));
+            var baseDamage = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[11]));
+            var areaDamage = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[12]));
+            var warheadNameHash = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[13]));
+            var armTimerRemaining = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[14]));
+            var armTimerDuration = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[15]));
+            var sourceId = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[16]));
+            var onBridge = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[17]));
+            var tracksTarget = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.ProjectileSnapshotFieldDescriptors[18]));
+            return new ProjectileRecord(subject, typeNameHash, owner, ownerStatus, ReadStatus.Present, positionX, positionY, positionZ, velocityX, velocityY, velocityZ, speedLeptonsPerFrame, baseDamage, areaDamage, warheadNameHash, armTimerRemaining, armTimerDuration, sourceId, onBridge, tracksTarget);
         }
         catch (ReadSlotException failure)
         {
-            return new ProjectileRecord(new ObjectId(target.Subject), default, default, failure.Status);
+            return new ProjectileRecord(new ObjectId(target.Subject), default, default, failure.Status, failure.Status, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default);
         }
     }
 
@@ -593,11 +696,26 @@ internal static class ReadModelFillers
         {
             var subject = new ObjectId(ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[0])));
             var typeNameHash = ReadSlotReader.ReadU64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[1]));
-            return new AnimRecord(subject, typeNameHash, ReadStatus.Present);
+            var worldX = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[3]));
+            var worldY = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[4]));
+            var worldZ = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[5]));
+            var currentFrame = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[6]));
+            var frameStep = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[7]));
+            var delayRemaining = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[8]));
+            var rateReload = ReadSlotReader.ReadU16(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[9]));
+            var loopRemaining = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[10]));
+            var effectiveEnd = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[11]));
+            var effectiveLoopEnd = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[12]));
+            var zAdjust = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[13]));
+            var drawFlags = ReadSlotReader.ReadU32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[14]));
+            var inactive = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[15]));
+            var paused = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[16]));
+            var completed = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.AnimSnapshotFieldDescriptors[17]));
+            return new AnimRecord(subject, typeNameHash, ReadStatus.Present, worldX, worldY, worldZ, currentFrame, frameStep, delayRemaining, rateReload, loopRemaining, effectiveEnd, effectiveLoopEnd, zAdjust, drawFlags, inactive, paused, completed);
         }
         catch (ReadSlotException failure)
         {
-            return new AnimRecord(new ObjectId(target.Subject), default, failure.Status);
+            return new AnimRecord(new ObjectId(target.Subject), default, failure.Status, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default);
         }
     }
 
@@ -624,11 +742,32 @@ internal static class ReadModelFillers
         {
             var cellX = ReadSlotReader.ReadU16(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[0]));
             var cellY = ReadSlotReader.ReadU16(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[1]));
-            return new MapCellRecord(cellX, cellY, ReadStatus.Present);
+            var mapWidth = ReadSlotReader.ReadU16(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[3]));
+            var mapHeight = ReadSlotReader.ReadU16(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[4]));
+            var landType = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[5]));
+            var baseLandType = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[6]));
+            var slopeType = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[7]));
+            var templateHeight = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[8]));
+            var heightInPixels = ReadSlotReader.ReadI8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[9]));
+            var level = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[10]));
+            var zoneType = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[11]));
+            var groundWalkBlocked = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[12]));
+            var baseGroundWalkBlocked = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[13]));
+            var baseBuildBlocked = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[14]));
+            var overlayBlocks = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[15]));
+            var outsidePlayfield = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[16]));
+            var hasBridgeDeck = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[17]));
+            var bridgeWalkable = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[18]));
+            var bridgeTransition = ReadSlotReader.ReadBool(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[19]));
+            var bridgeDeckLevel = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[20]));
+            var bridgeFlags = ReadSlotReader.ReadU32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[21]));
+            var finalTileIndex = ReadSlotReader.ReadI32(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[22]));
+            var finalSubTile = ReadSlotReader.ReadU8(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.MapCellSnapshotFieldDescriptors[23]));
+            return new MapCellRecord(cellX, cellY, ReadStatus.Present, mapWidth, mapHeight, landType, baseLandType, slopeType, templateHeight, heightInPixels, level, zoneType, groundWalkBlocked, baseGroundWalkBlocked, baseBuildBlocked, overlayBlocks, outsidePlayfield, hasBridgeDeck, bridgeWalkable, bridgeTransition, bridgeDeckLevel, bridgeFlags, finalTileIndex, finalSubTile);
         }
         catch (ReadSlotException failure)
         {
-            return new MapCellRecord(target.CellX, target.CellY, failure.Status);
+            return new MapCellRecord(target.CellX, target.CellY, failure.Status, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default);
         }
     }
 

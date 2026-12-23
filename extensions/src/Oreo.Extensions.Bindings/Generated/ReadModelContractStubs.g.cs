@@ -21,7 +21,7 @@ internal static class ReadModelContract
     /// <summary>Number of declared models.</summary>
     public const int ModelCount = 12;
     /// <summary>Total number of declared fields across all models.</summary>
-    public const int FieldCount = 109;
+    public const int FieldCount = 160;
 
     /// <summary>Returns the descriptor for a model name, or null when the model is unknown.</summary>
     public static ModelDescriptor? FindModel(string model)
@@ -1131,14 +1131,14 @@ internal sealed class FakeProjectileRecordHost
         set => Set(ProjectileRecordFields.Subject, value);
     }
 
-    /// <summary>FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached.</summary>
+    /// <summary>FNV-1a 64-bit hash of the resolved projectile type name; 0 when no named type is attached. A named type id that no longer resolves reports Missing rather than a zero hash.</summary>
     public ulong TypeNameHash
     {
         get => Get<ulong>(ProjectileRecordFields.TypeNameHash);
         set => Set(ProjectileRecordFields.TypeNameHash, value);
     }
 
-    /// <summary>Stable handle of the house that owns this projectile; zero when unowned.</summary>
+    /// <summary>Stable handle of the house that owns this projectile; zero when unowned. Deferred: the public engine API exposes no authoritative projectile owner (only a palette-specific firer house for `FirersPalette=` bullets), so this is never inferred from the firing object.</summary>
     public HouseId Owner
     {
         get => Get<HouseId>(ProjectileRecordFields.Owner);
@@ -1152,8 +1152,120 @@ internal sealed class FakeProjectileRecordHost
         set => Set(ProjectileRecordFields.Status, value);
     }
 
-    /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
-    public void Reset() => Array.Clear(_values, 0, _values.Length);
+    /// <summary>Current projectile X position in signed leptons (cells hold 256 leptons).</summary>
+    public int PositionX
+    {
+        get => Get<int>(ProjectileRecordFields.PositionX);
+        set => Set(ProjectileRecordFields.PositionX, value);
+    }
+
+    /// <summary>Current projectile Y position in signed leptons.</summary>
+    public int PositionY
+    {
+        get => Get<int>(ProjectileRecordFields.PositionY);
+        set => Set(ProjectileRecordFields.PositionY, value);
+    }
+
+    /// <summary>Current projectile Z position in signed leptons.</summary>
+    public int PositionZ
+    {
+        get => Get<int>(ProjectileRecordFields.PositionZ);
+        set => Set(ProjectileRecordFields.PositionZ, value);
+    }
+
+    /// <summary>Current binary64 velocity X in leptons per frame. Authored integer components read exactly; the slot carries the IEEE-754 bits and the adapter decodes a binary64 value.</summary>
+    public double VelocityX
+    {
+        get => Get<double>(ProjectileRecordFields.VelocityX);
+        set => Set(ProjectileRecordFields.VelocityX, value);
+    }
+
+    /// <summary>Current binary64 velocity Y in leptons per frame.</summary>
+    public double VelocityY
+    {
+        get => Get<double>(ProjectileRecordFields.VelocityY);
+        set => Set(ProjectileRecordFields.VelocityY, value);
+    }
+
+    /// <summary>Current binary64 velocity Z in leptons per frame.</summary>
+    public double VelocityZ
+    {
+        get => Get<double>(ProjectileRecordFields.VelocityZ);
+        set => Set(ProjectileRecordFields.VelocityZ, value);
+    }
+
+    /// <summary>Current travel speed in leptons per frame (`ftol(|velocity|)` at launch, not the authored weapon Speed).</summary>
+    public ushort SpeedLeptonsPerFrame
+    {
+        get => Get<ushort>(ProjectileRecordFields.SpeedLeptonsPerFrame);
+        set => Set(ProjectileRecordFields.SpeedLeptonsPerFrame, value);
+    }
+
+    /// <summary>Payload base damage before target/warhead resolution; signed authored value with firing-side modifiers already applied.</summary>
+    public int BaseDamage
+    {
+        get => Get<int>(ProjectileRecordFields.BaseDamage);
+        set => Set(ProjectileRecordFields.BaseDamage, value);
+    }
+
+    /// <summary>Payload damage after the 1/256 damage multiplier (`multiplier * base &gt;&gt; 8`, wrapping 32-bit multiply); signed.</summary>
+    public int AreaDamage
+    {
+        get => Get<int>(ProjectileRecordFields.AreaDamage);
+        set => Set(ProjectileRecordFields.AreaDamage, value);
+    }
+
+    /// <summary>FNV-1a 64-bit hash of the payload warhead type name; a missing warhead name reports Missing.</summary>
+    public ulong WarheadNameHash
+    {
+        get => Get<ulong>(ProjectileRecordFields.WarheadNameHash);
+        set => Set(ProjectileRecordFields.WarheadNameHash, value);
+    }
+
+    /// <summary>Frames remaining on the native arm timer at the simulation's current binary frame; can be zero or negative once expired.</summary>
+    public int ArmTimerRemaining
+    {
+        get => Get<int>(ProjectileRecordFields.ArmTimerRemaining);
+        set => Set(ProjectileRecordFields.ArmTimerRemaining, value);
+    }
+
+    /// <summary>Total duration of the native arm timer in frames (signed authored arm frames).</summary>
+    public int ArmTimerDuration
+    {
+        get => Get<int>(ProjectileRecordFields.ArmTimerDuration);
+        set => Set(ProjectileRecordFields.ArmTimerDuration, value);
+    }
+
+    /// <summary>Stable id of the firing object (source); 0 when no attacker is recorded. Not a house or a type reference.</summary>
+    public ulong SourceId
+    {
+        get => Get<ulong>(ProjectileRecordFields.SourceId);
+        set => Set(ProjectileRecordFields.SourceId, value);
+    }
+
+    /// <summary>True while the projectile sits on a bridge deck (native `OnBridge`).</summary>
+    public bool OnBridge
+    {
+        get => Get<bool>(ProjectileRecordFields.OnBridge);
+        set => Set(ProjectileRecordFields.OnBridge, value);
+    }
+
+    /// <summary>True for homing projectiles that update their destination from the live target.</summary>
+    public bool TracksTarget
+    {
+        get => Get<bool>(ProjectileRecordFields.TracksTarget);
+        set => Set(ProjectileRecordFields.TracksTarget, value);
+    }
+
+    /// <summary>Per-field read outcome of optional field 'owner'. The value is authoritative only when this status is Present; when it is not Present, Owner holds the default value and is never a successful read.</summary>
+    public ReadStatus OwnerStatus { get; set; } = ReadStatus.Present;
+
+    /// <summary>Clears every declared field slot and restores every optional-field companion status to ReadStatus.Present.</summary>
+    public void Reset()
+    {
+        Array.Clear(_values, 0, _values.Length);
+        OwnerStatus = ReadStatus.Present;
+    }
 
     /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
     public bool IsSet(int fieldId) => fieldId >= 0 && fieldId < _values.Length && _values[fieldId] is not null;
@@ -1163,7 +1275,23 @@ internal sealed class FakeProjectileRecordHost
         Subject,
         TypeNameHash,
         Owner,
-        Status);
+        OwnerStatus,
+        Status,
+        PositionX,
+        PositionY,
+        PositionZ,
+        VelocityX,
+        VelocityY,
+        VelocityZ,
+        SpeedLeptonsPerFrame,
+        BaseDamage,
+        AreaDamage,
+        WarheadNameHash,
+        ArmTimerRemaining,
+        ArmTimerDuration,
+        SourceId,
+        OnBridge,
+        TracksTarget);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
 
@@ -1188,7 +1316,7 @@ internal sealed class FakeAnimRecordHost
         set => Set(AnimRecordFields.Subject, value);
     }
 
-    /// <summary>FNV-1a 64-bit hash of the interned anim type name; stable lookup key.</summary>
+    /// <summary>FNV-1a 64-bit hash of the anim's interned type name; stable lookup key. An interned id that no longer resolves reports Missing.</summary>
     public ulong TypeNameHash
     {
         get => Get<ulong>(AnimRecordFields.TypeNameHash);
@@ -1202,6 +1330,111 @@ internal sealed class FakeAnimRecordHost
         set => Set(AnimRecordFields.Status, value);
     }
 
+    /// <summary>Absolute world X coordinate in signed leptons: stored coordinate plus the live owner's coordinate when the anim is attached to an existing owner, otherwise the stored coordinate unchanged.</summary>
+    public int WorldX
+    {
+        get => Get<int>(AnimRecordFields.WorldX);
+        set => Set(AnimRecordFields.WorldX, value);
+    }
+
+    /// <summary>Absolute world Y coordinate in signed leptons.</summary>
+    public int WorldY
+    {
+        get => Get<int>(AnimRecordFields.WorldY);
+        set => Set(AnimRecordFields.WorldY, value);
+    }
+
+    /// <summary>Absolute world Z coordinate in signed leptons.</summary>
+    public int WorldZ
+    {
+        get => Get<int>(AnimRecordFields.WorldZ);
+        set => Set(AnimRecordFields.WorldZ, value);
+    }
+
+    /// <summary>Current animation frame index (`AnimRuntime.current_frame`), signed.</summary>
+    public int CurrentFrame
+    {
+        get => Get<int>(AnimRecordFields.CurrentFrame);
+        set => Set(AnimRecordFields.CurrentFrame, value);
+    }
+
+    /// <summary>Per-frame animation step (`AnimRuntime.frame_step`), signed.</summary>
+    public int FrameStep
+    {
+        get => Get<int>(AnimRecordFields.FrameStep);
+        set => Set(AnimRecordFields.FrameStep, value);
+    }
+
+    /// <summary>Remaining constructor or `RandomLoopDelay=` pause in frames (`delay_remaining`), signed.</summary>
+    public int DelayRemaining
+    {
+        get => Get<int>(AnimRecordFields.DelayRemaining);
+        set => Set(AnimRecordFields.DelayRemaining, value);
+    }
+
+    /// <summary>Rate reload countdown (`rate_reload`).</summary>
+    public ushort RateReload
+    {
+        get => Get<ushort>(AnimRecordFields.RateReload);
+        set => Set(AnimRecordFields.RateReload, value);
+    }
+
+    /// <summary>Remaining loops encoded by the runtime (`loop_remaining`).</summary>
+    public byte LoopRemaining
+    {
+        get => Get<byte>(AnimRecordFields.LoopRemaining);
+        set => Set(AnimRecordFields.LoopRemaining, value);
+    }
+
+    /// <summary>Effective end frame of this instance (resolved from the anim type and instance overrides), signed.</summary>
+    public int EffectiveEnd
+    {
+        get => Get<int>(AnimRecordFields.EffectiveEnd);
+        set => Set(AnimRecordFields.EffectiveEnd, value);
+    }
+
+    /// <summary>Effective loop end frame of this instance, signed.</summary>
+    public int EffectiveLoopEnd
+    {
+        get => Get<int>(AnimRecordFields.EffectiveLoopEnd);
+        set => Set(AnimRecordFields.EffectiveLoopEnd, value);
+    }
+
+    /// <summary>Z draw adjustment in signed leptons (`z_adjust`).</summary>
+    public int ZAdjust
+    {
+        get => Get<int>(AnimRecordFields.ZAdjust);
+        set => Set(AnimRecordFields.ZAdjust, value);
+    }
+
+    /// <summary>Raw draw flags without the internal full-bright weapon-flash presentation bit.</summary>
+    public uint DrawFlags
+    {
+        get => Get<uint>(AnimRecordFields.DrawFlags);
+        set => Set(AnimRecordFields.DrawFlags, value);
+    }
+
+    /// <summary>True while the anim is scheduled inactive (`AnimRuntime.inactive`).</summary>
+    public bool Inactive
+    {
+        get => Get<bool>(AnimRecordFields.Inactive);
+        set => Set(AnimRecordFields.Inactive, value);
+    }
+
+    /// <summary>True while the anim is paused (`AnimRuntime.paused`); the absolute frame timer keeps running.</summary>
+    public bool Paused
+    {
+        get => Get<bool>(AnimRecordFields.Paused);
+        set => Set(AnimRecordFields.Paused, value);
+    }
+
+    /// <summary>True once the anim has completed (`AnimObject::completed`).</summary>
+    public bool Completed
+    {
+        get => Get<bool>(AnimRecordFields.Completed);
+        set => Set(AnimRecordFields.Completed, value);
+    }
+
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
@@ -1212,7 +1445,22 @@ internal sealed class FakeAnimRecordHost
     public AnimRecord Build() => new AnimRecord(
         Subject,
         TypeNameHash,
-        Status);
+        Status,
+        WorldX,
+        WorldY,
+        WorldZ,
+        CurrentFrame,
+        FrameStep,
+        DelayRemaining,
+        RateReload,
+        LoopRemaining,
+        EffectiveEnd,
+        EffectiveLoopEnd,
+        ZAdjust,
+        DrawFlags,
+        Inactive,
+        Paused,
+        Completed);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
 
@@ -1237,21 +1485,21 @@ internal sealed class FakeSuperWeaponRecordHost
         set => Set(SuperWeaponRecordFields.Subject, value);
     }
 
-    /// <summary>FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key.</summary>
+    /// <summary>FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. Deferred: the type id is public on the instance, but no public stable subject handle resolves the instance from the target.</summary>
     public ulong TypeNameHash
     {
         get => Get<ulong>(SuperWeaponRecordFields.TypeNameHash);
         set => Set(SuperWeaponRecordFields.TypeNameHash, value);
     }
 
-    /// <summary>Stable handle of the house that owns this superweapon; zero when unowned.</summary>
+    /// <summary>Stable handle of the house that owns this superweapon; zero when unowned. Deferred: owner is public on the instance, but no public stable subject handle resolves the instance from the target.</summary>
     public HouseId Owner
     {
         get => Get<HouseId>(SuperWeaponRecordFields.Owner);
         set => Set(SuperWeaponRecordFields.Owner, value);
     }
 
-    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
+    /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. All non-identity fields are deferred, so collectors report Unsupported rather than a zero-valued success.</summary>
     public ReadStatus Status
     {
         get => Get<ReadStatus>(SuperWeaponRecordFields.Status);
@@ -1308,6 +1556,153 @@ internal sealed class FakeMapCellRecordHost
         set => Set(MapCellRecordFields.Status, value);
     }
 
+    /// <summary>Resolved terrain grid width in cells.</summary>
+    public ushort MapWidth
+    {
+        get => Get<ushort>(MapCellRecordFields.MapWidth);
+        set => Set(MapCellRecordFields.MapWidth, value);
+    }
+
+    /// <summary>Resolved terrain grid height in cells.</summary>
+    public ushort MapHeight
+    {
+        get => Get<ushort>(MapCellRecordFields.MapHeight);
+        set => Set(MapCellRecordFields.MapHeight, value);
+    }
+
+    /// <summary>Current resolved `CellClass+0xEC` land type after TMP and overlay derivation; not the reduced movement zone.</summary>
+    public byte LandType
+    {
+        get => Get<byte>(MapCellRecordFields.LandType);
+        set => Set(MapCellRecordFields.LandType, value);
+    }
+
+    /// <summary>Underlying land type before any overlay override (tiberium, road, bridge recalc).</summary>
+    public byte BaseLandType
+    {
+        get => Get<byte>(MapCellRecordFields.BaseLandType);
+        set => Set(MapCellRecordFields.BaseLandType, value);
+    }
+
+    /// <summary>Raw slope type byte.</summary>
+    public byte SlopeType
+    {
+        get => Get<byte>(MapCellRecordFields.SlopeType);
+        set => Set(MapCellRecordFields.SlopeType, value);
+    }
+
+    /// <summary>Registered pristine TMP `+0x28` template height byte.</summary>
+    public byte TemplateHeight
+    {
+        get => Get<byte>(MapCellRecordFields.TemplateHeight);
+        set => Set(MapCellRecordFields.TemplateHeight, value);
+    }
+
+    /// <summary>Signed low-byte pixel height of the pristine TMP effective-height formula.</summary>
+    public sbyte HeightInPixels
+    {
+        get => Get<sbyte>(MapCellRecordFields.HeightInPixels);
+        set => Set(MapCellRecordFields.HeightInPixels, value);
+    }
+
+    /// <summary>Current resolved cell level.</summary>
+    public byte Level
+    {
+        get => Get<byte>(MapCellRecordFields.Level);
+        set => Set(MapCellRecordFields.Level, value);
+    }
+
+    /// <summary>Cached movement zone classification (0..=7: ground, crushable overlay, wall, beach, water, building/terrain object, impassable, outside).</summary>
+    public byte ZoneType
+    {
+        get => Get<byte>(MapCellRecordFields.ZoneType);
+        set => Set(MapCellRecordFields.ZoneType, value);
+    }
+
+    /// <summary>True when terrain or overlays block ground walking.</summary>
+    public bool GroundWalkBlocked
+    {
+        get => Get<bool>(MapCellRecordFields.GroundWalkBlocked);
+        set => Set(MapCellRecordFields.GroundWalkBlocked, value);
+    }
+
+    /// <summary>True when base terrain blocks walking, excluding overlays and terrain objects.</summary>
+    public bool BaseGroundWalkBlocked
+    {
+        get => Get<bool>(MapCellRecordFields.BaseGroundWalkBlocked);
+        set => Set(MapCellRecordFields.BaseGroundWalkBlocked, value);
+    }
+
+    /// <summary>True when the base terrain blocks building placement.</summary>
+    public bool BaseBuildBlocked
+    {
+        get => Get<bool>(MapCellRecordFields.BaseBuildBlocked);
+        set => Set(MapCellRecordFields.BaseBuildBlocked, value);
+    }
+
+    /// <summary>True when the current overlay blocks the cell.</summary>
+    public bool OverlayBlocks
+    {
+        get => Get<bool>(MapCellRecordFields.OverlayBlocks);
+        set => Set(MapCellRecordFields.OverlayBlocks, value);
+    }
+
+    /// <summary>True when the cell lies outside the production playfield.</summary>
+    public bool OutsidePlayfield
+    {
+        get => Get<bool>(MapCellRecordFields.OutsidePlayfield);
+        set => Set(MapCellRecordFields.OutsidePlayfield, value);
+    }
+
+    /// <summary>True when the cell structurally carries a bridge deck.</summary>
+    public bool HasBridgeDeck
+    {
+        get => Get<bool>(MapCellRecordFields.HasBridgeDeck);
+        set => Set(MapCellRecordFields.HasBridgeDeck, value);
+    }
+
+    /// <summary>True when the bridge deck is walkable.</summary>
+    public bool BridgeWalkable
+    {
+        get => Get<bool>(MapCellRecordFields.BridgeWalkable);
+        set => Set(MapCellRecordFields.BridgeWalkable, value);
+    }
+
+    /// <summary>True when the cell is a bridge transition.</summary>
+    public bool BridgeTransition
+    {
+        get => Get<bool>(MapCellRecordFields.BridgeTransition);
+        set => Set(MapCellRecordFields.BridgeTransition, value);
+    }
+
+    /// <summary>Bridge deck level byte.</summary>
+    public byte BridgeDeckLevel
+    {
+        get => Get<byte>(MapCellRecordFields.BridgeDeckLevel);
+        set => Set(MapCellRecordFields.BridgeDeckLevel, value);
+    }
+
+    /// <summary>Raw bridge facts flags (`BridgeCellFacts::raw_flags`).</summary>
+    public uint BridgeFlags
+    {
+        get => Get<uint>(MapCellRecordFields.BridgeFlags);
+        set => Set(MapCellRecordFields.BridgeFlags, value);
+    }
+
+    /// <summary>Final resolved terrain tile index, signed (includes the engine's no-tile sentinel).</summary>
+    public int FinalTileIndex
+    {
+        get => Get<int>(MapCellRecordFields.FinalTileIndex);
+        set => Set(MapCellRecordFields.FinalTileIndex, value);
+    }
+
+    /// <summary>Final resolved terrain sub-tile index.</summary>
+    public byte FinalSubTile
+    {
+        get => Get<byte>(MapCellRecordFields.FinalSubTile);
+        set => Set(MapCellRecordFields.FinalSubTile, value);
+    }
+
     /// <summary>Clears every field slot, restoring default values (including ReadStatus.Present for the status field).</summary>
     public void Reset() => Array.Clear(_values, 0, _values.Length);
 
@@ -1318,7 +1713,28 @@ internal sealed class FakeMapCellRecordHost
     public MapCellRecord Build() => new MapCellRecord(
         CellX,
         CellY,
-        Status);
+        Status,
+        MapWidth,
+        MapHeight,
+        LandType,
+        BaseLandType,
+        SlopeType,
+        TemplateHeight,
+        HeightInPixels,
+        Level,
+        ZoneType,
+        GroundWalkBlocked,
+        BaseGroundWalkBlocked,
+        BaseBuildBlocked,
+        OverlayBlocks,
+        OutsidePlayfield,
+        HasBridgeDeck,
+        BridgeWalkable,
+        BridgeTransition,
+        BridgeDeckLevel,
+        BridgeFlags,
+        FinalTileIndex,
+        FinalSubTile);
 
     private T Get<T>(int fieldId) => _values[fieldId] is T value ? value : default!;
 

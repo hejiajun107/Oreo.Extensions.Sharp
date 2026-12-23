@@ -5,7 +5,7 @@ using System;
 
 namespace Oreo.Extensions.Bindings;
 
-/// <summary>Explicit point-in-time DTO for one Projectile: Semantic identity snapshot for one projectile. Values are copied at the read time and do NOT auto-update; use <see cref="Projectile"/> for live current reads. The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>
+/// <summary>Explicit point-in-time DTO for one Projectile: Semantic snapshot for one projectile in flight. Values are copied at the read time and do NOT auto-update; use <see cref="Projectile"/> for live current reads. The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>
 public readonly struct ProjectileRecord : IEquatable<ProjectileRecord>
 {
     /// <summary>Initializes every declared field in stable field-id order.</summary>
@@ -13,32 +13,128 @@ public readonly struct ProjectileRecord : IEquatable<ProjectileRecord>
         ObjectId subject,
         ulong typeNameHash,
         HouseId owner,
-        ReadStatus status)
+        ReadStatus ownerStatus,
+        ReadStatus status,
+        int positionX,
+        int positionY,
+        int positionZ,
+        double velocityX,
+        double velocityY,
+        double velocityZ,
+        ushort speedLeptonsPerFrame,
+        int baseDamage,
+        int areaDamage,
+        ulong warheadNameHash,
+        int armTimerRemaining,
+        int armTimerDuration,
+        ulong sourceId,
+        bool onBridge,
+        bool tracksTarget)
     {
         Subject = subject;
         TypeNameHash = typeNameHash;
         Owner = owner;
+        OwnerStatus = ownerStatus;
         Status = status;
+        PositionX = positionX;
+        PositionY = positionY;
+        PositionZ = positionZ;
+        VelocityX = velocityX;
+        VelocityY = velocityY;
+        VelocityZ = velocityZ;
+        SpeedLeptonsPerFrame = speedLeptonsPerFrame;
+        BaseDamage = baseDamage;
+        AreaDamage = areaDamage;
+        WarheadNameHash = warheadNameHash;
+        ArmTimerRemaining = armTimerRemaining;
+        ArmTimerDuration = armTimerDuration;
+        SourceId = sourceId;
+        OnBridge = onBridge;
+        TracksTarget = tracksTarget;
     }
 
     /// <summary>Stable subject handle of this projectile.</summary>
     public ObjectId Subject { get; }
 
-    /// <summary>FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached.</summary>
+    /// <summary>FNV-1a 64-bit hash of the resolved projectile type name; 0 when no named type is attached. A named type id that no longer resolves reports Missing rather than a zero hash.</summary>
     public ulong TypeNameHash { get; }
 
-    /// <summary>Stable handle of the house that owns this projectile; zero when unowned.</summary>
+    /// <summary>Stable handle of the house that owns this projectile; zero when unowned. Deferred: the public engine API exposes no authoritative projectile owner (only a palette-specific firer house for `FirersPalette=` bullets), so this is never inferred from the firing object.</summary>
     public HouseId Owner { get; }
+
+    /// <summary>Per-field read outcome of optional field 'owner'. The value is authoritative only when this status is Present; when it is not Present, Owner holds the default value and is never a successful read.</summary>
+    public ReadStatus OwnerStatus { get; }
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public ReadStatus Status { get; }
+
+    /// <summary>Current projectile X position in signed leptons (cells hold 256 leptons).</summary>
+    public int PositionX { get; }
+
+    /// <summary>Current projectile Y position in signed leptons.</summary>
+    public int PositionY { get; }
+
+    /// <summary>Current projectile Z position in signed leptons.</summary>
+    public int PositionZ { get; }
+
+    /// <summary>Current binary64 velocity X in leptons per frame. Authored integer components read exactly; the slot carries the IEEE-754 bits and the adapter decodes a binary64 value.</summary>
+    public double VelocityX { get; }
+
+    /// <summary>Current binary64 velocity Y in leptons per frame.</summary>
+    public double VelocityY { get; }
+
+    /// <summary>Current binary64 velocity Z in leptons per frame.</summary>
+    public double VelocityZ { get; }
+
+    /// <summary>Current travel speed in leptons per frame (`ftol(|velocity|)` at launch, not the authored weapon Speed).</summary>
+    public ushort SpeedLeptonsPerFrame { get; }
+
+    /// <summary>Payload base damage before target/warhead resolution; signed authored value with firing-side modifiers already applied.</summary>
+    public int BaseDamage { get; }
+
+    /// <summary>Payload damage after the 1/256 damage multiplier (`multiplier * base &gt;&gt; 8`, wrapping 32-bit multiply); signed.</summary>
+    public int AreaDamage { get; }
+
+    /// <summary>FNV-1a 64-bit hash of the payload warhead type name; a missing warhead name reports Missing.</summary>
+    public ulong WarheadNameHash { get; }
+
+    /// <summary>Frames remaining on the native arm timer at the simulation's current binary frame; can be zero or negative once expired.</summary>
+    public int ArmTimerRemaining { get; }
+
+    /// <summary>Total duration of the native arm timer in frames (signed authored arm frames).</summary>
+    public int ArmTimerDuration { get; }
+
+    /// <summary>Stable id of the firing object (source); 0 when no attacker is recorded. Not a house or a type reference.</summary>
+    public ulong SourceId { get; }
+
+    /// <summary>True while the projectile sits on a bridge deck (native `OnBridge`).</summary>
+    public bool OnBridge { get; }
+
+    /// <summary>True for homing projectiles that update their destination from the live target.</summary>
+    public bool TracksTarget { get; }
 
     /// <inheritdoc />
     public bool Equals(ProjectileRecord other) =>
         Subject == other.Subject
         && TypeNameHash == other.TypeNameHash
         && Owner == other.Owner
-        && Status == other.Status;
+        && OwnerStatus == other.OwnerStatus
+        && Status == other.Status
+        && PositionX == other.PositionX
+        && PositionY == other.PositionY
+        && PositionZ == other.PositionZ
+        && VelocityX == other.VelocityX
+        && VelocityY == other.VelocityY
+        && VelocityZ == other.VelocityZ
+        && SpeedLeptonsPerFrame == other.SpeedLeptonsPerFrame
+        && BaseDamage == other.BaseDamage
+        && AreaDamage == other.AreaDamage
+        && WarheadNameHash == other.WarheadNameHash
+        && ArmTimerRemaining == other.ArmTimerRemaining
+        && ArmTimerDuration == other.ArmTimerDuration
+        && SourceId == other.SourceId
+        && OnBridge == other.OnBridge
+        && TracksTarget == other.TracksTarget;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is ProjectileRecord other && Equals(other);
@@ -50,7 +146,23 @@ public readonly struct ProjectileRecord : IEquatable<ProjectileRecord>
         hash.Add(Subject);
         hash.Add(TypeNameHash);
         hash.Add(Owner);
+        hash.Add(OwnerStatus);
         hash.Add(Status);
+        hash.Add(PositionX);
+        hash.Add(PositionY);
+        hash.Add(PositionZ);
+        hash.Add(VelocityX);
+        hash.Add(VelocityY);
+        hash.Add(VelocityZ);
+        hash.Add(SpeedLeptonsPerFrame);
+        hash.Add(BaseDamage);
+        hash.Add(AreaDamage);
+        hash.Add(WarheadNameHash);
+        hash.Add(ArmTimerRemaining);
+        hash.Add(ArmTimerDuration);
+        hash.Add(SourceId);
+        hash.Add(OnBridge);
+        hash.Add(TracksTarget);
         return hash.ToHashCode();
     }
 
@@ -65,14 +177,44 @@ public readonly struct ProjectileRecord : IEquatable<ProjectileRecord>
 internal static class ProjectileRecordFields
 {
     /// <summary>Number of declared fields in this model.</summary>
-    public const int FieldCount = 4;
+    public const int FieldCount = 19;
 
     /// <summary>Field id 0: Stable subject handle of this projectile.</summary>
     public const int Subject = 0;
-    /// <summary>Field id 1: FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached.</summary>
+    /// <summary>Field id 1: FNV-1a 64-bit hash of the resolved projectile type name; 0 when no named type is attached. A named type id that no longer resolves reports Missing rather than a zero hash.</summary>
     public const int TypeNameHash = 1;
-    /// <summary>Field id 2: Stable handle of the house that owns this projectile; zero when unowned.</summary>
+    /// <summary>Field id 2: Stable handle of the house that owns this projectile; zero when unowned. Deferred: the public engine API exposes no authoritative projectile owner (only a palette-specific firer house for `FirersPalette=` bullets), so this is never inferred from the firing object.</summary>
     public const int Owner = 2;
     /// <summary>Field id 3: Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public const int Status = 3;
+    /// <summary>Field id 4: Current projectile X position in signed leptons (cells hold 256 leptons).</summary>
+    public const int PositionX = 4;
+    /// <summary>Field id 5: Current projectile Y position in signed leptons.</summary>
+    public const int PositionY = 5;
+    /// <summary>Field id 6: Current projectile Z position in signed leptons.</summary>
+    public const int PositionZ = 6;
+    /// <summary>Field id 7: Current binary64 velocity X in leptons per frame. Authored integer components read exactly; the slot carries the IEEE-754 bits and the adapter decodes a binary64 value.</summary>
+    public const int VelocityX = 7;
+    /// <summary>Field id 8: Current binary64 velocity Y in leptons per frame.</summary>
+    public const int VelocityY = 8;
+    /// <summary>Field id 9: Current binary64 velocity Z in leptons per frame.</summary>
+    public const int VelocityZ = 9;
+    /// <summary>Field id 10: Current travel speed in leptons per frame (`ftol(|velocity|)` at launch, not the authored weapon Speed).</summary>
+    public const int SpeedLeptonsPerFrame = 10;
+    /// <summary>Field id 11: Payload base damage before target/warhead resolution; signed authored value with firing-side modifiers already applied.</summary>
+    public const int BaseDamage = 11;
+    /// <summary>Field id 12: Payload damage after the 1/256 damage multiplier (`multiplier * base &gt;&gt; 8`, wrapping 32-bit multiply); signed.</summary>
+    public const int AreaDamage = 12;
+    /// <summary>Field id 13: FNV-1a 64-bit hash of the payload warhead type name; a missing warhead name reports Missing.</summary>
+    public const int WarheadNameHash = 13;
+    /// <summary>Field id 14: Frames remaining on the native arm timer at the simulation's current binary frame; can be zero or negative once expired.</summary>
+    public const int ArmTimerRemaining = 14;
+    /// <summary>Field id 15: Total duration of the native arm timer in frames (signed authored arm frames).</summary>
+    public const int ArmTimerDuration = 15;
+    /// <summary>Field id 16: Stable id of the firing object (source); 0 when no attacker is recorded. Not a house or a type reference.</summary>
+    public const int SourceId = 16;
+    /// <summary>Field id 17: True while the projectile sits on a bridge deck (native `OnBridge`).</summary>
+    public const int OnBridge = 17;
+    /// <summary>Field id 18: True for homing projectiles that update their destination from the live target.</summary>
+    public const int TracksTarget = 18;
 }

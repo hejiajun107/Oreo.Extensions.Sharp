@@ -6,7 +6,7 @@ using Oreo.Extensions.Bindings.Generated;
 
 namespace Oreo.Extensions.Bindings;
 
-/// <summary>Live read-only handle for one Projectile: Semantic identity snapshot for one projectile.</summary>
+/// <summary>Live read-only handle for one Projectile: Semantic snapshot for one projectile in flight.</summary>
 /// <remarks>
 /// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>
 /// <para>Use <see cref="ReadState"/> or <see cref="ToRecord"/> for an explicit point-in-time <see cref="ProjectileRecord"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>
@@ -29,14 +29,62 @@ public readonly struct Projectile : IEquatable<Projectile>
     /// <summary>Stable subject handle of this projectile. Stable handle stored on this live handle; it does not change.</summary>
     public ObjectId Subject => _subject;
 
-    /// <summary>FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>FNV-1a 64-bit hash of the resolved projectile type name; 0 when no named type is attached. A named type id that no longer resolves reports Missing rather than a zero hash. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ulong TypeNameHash => ReadState().TypeNameHash;
 
-    /// <summary>Stable handle of the house that owns this projectile; zero when unowned. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>Stable handle of the house that owns this projectile; zero when unowned. Deferred: the public engine API exposes no authoritative projectile owner (only a palette-specific firer house for `FirersPalette=` bullets), so this is never inferred from the firing object. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public HouseId Owner => ReadState().Owner;
+
+    /// <summary>Per-field read outcome of optional field 'owner'. The value is authoritative only when this status is Present; when it is not Present, Owner holds the default value and is never a successful read. Live read of the per-field status at the access point; check it before treating the optional value as authoritative.</summary>
+    public ReadStatus OwnerStatus => ReadState().OwnerStatus;
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
+
+    /// <summary>Current projectile X position in signed leptons (cells hold 256 leptons). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int PositionX => ReadState().PositionX;
+
+    /// <summary>Current projectile Y position in signed leptons. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int PositionY => ReadState().PositionY;
+
+    /// <summary>Current projectile Z position in signed leptons. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int PositionZ => ReadState().PositionZ;
+
+    /// <summary>Current binary64 velocity X in leptons per frame. Authored integer components read exactly; the slot carries the IEEE-754 bits and the adapter decodes a binary64 value. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public double VelocityX => ReadState().VelocityX;
+
+    /// <summary>Current binary64 velocity Y in leptons per frame. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public double VelocityY => ReadState().VelocityY;
+
+    /// <summary>Current binary64 velocity Z in leptons per frame. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public double VelocityZ => ReadState().VelocityZ;
+
+    /// <summary>Current travel speed in leptons per frame (`ftol(|velocity|)` at launch, not the authored weapon Speed). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ushort SpeedLeptonsPerFrame => ReadState().SpeedLeptonsPerFrame;
+
+    /// <summary>Payload base damage before target/warhead resolution; signed authored value with firing-side modifiers already applied. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int BaseDamage => ReadState().BaseDamage;
+
+    /// <summary>Payload damage after the 1/256 damage multiplier (`multiplier * base &gt;&gt; 8`, wrapping 32-bit multiply); signed. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int AreaDamage => ReadState().AreaDamage;
+
+    /// <summary>FNV-1a 64-bit hash of the payload warhead type name; a missing warhead name reports Missing. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ulong WarheadNameHash => ReadState().WarheadNameHash;
+
+    /// <summary>Frames remaining on the native arm timer at the simulation's current binary frame; can be zero or negative once expired. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int ArmTimerRemaining => ReadState().ArmTimerRemaining;
+
+    /// <summary>Total duration of the native arm timer in frames (signed authored arm frames). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int ArmTimerDuration => ReadState().ArmTimerDuration;
+
+    /// <summary>Stable id of the firing object (source); 0 when no attacker is recorded. Not a house or a type reference. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ulong SourceId => ReadState().SourceId;
+
+    /// <summary>True while the projectile sits on a bridge deck (native `OnBridge`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool OnBridge => ReadState().OnBridge;
+
+    /// <summary>True for homing projectiles that update their destination from the live target. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool TracksTarget => ReadState().TracksTarget;
 
     /// <summary>Reads a point-in-time <see cref="ProjectileRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>
     public ProjectileRecord ReadState() => ReadModelRuntime.ReadProjectile(_subject);

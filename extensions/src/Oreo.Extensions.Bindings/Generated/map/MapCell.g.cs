@@ -6,7 +6,7 @@ using Oreo.Extensions.Bindings.Generated;
 
 namespace Oreo.Extensions.Bindings;
 
-/// <summary>Live read-only handle for one MapCell: Semantic snapshot for one map cell's coordinates.</summary>
+/// <summary>Live read-only handle for one MapCell: Semantic snapshot for one resolved map cell.</summary>
 /// <remarks>
 /// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>
 /// <para>Use <see cref="ReadState"/> or <see cref="ToRecord"/> for an explicit point-in-time <see cref="MapCellRecord"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>
@@ -32,6 +32,69 @@ public readonly struct MapCell : IEquatable<MapCell>
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
+
+    /// <summary>Resolved terrain grid width in cells. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ushort MapWidth => ReadState().MapWidth;
+
+    /// <summary>Resolved terrain grid height in cells. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ushort MapHeight => ReadState().MapHeight;
+
+    /// <summary>Current resolved `CellClass+0xEC` land type after TMP and overlay derivation; not the reduced movement zone. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte LandType => ReadState().LandType;
+
+    /// <summary>Underlying land type before any overlay override (tiberium, road, bridge recalc). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte BaseLandType => ReadState().BaseLandType;
+
+    /// <summary>Raw slope type byte. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte SlopeType => ReadState().SlopeType;
+
+    /// <summary>Registered pristine TMP `+0x28` template height byte. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte TemplateHeight => ReadState().TemplateHeight;
+
+    /// <summary>Signed low-byte pixel height of the pristine TMP effective-height formula. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public sbyte HeightInPixels => ReadState().HeightInPixels;
+
+    /// <summary>Current resolved cell level. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte Level => ReadState().Level;
+
+    /// <summary>Cached movement zone classification (0..=7: ground, crushable overlay, wall, beach, water, building/terrain object, impassable, outside). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte ZoneType => ReadState().ZoneType;
+
+    /// <summary>True when terrain or overlays block ground walking. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool GroundWalkBlocked => ReadState().GroundWalkBlocked;
+
+    /// <summary>True when base terrain blocks walking, excluding overlays and terrain objects. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool BaseGroundWalkBlocked => ReadState().BaseGroundWalkBlocked;
+
+    /// <summary>True when the base terrain blocks building placement. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool BaseBuildBlocked => ReadState().BaseBuildBlocked;
+
+    /// <summary>True when the current overlay blocks the cell. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool OverlayBlocks => ReadState().OverlayBlocks;
+
+    /// <summary>True when the cell lies outside the production playfield. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool OutsidePlayfield => ReadState().OutsidePlayfield;
+
+    /// <summary>True when the cell structurally carries a bridge deck. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool HasBridgeDeck => ReadState().HasBridgeDeck;
+
+    /// <summary>True when the bridge deck is walkable. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool BridgeWalkable => ReadState().BridgeWalkable;
+
+    /// <summary>True when the cell is a bridge transition. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool BridgeTransition => ReadState().BridgeTransition;
+
+    /// <summary>Bridge deck level byte. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte BridgeDeckLevel => ReadState().BridgeDeckLevel;
+
+    /// <summary>Raw bridge facts flags (`BridgeCellFacts::raw_flags`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public uint BridgeFlags => ReadState().BridgeFlags;
+
+    /// <summary>Final resolved terrain tile index, signed (includes the engine's no-tile sentinel). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int FinalTileIndex => ReadState().FinalTileIndex;
+
+    /// <summary>Final resolved terrain sub-tile index. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte FinalSubTile => ReadState().FinalSubTile;
 
     /// <summary>Reads a point-in-time <see cref="MapCellRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>
     public MapCellRecord ReadState() => ReadModelRuntime.ReadMapCell(_cellX, _cellY);

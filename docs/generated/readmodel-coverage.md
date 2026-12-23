@@ -10,11 +10,11 @@ C# bindings generated from them. This table is generated; do not edit it by hand
 | Property | Value |
 | --- | --- |
 | ReadModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `71630c67cba04591b710a208df603457a4e4b6502d0edc51a03032c8279d14e4` |
+| Schema SHA-256 | `d79b5c025586a8ee9ba4259a4d5a6fd049f1d379e896c19a7816598eb70ff5c6` |
 | Domains | 12 |
 | Models | 12 |
-| Fields | 109 |
-| Optional fields | 4 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
+| Fields | 160 |
+| Optional fields | 5 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
 | Value newtypes | 7 |
 | Enums | 1 (8 values) |
 | Rust generated outputs | `extensions/readmodel/src/generated/` (`mod.rs`, `source_table.rs`, `snapshots.rs`) |
@@ -213,40 +213,70 @@ Resolved scalar fields for one warhead type.
 
 ### `projectile`
 
-Phase 1 identity skeleton for one projectile in flight. Lifecycle/target/damage state is added to this domain in later phases.
+One projectile in flight: stable identity plus the public live flight, payload and arm-timer state of the engine `Projectile`. Every appended field reads a public `Projectile` getter through the closed `projectile_field` family and the projectile's stable subject handle. The `owner` field stays explicitly deferred: the engine exposes no authoritative owner getter on a projectile (`firer_house` is only the palette scheme of a `FirersPalette=` bullet, and `ProjectilePayload::source_house` exists only under the uncompiled Phobos feature), so ownership is never inferred from the firing object. Target kind/coordinate, guidance, trajectory, collision policy, visual frame bytes, fuse frames, expiry and awaited-anim handles are not scalar fields of this slice; `fuse_frames_remaining` is also an `Option<u16>` and would need an optional encoding.
 
 #### `ProjectileSnapshot`
 
 Public API: live handle `Projectile`; point-in-time DTO: `ProjectileRecord`.
 
-Semantic identity snapshot for one projectile.
+Semantic snapshot for one projectile in flight.
 
 | Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this projectile. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_exported_projectile_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned projectile type name; 0 when no named type is attached. |
-| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | no | `deferred(no_exported_projectile_owner_read_api) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this projectile; zero when unowned. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `projectile_field(type_name_hash) raw_u64` | projectile_field | `raw_u64` | FNV-1a 64-bit hash of the resolved projectile type name; 0 when no named type is attached. A named type id that no longer resolves reports Missing rather than a zero hash. |
+| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | yes | `deferred(no_authoritative_projectile_owner_export) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this projectile; zero when unowned. Deferred: the public engine API exposes no authoritative projectile owner (only a palette-specific firer house for `FirersPalette=` bullets), so this is never inferred from the firing object. |
 | 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| 4 | `position_x` | `i32` | `int` | `PositionX` | no | `projectile_field(position_x) narrow_i32` | projectile_field | `narrow_i32` | Current projectile X position in signed leptons (cells hold 256 leptons). |
+| 5 | `position_y` | `i32` | `int` | `PositionY` | no | `projectile_field(position_y) narrow_i32` | projectile_field | `narrow_i32` | Current projectile Y position in signed leptons. |
+| 6 | `position_z` | `i32` | `int` | `PositionZ` | no | `projectile_field(position_z) narrow_i32` | projectile_field | `narrow_i32` | Current projectile Z position in signed leptons. |
+| 7 | `velocity_x` | `f64` | `double` | `VelocityX` | no | `projectile_field(velocity_x) f64_bits` | projectile_field | `f64_bits` | Current binary64 velocity X in leptons per frame. Authored integer components read exactly; the slot carries the IEEE-754 bits and the adapter decodes a binary64 value. |
+| 8 | `velocity_y` | `f64` | `double` | `VelocityY` | no | `projectile_field(velocity_y) f64_bits` | projectile_field | `f64_bits` | Current binary64 velocity Y in leptons per frame. |
+| 9 | `velocity_z` | `f64` | `double` | `VelocityZ` | no | `projectile_field(velocity_z) f64_bits` | projectile_field | `f64_bits` | Current binary64 velocity Z in leptons per frame. |
+| 10 | `speed_leptons_per_frame` | `u16` | `ushort` | `SpeedLeptonsPerFrame` | no | `projectile_field(speed_leptons_per_frame) narrow_u16` | projectile_field | `narrow_u16` | Current travel speed in leptons per frame (`ftol(\|velocity\|)` at launch, not the authored weapon Speed). |
+| 11 | `base_damage` | `i32` | `int` | `BaseDamage` | no | `projectile_field(base_damage) narrow_i32` | projectile_field | `narrow_i32` | Payload base damage before target/warhead resolution; signed authored value with firing-side modifiers already applied. |
+| 12 | `area_damage` | `i32` | `int` | `AreaDamage` | no | `projectile_field(area_damage) narrow_i32` | projectile_field | `narrow_i32` | Payload damage after the 1/256 damage multiplier (`multiplier * base >> 8`, wrapping 32-bit multiply); signed. |
+| 13 | `warhead_name_hash` | `u64` | `ulong` | `WarheadNameHash` | no | `projectile_field(warhead_name_hash) raw_u64` | projectile_field | `raw_u64` | FNV-1a 64-bit hash of the payload warhead type name; a missing warhead name reports Missing. |
+| 14 | `arm_timer_remaining` | `i32` | `int` | `ArmTimerRemaining` | no | `projectile_field(arm_timer_remaining) narrow_i32` | projectile_field | `narrow_i32` | Frames remaining on the native arm timer at the simulation's current binary frame; can be zero or negative once expired. |
+| 15 | `arm_timer_duration` | `i32` | `int` | `ArmTimerDuration` | no | `projectile_field(arm_timer_duration) narrow_i32` | projectile_field | `narrow_i32` | Total duration of the native arm timer in frames (signed authored arm frames). |
+| 16 | `source_id` | `u64` | `ulong` | `SourceId` | no | `projectile_field(source_id) raw_u64` | projectile_field | `raw_u64` | Stable id of the firing object (source); 0 when no attacker is recorded. Not a house or a type reference. |
+| 17 | `on_bridge` | `bool` | `bool` | `OnBridge` | no | `projectile_field(on_bridge) bool_nonzero` | projectile_field | `bool_nonzero` | True while the projectile sits on a bridge deck (native `OnBridge`). |
+| 18 | `tracks_target` | `bool` | `bool` | `TracksTarget` | no | `projectile_field(tracks_target) bool_nonzero` | projectile_field | `bool_nonzero` | True for homing projectiles that update their destination from the live target. |
 
 ### `anim`
 
-Phase 1 identity skeleton for one anim instance. Frame/lifecycle state is added to this domain in later phases.
+One live anim instance: stable identity, absolute world position and the public frame/lifecycle runtime state of the engine `AnimObject`. Appended fields read public `AnimObject` getters through the closed `anim_field` family. Positions come from `Simulation::anim_absolute_coord`, which resolves the stored owner-relative coordinate against the live owner; the raw relative `world_coord` is not projected separately. Owner-house lookup is test-only (`#[cfg(test)]`), and optional slots (building slot, stop sound, invoker, remap, bounce) have no scalar encoding in this slice.
 
 #### `AnimSnapshot`
 
 Public API: live handle `Anim`; point-in-time DTO: `AnimRecord`.
 
-Semantic identity snapshot for one anim.
+Semantic snapshot for one anim instance.
 
 | Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this anim. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_exported_anim_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned anim type name; stable lookup key. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `anim_field(type_name_hash) raw_u64` | anim_field | `raw_u64` | FNV-1a 64-bit hash of the anim's interned type name; stable lookup key. An interned id that no longer resolves reports Missing. |
 | 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| 3 | `world_x` | `i32` | `int` | `WorldX` | no | `anim_field(world_x) narrow_i32` | anim_field | `narrow_i32` | Absolute world X coordinate in signed leptons: stored coordinate plus the live owner's coordinate when the anim is attached to an existing owner, otherwise the stored coordinate unchanged. |
+| 4 | `world_y` | `i32` | `int` | `WorldY` | no | `anim_field(world_y) narrow_i32` | anim_field | `narrow_i32` | Absolute world Y coordinate in signed leptons. |
+| 5 | `world_z` | `i32` | `int` | `WorldZ` | no | `anim_field(world_z) narrow_i32` | anim_field | `narrow_i32` | Absolute world Z coordinate in signed leptons. |
+| 6 | `current_frame` | `i32` | `int` | `CurrentFrame` | no | `anim_field(current_frame) narrow_i32` | anim_field | `narrow_i32` | Current animation frame index (`AnimRuntime.current_frame`), signed. |
+| 7 | `frame_step` | `i32` | `int` | `FrameStep` | no | `anim_field(frame_step) narrow_i32` | anim_field | `narrow_i32` | Per-frame animation step (`AnimRuntime.frame_step`), signed. |
+| 8 | `delay_remaining` | `i32` | `int` | `DelayRemaining` | no | `anim_field(delay_remaining) narrow_i32` | anim_field | `narrow_i32` | Remaining constructor or `RandomLoopDelay=` pause in frames (`delay_remaining`), signed. |
+| 9 | `rate_reload` | `u16` | `ushort` | `RateReload` | no | `anim_field(rate_reload) narrow_u16` | anim_field | `narrow_u16` | Rate reload countdown (`rate_reload`). |
+| 10 | `loop_remaining` | `u8` | `byte` | `LoopRemaining` | no | `anim_field(loop_remaining) narrow_u8` | anim_field | `narrow_u8` | Remaining loops encoded by the runtime (`loop_remaining`). |
+| 11 | `effective_end` | `i32` | `int` | `EffectiveEnd` | no | `anim_field(effective_end) narrow_i32` | anim_field | `narrow_i32` | Effective end frame of this instance (resolved from the anim type and instance overrides), signed. |
+| 12 | `effective_loop_end` | `i32` | `int` | `EffectiveLoopEnd` | no | `anim_field(effective_loop_end) narrow_i32` | anim_field | `narrow_i32` | Effective loop end frame of this instance, signed. |
+| 13 | `z_adjust` | `i32` | `int` | `ZAdjust` | no | `anim_field(z_adjust) narrow_i32` | anim_field | `narrow_i32` | Z draw adjustment in signed leptons (`z_adjust`). |
+| 14 | `draw_flags` | `u32` | `uint` | `DrawFlags` | no | `anim_field(draw_flags) narrow_u32` | anim_field | `narrow_u32` | Raw draw flags without the internal full-bright weapon-flash presentation bit. |
+| 15 | `inactive` | `bool` | `bool` | `Inactive` | no | `anim_field(inactive) bool_nonzero` | anim_field | `bool_nonzero` | True while the anim is scheduled inactive (`AnimRuntime.inactive`). |
+| 16 | `paused` | `bool` | `bool` | `Paused` | no | `anim_field(paused) bool_nonzero` | anim_field | `bool_nonzero` | True while the anim is paused (`AnimRuntime.paused`); the absolute frame timer keeps running. |
+| 17 | `completed` | `bool` | `bool` | `Completed` | no | `anim_field(completed) bool_nonzero` | anim_field | `bool_nonzero` | True once the anim has completed (`AnimObject::completed`). |
 
 ### `superweapon`
 
-Phase 1 identity and ownership skeleton for one superweapon instance. Charge/timer and targeting state is added to this domain in later phases.
+Explicitly deferred identity/ownership skeleton for one superweapon instance. The engine exposes substantial public per-instance state: `Simulation::super_weapons()` yields `SuperWeaponInstance` values whose public getters include `type_id`, `owner`, `is_active`, `is_ready`, `is_suspended`, `charge_start_tick`, `charge_duration`, `charge_drain_state`, `ready_tick`, `charge_remaining(frame)`, `ready_shots()` and `charge_owner()`. However the public API has no stable instance subject handle: the only native id (`SuperWeaponInstance::native_unique_id`) is crate-private, the instances are keyed only by transient interned owner/type ids, and `super_timer_views`/`superweapon_views_for_owner` return filtered views without an identity. A `ReadTarget` carries only an opaque `subject` handle, so these fields cannot honestly be resolved without inventing a handle encoding; they stay explicitly deferred until the engine exports a public instance handle.
 
 #### `SuperWeaponSnapshot`
 
@@ -257,25 +287,46 @@ Semantic identity snapshot for one superweapon instance.
 | Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | `subject` | `ObjectId` | `ObjectId` | `Subject` | no | `target(subject) identity` | target | `identity` | Stable subject handle of this superweapon instance. |
-| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_exported_superweapon_type_read_api) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. |
-| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | no | `deferred(no_exported_superweapon_owner_read_api) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this superweapon; zero when unowned. |
-| 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| 1 | `type_name_hash` | `u64` | `ulong` | `TypeNameHash` | no | `deferred(no_public_superweapon_subject_handle) raw_u64` | deferred | `raw_u64` | FNV-1a 64-bit hash of the interned superweapon type name; stable lookup key. Deferred: the type id is public on the instance, but no public stable subject handle resolves the instance from the target. |
+| 2 | `owner` | `HouseId` | `HouseId` | `Owner` | no | `deferred(no_public_superweapon_subject_handle) handle_u64` | deferred | `handle_u64` | Stable handle of the house that owns this superweapon; zero when unowned. Deferred: owner is public on the instance, but no public stable subject handle resolves the instance from the target. |
+| 3 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. All non-identity fields are deferred, so collectors report Unsupported rather than a zero-valued success. |
 
 ### `map`
 
-Phase 1 map-cell coordinate skeleton. Terrain, flags and relationships are added to this domain in a later phase; the coordinate pair is already a stable semantic identity for a cell.
+Resolved map cell: stable coordinate identity plus the public resolved terrain and bridge fields of the live `ResolvedTerrainGrid` cell. Appended fields read public `ResolvedTerrainCell` fields through the closed `map_cell_field` family. A cell whose coordinate has no resolved terrain entry (including a simulation with no installed terrain grid) reports Missing; coordinates are kept from the target. The raw `OverlayGrid` overlay id/data are not projected: `OverlayGrid` is an optional separate grid and `OverlayCell::overlay_id` is itself nullable, so they need an optional/null encoding. Other nullable cell fields (`canonical_ramp`, `terrain_object_occupation`, `overlay_zone_type`, `bridge_layer`, `tube_index`, `tileset_index`, speed-cost tables, radar colour bytes, `source_*` and render offsets) are likewise left out of this scalar slice.
 
 #### `MapCellSnapshot`
 
 Public API: live handle `MapCell`; point-in-time DTO: `MapCellRecord`.
 
-Semantic snapshot for one map cell's coordinates.
+Semantic snapshot for one resolved map cell.
 
 | Field id | Field | Type | C# type | C# property | Optional | Source (canonical) | Source family | Conversion | Documentation |
 | ---: | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 0 | `cell_x` | `u16` | `ushort` | `CellX` | no | `target(cell_x) identity` | target | `identity` | Cell X coordinate, in map cells from the west edge. |
 | 1 | `cell_y` | `u16` | `ushort` | `CellY` | no | `target(cell_y) identity` | target | `identity` | Cell Y coordinate, in map cells from the north edge. |
 | 2 | `status` | `ReadStatus` | `ReadStatus` | `Status` | no | `computed(status) identity` | computed | `identity` | Snapshot-level read outcome; field values are authoritative only when Present. |
+| 3 | `map_width` | `u16` | `ushort` | `MapWidth` | no | `map_cell_field(map_width) narrow_u16` | map_cell_field | `narrow_u16` | Resolved terrain grid width in cells. |
+| 4 | `map_height` | `u16` | `ushort` | `MapHeight` | no | `map_cell_field(map_height) narrow_u16` | map_cell_field | `narrow_u16` | Resolved terrain grid height in cells. |
+| 5 | `land_type` | `u8` | `byte` | `LandType` | no | `map_cell_field(land_type) narrow_u8` | map_cell_field | `narrow_u8` | Current resolved `CellClass+0xEC` land type after TMP and overlay derivation; not the reduced movement zone. |
+| 6 | `base_land_type` | `u8` | `byte` | `BaseLandType` | no | `map_cell_field(base_land_type) narrow_u8` | map_cell_field | `narrow_u8` | Underlying land type before any overlay override (tiberium, road, bridge recalc). |
+| 7 | `slope_type` | `u8` | `byte` | `SlopeType` | no | `map_cell_field(slope_type) narrow_u8` | map_cell_field | `narrow_u8` | Raw slope type byte. |
+| 8 | `template_height` | `u8` | `byte` | `TemplateHeight` | no | `map_cell_field(template_height) narrow_u8` | map_cell_field | `narrow_u8` | Registered pristine TMP `+0x28` template height byte. |
+| 9 | `height_in_pixels` | `i8` | `sbyte` | `HeightInPixels` | no | `map_cell_field(height_in_pixels) narrow_i32` | map_cell_field | `narrow_i32` | Signed low-byte pixel height of the pristine TMP effective-height formula. |
+| 10 | `level` | `u8` | `byte` | `Level` | no | `map_cell_field(level) narrow_u8` | map_cell_field | `narrow_u8` | Current resolved cell level. |
+| 11 | `zone_type` | `u8` | `byte` | `ZoneType` | no | `map_cell_field(zone_type) narrow_u8` | map_cell_field | `narrow_u8` | Cached movement zone classification (0..=7: ground, crushable overlay, wall, beach, water, building/terrain object, impassable, outside). |
+| 12 | `ground_walk_blocked` | `bool` | `bool` | `GroundWalkBlocked` | no | `map_cell_field(ground_walk_blocked) bool_nonzero` | map_cell_field | `bool_nonzero` | True when terrain or overlays block ground walking. |
+| 13 | `base_ground_walk_blocked` | `bool` | `bool` | `BaseGroundWalkBlocked` | no | `map_cell_field(base_ground_walk_blocked) bool_nonzero` | map_cell_field | `bool_nonzero` | True when base terrain blocks walking, excluding overlays and terrain objects. |
+| 14 | `base_build_blocked` | `bool` | `bool` | `BaseBuildBlocked` | no | `map_cell_field(base_build_blocked) bool_nonzero` | map_cell_field | `bool_nonzero` | True when the base terrain blocks building placement. |
+| 15 | `overlay_blocks` | `bool` | `bool` | `OverlayBlocks` | no | `map_cell_field(overlay_blocks) bool_nonzero` | map_cell_field | `bool_nonzero` | True when the current overlay blocks the cell. |
+| 16 | `outside_playfield` | `bool` | `bool` | `OutsidePlayfield` | no | `map_cell_field(outside_playfield) bool_nonzero` | map_cell_field | `bool_nonzero` | True when the cell lies outside the production playfield. |
+| 17 | `has_bridge_deck` | `bool` | `bool` | `HasBridgeDeck` | no | `map_cell_field(has_bridge_deck) bool_nonzero` | map_cell_field | `bool_nonzero` | True when the cell structurally carries a bridge deck. |
+| 18 | `bridge_walkable` | `bool` | `bool` | `BridgeWalkable` | no | `map_cell_field(bridge_walkable) bool_nonzero` | map_cell_field | `bool_nonzero` | True when the bridge deck is walkable. |
+| 19 | `bridge_transition` | `bool` | `bool` | `BridgeTransition` | no | `map_cell_field(bridge_transition) bool_nonzero` | map_cell_field | `bool_nonzero` | True when the cell is a bridge transition. |
+| 20 | `bridge_deck_level` | `u8` | `byte` | `BridgeDeckLevel` | no | `map_cell_field(bridge_deck_level) narrow_u8` | map_cell_field | `narrow_u8` | Bridge deck level byte. |
+| 21 | `bridge_flags` | `u32` | `uint` | `BridgeFlags` | no | `map_cell_field(bridge_flags) narrow_u32` | map_cell_field | `narrow_u32` | Raw bridge facts flags (`BridgeCellFacts::raw_flags`). |
+| 22 | `final_tile_index` | `i32` | `int` | `FinalTileIndex` | no | `map_cell_field(final_tile_index) narrow_i32` | map_cell_field | `narrow_i32` | Final resolved terrain tile index, signed (includes the engine's no-tile sentinel). |
+| 23 | `final_sub_tile` | `u8` | `byte` | `FinalSubTile` | no | `map_cell_field(final_sub_tile) narrow_u8` | map_cell_field | `narrow_u8` | Final resolved terrain sub-tile index. |
 
 ### `config`
 

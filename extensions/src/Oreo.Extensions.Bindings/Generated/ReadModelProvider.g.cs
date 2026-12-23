@@ -170,6 +170,127 @@ internal enum ReadWarheadField
     ProneDamageF64 = 11,
 }
 
+/// <summary>Closed generic live projectile fields readable by the generic port (not per-model methods).</summary>
+internal enum ReadProjectileField
+{
+    /// <summary>Generic projectile field 'type_name_hash'.</summary>
+    TypeNameHash = 0,
+    /// <summary>Generic projectile field 'position_x'.</summary>
+    PositionX = 1,
+    /// <summary>Generic projectile field 'position_y'.</summary>
+    PositionY = 2,
+    /// <summary>Generic projectile field 'position_z'.</summary>
+    PositionZ = 3,
+    /// <summary>Generic projectile field 'velocity_x'.</summary>
+    VelocityX = 4,
+    /// <summary>Generic projectile field 'velocity_y'.</summary>
+    VelocityY = 5,
+    /// <summary>Generic projectile field 'velocity_z'.</summary>
+    VelocityZ = 6,
+    /// <summary>Generic projectile field 'speed_leptons_per_frame'.</summary>
+    SpeedLeptonsPerFrame = 7,
+    /// <summary>Generic projectile field 'base_damage'.</summary>
+    BaseDamage = 8,
+    /// <summary>Generic projectile field 'area_damage'.</summary>
+    AreaDamage = 9,
+    /// <summary>Generic projectile field 'warhead_name_hash'.</summary>
+    WarheadNameHash = 10,
+    /// <summary>Generic projectile field 'arm_timer_remaining'.</summary>
+    ArmTimerRemaining = 11,
+    /// <summary>Generic projectile field 'arm_timer_duration'.</summary>
+    ArmTimerDuration = 12,
+    /// <summary>Generic projectile field 'source_id'.</summary>
+    SourceId = 13,
+    /// <summary>Generic projectile field 'on_bridge'.</summary>
+    OnBridge = 14,
+    /// <summary>Generic projectile field 'tracks_target'.</summary>
+    TracksTarget = 15,
+}
+
+/// <summary>Closed generic live anim fields readable by the generic port (not per-model methods).</summary>
+internal enum ReadAnimField
+{
+    /// <summary>Generic anim field 'type_name_hash'.</summary>
+    TypeNameHash = 0,
+    /// <summary>Generic anim field 'world_x'.</summary>
+    WorldX = 1,
+    /// <summary>Generic anim field 'world_y'.</summary>
+    WorldY = 2,
+    /// <summary>Generic anim field 'world_z'.</summary>
+    WorldZ = 3,
+    /// <summary>Generic anim field 'current_frame'.</summary>
+    CurrentFrame = 4,
+    /// <summary>Generic anim field 'frame_step'.</summary>
+    FrameStep = 5,
+    /// <summary>Generic anim field 'delay_remaining'.</summary>
+    DelayRemaining = 6,
+    /// <summary>Generic anim field 'rate_reload'.</summary>
+    RateReload = 7,
+    /// <summary>Generic anim field 'loop_remaining'.</summary>
+    LoopRemaining = 8,
+    /// <summary>Generic anim field 'effective_end'.</summary>
+    EffectiveEnd = 9,
+    /// <summary>Generic anim field 'effective_loop_end'.</summary>
+    EffectiveLoopEnd = 10,
+    /// <summary>Generic anim field 'z_adjust'.</summary>
+    ZAdjust = 11,
+    /// <summary>Generic anim field 'draw_flags'.</summary>
+    DrawFlags = 12,
+    /// <summary>Generic anim field 'inactive'.</summary>
+    Inactive = 13,
+    /// <summary>Generic anim field 'paused'.</summary>
+    Paused = 14,
+    /// <summary>Generic anim field 'completed'.</summary>
+    Completed = 15,
+}
+
+/// <summary>Closed generic resolved map-cell fields readable by the generic port (not per-model methods).</summary>
+internal enum ReadMapCellField
+{
+    /// <summary>Generic map-cell field 'map_width'.</summary>
+    MapWidth = 0,
+    /// <summary>Generic map-cell field 'map_height'.</summary>
+    MapHeight = 1,
+    /// <summary>Generic map-cell field 'land_type'.</summary>
+    LandType = 2,
+    /// <summary>Generic map-cell field 'base_land_type'.</summary>
+    BaseLandType = 3,
+    /// <summary>Generic map-cell field 'slope_type'.</summary>
+    SlopeType = 4,
+    /// <summary>Generic map-cell field 'template_height'.</summary>
+    TemplateHeight = 5,
+    /// <summary>Generic map-cell field 'height_in_pixels'.</summary>
+    HeightInPixels = 6,
+    /// <summary>Generic map-cell field 'level'.</summary>
+    Level = 7,
+    /// <summary>Generic map-cell field 'zone_type'.</summary>
+    ZoneType = 8,
+    /// <summary>Generic map-cell field 'ground_walk_blocked'.</summary>
+    GroundWalkBlocked = 9,
+    /// <summary>Generic map-cell field 'base_ground_walk_blocked'.</summary>
+    BaseGroundWalkBlocked = 10,
+    /// <summary>Generic map-cell field 'base_build_blocked'.</summary>
+    BaseBuildBlocked = 11,
+    /// <summary>Generic map-cell field 'overlay_blocks'.</summary>
+    OverlayBlocks = 12,
+    /// <summary>Generic map-cell field 'outside_playfield'.</summary>
+    OutsidePlayfield = 13,
+    /// <summary>Generic map-cell field 'has_bridge_deck'.</summary>
+    HasBridgeDeck = 14,
+    /// <summary>Generic map-cell field 'bridge_walkable'.</summary>
+    BridgeWalkable = 15,
+    /// <summary>Generic map-cell field 'bridge_transition'.</summary>
+    BridgeTransition = 16,
+    /// <summary>Generic map-cell field 'bridge_deck_level'.</summary>
+    BridgeDeckLevel = 17,
+    /// <summary>Generic map-cell field 'bridge_flags'.</summary>
+    BridgeFlags = 18,
+    /// <summary>Generic map-cell field 'final_tile_index'.</summary>
+    FinalTileIndex = 19,
+    /// <summary>Generic map-cell field 'final_sub_tile'.</summary>
+    FinalSubTile = 20,
+}
+
 /// <summary>Closed generic ART cameo-family presence fields readable by the generic port.</summary>
 internal enum ReadArtField
 {
@@ -207,6 +328,12 @@ internal interface IReadModelPort
     ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field);
     /// <summary>Reads a generic resolved warhead field.</summary>
     ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field);
+    /// <summary>Reads a generic live projectile field for the target subject handle.</summary>
+    ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field);
+    /// <summary>Reads a generic live anim field for the target subject handle.</summary>
+    ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field);
+    /// <summary>Reads a generic resolved map-cell field for the target coordinate pair.</summary>
+    ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field);
     /// <summary>Reads a generic resolved ART cameo-family presence flag.</summary>
     ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field);
     /// <summary>Reads a house's authoritative credits balance.</summary>
@@ -228,6 +355,12 @@ internal sealed class FakeReadModelPort : IReadModelPort
     public Func<ReadTarget, ReadWeaponField, ValueSlot>? OnWeaponField { get; set; }
     /// <summary>Optional handler for generic resolved warhead field reads.</summary>
     public Func<ReadTarget, ReadWarheadField, ValueSlot>? OnWarheadField { get; set; }
+    /// <summary>Optional handler for generic live projectile field reads.</summary>
+    public Func<ReadTarget, ReadProjectileField, ValueSlot>? OnProjectileField { get; set; }
+    /// <summary>Optional handler for generic live anim field reads.</summary>
+    public Func<ReadTarget, ReadAnimField, ValueSlot>? OnAnimField { get; set; }
+    /// <summary>Optional handler for generic resolved map-cell field reads.</summary>
+    public Func<ReadTarget, ReadMapCellField, ValueSlot>? OnMapCellField { get; set; }
     /// <summary>Optional handler for generic ART presence reads.</summary>
     public Func<ReadTarget, ReadArtField, ValueSlot>? OnArtPresence { get; set; }
     /// <summary>Optional handler for house credits reads.</summary>
@@ -245,6 +378,12 @@ internal sealed class FakeReadModelPort : IReadModelPort
     public ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field) => OnWeaponField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnWeaponField(target, field);
     /// <inheritdoc />
     public ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field) => OnWarheadField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnWarheadField(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field) => OnProjectileField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnProjectileField(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field) => OnAnimField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnAnimField(target, field);
+    /// <inheritdoc />
+    public ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field) => OnMapCellField is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnMapCellField(target, field);
     /// <inheritdoc />
     public ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field) => OnArtPresence is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnArtPresence(target, field);
     /// <inheritdoc />
@@ -321,16 +460,16 @@ internal static class ReadModelRuntime
     internal static WarheadRecord UnavailableWarhead(ulong typeNameHash) => new WarheadRecord(typeNameHash, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable);
 
     /// <summary>Builds a ProjectileRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
-    internal static ProjectileRecord UnavailableProjectile(ObjectId subject) => new ProjectileRecord(subject, default, default, ReadStatus.HostUnavailable);
+    internal static ProjectileRecord UnavailableProjectile(ObjectId subject) => new ProjectileRecord(subject, default, default, ReadStatus.HostUnavailable, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default);
 
     /// <summary>Builds a AnimRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
-    internal static AnimRecord UnavailableAnim(ObjectId subject) => new AnimRecord(subject, default, ReadStatus.HostUnavailable);
+    internal static AnimRecord UnavailableAnim(ObjectId subject) => new AnimRecord(subject, default, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default);
 
     /// <summary>Builds a SuperWeaponRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static SuperWeaponRecord UnavailableSuperWeapon(ObjectId subject) => new SuperWeaponRecord(subject, default, default, ReadStatus.HostUnavailable);
 
     /// <summary>Builds a MapCellRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
-    internal static MapCellRecord UnavailableMapCell(ushort cellX, ushort cellY) => new MapCellRecord(cellX, cellY, ReadStatus.HostUnavailable);
+    internal static MapCellRecord UnavailableMapCell(ushort cellX, ushort cellY) => new MapCellRecord(cellX, cellY, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default);
 
     /// <summary>Builds a ConfigSectionRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static ConfigSectionRecord UnavailableConfigSection(ulong sectionNameHash) => new ConfigSectionRecord(sectionNameHash, default, ReadStatus.HostUnavailable);

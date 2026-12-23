@@ -5,34 +5,124 @@ using System;
 
 namespace Oreo.Extensions.Bindings;
 
-/// <summary>Explicit point-in-time DTO for one Anim: Semantic identity snapshot for one anim. Values are copied at the read time and do NOT auto-update; use <see cref="Anim"/> for live current reads. The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>
+/// <summary>Explicit point-in-time DTO for one Anim: Semantic snapshot for one anim instance. Values are copied at the read time and do NOT auto-update; use <see cref="Anim"/> for live current reads. The engine mutates state continuously, so this record is not a frozen view of engine state.</summary>
 public readonly struct AnimRecord : IEquatable<AnimRecord>
 {
     /// <summary>Initializes every declared field in stable field-id order.</summary>
     public AnimRecord(
         ObjectId subject,
         ulong typeNameHash,
-        ReadStatus status)
+        ReadStatus status,
+        int worldX,
+        int worldY,
+        int worldZ,
+        int currentFrame,
+        int frameStep,
+        int delayRemaining,
+        ushort rateReload,
+        byte loopRemaining,
+        int effectiveEnd,
+        int effectiveLoopEnd,
+        int zAdjust,
+        uint drawFlags,
+        bool inactive,
+        bool paused,
+        bool completed)
     {
         Subject = subject;
         TypeNameHash = typeNameHash;
         Status = status;
+        WorldX = worldX;
+        WorldY = worldY;
+        WorldZ = worldZ;
+        CurrentFrame = currentFrame;
+        FrameStep = frameStep;
+        DelayRemaining = delayRemaining;
+        RateReload = rateReload;
+        LoopRemaining = loopRemaining;
+        EffectiveEnd = effectiveEnd;
+        EffectiveLoopEnd = effectiveLoopEnd;
+        ZAdjust = zAdjust;
+        DrawFlags = drawFlags;
+        Inactive = inactive;
+        Paused = paused;
+        Completed = completed;
     }
 
     /// <summary>Stable subject handle of this anim.</summary>
     public ObjectId Subject { get; }
 
-    /// <summary>FNV-1a 64-bit hash of the interned anim type name; stable lookup key.</summary>
+    /// <summary>FNV-1a 64-bit hash of the anim's interned type name; stable lookup key. An interned id that no longer resolves reports Missing.</summary>
     public ulong TypeNameHash { get; }
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public ReadStatus Status { get; }
 
+    /// <summary>Absolute world X coordinate in signed leptons: stored coordinate plus the live owner's coordinate when the anim is attached to an existing owner, otherwise the stored coordinate unchanged.</summary>
+    public int WorldX { get; }
+
+    /// <summary>Absolute world Y coordinate in signed leptons.</summary>
+    public int WorldY { get; }
+
+    /// <summary>Absolute world Z coordinate in signed leptons.</summary>
+    public int WorldZ { get; }
+
+    /// <summary>Current animation frame index (`AnimRuntime.current_frame`), signed.</summary>
+    public int CurrentFrame { get; }
+
+    /// <summary>Per-frame animation step (`AnimRuntime.frame_step`), signed.</summary>
+    public int FrameStep { get; }
+
+    /// <summary>Remaining constructor or `RandomLoopDelay=` pause in frames (`delay_remaining`), signed.</summary>
+    public int DelayRemaining { get; }
+
+    /// <summary>Rate reload countdown (`rate_reload`).</summary>
+    public ushort RateReload { get; }
+
+    /// <summary>Remaining loops encoded by the runtime (`loop_remaining`).</summary>
+    public byte LoopRemaining { get; }
+
+    /// <summary>Effective end frame of this instance (resolved from the anim type and instance overrides), signed.</summary>
+    public int EffectiveEnd { get; }
+
+    /// <summary>Effective loop end frame of this instance, signed.</summary>
+    public int EffectiveLoopEnd { get; }
+
+    /// <summary>Z draw adjustment in signed leptons (`z_adjust`).</summary>
+    public int ZAdjust { get; }
+
+    /// <summary>Raw draw flags without the internal full-bright weapon-flash presentation bit.</summary>
+    public uint DrawFlags { get; }
+
+    /// <summary>True while the anim is scheduled inactive (`AnimRuntime.inactive`).</summary>
+    public bool Inactive { get; }
+
+    /// <summary>True while the anim is paused (`AnimRuntime.paused`); the absolute frame timer keeps running.</summary>
+    public bool Paused { get; }
+
+    /// <summary>True once the anim has completed (`AnimObject::completed`).</summary>
+    public bool Completed { get; }
+
     /// <inheritdoc />
     public bool Equals(AnimRecord other) =>
         Subject == other.Subject
         && TypeNameHash == other.TypeNameHash
-        && Status == other.Status;
+        && Status == other.Status
+        && WorldX == other.WorldX
+        && WorldY == other.WorldY
+        && WorldZ == other.WorldZ
+        && CurrentFrame == other.CurrentFrame
+        && FrameStep == other.FrameStep
+        && DelayRemaining == other.DelayRemaining
+        && RateReload == other.RateReload
+        && LoopRemaining == other.LoopRemaining
+        && EffectiveEnd == other.EffectiveEnd
+        && EffectiveLoopEnd == other.EffectiveLoopEnd
+        && ZAdjust == other.ZAdjust
+        && DrawFlags == other.DrawFlags
+        && Inactive == other.Inactive
+        && Paused == other.Paused
+        && Completed == other.Completed;
 
     /// <inheritdoc />
     public override bool Equals(object? obj) => obj is AnimRecord other && Equals(other);
@@ -44,6 +134,21 @@ public readonly struct AnimRecord : IEquatable<AnimRecord>
         hash.Add(Subject);
         hash.Add(TypeNameHash);
         hash.Add(Status);
+        hash.Add(WorldX);
+        hash.Add(WorldY);
+        hash.Add(WorldZ);
+        hash.Add(CurrentFrame);
+        hash.Add(FrameStep);
+        hash.Add(DelayRemaining);
+        hash.Add(RateReload);
+        hash.Add(LoopRemaining);
+        hash.Add(EffectiveEnd);
+        hash.Add(EffectiveLoopEnd);
+        hash.Add(ZAdjust);
+        hash.Add(DrawFlags);
+        hash.Add(Inactive);
+        hash.Add(Paused);
+        hash.Add(Completed);
         return hash.ToHashCode();
     }
 
@@ -58,12 +163,42 @@ public readonly struct AnimRecord : IEquatable<AnimRecord>
 internal static class AnimRecordFields
 {
     /// <summary>Number of declared fields in this model.</summary>
-    public const int FieldCount = 3;
+    public const int FieldCount = 18;
 
     /// <summary>Field id 0: Stable subject handle of this anim.</summary>
     public const int Subject = 0;
-    /// <summary>Field id 1: FNV-1a 64-bit hash of the interned anim type name; stable lookup key.</summary>
+    /// <summary>Field id 1: FNV-1a 64-bit hash of the anim's interned type name; stable lookup key. An interned id that no longer resolves reports Missing.</summary>
     public const int TypeNameHash = 1;
     /// <summary>Field id 2: Snapshot-level read outcome; field values are authoritative only when Present.</summary>
     public const int Status = 2;
+    /// <summary>Field id 3: Absolute world X coordinate in signed leptons: stored coordinate plus the live owner's coordinate when the anim is attached to an existing owner, otherwise the stored coordinate unchanged.</summary>
+    public const int WorldX = 3;
+    /// <summary>Field id 4: Absolute world Y coordinate in signed leptons.</summary>
+    public const int WorldY = 4;
+    /// <summary>Field id 5: Absolute world Z coordinate in signed leptons.</summary>
+    public const int WorldZ = 5;
+    /// <summary>Field id 6: Current animation frame index (`AnimRuntime.current_frame`), signed.</summary>
+    public const int CurrentFrame = 6;
+    /// <summary>Field id 7: Per-frame animation step (`AnimRuntime.frame_step`), signed.</summary>
+    public const int FrameStep = 7;
+    /// <summary>Field id 8: Remaining constructor or `RandomLoopDelay=` pause in frames (`delay_remaining`), signed.</summary>
+    public const int DelayRemaining = 8;
+    /// <summary>Field id 9: Rate reload countdown (`rate_reload`).</summary>
+    public const int RateReload = 9;
+    /// <summary>Field id 10: Remaining loops encoded by the runtime (`loop_remaining`).</summary>
+    public const int LoopRemaining = 10;
+    /// <summary>Field id 11: Effective end frame of this instance (resolved from the anim type and instance overrides), signed.</summary>
+    public const int EffectiveEnd = 11;
+    /// <summary>Field id 12: Effective loop end frame of this instance, signed.</summary>
+    public const int EffectiveLoopEnd = 12;
+    /// <summary>Field id 13: Z draw adjustment in signed leptons (`z_adjust`).</summary>
+    public const int ZAdjust = 13;
+    /// <summary>Field id 14: Raw draw flags without the internal full-bright weapon-flash presentation bit.</summary>
+    public const int DrawFlags = 14;
+    /// <summary>Field id 15: True while the anim is scheduled inactive (`AnimRuntime.inactive`).</summary>
+    public const int Inactive = 15;
+    /// <summary>Field id 16: True while the anim is paused (`AnimRuntime.paused`); the absolute frame timer keeps running.</summary>
+    public const int Paused = 16;
+    /// <summary>Field id 17: True once the anim has completed (`AnimObject::completed`).</summary>
+    public const int Completed = 17;
 }

@@ -9,6 +9,7 @@
 //! Engine-specific access is isolated behind [`EngineReadPort`]. The port is
 //! intentionally expressed in generic operations (`read_reader_property`,
 //! `read_type_field`, `read_weapon_field`, `read_warhead_field`,
+//! `read_projectile_field`, `read_anim_field`, `read_map_cell_field`,
 //! `read_art_presence`, `read_house_credits`, `read_constant`, `read_custom`)
 //! rather than one method per model field.
 //! Tests use mocked ports; wiring a real engine port is a separate integration
@@ -36,6 +37,12 @@ pub enum SourceKind {
     WeaponField,
     /// A field of a resolved warhead looked up by its stable type-name hash.
     WarheadField,
+    /// A live projectile field looked up by its stable subject handle.
+    ProjectileField,
+    /// A live anim field looked up by its stable subject handle.
+    AnimField,
+    /// A resolved map-cell field looked up by its cell coordinate pair.
+    MapCellField,
     /// Presence of one cameo-family field in the resolved ART entry.
     ArtPresence,
     /// A house's authoritative credits balance.
@@ -59,6 +66,9 @@ impl SourceKind {
             Self::TypeField => "type_field",
             Self::WeaponField => "weapon_field",
             Self::WarheadField => "warhead_field",
+            Self::ProjectileField => "projectile_field",
+            Self::AnimField => "anim_field",
+            Self::MapCellField => "map_cell_field",
             Self::ArtPresence => "art_presence",
             Self::HouseCredits => "house_credits",
             Self::Constant => "constant",
@@ -262,6 +272,218 @@ impl WarheadField {
     }
 }
 
+/// Closed set of live projectile fields exposed by the generic port.
+///
+/// A projectile is addressed by its stable subject handle in
+/// [`ReadTarget::subject`]. Values are public `Projectile` getters only; the
+/// port never reads engine-private layout. There is no authoritative public
+/// owner getter on `Projectile` (only the palette-specific `firer_house`), so
+/// owner is not part of this family.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum ProjectileField {
+    /// FNV-1a 64-bit hash of the resolved projectile type name; `0` when no projectile type is attached.
+    TypeNameHash,
+    /// Current X position in signed leptons.
+    PositionX,
+    /// Current Y position in signed leptons.
+    PositionY,
+    /// Current Z position in signed leptons.
+    PositionZ,
+    /// Current binary64 velocity X in leptons per frame; the raw slot carries the IEEE-754 bits.
+    VelocityX,
+    /// Current binary64 velocity Y in leptons per frame; the raw slot carries the IEEE-754 bits.
+    VelocityY,
+    /// Current binary64 velocity Z in leptons per frame; the raw slot carries the IEEE-754 bits.
+    VelocityZ,
+    /// Current travel speed in leptons per frame (native `ftol(|velocity|)` clamp).
+    SpeedLeptonsPerFrame,
+    /// Unscaled payload base damage before target/warhead resolution.
+    BaseDamage,
+    /// Payload damage after the 1/256 damage multiplier (`multiplier * base >> 8`).
+    AreaDamage,
+    /// FNV-1a 64-bit hash of the payload's warhead type name.
+    WarheadNameHash,
+    /// Frames remaining on the native arm timer at the simulation's current binary frame.
+    ArmTimerRemaining,
+    /// Total duration of the native arm timer in frames.
+    ArmTimerDuration,
+    /// Stable id of the firing object; `0` when no attacker is recorded.
+    SourceId,
+    /// Whether the projectile currently sits on a bridge deck.
+    OnBridge,
+    /// Whether homing updates its destination from the live target.
+    TracksTarget,
+}
+
+impl ProjectileField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TypeNameHash => "type_name_hash",
+            Self::PositionX => "position_x",
+            Self::PositionY => "position_y",
+            Self::PositionZ => "position_z",
+            Self::VelocityX => "velocity_x",
+            Self::VelocityY => "velocity_y",
+            Self::VelocityZ => "velocity_z",
+            Self::SpeedLeptonsPerFrame => "speed_leptons_per_frame",
+            Self::BaseDamage => "base_damage",
+            Self::AreaDamage => "area_damage",
+            Self::WarheadNameHash => "warhead_name_hash",
+            Self::ArmTimerRemaining => "arm_timer_remaining",
+            Self::ArmTimerDuration => "arm_timer_duration",
+            Self::SourceId => "source_id",
+            Self::OnBridge => "on_bridge",
+            Self::TracksTarget => "tracks_target",
+        }
+    }
+}
+
+/// Closed set of live anim fields exposed by the generic port.
+///
+/// An anim is addressed by its stable subject handle in
+/// [`ReadTarget::subject`]. Positions are the absolute world coordinates the
+/// public `Simulation::anim_absolute_coord` resolves for an attached anim.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AnimField {
+    /// FNV-1a 64-bit hash of the anim's interned type name.
+    TypeNameHash,
+    /// Absolute world X coordinate in signed leptons.
+    WorldX,
+    /// Absolute world Y coordinate in signed leptons.
+    WorldY,
+    /// Absolute world Z coordinate in signed leptons.
+    WorldZ,
+    /// Current animation frame index.
+    CurrentFrame,
+    /// Per-frame animation step.
+    FrameStep,
+    /// Remaining constructor or random-loop delay in frames.
+    DelayRemaining,
+    /// Rate reload countdown.
+    RateReload,
+    /// Remaining loops encoded by the runtime.
+    LoopRemaining,
+    /// Effective end frame.
+    EffectiveEnd,
+    /// Effective loop end frame.
+    EffectiveLoopEnd,
+    /// Z draw adjustment in leptons.
+    ZAdjust,
+    /// Raw draw flags without the internal full-bright weapon flash bit.
+    DrawFlags,
+    /// Whether the anim is scheduled inactive.
+    Inactive,
+    /// Whether the anim is paused.
+    Paused,
+    /// Whether the anim has completed.
+    Completed,
+}
+
+impl AnimField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::TypeNameHash => "type_name_hash",
+            Self::WorldX => "world_x",
+            Self::WorldY => "world_y",
+            Self::WorldZ => "world_z",
+            Self::CurrentFrame => "current_frame",
+            Self::FrameStep => "frame_step",
+            Self::DelayRemaining => "delay_remaining",
+            Self::RateReload => "rate_reload",
+            Self::LoopRemaining => "loop_remaining",
+            Self::EffectiveEnd => "effective_end",
+            Self::EffectiveLoopEnd => "effective_loop_end",
+            Self::ZAdjust => "z_adjust",
+            Self::DrawFlags => "draw_flags",
+            Self::Inactive => "inactive",
+            Self::Paused => "paused",
+            Self::Completed => "completed",
+        }
+    }
+}
+
+/// Closed set of resolved map-cell fields exposed by the generic port.
+///
+/// A cell is addressed by [`ReadTarget::cell_x`] and [`ReadTarget::cell_y`].
+/// Values are the public resolved-terrain cell fields; the port consults the
+/// simulation's live resolved terrain grid.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MapCellField {
+    /// Resolved terrain grid width in cells.
+    MapWidth,
+    /// Resolved terrain grid height in cells.
+    MapHeight,
+    /// Current resolved `CellClass+0xEC` land type after TMP and overlay derivation.
+    LandType,
+    /// Underlying land type before overlay overrides.
+    BaseLandType,
+    /// Raw slope type byte.
+    SlopeType,
+    /// Registered pristine TMP template height byte.
+    TemplateHeight,
+    /// Signed low-byte pixel height of the pristine TMP.
+    HeightInPixels,
+    /// Current resolved cell level.
+    Level,
+    /// Cached movement zone classification (0..=7).
+    ZoneType,
+    /// Whether terrain or overlays block ground walking.
+    GroundWalkBlocked,
+    /// Whether base terrain blocks walking, excluding overlays and objects.
+    BaseGroundWalkBlocked,
+    /// Whether the base terrain blocks building placement.
+    BaseBuildBlocked,
+    /// Whether the current overlay blocks the cell.
+    OverlayBlocks,
+    /// Whether the cell lies outside the production playfield.
+    OutsidePlayfield,
+    /// Whether the cell structurally carries a bridge deck.
+    HasBridgeDeck,
+    /// Whether the bridge deck is walkable.
+    BridgeWalkable,
+    /// Whether the cell is a bridge transition.
+    BridgeTransition,
+    /// Bridge deck level byte.
+    BridgeDeckLevel,
+    /// Raw bridge facts flags.
+    BridgeFlags,
+    /// Final resolved terrain tile index (signed; sentinel when no tile).
+    FinalTileIndex,
+    /// Final resolved terrain tile sub-tile index.
+    FinalSubTile,
+}
+
+impl MapCellField {
+    /// Returns the canonical snake_case name used in schemas and descriptors.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::MapWidth => "map_width",
+            Self::MapHeight => "map_height",
+            Self::LandType => "land_type",
+            Self::BaseLandType => "base_land_type",
+            Self::SlopeType => "slope_type",
+            Self::TemplateHeight => "template_height",
+            Self::HeightInPixels => "height_in_pixels",
+            Self::Level => "level",
+            Self::ZoneType => "zone_type",
+            Self::GroundWalkBlocked => "ground_walk_blocked",
+            Self::BaseGroundWalkBlocked => "base_ground_walk_blocked",
+            Self::BaseBuildBlocked => "base_build_blocked",
+            Self::OverlayBlocks => "overlay_blocks",
+            Self::OutsidePlayfield => "outside_playfield",
+            Self::HasBridgeDeck => "has_bridge_deck",
+            Self::BridgeWalkable => "bridge_walkable",
+            Self::BridgeTransition => "bridge_transition",
+            Self::BridgeDeckLevel => "bridge_deck_level",
+            Self::BridgeFlags => "bridge_flags",
+            Self::FinalTileIndex => "final_tile_index",
+            Self::FinalSubTile => "final_sub_tile",
+        }
+    }
+}
+
 /// Closed set of ART cameo-family presence fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ArtField {
@@ -327,6 +549,12 @@ pub enum SourceArg {
     WeaponField(WeaponField),
     /// Generic resolved warhead field.
     WarheadField(WarheadField),
+    /// Generic live projectile field.
+    ProjectileField(ProjectileField),
+    /// Generic live anim field.
+    AnimField(AnimField),
+    /// Generic resolved map-cell field.
+    MapCellField(MapCellField),
     /// Generic ART presence field.
     ArtField(ArtField),
     /// Adapter/engine roster constant name.
@@ -379,6 +607,21 @@ impl SourceSpec {
     /// A resolved warhead field read with the given conversion semantics.
     pub const fn warhead_field(field: WarheadField, conversion: Conversion) -> Self {
         Self { kind: SourceKind::WarheadField, arg: SourceArg::WarheadField(field), conversion }
+    }
+
+    /// A live projectile field read with the given conversion semantics.
+    pub const fn projectile_field(field: ProjectileField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::ProjectileField, arg: SourceArg::ProjectileField(field), conversion }
+    }
+
+    /// A live anim field read with the given conversion semantics.
+    pub const fn anim_field(field: AnimField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::AnimField, arg: SourceArg::AnimField(field), conversion }
+    }
+
+    /// A resolved map-cell field read with the given conversion semantics.
+    pub const fn map_cell_field(field: MapCellField, conversion: Conversion) -> Self {
+        Self { kind: SourceKind::MapCellField, arg: SourceArg::MapCellField(field), conversion }
     }
 
     /// An ART cameo-family presence field read with the given conversion semantics.
@@ -641,6 +884,12 @@ pub trait EngineReadPort {
     fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot;
     /// Reads a resolved warhead field for the target type-name hash.
     fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot;
+    /// Reads a live projectile field for the target subject handle.
+    fn read_projectile_field(&self, target: ReadTarget, field: ProjectileField) -> ValueSlot;
+    /// Reads a live anim field for the target subject handle.
+    fn read_anim_field(&self, target: ReadTarget, field: AnimField) -> ValueSlot;
+    /// Reads a resolved map-cell field for the target coordinate pair.
+    fn read_map_cell_field(&self, target: ReadTarget, field: MapCellField) -> ValueSlot;
     /// Reads a resolved ART cameo-family presence flag for the target type.
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot;
     /// Reads the authoritative credits balance for the target house.
@@ -661,6 +910,12 @@ pub trait CustomSourceContext {
     fn read_weapon_field(&self, target: ReadTarget, field: WeaponField) -> ValueSlot;
     /// Generic resolved warhead field read.
     fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot;
+    /// Generic live projectile field read.
+    fn read_projectile_field(&self, target: ReadTarget, field: ProjectileField) -> ValueSlot;
+    /// Generic live anim field read.
+    fn read_anim_field(&self, target: ReadTarget, field: AnimField) -> ValueSlot;
+    /// Generic resolved map-cell field read.
+    fn read_map_cell_field(&self, target: ReadTarget, field: MapCellField) -> ValueSlot;
     /// Generic ART presence read.
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot;
     /// Generic house credits read.
@@ -784,6 +1039,15 @@ impl<'a> Adapter<'a> {
             (SourceKind::WarheadField, SourceArg::WarheadField(field)) => {
                 self.port.read_warhead_field(*target, field)
             }
+            (SourceKind::ProjectileField, SourceArg::ProjectileField(field)) => {
+                self.port.read_projectile_field(*target, field)
+            }
+            (SourceKind::AnimField, SourceArg::AnimField(field)) => {
+                self.port.read_anim_field(*target, field)
+            }
+            (SourceKind::MapCellField, SourceArg::MapCellField(field)) => {
+                self.port.read_map_cell_field(*target, field)
+            }
             (SourceKind::ArtPresence, SourceArg::ArtField(field)) => self.port.read_art_presence(*target, field),
             (SourceKind::HouseCredits, SourceArg::None) => self.port.read_house_credits(*target),
             (SourceKind::Constant, SourceArg::ConstantName(name)) => self.port.read_constant(*target, name),
@@ -818,6 +1082,18 @@ impl CustomSourceContext for Adapter<'_> {
 
     fn read_warhead_field(&self, target: ReadTarget, field: WarheadField) -> ValueSlot {
         self.port.read_warhead_field(target, field)
+    }
+
+    fn read_projectile_field(&self, target: ReadTarget, field: ProjectileField) -> ValueSlot {
+        self.port.read_projectile_field(target, field)
+    }
+
+    fn read_anim_field(&self, target: ReadTarget, field: AnimField) -> ValueSlot {
+        self.port.read_anim_field(target, field)
+    }
+
+    fn read_map_cell_field(&self, target: ReadTarget, field: MapCellField) -> ValueSlot {
+        self.port.read_map_cell_field(target, field)
     }
 
     fn read_art_presence(&self, target: ReadTarget, field: ArtField) -> ValueSlot {
@@ -940,6 +1216,9 @@ mod tests {
         TypeField { type_hash: u64, field: TypeField },
         WeaponField { type_hash: u64, field: WeaponField },
         WarheadField { type_hash: u64, field: WarheadField },
+        ProjectileField { subject: u64, field: ProjectileField },
+        AnimField { subject: u64, field: AnimField },
+        MapCellField { cell_x: u16, cell_y: u16, field: MapCellField },
         Art { type_hash: u64, field: ArtField },
         Credits { house_id: u64 },
         Constant { subject: u64, name: ConstantName },
@@ -952,6 +1231,9 @@ mod tests {
         type_fields: HashMap<TypeField, ValueSlot>,
         weapon_fields: HashMap<WeaponField, ValueSlot>,
         warhead_fields: HashMap<WarheadField, ValueSlot>,
+        projectile_fields: HashMap<ProjectileField, ValueSlot>,
+        anim_fields: HashMap<AnimField, ValueSlot>,
+        map_cell_fields: HashMap<MapCellField, ValueSlot>,
         art: HashMap<ArtField, ValueSlot>,
         credits: ValueSlot,
         constants: HashMap<ConstantName, ValueSlot>,
@@ -967,6 +1249,9 @@ mod tests {
                 type_fields: HashMap::new(),
                 weapon_fields: HashMap::new(),
                 warhead_fields: HashMap::new(),
+                projectile_fields: HashMap::new(),
+                anim_fields: HashMap::new(),
+                map_cell_fields: HashMap::new(),
                 art: HashMap::new(),
                 credits: ValueSlot::missing(),
                 constants: HashMap::new(),
@@ -999,6 +1284,21 @@ mod tests {
 
         fn warhead_field(mut self, field: WarheadField, slot: ValueSlot) -> Self {
             self.warhead_fields.insert(field, slot);
+            self
+        }
+
+        fn projectile_field(mut self, field: ProjectileField, slot: ValueSlot) -> Self {
+            self.projectile_fields.insert(field, slot);
+            self
+        }
+
+        fn anim_field(mut self, field: AnimField, slot: ValueSlot) -> Self {
+            self.anim_fields.insert(field, slot);
+            self
+        }
+
+        fn map_cell_field(mut self, field: MapCellField, slot: ValueSlot) -> Self {
+            self.map_cell_fields.insert(field, slot);
             self
         }
 
@@ -1065,6 +1365,41 @@ mod tests {
                 .borrow_mut()
                 .push(PortCall::WarheadField { type_hash: target.type_name_hash, field });
             self.warhead_fields
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_projectile_field(&self, target: ReadTarget, field: ProjectileField) -> ValueSlot {
+            self.calls
+                .borrow_mut()
+                .push(PortCall::ProjectileField { subject: target.subject, field });
+            self.projectile_fields
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_anim_field(&self, target: ReadTarget, field: AnimField) -> ValueSlot {
+            self.calls
+                .borrow_mut()
+                .push(PortCall::AnimField { subject: target.subject, field });
+            self.anim_fields
+                .get(&field)
+                .copied()
+                .or_else(|| self.fallback.map(ValueSlot::status))
+                .unwrap_or_else(ValueSlot::missing)
+        }
+
+        fn read_map_cell_field(&self, target: ReadTarget, field: MapCellField) -> ValueSlot {
+            self.calls.borrow_mut().push(PortCall::MapCellField {
+                cell_x: target.cell_x,
+                cell_y: target.cell_y,
+                field,
+            });
+            self.map_cell_fields
                 .get(&field)
                 .copied()
                 .or_else(|| self.fallback.map(ValueSlot::status))
@@ -1293,22 +1628,24 @@ mod tests {
         assert_eq!(port.take_calls().len(), 5);
         port.clear_calls();
 
-        // MapCell is entirely identity-targeted: no port calls at all.
-        let empty = MockPort::new();
-        let map_adapter = Adapter::new(&empty);
+        // MapCell coordinates remain target identity; resolved cell fields
+        // route through the generic map_cell_field family.
+        let map_port = present_map_cell_port();
+        let map_adapter = Adapter::new(&map_port);
         let cell = collect_map_cell(&map_adapter, 12, 34);
         assert_eq!(cell.status, ReadStatus::Present);
         assert_eq!((cell.cell_x, cell.cell_y), (12, 34));
-        assert!(empty.take_calls().is_empty());
+        assert_eq!(map_port.take_calls().len(), 21);
+        assert!(map_port
+            .take_calls()
+            .iter()
+            .all(|call| matches!(call, PortCall::MapCellField { cell_x: 12, cell_y: 34, .. })));
     }
 
     #[test]
     fn deferred_fields_yield_unsupported_not_silent_zero() {
         let port = MockPort::new();
         let adapter = Adapter::new(&port);
-        assert_eq!(collect_projectile(&adapter, ObjectId(5)).status, ReadStatus::Unsupported);
-        assert_eq!(collect_projectile(&adapter, ObjectId(5)).subject, ObjectId(5));
-        assert_eq!(collect_anim(&adapter, ObjectId(6)).status, ReadStatus::Unsupported);
         assert_eq!(collect_super_weapon(&adapter, ObjectId(7)).status, ReadStatus::Unsupported);
         assert_eq!(collect_config_section(&adapter, 0x88).status, ReadStatus::Unsupported);
         assert!(port.take_calls().is_empty(), "deferred fields never reach the engine port");
@@ -1434,6 +1771,219 @@ mod tests {
         assert_eq!((failed.cell_spread, failed.cell_inset, failed.percent_at_max), (0.0, 0.0, 0.0));
         assert!(!failed.wall);
         assert_eq!(missing.take_calls().len(), 1, "failure stops the filler at the first missing field");
+    }
+
+    fn f64_bits(value: f64) -> ValueSlot {
+        ValueSlot::i64(value.to_bits() as i64)
+    }
+
+    fn present_projectile_port() -> MockPort {
+        let mut port = MockPort::new();
+        for (field, value) in [
+            (ProjectileField::TypeNameHash, ValueSlot::u64(0x1111_aaaa_2222_bbbb)),
+            (ProjectileField::PositionX, ValueSlot::i64(-256)),
+            (ProjectileField::PositionY, ValueSlot::i64(512)),
+            (ProjectileField::PositionZ, ValueSlot::i64(64)),
+            (ProjectileField::VelocityX, f64_bits(2.5)),
+            (ProjectileField::VelocityY, f64_bits(-1.0)),
+            (ProjectileField::VelocityZ, f64_bits(0.0)),
+            (ProjectileField::SpeedLeptonsPerFrame, ValueSlot::i64(102)),
+            (ProjectileField::BaseDamage, ValueSlot::i64(65)),
+            (ProjectileField::AreaDamage, ValueSlot::i64(-7)),
+            (ProjectileField::WarheadNameHash, ValueSlot::u64(0x3333_cccc_4444_dddd)),
+            (ProjectileField::ArmTimerRemaining, ValueSlot::i64(12)),
+            (ProjectileField::ArmTimerDuration, ValueSlot::i64(30)),
+            (ProjectileField::SourceId, ValueSlot::u64(0x4444)),
+            (ProjectileField::OnBridge, ValueSlot::i64(1)),
+            (ProjectileField::TracksTarget, ValueSlot::i64(0)),
+        ] {
+            port = port.projectile_field(field, value);
+        }
+        port
+    }
+
+    fn present_anim_port() -> MockPort {
+        let mut port = MockPort::new();
+        for (field, value) in [
+            (AnimField::TypeNameHash, ValueSlot::u64(0x5555_eeee_6666_ffff)),
+            (AnimField::WorldX, ValueSlot::i64(-128)),
+            (AnimField::WorldY, ValueSlot::i64(640)),
+            (AnimField::WorldZ, ValueSlot::i64(32)),
+            (AnimField::CurrentFrame, ValueSlot::i64(7)),
+            (AnimField::FrameStep, ValueSlot::i64(1)),
+            (AnimField::DelayRemaining, ValueSlot::i64(-2)),
+            (AnimField::RateReload, ValueSlot::i64(5)),
+            (AnimField::LoopRemaining, ValueSlot::i64(3)),
+            (AnimField::EffectiveEnd, ValueSlot::i64(16)),
+            (AnimField::EffectiveLoopEnd, ValueSlot::i64(12)),
+            (AnimField::ZAdjust, ValueSlot::i64(-4)),
+            (AnimField::DrawFlags, ValueSlot::i64(0x600)),
+            (AnimField::Inactive, ValueSlot::i64(0)),
+            (AnimField::Paused, ValueSlot::i64(1)),
+            (AnimField::Completed, ValueSlot::i64(1)),
+        ] {
+            port = port.anim_field(field, value);
+        }
+        port
+    }
+
+    fn present_map_cell_port() -> MockPort {
+        let mut port = MockPort::new();
+        for (field, value) in [
+            (MapCellField::MapWidth, ValueSlot::i64(64)),
+            (MapCellField::MapHeight, ValueSlot::i64(48)),
+            (MapCellField::LandType, ValueSlot::i64(3)),
+            (MapCellField::BaseLandType, ValueSlot::i64(4)),
+            (MapCellField::SlopeType, ValueSlot::i64(1)),
+            (MapCellField::TemplateHeight, ValueSlot::i64(2)),
+            (MapCellField::HeightInPixels, ValueSlot::i64(-7)),
+            (MapCellField::Level, ValueSlot::i64(5)),
+            (MapCellField::ZoneType, ValueSlot::i64(2)),
+            (MapCellField::GroundWalkBlocked, ValueSlot::i64(1)),
+            (MapCellField::BaseGroundWalkBlocked, ValueSlot::i64(0)),
+            (MapCellField::BaseBuildBlocked, ValueSlot::i64(1)),
+            (MapCellField::OverlayBlocks, ValueSlot::i64(1)),
+            (MapCellField::OutsidePlayfield, ValueSlot::i64(0)),
+            (MapCellField::HasBridgeDeck, ValueSlot::i64(1)),
+            (MapCellField::BridgeWalkable, ValueSlot::i64(1)),
+            (MapCellField::BridgeTransition, ValueSlot::i64(0)),
+            (MapCellField::BridgeDeckLevel, ValueSlot::i64(5)),
+            (MapCellField::BridgeFlags, ValueSlot::i64(0x0010_0001)),
+            (MapCellField::FinalTileIndex, ValueSlot::i64(123)),
+            (MapCellField::FinalSubTile, ValueSlot::i64(2)),
+        ] {
+            port = port.map_cell_field(field, value);
+        }
+        port
+    }
+
+    #[test]
+    fn projectile_fields_map_through_generic_port_with_declared_conversions() {
+        let port = present_projectile_port();
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_projectile(&adapter, ObjectId(0x51));
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.subject, ObjectId(0x51));
+        assert_eq!(snapshot.type_name_hash, 0x1111_aaaa_2222_bbbb);
+        assert_eq!(snapshot.owner, crate::HouseId(0));
+        assert_eq!((snapshot.position_x, snapshot.position_y, snapshot.position_z), (-256, 512, 64));
+        assert_eq!((snapshot.velocity_x, snapshot.velocity_y, snapshot.velocity_z), (2.5, -1.0, 0.0));
+        assert_eq!(snapshot.speed_leptons_per_frame, 102);
+        assert_eq!((snapshot.base_damage, snapshot.area_damage), (65, -7));
+        assert_eq!(snapshot.warhead_name_hash, 0x3333_cccc_4444_dddd);
+        assert_eq!((snapshot.arm_timer_remaining, snapshot.arm_timer_duration), (12, 30));
+        assert_eq!(snapshot.source_id, 0x4444);
+        assert!(snapshot.on_bridge);
+        assert!(!snapshot.tracks_target);
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 16, "one generic projectile_field call per data field");
+        assert!(calls.iter().all(|call| matches!(
+            call,
+            PortCall::ProjectileField { subject: 0x51, .. }
+        )));
+
+        // An absent live projectile is Gone, never a zero-valued Present snapshot.
+        let gone = MockPort::with_fallback(ReadStatus::Gone);
+        let gone_adapter = Adapter::new(&gone);
+        let failed = collect_projectile(&gone_adapter, ObjectId(0x52));
+        assert_eq!(failed.status, ReadStatus::Gone);
+        assert_eq!(failed.subject, ObjectId(0x52));
+        assert_eq!((failed.type_name_hash, failed.position_x, failed.base_damage), (0, 0, 0));
+        let gone_calls = gone.take_calls();
+        assert_eq!(gone_calls.len(), 1, "failure stops the filler at the first field");
+        assert_eq!(
+            gone_calls[0],
+            PortCall::ProjectileField { subject: 0x52, field: ProjectileField::TypeNameHash }
+        );
+    }
+
+    #[test]
+    fn anim_fields_map_through_generic_port_with_declared_conversions() {
+        let port = present_anim_port();
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_anim(&adapter, ObjectId(0x61));
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!(snapshot.subject, ObjectId(0x61));
+        assert_eq!(snapshot.type_name_hash, 0x5555_eeee_6666_ffff);
+        assert_eq!((snapshot.world_x, snapshot.world_y, snapshot.world_z), (-128, 640, 32));
+        assert_eq!(
+            (snapshot.current_frame, snapshot.frame_step, snapshot.delay_remaining),
+            (7, 1, -2)
+        );
+        assert_eq!(snapshot.rate_reload, 5);
+        assert_eq!(snapshot.loop_remaining, 3);
+        assert_eq!((snapshot.effective_end, snapshot.effective_loop_end), (16, 12));
+        assert_eq!(snapshot.z_adjust, -4);
+        assert_eq!(snapshot.draw_flags, 0x600);
+        assert!(!snapshot.inactive);
+        assert!(snapshot.paused);
+        assert!(snapshot.completed);
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 16, "one generic anim_field call per data field");
+        assert!(calls.iter().all(|call| matches!(
+            call,
+            PortCall::AnimField { subject: 0x61, .. }
+        )));
+
+        let gone = MockPort::with_fallback(ReadStatus::Gone);
+        let gone_adapter = Adapter::new(&gone);
+        let failed = collect_anim(&gone_adapter, ObjectId(0x62));
+        assert_eq!(failed.status, ReadStatus::Gone);
+        assert_eq!(failed.subject, ObjectId(0x62));
+        assert_eq!((failed.type_name_hash, failed.world_x, failed.current_frame), (0, 0, 0));
+        let gone_calls = gone.take_calls();
+        assert_eq!(gone_calls.len(), 1, "failure stops the filler at the first field");
+        assert_eq!(
+            gone_calls[0],
+            PortCall::AnimField { subject: 0x62, field: AnimField::TypeNameHash }
+        );
+    }
+
+    #[test]
+    fn map_cell_fields_map_through_generic_port_with_declared_conversions() {
+        let port = present_map_cell_port();
+        let adapter = Adapter::new(&port);
+        let snapshot = collect_map_cell(&adapter, 12, 34);
+        assert_eq!(snapshot.status, ReadStatus::Present);
+        assert_eq!((snapshot.cell_x, snapshot.cell_y), (12, 34));
+        assert_eq!((snapshot.map_width, snapshot.map_height), (64, 48));
+        assert_eq!(snapshot.land_type, 3);
+        assert_eq!(snapshot.base_land_type, 4);
+        assert_eq!(snapshot.slope_type, 1);
+        assert_eq!(snapshot.template_height, 2);
+        assert_eq!(snapshot.height_in_pixels, -7);
+        assert_eq!((snapshot.level, snapshot.zone_type), (5, 2));
+        assert!(snapshot.ground_walk_blocked);
+        assert!(!snapshot.base_ground_walk_blocked);
+        assert!(snapshot.base_build_blocked);
+        assert!(snapshot.overlay_blocks);
+        assert!(!snapshot.outside_playfield);
+        assert!(snapshot.has_bridge_deck);
+        assert!(snapshot.bridge_walkable);
+        assert!(!snapshot.bridge_transition);
+        assert_eq!(snapshot.bridge_deck_level, 5);
+        assert_eq!(snapshot.bridge_flags, 0x0010_0001);
+        assert_eq!((snapshot.final_tile_index, snapshot.final_sub_tile), (123, 2));
+        let calls = port.take_calls();
+        assert_eq!(calls.len(), 21, "one generic map_cell_field call per data field");
+        assert!(calls.iter().all(|call| matches!(
+            call,
+            PortCall::MapCellField { cell_x: 12, cell_y: 34, .. }
+        )));
+
+        // No resolved terrain cell for the coordinate: Missing with coordinate identity kept.
+        let missing = MockPort::new();
+        let missing_adapter = Adapter::new(&missing);
+        let failed = collect_map_cell(&missing_adapter, 12, 34);
+        assert_eq!(failed.status, ReadStatus::Missing);
+        assert_eq!((failed.cell_x, failed.cell_y), (12, 34));
+        assert_eq!((failed.map_width, failed.land_type, failed.height_in_pixels), (0, 0, 0));
+        let missing_calls = missing.take_calls();
+        assert_eq!(missing_calls.len(), 1, "failure stops the filler at the first field");
+        assert_eq!(
+            missing_calls[0],
+            PortCall::MapCellField { cell_x: 12, cell_y: 34, field: MapCellField::MapWidth }
+        );
     }
 
     #[test]
@@ -1603,7 +2153,7 @@ mod tests {
             }
         }
         assert_eq!(MODEL_SOURCES.len(), 12);
-        assert_eq!(total, 109);
+        assert_eq!(total, 160);
         let optional: Vec<(&str, &str)> = MODEL_SOURCES
             .iter()
             .flat_map(|model| model.fields.iter())
@@ -1617,14 +2167,18 @@ mod tests {
                 ("TechnoSnapshot", "door_open"),
                 ("TechnoSnapshot", "animating"),
                 ("TechnoSnapshot", "disguise_type_reference"),
+                ("ProjectileSnapshot", "owner"),
             ],
-            "only the four real-port-optional Techno fields are marked optional"
+            "the four real-port-optional Techno fields plus the explicitly deferred projectile owner are optional"
         );
-        assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(6));
+        assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(4));
         assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(35));
         assert_eq!(counts.get(&SourceKind::TypeField).copied(), Some(10));
         assert_eq!(counts.get(&SourceKind::WeaponField).copied(), Some(12));
         assert_eq!(counts.get(&SourceKind::WarheadField).copied(), Some(12));
+        assert_eq!(counts.get(&SourceKind::ProjectileField).copied(), Some(16));
+        assert_eq!(counts.get(&SourceKind::AnimField).copied(), Some(16));
+        assert_eq!(counts.get(&SourceKind::MapCellField).copied(), Some(21));
         assert_eq!(counts.get(&SourceKind::ArtPresence).copied(), Some(6));
         assert_eq!(counts.get(&SourceKind::HouseCredits).copied(), Some(1));
         assert_eq!(counts.get(&SourceKind::Constant).copied(), Some(2));

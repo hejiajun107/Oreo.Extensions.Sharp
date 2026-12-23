@@ -6,7 +6,7 @@ using Oreo.Extensions.Bindings.Generated;
 
 namespace Oreo.Extensions.Bindings;
 
-/// <summary>Live read-only handle for one Anim: Semantic identity snapshot for one anim.</summary>
+/// <summary>Live read-only handle for one Anim: Semantic snapshot for one anim instance.</summary>
 /// <remarks>
 /// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>
 /// <para>Use <see cref="ReadState"/> or <see cref="ToRecord"/> for an explicit point-in-time <see cref="AnimRecord"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>
@@ -29,11 +29,56 @@ public readonly struct Anim : IEquatable<Anim>
     /// <summary>Stable subject handle of this anim. Stable handle stored on this live handle; it does not change.</summary>
     public ObjectId Subject => _subject;
 
-    /// <summary>FNV-1a 64-bit hash of the interned anim type name; stable lookup key. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    /// <summary>FNV-1a 64-bit hash of the anim's interned type name; stable lookup key. An interned id that no longer resolves reports Missing. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ulong TypeNameHash => ReadState().TypeNameHash;
 
     /// <summary>Snapshot-level read outcome; field values are authoritative only when Present. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
     public ReadStatus Status => ReadState().Status;
+
+    /// <summary>Absolute world X coordinate in signed leptons: stored coordinate plus the live owner's coordinate when the anim is attached to an existing owner, otherwise the stored coordinate unchanged. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int WorldX => ReadState().WorldX;
+
+    /// <summary>Absolute world Y coordinate in signed leptons. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int WorldY => ReadState().WorldY;
+
+    /// <summary>Absolute world Z coordinate in signed leptons. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int WorldZ => ReadState().WorldZ;
+
+    /// <summary>Current animation frame index (`AnimRuntime.current_frame`), signed. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int CurrentFrame => ReadState().CurrentFrame;
+
+    /// <summary>Per-frame animation step (`AnimRuntime.frame_step`), signed. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int FrameStep => ReadState().FrameStep;
+
+    /// <summary>Remaining constructor or `RandomLoopDelay=` pause in frames (`delay_remaining`), signed. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int DelayRemaining => ReadState().DelayRemaining;
+
+    /// <summary>Rate reload countdown (`rate_reload`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public ushort RateReload => ReadState().RateReload;
+
+    /// <summary>Remaining loops encoded by the runtime (`loop_remaining`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public byte LoopRemaining => ReadState().LoopRemaining;
+
+    /// <summary>Effective end frame of this instance (resolved from the anim type and instance overrides), signed. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int EffectiveEnd => ReadState().EffectiveEnd;
+
+    /// <summary>Effective loop end frame of this instance, signed. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int EffectiveLoopEnd => ReadState().EffectiveLoopEnd;
+
+    /// <summary>Z draw adjustment in signed leptons (`z_adjust`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public int ZAdjust => ReadState().ZAdjust;
+
+    /// <summary>Raw draw flags without the internal full-bright weapon-flash presentation bit. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public uint DrawFlags => ReadState().DrawFlags;
+
+    /// <summary>True while the anim is scheduled inactive (`AnimRuntime.inactive`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool Inactive => ReadState().Inactive;
+
+    /// <summary>True while the anim is paused (`AnimRuntime.paused`); the absolute frame timer keeps running. Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool Paused => ReadState().Paused;
+
+    /// <summary>True once the anim has completed (`AnimObject::completed`). Live read: the current authoritative value at the access point; not cached and not a point-in-time copy.</summary>
+    public bool Completed => ReadState().Completed;
 
     /// <summary>Reads a point-in-time <see cref="AnimRecord"/> copy of every declared field at this access point. The copy does not auto-update; call ReadState() again or use the live properties for current values.</summary>
     public AnimRecord ReadState() => ReadModelRuntime.ReadAnim(_subject);

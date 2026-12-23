@@ -179,11 +179,11 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual((op_schema["version"], op_schema["major"]), ("1.0.0", 1))
         self.assertEqual(len(read_schema["domains"]), 12)
         self.assertEqual(len(read_schema["models"]), 12)
-        self.assertEqual(len(read_schema["fields"]), 109)
+        self.assertEqual(len(read_schema["fields"]), 160)
         optional_fields = [field for field in read_schema["fields"] if field["optional"]]
         self.assertEqual(
             [field["name"] for field in optional_fields],
-            ["turret_facing", "door_open", "animating", "disguise_type_reference"],
+            ["turret_facing", "door_open", "animating", "disguise_type_reference", "owner"],
         )
         self.assertTrue(all(field["optional"] is False for field in read_schema["fields"] if field not in optional_fields))
         self.assertEqual(len(read_schema["types"]), 8)  # 7 newtypes + ReadStatus
@@ -1365,6 +1365,195 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertIn("public readonly struct Warhead : IEquatable<Warhead>", outputs[f"{GENERATED}/warhead/Warhead.g.cs"])
         self.assertIn("public readonly struct WarheadRecord : IEquatable<WarheadRecord>", outputs[f"{GENERATED}/warhead/WarheadRecord.g.cs"])
         self.assertIn("public readonly struct Weapon : IEquatable<Weapon>", outputs[f"{GENERATED}/weapon/Weapon.g.cs"])
+
+    def test_phase3_entity_models_use_generic_field_families(self) -> None:
+        """RFC 0002 Phase 3 slice: projectile/anim/map-cell fields are generic closed families."""
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        schema = json.loads(outputs[READMODEL_SCHEMA])
+        models = {model["name"]: model for model in schema["models"]}
+        fields = lambda model: [
+            (f["id"], f["name"], f["source_kind"], f["source_arg"], f["conversion"])
+            for f in models[model]["fields"]
+        ]
+
+        # Existing ids 0..3 keep their order; owner is explicitly optional and
+        # deferred, while ids 4..18 are real projectile_field reads.
+        projectile = fields("ProjectileSnapshot")
+        self.assertEqual(projectile[:4], [
+            (0, "subject", "target", "subject", "identity"),
+            (1, "type_name_hash", "projectile_field", "type_name_hash", "raw_u64"),
+            (2, "owner", "deferred", "no_authoritative_projectile_owner_export", "handle_u64"),
+            (3, "status", "computed", "status", "identity"),
+        ])
+        self.assertEqual([f[0] for f in projectile], list(range(19)))
+        self.assertEqual(projectile[4:], [
+            (4, "position_x", "projectile_field", "position_x", "narrow_i32"),
+            (5, "position_y", "projectile_field", "position_y", "narrow_i32"),
+            (6, "position_z", "projectile_field", "position_z", "narrow_i32"),
+            (7, "velocity_x", "projectile_field", "velocity_x", "f64_bits"),
+            (8, "velocity_y", "projectile_field", "velocity_y", "f64_bits"),
+            (9, "velocity_z", "projectile_field", "velocity_z", "f64_bits"),
+            (10, "speed_leptons_per_frame", "projectile_field", "speed_leptons_per_frame", "narrow_u16"),
+            (11, "base_damage", "projectile_field", "base_damage", "narrow_i32"),
+            (12, "area_damage", "projectile_field", "area_damage", "narrow_i32"),
+            (13, "warhead_name_hash", "projectile_field", "warhead_name_hash", "raw_u64"),
+            (14, "arm_timer_remaining", "projectile_field", "arm_timer_remaining", "narrow_i32"),
+            (15, "arm_timer_duration", "projectile_field", "arm_timer_duration", "narrow_i32"),
+            (16, "source_id", "projectile_field", "source_id", "raw_u64"),
+            (17, "on_bridge", "projectile_field", "on_bridge", "bool_nonzero"),
+            (18, "tracks_target", "projectile_field", "tracks_target", "bool_nonzero"),
+        ])
+        proj_optional = [f["name"] for f in models["ProjectileSnapshot"]["fields"] if f["optional"]]
+        self.assertEqual(proj_optional, ["owner"])
+
+        # Existing ids 0..2 keep their order; type_name_hash and ids 3..17 are real.
+        anim = fields("AnimSnapshot")
+        self.assertEqual(anim[:3], [
+            (0, "subject", "target", "subject", "identity"),
+            (1, "type_name_hash", "anim_field", "type_name_hash", "raw_u64"),
+            (2, "status", "computed", "status", "identity"),
+        ])
+        self.assertEqual([f[0] for f in anim], list(range(18)))
+        self.assertEqual(anim[3:], [
+            (3, "world_x", "anim_field", "world_x", "narrow_i32"),
+            (4, "world_y", "anim_field", "world_y", "narrow_i32"),
+            (5, "world_z", "anim_field", "world_z", "narrow_i32"),
+            (6, "current_frame", "anim_field", "current_frame", "narrow_i32"),
+            (7, "frame_step", "anim_field", "frame_step", "narrow_i32"),
+            (8, "delay_remaining", "anim_field", "delay_remaining", "narrow_i32"),
+            (9, "rate_reload", "anim_field", "rate_reload", "narrow_u16"),
+            (10, "loop_remaining", "anim_field", "loop_remaining", "narrow_u8"),
+            (11, "effective_end", "anim_field", "effective_end", "narrow_i32"),
+            (12, "effective_loop_end", "anim_field", "effective_loop_end", "narrow_i32"),
+            (13, "z_adjust", "anim_field", "z_adjust", "narrow_i32"),
+            (14, "draw_flags", "anim_field", "draw_flags", "narrow_u32"),
+            (15, "inactive", "anim_field", "inactive", "bool_nonzero"),
+            (16, "paused", "anim_field", "paused", "bool_nonzero"),
+            (17, "completed", "anim_field", "completed", "bool_nonzero"),
+        ])
+        self.assertTrue(all(f["optional"] is False for f in models["AnimSnapshot"]["fields"]))
+
+        # SuperWeapon has public per-instance state but no public stable subject
+        # handle: every non-identity field stays explicitly deferred.
+        self.assertEqual(fields("SuperWeaponSnapshot"), [
+            (0, "subject", "target", "subject", "identity"),
+            (1, "type_name_hash", "deferred", "no_public_superweapon_subject_handle", "raw_u64"),
+            (2, "owner", "deferred", "no_public_superweapon_subject_handle", "handle_u64"),
+            (3, "status", "computed", "status", "identity"),
+        ])
+
+        # MapCell coordinates remain target identity; ids 3..23 are resolved
+        # terrain-cell fields from the map_cell_field family.
+        cell = fields("MapCellSnapshot")
+        self.assertEqual(cell[:3], [
+            (0, "cell_x", "target", "cell_x", "identity"),
+            (1, "cell_y", "target", "cell_y", "identity"),
+            (2, "status", "computed", "status", "identity"),
+        ])
+        self.assertEqual([f[0] for f in cell], list(range(24)))
+        self.assertTrue(all(f[2] == "map_cell_field" for f in cell[3:]))
+        self.assertEqual([f[1] for f in cell[3:]], [
+            "map_width", "map_height", "land_type", "base_land_type", "slope_type",
+            "template_height", "height_in_pixels", "level", "zone_type",
+            "ground_walk_blocked", "base_ground_walk_blocked", "base_build_blocked",
+            "overlay_blocks", "outside_playfield", "has_bridge_deck", "bridge_walkable",
+            "bridge_transition", "bridge_deck_level", "bridge_flags",
+            "final_tile_index", "final_sub_tile",
+        ])
+        self.assertTrue(all(f["optional"] is False for f in models["MapCellSnapshot"]["fields"]))
+
+        provider = outputs[READ_PROVIDER]
+        for snippet in (
+            "internal enum ReadProjectileField", "internal enum ReadAnimField",
+            "internal enum ReadMapCellField",
+            "ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field);",
+            "ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field);",
+            "ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field);",
+        ):
+            self.assertIn(snippet, provider)
+        fillers = outputs[READ_FILLERS]
+        for snippet in (
+            'case "projectile_field":', 'case "anim_field":', 'case "map_cell_field":',
+            "ParseProjectileField(field.SourceArg)", "ParseAnimField(field.SourceArg)",
+            "ParseMapCellField(field.SourceArg)",
+            '"tracks_target" => ReadProjectileField.TracksTarget,',
+            '"current_frame" => ReadAnimField.CurrentFrame,',
+            '"height_in_pixels" => ReadMapCellField.HeightInPixels,',
+        ):
+            self.assertIn(snippet, fillers)
+        source_table = outputs[RUST_SOURCE_TABLE]
+        for snippet in (
+            "SourceSpec::projectile_field(ProjectileField::PositionX, Conversion::NarrowI32)",
+            "SourceSpec::projectile_field(ProjectileField::VelocityX, Conversion::F64Bits)",
+            "SourceSpec::anim_field(AnimField::WorldX, Conversion::NarrowI32)",
+            "SourceSpec::anim_field(AnimField::DrawFlags, Conversion::NarrowU32)",
+            "SourceSpec::map_cell_field(MapCellField::MapWidth, Conversion::NarrowU16)",
+            "SourceSpec::map_cell_field(MapCellField::HeightInPixels, Conversion::NarrowI32)",
+        ):
+            self.assertIn(snippet, source_table)
+        snapshots = outputs[RUST_SNAPSHOTS]
+        for snippet in (
+            "pub fn collect_projectile(adapter: &Adapter<'_>, subject: ObjectId) -> ProjectileSnapshot",
+            "pub fn collect_anim(adapter: &Adapter<'_>, subject: ObjectId) -> AnimSnapshot",
+            "pub fn collect_map_cell(adapter: &Adapter<'_>, cell_x: u16, cell_y: u16) -> MapCellSnapshot",
+            "let (owner, owner_status) = match adapter.read_slot(&target, &PROJECTILE_FIELD_SOURCES[2].source)",
+        ):
+            self.assertIn(snippet, snapshots)
+        self.assertIn("public sbyte HeightInPixels => ReadState().HeightInPixels;", outputs[f"{GENERATED}/map/MapCell.g.cs"])
+        self.assertIn("public bool OnBridge => ReadState().OnBridge;", outputs[f"{GENERATED}/projectile/Projectile.g.cs"])
+        self.assertIn("public int CurrentFrame => ReadState().CurrentFrame;", outputs[f"{GENERATED}/anim/Anim.g.cs"])
+
+    def test_rejects_unknown_or_misconverted_entity_fields(self) -> None:
+        cases = [
+            (
+                "projectile.rs",
+                "/// @source projectile_field(position_x) narrow_i32",
+                "/// @source projectile_field(owner) narrow_i32",
+                "projectile_field source must name one of",
+            ),
+            (
+                "projectile.rs",
+                "/// @source projectile_field(velocity_x) f64_bits",
+                "/// @source projectile_field(velocity_x) raw_i64",
+                "projectile_field(velocity_x) requires f64 with conversion f64_bits",
+            ),
+            (
+                "anim.rs",
+                "/// @source anim_field(rate_reload) narrow_u16",
+                "/// @source anim_field(rate_reload) narrow_u8",
+                "anim_field(rate_reload) requires u16 with conversion narrow_u16",
+            ),
+            (
+                "anim.rs",
+                "/// @source anim_field(completed) bool_nonzero",
+                "/// @source anim_field(completed) narrow_i32",
+                "anim_field(completed) requires bool with conversion bool_nonzero",
+            ),
+            (
+                "map.rs",
+                "/// @source map_cell_field(height_in_pixels) narrow_i32",
+                "/// @source map_cell_field(height_in_pixels) narrow_u8",
+                "map_cell_field(height_in_pixels) requires i8 with conversion narrow_i32",
+            ),
+            (
+                "map.rs",
+                "/// @source map_cell_field(map_width) narrow_u16",
+                "/// @source map_cell_field(map_width) raw_u64",
+                "map_cell_field(map_width) requires u16 with conversion narrow_u16",
+            ),
+        ]
+        for filename, before, after, expected_error in cases:
+            with self.subTest(file=filename, expected=expected_error, replacement=after):
+                with tempfile.TemporaryDirectory(prefix="readmodel-invalid-entity-") as td:
+                    source = Path(td) / "src"
+                    shutil.copytree(PROD_MODEL_DIR, source)
+                    module = source / filename
+                    text = module.read_text(encoding="utf-8")
+                    self.assertIn(before, text)
+                    module.write_text(text.replace(before, after, 1), encoding="utf-8", newline="\n")
+                    with self.assertRaises(gen.GeneratorError) as ctx:
+                        gen.generate_outputs(source)
+                    self.assertIn(expected_error, str(ctx.exception))
 
     def test_no_new_manual_read_or_operation_ids_in_frozen_surface(self) -> None:
         # Frozen baseline: public root HEAD 5f2f55d (Round 86), before RFC 0002 Phase 1.

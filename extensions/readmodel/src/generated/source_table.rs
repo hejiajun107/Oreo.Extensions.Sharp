@@ -4,8 +4,8 @@
 //! source family, argument and conversion semantics.
 
 use crate::provider::{
-    ArtField, ConstantName, Conversion, FieldSource, ModelSource, SourceSpec, TypeField,
-    WarheadField, WeaponField,
+    AnimField, ArtField, ConstantName, Conversion, FieldSource, MapCellField, ModelSource,
+    ProjectileField, SourceSpec, TypeField, WarheadField, WeaponField,
 };
 
 /// Source descriptors for every field of `TechnoSnapshot` in stable field-id order.
@@ -131,23 +131,53 @@ pub static WARHEAD_FIELD_SOURCES: &[FieldSource] = &[
 /// Source descriptors for every field of `ProjectileSnapshot` in stable field-id order.
 pub static PROJECTILE_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("ProjectileSnapshot", "subject", 0, SourceSpec::target("subject")),
-    FieldSource::new("ProjectileSnapshot", "type_name_hash", 1, SourceSpec::deferred("no_exported_projectile_type_read_api", Conversion::RawU64)),
-    FieldSource::new("ProjectileSnapshot", "owner", 2, SourceSpec::deferred("no_exported_projectile_owner_read_api", Conversion::HandleU64)),
+    FieldSource::new("ProjectileSnapshot", "type_name_hash", 1, SourceSpec::projectile_field(ProjectileField::TypeNameHash, Conversion::RawU64)),
+    FieldSource::new("ProjectileSnapshot", "owner", 2, SourceSpec::deferred("no_authoritative_projectile_owner_export", Conversion::HandleU64)).optional(),
     FieldSource::new("ProjectileSnapshot", "status", 3, SourceSpec::computed("status")),
+    FieldSource::new("ProjectileSnapshot", "position_x", 4, SourceSpec::projectile_field(ProjectileField::PositionX, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "position_y", 5, SourceSpec::projectile_field(ProjectileField::PositionY, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "position_z", 6, SourceSpec::projectile_field(ProjectileField::PositionZ, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "velocity_x", 7, SourceSpec::projectile_field(ProjectileField::VelocityX, Conversion::F64Bits)),
+    FieldSource::new("ProjectileSnapshot", "velocity_y", 8, SourceSpec::projectile_field(ProjectileField::VelocityY, Conversion::F64Bits)),
+    FieldSource::new("ProjectileSnapshot", "velocity_z", 9, SourceSpec::projectile_field(ProjectileField::VelocityZ, Conversion::F64Bits)),
+    FieldSource::new("ProjectileSnapshot", "speed_leptons_per_frame", 10, SourceSpec::projectile_field(ProjectileField::SpeedLeptonsPerFrame, Conversion::NarrowU16)),
+    FieldSource::new("ProjectileSnapshot", "base_damage", 11, SourceSpec::projectile_field(ProjectileField::BaseDamage, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "area_damage", 12, SourceSpec::projectile_field(ProjectileField::AreaDamage, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "warhead_name_hash", 13, SourceSpec::projectile_field(ProjectileField::WarheadNameHash, Conversion::RawU64)),
+    FieldSource::new("ProjectileSnapshot", "arm_timer_remaining", 14, SourceSpec::projectile_field(ProjectileField::ArmTimerRemaining, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "arm_timer_duration", 15, SourceSpec::projectile_field(ProjectileField::ArmTimerDuration, Conversion::NarrowI32)),
+    FieldSource::new("ProjectileSnapshot", "source_id", 16, SourceSpec::projectile_field(ProjectileField::SourceId, Conversion::RawU64)),
+    FieldSource::new("ProjectileSnapshot", "on_bridge", 17, SourceSpec::projectile_field(ProjectileField::OnBridge, Conversion::BoolNonzero)),
+    FieldSource::new("ProjectileSnapshot", "tracks_target", 18, SourceSpec::projectile_field(ProjectileField::TracksTarget, Conversion::BoolNonzero)),
 ];
 
 /// Source descriptors for every field of `AnimSnapshot` in stable field-id order.
 pub static ANIM_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("AnimSnapshot", "subject", 0, SourceSpec::target("subject")),
-    FieldSource::new("AnimSnapshot", "type_name_hash", 1, SourceSpec::deferred("no_exported_anim_type_read_api", Conversion::RawU64)),
+    FieldSource::new("AnimSnapshot", "type_name_hash", 1, SourceSpec::anim_field(AnimField::TypeNameHash, Conversion::RawU64)),
     FieldSource::new("AnimSnapshot", "status", 2, SourceSpec::computed("status")),
+    FieldSource::new("AnimSnapshot", "world_x", 3, SourceSpec::anim_field(AnimField::WorldX, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "world_y", 4, SourceSpec::anim_field(AnimField::WorldY, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "world_z", 5, SourceSpec::anim_field(AnimField::WorldZ, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "current_frame", 6, SourceSpec::anim_field(AnimField::CurrentFrame, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "frame_step", 7, SourceSpec::anim_field(AnimField::FrameStep, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "delay_remaining", 8, SourceSpec::anim_field(AnimField::DelayRemaining, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "rate_reload", 9, SourceSpec::anim_field(AnimField::RateReload, Conversion::NarrowU16)),
+    FieldSource::new("AnimSnapshot", "loop_remaining", 10, SourceSpec::anim_field(AnimField::LoopRemaining, Conversion::NarrowU8)),
+    FieldSource::new("AnimSnapshot", "effective_end", 11, SourceSpec::anim_field(AnimField::EffectiveEnd, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "effective_loop_end", 12, SourceSpec::anim_field(AnimField::EffectiveLoopEnd, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "z_adjust", 13, SourceSpec::anim_field(AnimField::ZAdjust, Conversion::NarrowI32)),
+    FieldSource::new("AnimSnapshot", "draw_flags", 14, SourceSpec::anim_field(AnimField::DrawFlags, Conversion::NarrowU32)),
+    FieldSource::new("AnimSnapshot", "inactive", 15, SourceSpec::anim_field(AnimField::Inactive, Conversion::BoolNonzero)),
+    FieldSource::new("AnimSnapshot", "paused", 16, SourceSpec::anim_field(AnimField::Paused, Conversion::BoolNonzero)),
+    FieldSource::new("AnimSnapshot", "completed", 17, SourceSpec::anim_field(AnimField::Completed, Conversion::BoolNonzero)),
 ];
 
 /// Source descriptors for every field of `SuperWeaponSnapshot` in stable field-id order.
 pub static SUPER_WEAPON_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("SuperWeaponSnapshot", "subject", 0, SourceSpec::target("subject")),
-    FieldSource::new("SuperWeaponSnapshot", "type_name_hash", 1, SourceSpec::deferred("no_exported_superweapon_type_read_api", Conversion::RawU64)),
-    FieldSource::new("SuperWeaponSnapshot", "owner", 2, SourceSpec::deferred("no_exported_superweapon_owner_read_api", Conversion::HandleU64)),
+    FieldSource::new("SuperWeaponSnapshot", "type_name_hash", 1, SourceSpec::deferred("no_public_superweapon_subject_handle", Conversion::RawU64)),
+    FieldSource::new("SuperWeaponSnapshot", "owner", 2, SourceSpec::deferred("no_public_superweapon_subject_handle", Conversion::HandleU64)),
     FieldSource::new("SuperWeaponSnapshot", "status", 3, SourceSpec::computed("status")),
 ];
 
@@ -156,6 +186,27 @@ pub static MAP_CELL_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("MapCellSnapshot", "cell_x", 0, SourceSpec::target("cell_x")),
     FieldSource::new("MapCellSnapshot", "cell_y", 1, SourceSpec::target("cell_y")),
     FieldSource::new("MapCellSnapshot", "status", 2, SourceSpec::computed("status")),
+    FieldSource::new("MapCellSnapshot", "map_width", 3, SourceSpec::map_cell_field(MapCellField::MapWidth, Conversion::NarrowU16)),
+    FieldSource::new("MapCellSnapshot", "map_height", 4, SourceSpec::map_cell_field(MapCellField::MapHeight, Conversion::NarrowU16)),
+    FieldSource::new("MapCellSnapshot", "land_type", 5, SourceSpec::map_cell_field(MapCellField::LandType, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "base_land_type", 6, SourceSpec::map_cell_field(MapCellField::BaseLandType, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "slope_type", 7, SourceSpec::map_cell_field(MapCellField::SlopeType, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "template_height", 8, SourceSpec::map_cell_field(MapCellField::TemplateHeight, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "height_in_pixels", 9, SourceSpec::map_cell_field(MapCellField::HeightInPixels, Conversion::NarrowI32)),
+    FieldSource::new("MapCellSnapshot", "level", 10, SourceSpec::map_cell_field(MapCellField::Level, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "zone_type", 11, SourceSpec::map_cell_field(MapCellField::ZoneType, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "ground_walk_blocked", 12, SourceSpec::map_cell_field(MapCellField::GroundWalkBlocked, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "base_ground_walk_blocked", 13, SourceSpec::map_cell_field(MapCellField::BaseGroundWalkBlocked, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "base_build_blocked", 14, SourceSpec::map_cell_field(MapCellField::BaseBuildBlocked, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "overlay_blocks", 15, SourceSpec::map_cell_field(MapCellField::OverlayBlocks, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "outside_playfield", 16, SourceSpec::map_cell_field(MapCellField::OutsidePlayfield, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "has_bridge_deck", 17, SourceSpec::map_cell_field(MapCellField::HasBridgeDeck, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "bridge_walkable", 18, SourceSpec::map_cell_field(MapCellField::BridgeWalkable, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "bridge_transition", 19, SourceSpec::map_cell_field(MapCellField::BridgeTransition, Conversion::BoolNonzero)),
+    FieldSource::new("MapCellSnapshot", "bridge_deck_level", 20, SourceSpec::map_cell_field(MapCellField::BridgeDeckLevel, Conversion::NarrowU8)),
+    FieldSource::new("MapCellSnapshot", "bridge_flags", 21, SourceSpec::map_cell_field(MapCellField::BridgeFlags, Conversion::NarrowU32)),
+    FieldSource::new("MapCellSnapshot", "final_tile_index", 22, SourceSpec::map_cell_field(MapCellField::FinalTileIndex, Conversion::NarrowI32)),
+    FieldSource::new("MapCellSnapshot", "final_sub_tile", 23, SourceSpec::map_cell_field(MapCellField::FinalSubTile, Conversion::NarrowU8)),
 ];
 
 /// Source descriptors for every field of `ConfigSectionSnapshot` in stable field-id order.

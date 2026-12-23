@@ -233,6 +233,23 @@ finished when it builds, is tested and unblocks its consumer.
 > untouched, zero Oreo edits. Deferred: strings/lists/Ammo cost/Phobos
 > cfg-gated rules, Warhead `Verses[11]` array/house masks; Phase3/4,
 > remaining Phase2 roster/hooks/setters/read-query and preview.3 open.
+>
+> **Phase 3 Projectile/Anim/MapCell breadth (00:40):** added closed generic
+> `projectile_field`(16)/`anim_field`(16)/`map_cell_field`(21) families and
+> real public-API OreoPort reads: ProjectileSnapshot 19 fields
+> (type/position/velocity/speed/damage/warhead hash/timers/source/bridge/
+> track; owner optional Unsupported never inferred), AnimSnapshot 18 fields
+> (type/absolute world coords/frame/step/delay/rate/loop/end/z/draw flags/
+> inactive/paused/completed), MapCellSnapshot 24 fields (dimensions/land/
+> slope/template height/level/zone/walk/build/overlay/bridge/final tile).
+> Model now **12 domains / 160 fields / 5 optional / 43 generated outputs**,
+> schema `d79b5c02…`. Verified: `--check`, **27/27** generator tests,
+> readmodel **16/16**, real OreoPort **16/16** incl real projectile/anim/
+> terrain fixtures, Bindings build 0 warnings, freeze/ABI untouched, zero
+> Oreo edits. **SuperWeapon remains deferred** (no public stable per-instance
+> subject handle; filtered identity-less views only). Other deferred:
+> nullable/array/string fields; Phase2 roster/hooks/setters/read-query,
+> C1 typed, consumer proof/preview.3 remain open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

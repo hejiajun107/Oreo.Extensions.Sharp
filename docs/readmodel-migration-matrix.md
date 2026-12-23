@@ -220,5 +220,13 @@ generated outputs). Real fixture tests prove 105mm/M60 and AP/SA values;
 25/25 generator tests, readmodel13/13, OreoPort13/13, Bindings0warn,
 freeze/ABI untouched. Arrays/strings/cost/cfg-gated rules remain deferred.
 
+**Phase 3 Projectile/Anim/MapCell (00:40):** closed projectile_field/anim_field/
+map_cell_field families with real public-API port reads; Projectile19,
+Anim18, MapCell24 fields; total 12 domains/160 fields/5 optional/43 outputs.
+27/27 generator tests, readmodel16/16, real OreoPort16/16, Bindings0warn.
+SuperWeapon stays deferred (no public stable instance subject handle); other
+nullable/array/string fields deferred. Phase2 residual roster/hooks/setters/
+read-query, C1 typed, consumer proof/preview.3 remain open.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.
