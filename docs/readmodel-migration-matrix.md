@@ -282,5 +282,12 @@ config harness201/201. No damaging hit → actual attach/modify/anim/expire and
 LAN/save/replay/CoreCLR parity still unproven; Mars UI unwired; Weapon/
 Warhead/Projectile/Anim/MapCell C# host bridges Unsupported; preview pending.
 
+**Real damage-triggered AttachEffect lifecycle (06:10):** artifact trigger
+using typed generated Damage(1) on debug89026bbd+release9b8424ef proves real
+Health800→799, queued, accepted Modify+AttachAnimation, ticks, expire/Stacks0
+in muted 120-frame clients; typed config overrides Valid. Limits: no
+independent readback of effective multiplier/animation; single-client only;
+no LAN/save/replay/CoreCLR parity; minimal tracer not full Kratos/Mars UI.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

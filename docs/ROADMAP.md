@@ -382,6 +382,20 @@ finished when it builds, is tested and unblocks its consumer.
 > exercised; canonical Weapon/Warhead/Projectile/Anim/MapCell reads on C#
 > host bridge remain Unsupported (Rust port supports them); Mars UI unwired;
 > new-family C# bridges, ext_native split, next preview open.
+>
+> **Real damage-triggered AttachEffect lifecycle proof (06:10):** artifact
+> trigger pack (`7349c9df…`, byte-identical public AttachEffect sample/config
+> + one-shot typed `context.Techno(0x166).Damage(1)`) on debug `89026bbd…`
+> and release `9b8424ef…`: authoritative Health **800→799**, ReceiveDamage
+> `queued damage=1 frames=8`; next update `attach … frames=8
+> firepower=131072 anim=0` after accepted typed Modify/AttachAnimation
+> receipts; observer ticks remaining7..1/stacks1, frameEnd8 remaining0/stacks0/
+> pending0/totalAttached1 + `expire`; exit0/120/audio0/clean unload; typed
+> config four overrides Valid, EmptyPolicy Missing→Reject. Limits: effective
+> multiplier/animation handle not independently read back; single-client
+> NativeAOT only (no LAN/save/replay/CoreCLR parity); minimal tracer, not
+> full Kratos AttachEffect. Mars UI, new-family C# bridges, ext_native split,
+> preview still open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

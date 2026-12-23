@@ -76,12 +76,30 @@ general primitives, not as AttachEffect-specific hooks:
    snapshot/live, Transport including roster constants 300/128, House
    credits; optional turret status truthfully Unsupported where absent). A
    managed config-edge harness passed **201/201** checks. **No damaging hit
-   occurred in any probe** (queue/attach/expire lines 0), so actual
-   damage-triggered queue → `Modify(FirepowerMultiplier)` →
-   `AttachAnimation` → tick → expiry, weapon/warhead canonical reads (host
-   bridge currently Unsupported for those families), Mars UI wiring and
-   LAN/save/replay/CoreCLR parity remain unverified; those checks are
-   required before claiming any AttachEffect parity.
+   occurred in those earlier probes** (queue/attach/expire lines 0); see
+   item 8 for the later real damage-triggered lifecycle proof. Weapon/warhead
+   canonical reads (host bridge currently Unsupported for those families),
+   Mars UI wiring and LAN/save/replay/CoreCLR parity remain unverified; those
+   checks are required before claiming any AttachEffect parity.
+8. **Real damage-triggered lifecycle proof (06:10):** an artifact-only
+   NativeAOT trigger pack (`AttachEffectTriggerProbe`, SHA `7349c9df…`,
+   combining byte-identical copies of this sample + typed config with a
+   one-shot trigger) called the generated typed facade
+   `context.Techno(0x166).Damage(1)` in a real muted hidden client. On both
+   debug `89026bbd…` and release `9b8424ef…`: authoritative Health **800→799**,
+   ReceiveDamage observed `queued damage=1 frames=8`, next update logged
+   `attach subject=… frames=8 firepower=131072 anim=0` after accepting typed
+   `Modify(FirepowerMultiplier, Multiply, 131072, frames:8, group:0x41,
+   source:tank)` and `AttachAnimation(AnimType index0)` receipts; observer
+   state ticked `remaining=7..1, stacks=1` and at frameEnd8 became
+   `remaining=0, stacks=0, pending=0, totalAttached=1` with `expire` logged;
+   exit0/120 frames/audio0/clean unload. Typed config all four overrides
+   Valid (EmptyPolicy absent Missing→Reject, typedUsedDefault=1). Limits:
+   effective firepower multiplier/animation handle were not independently
+   read back; this is single-client NativeAOT only, not LAN/save/replay/
+   CoreCLR parity; the trigger uses legitimate queued generic damage1 (no
+   direct state writes); it is a minimal firepower+animation tracer, not
+   full Kratos AttachEffect.
 
 ## Next iteration
 
