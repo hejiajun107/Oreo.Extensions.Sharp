@@ -42,8 +42,13 @@ finished when it builds, is tested and unblocks its consumer.
       properties and C1 alpha: absent feature section reads `Missing` in a
       simulation hook; a `[Oreo.Extensions.*]` section in a map-layer INI
       reads `Found` with final values; `RulesUnavailable` before rules in
-      `OnRegister` (read settings lazily in hooks); clean exit/audio0.
-      Release rebuild/regression pending.
+      `OnRegister` (read settings lazily in hooks); clean exit/audio0. The
+      same probe passed on the rebuilt release exe.
+- [x] Freshness/regression gates for this slice: natural engine suite PASS
+      (core 6582 passed / 11 known baseline / 605 ignored, +3 new rules tests;
+      integration 6/6 incl. new Host Get contract test); NativeAOT D21 smoke
+      and CoreCLR T1/T2 re-validated on the rebuilt release; CoreCLR bridge
+      rebuilt and SkipBuild fastloop FRESH with 6/6 probe stages.
 - [ ] General object/type model backed by one declared schema: type IDs, final
       rules and ART metadata strings/values.
 - [ ] Passenger/transport read-only model: roster, count, capacity,
