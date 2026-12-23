@@ -25,6 +25,13 @@ finished when it builds, is tested and unblocks its consumer.
 
 - [ ] C1: official functional INI reader from final merged rules with
       missing-vs-empty distinction, typed validation and reload/epoch rules.
+      *Alpha partial (Round 86): read-only raw-string functional feature
+      sections `[Oreo.Extensions.<...>]` are readable from the final merged
+      rules under extension INI category 4 through the existing Host
+      `IniValue` callback (no Host API/ABI layout change) and the SDK
+      `ExtensionContext.TryReadFeatureIni` surface. Missing-vs-explicit-empty
+      distinction, typed schema validation and scenario/epoch reload rules
+      remain pending; this is not complete C1.*
 - [x] First generated/declared read-only object-property slice: SDK `Techno`
       now exposes Experience, Storage, TransportSubject, PassengerCount,
       TransportSpaceLeft, DisguiseTypeReference, DisguiseOwner, Facing,

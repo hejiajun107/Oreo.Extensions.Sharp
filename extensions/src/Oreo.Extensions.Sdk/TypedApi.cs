@@ -1,5 +1,6 @@
 using System;
 using System.ComponentModel;
+using System.Text;
 
 namespace Oreo.Extensions;
 
@@ -562,8 +563,166 @@ public sealed class VariablesFacade
     }
 }
 
+/// <summary>
+/// Round 86 (C1 alpha): outcome of
+/// <see cref="ExtensionContext.TryReadFeatureIni"/>. A functional feature
+/// read is read-only and returns raw final-merged strings; it performs no
+/// typed validation.
+/// </summary>
+public enum OreoFeatureIniStatus
+{
+    /// <summary>The key is present and <c>value</c> is its final merged non-empty raw text.</summary>
+    Found,
+    /// <summary>
+    /// The section or key was not authored in the final merged rules. In this
+    /// alpha slice an authored explicit empty value is also reported as
+    /// <see cref="Missing"/> because the INI parser does not retain empty
+    /// values; missing-versus-empty is not yet distinguished.
+    /// </summary>
+    Missing,
+    /// <summary>
+    /// The host does not provide the <c>IniValue</c> callback, or its ABI
+    /// major/layout is older than the Round 57 callback layout (host ABI
+    /// status unavailable).
+    /// </summary>
+    HostUnavailable,
+    /// <summary>The host has no rules available at this call site (host status -2, outside a hook world).</summary>
+    RulesUnavailable,
+    /// <summary>The host refused the read outside or over-deep in hook access (host status -7).</summary>
+    AccessRefused,
+    /// <summary>
+    /// The <c>section</c> argument is not a name in the
+    /// <c>Oreo.Extensions.</c> namespace, or <c>key</c> is empty (or the host
+    /// rejected the key argument with status -1).
+    /// </summary>
+    InvalidArgument,
+    /// <summary>The host returned an unrecognized status or a malformed/inconsistent value.</summary>
+    HostError,
+}
+
 public sealed unsafe partial class ExtensionContext
 {
+    private const string LowerFeatureSectionPrefix = "oreo.extensions.";
+    private const uint FeatureIniCategory = 4;
+
+    private static char AsciiLower(char value) =>
+        value is >= 'A' and <= 'Z' ? (char)(value + ('a' - 'A')) : value;
+
+    private static bool HasFeatureSectionPrefix(string section)
+    {
+        if (section.Length < LowerFeatureSectionPrefix.Length) return false;
+        for (int i = 0; i < LowerFeatureSectionPrefix.Length; i++)
+        {
+            if (AsciiLower(section[i]) != LowerFeatureSectionPrefix[i]) return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Round 86 (C1 alpha): FNV-1a 64-bit hash of the ASCII-lowercased full
+    /// feature section name, matching the engine's
+    /// <c>feature_section_hash</c> and the Host <c>IniValue</c> callback's
+    /// name-hash operand for category 4. Only ASCII letters <c>A</c>-<c>Z</c>
+    /// are folded; other characters are hashed as their UTF-8 bytes.
+    /// </summary>
+    /// <param name="section">
+    /// Full section name as written inside the brackets, without brackets,
+    /// for example <c>Oreo.Extensions.Mars.UI.UnitFilterBar</c>. Original
+    /// casing does not affect the result. This helper only hashes;
+    /// <see cref="TryReadFeatureIni"/> applies the namespace validation.
+    /// </param>
+    /// <returns>The FNV-1a 64-bit feature-section hash.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="section"/> is null.</exception>
+    public static ulong FeatureSectionHash(string section)
+    {
+        ArgumentNullException.ThrowIfNull(section);
+        const ulong offsetBasis = 0xcbf29ce484222325UL;
+        const ulong prime = 0x00000100000001B3UL;
+        byte[] bytes = Encoding.UTF8.GetBytes(section);
+        ulong hash = offsetBasis;
+        foreach (byte raw in bytes)
+        {
+            byte value = raw is >= (byte)'A' and <= (byte)'Z' ? (byte)(raw + ('a' - 'A')) : raw;
+            hash ^= value;
+            hash = unchecked(hash * prime);
+        }
+        return hash;
+    }
+
+    /// <summary>
+    /// Round 86 (C1 alpha): official read-only reader for extension
+    /// functional feature settings. Feature values must be authored in the
+    /// final merged rules under an <c>[Oreo.Extensions.&lt;...&gt;]</c>
+    /// section, for example <c>[Oreo.Extensions.Mars.UI.UnitFilterBar]</c> or
+    /// <c>[Oreo.Extensions.Demo]</c>; the extension does not scan files or
+    /// read private engine data. Includes, inheritance and later language,
+    /// game-mode and map/scenario rules layers are resolved by the engine's
+    /// normal rules processing, and the reader sees the final merged value.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// <paramref name="section"/> is the section name without brackets, for
+    /// example <c>"Oreo.Extensions.Mars.UI.UnitFilterBar"</c>. The reserved
+    /// <c>Oreo.Extensions.</c> prefix is matched ASCII case-insensitively on
+    /// the full section name; any other section name is rejected with
+    /// <see cref="OreoFeatureIniStatus.InvalidArgument"/>. The engine hashes
+    /// the ASCII-lowercased full name with FNV-1a 64-bit (see
+    /// <see cref="FeatureSectionHash"/>) and looks the value up through the
+    /// existing Host <c>IniValue</c> callback using category <c>4</c>. No
+    /// Host API/ABI layout change is involved.
+    /// </para>
+    /// <para>
+    /// <paramref name="key"/> is matched ASCII case-insensitively by the
+    /// engine and must be non-empty. A found value is the final merged
+    /// non-empty raw string, verbatim apart from the INI parser's surrounding
+    /// whitespace/comment removal (lists keep their raw comma text, booleans
+    /// and numbers stay strings). No type, range or enumeration validation is
+    /// performed. The result is read-only and shared for the loaded rules; it
+    /// is not re-read from disk per call.
+    /// </para>
+    /// <para>
+    /// Alpha limitation: a missing key and an explicitly authored empty value
+    /// (<c>Key=</c>) both answer <see cref="OreoFeatureIniStatus.Missing"/>,
+    /// because the INI parser does not retain empty values. An empty value in
+    /// a later layer also does not clear an earlier non-empty value. Full C1
+    /// typed validation, explicit-empty distinction and scenario/epoch reload
+    /// rules are not yet provided.
+    /// </para>
+    /// <para>
+    /// <paramref name="value"/> is <c>""</c> unless the status is
+    /// <see cref="OreoFeatureIniStatus.Found"/>. Invalid arguments answer
+    /// <see cref="OreoFeatureIniStatus.InvalidArgument"/> without calling the
+    /// host. <see cref="OreoIniReadStatus.HostUnavailable"/>,
+    /// <see cref="OreoIniReadStatus.RulesUnavailable"/>,
+    /// <see cref="OreoIniReadStatus.AccessRefused"/>,
+    /// <see cref="OreoIniReadStatus.InvalidArgument"/> and
+    /// <see cref="OreoIniReadStatus.HostError"/> map to the public status of
+    /// the same name (host errors are preserved rather than treated as
+    /// defaults).
+    /// </para>
+    /// </remarks>
+    public OreoFeatureIniStatus TryReadFeatureIni(string section, string key, out string value)
+    {
+        value = "";
+        if (string.IsNullOrEmpty(section) || !HasFeatureSectionPrefix(section) || string.IsNullOrEmpty(key))
+            return OreoFeatureIniStatus.InvalidArgument;
+        OreoIniReadStatus status = TryReadIniValue(
+            FeatureIniCategory,
+            FeatureSectionHash(section),
+            key,
+            out value);
+        return status switch
+        {
+            OreoIniReadStatus.Found => OreoFeatureIniStatus.Found,
+            OreoIniReadStatus.Missing => OreoFeatureIniStatus.Missing,
+            OreoIniReadStatus.HostUnavailable => OreoFeatureIniStatus.HostUnavailable,
+            OreoIniReadStatus.RulesUnavailable => OreoFeatureIniStatus.RulesUnavailable,
+            OreoIniReadStatus.AccessRefused => OreoFeatureIniStatus.AccessRefused,
+            OreoIniReadStatus.InvalidArgument => OreoFeatureIniStatus.InvalidArgument,
+            _ => OreoFeatureIniStatus.HostError,
+        };
+    }
+
     /// <summary>Wraps a subject handle as a strongly typed <see cref="Techno"/>.</summary>
     public Techno Techno(ulong subject) => new Techno(this, subject);
 

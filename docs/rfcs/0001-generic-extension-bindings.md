@@ -121,6 +121,16 @@ namespaced section, loaded from the final merged rules/INI source with:
 - documented scenario/epoch reload semantics and lifetime of values;
 - no file-system scanning by the extension and no private engine reads.
 
+*Implementation status (Round 86, alpha partial):* the first read-only slice
+is available for raw-string extension feature sections under the reserved
+`[Oreo.Extensions.<...>]` rules namespace. The engine retains them under
+extension INI category 4, keyed by FNV-1a 64-bit of the ASCII-lowercased full
+section name, and the SDK exposes `ExtensionContext.TryReadFeatureIni` over the
+existing Host `IniValue` callback (no Host API/ABI layout change). Values are
+the final merged non-empty raw strings; the missing-vs-explicit-empty
+distinction, typed/range validation and scenario/epoch reload semantics listed
+above are still pending. This slice does not complete C1.
+
 ### C2/C7 — General object/type model and read-only relations
 
 - Stable object references/handles with validation; type/rule references.
