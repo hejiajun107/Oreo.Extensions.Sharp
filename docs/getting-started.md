@@ -46,7 +46,7 @@ managed CoreCLR pack.
 ## Packages
 
 <details open>
-<summary>Preview package layout (0.1.0-preview.1)</summary>
+<summary>Preview package layout (0.1.0-preview.2)</summary>
 
 - **`Oreo.Extensions.Sdk`** — managed runtime package. It bundles
   `Oreo.Extensions.Sdk.dll` and `Oreo.Extensions.Sdk.Raw.dll` so consumers do

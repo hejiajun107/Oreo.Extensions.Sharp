@@ -11,7 +11,7 @@
          into this runtime package so consumers reference only the SDK (the
          generator is the separate analyzer package). -->
     <PackageId>Oreo.Extensions.Sdk</PackageId>
-    <Version>0.1.0-preview.1</Version>
+    <Version>0.1.0-preview.2</Version>
     <Authors>Oreo.Extensions.Sharp contributors</Authors>
     <Description>Managed C# extension SDK for Oreo: typed object/type extensions, UI framework and NativeAOT/CoreCLR pack support.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

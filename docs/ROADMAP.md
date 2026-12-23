@@ -10,8 +10,9 @@ finished when it builds, is tested and unblocks its consumer.
 - [x] Public GitHub repository and MIT license for project code.
 - [x] Public README, contributing, security and code-of-conduct documents.
 - [x] Public architecture RFC and roadmap.
-- [x] Preview GitHub release `v0.1.0-preview.1` with SDK and Generators
-      `.nupkg` assets.
+- [x] Preview GitHub releases `v0.1.0-preview.1` (public foundation) and
+      `v0.1.0-preview.2` (first read-only bindings + C1 alpha) with SDK and
+      Generators `.nupkg` assets.
 - [ ] Preview NuGet packages built from source and verified from a clean
       `PackageReference` consumer (no project references, no private paths).
       *Verified locally from an isolated cache; public package feed still

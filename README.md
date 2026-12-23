@@ -72,8 +72,8 @@ A typical extension has two parts:
 
 ```xml
 <ItemGroup>
-  <PackageReference Include="Oreo.Extensions.Sdk" Version="0.1.0-preview.1" />
-  <PackageReference Include="Oreo.Extensions.Generators" Version="0.1.0-preview.1"
+  <PackageReference Include="Oreo.Extensions.Sdk" Version="0.1.0-preview.2" />
+  <PackageReference Include="Oreo.Extensions.Generators" Version="0.1.0-preview.2"
                     OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
 </ItemGroup>
 ```
