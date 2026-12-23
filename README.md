@@ -12,11 +12,15 @@ packs.
 > preview releases. See [Roadmap](docs/ROADMAP.md) and the
 > [generic extension bindings RFC](docs/rfcs/0001-generic-extension-bindings.md).
 >
-> **Read-only binding direction (2026-12-23):** the preview.2 point bindings
-> and C1 alpha are bootstrap/experimental and **frozen for expansion**.
-> Further read-only data must not be added by hand; it moves to one generated
-> Rust semantic ReadModel → dedicated domain-aligned C# binding library
-> (`Oreo.Extensions.Bindings`) chain. See
+> **Binding direction (2026-12-23):** the preview.2 point read bindings,
+> hand-written TypedApi/Host verbs/actions, C1 alpha and D21 GrantCredits are
+> bootstrap/experimental and **frozen for expansion**. Further read-only data
+> **and public operation/method bindings** must not be added by hand; they
+> move to one generated Rust semantic ReadModel + Operation/EventModel →
+> dedicated domain-aligned C# binding library (`Oreo.Extensions.Bindings`)
+> chain. Generated methods only cover public signatures/types/protocol and
+> mechanical validation; engine effects, authorization, network replication
+> and hook timing remain handwritten. See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).
 

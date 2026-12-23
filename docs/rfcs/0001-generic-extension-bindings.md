@@ -8,14 +8,20 @@
   `BatchBoarding`)
 - **Non-goal:** adding feature-specific engine APIs for individual extensions
 
-> **Mandatory implementation constraint (2026-12-23):** read-only bindings are
-> governed by [RFC 0002](0002-generated-read-models-and-binding-library.md).
-> The `0.1.0-preview.2` point bindings are bootstrap/experimental and frozen
-> for expansion. The general object/type/metadata/passenger read surface MUST
-> be a complete semantic Rust ReadModel rendered through one generator into a
-> dedicated, module-aligned C# binding library; no more hand-written
-> read-only properties/keys/ids may be added in `TypedApi.cs`,
-> `ext_native.rs`, `extension_ini.rs`, harnesses or docs.
+> **Mandatory implementation constraint (2026-12-23):** read-only **and
+> public operation/method** bindings are governed by
+> [RFC 0002](0002-generated-read-models-and-binding-library.md). The
+> `0.1.0-preview.2` point bindings, hand-written TypedApi/Host verbs/actions
+> and D21 GrantCredits prototype are bootstrap/experimental and frozen for
+> expansion. Read data, operations/commands, hook/event/decision signatures
+> and typed config schema MUST be declared once in the Rust semantic
+> ReadModel/OperationEventModel and rendered through one generator into a
+> dedicated, module-aligned C# binding library; no more hand-written public
+> read-only properties/keys/ids or hand-written method wrappers/raw packing/
+> hook signatures may be added in `TypedApi.cs`, `ext_native.rs`,
+> `extension_ini.rs`, harnesses or docs. Generated public operations do not
+> remove handwritten engine effects, authorization, replication, ordering or
+> callsite/timing responsibilities.
 
 ## 1. Why this RFC exists
 

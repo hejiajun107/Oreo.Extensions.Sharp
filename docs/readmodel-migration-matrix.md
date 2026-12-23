@@ -1,0 +1,131 @@
+# RFC 0002 Phase 0 — read-only binding freeze and migration matrix
+
+Status: **Phase 0 inventory complete (2026-12-23)**. RFC 0002 (including its
+Operation/EventModel and generated-binding expansion) is accepted as the
+mandatory P0 direction. This document is an inventory of the read-only and
+operation/event surface that existed at the freeze commit; it does **not**
+claim any item has migrated yet.
+
+- Freeze commit: `0f9828e` (RFC 0002 + README/ROADMAP/RFC 0001/preview notes).
+- Canonical direction: [RFC 0002](rfcs/0002-generated-read-models-and-binding-library.md).
+- Rule in force: **no new hand-written read-only property, metadata key,
+  passenger slot, ABI property id, fake-host mapping, contract-test stub,
+  public operation/method wrapper, raw request/result packing or hook/event
+  signature** may be added outside the generated ReadModel +
+  Operation/EventModel chain. Existing surface is frozen bootstrap/experimental
+  and may only be fixed (preserving surface), migrated, or forwarded to
+  generated bindings.
+
+## 1. Inventory of hand-written read-only surface at freeze
+
+### 1.1 `OreoProperty` constants (41 total in `specs/abi/native-abi.v1.json`)
+
+| Group | Count | IDs / names | Current engine/read path | Current public consumer | Migration target | Owner |
+|---|---:|---|---|---|---|---|
+| Legacy core object/scalar ids | 23 | `Type=0`, `Owner=1`, `Category=2`, `Health=3`, `Strength=4`, `HealthPercent=5`, `X=6`, `Y=7`, `Z=8`, `Cell=9`, `Mission=12`, `Target=13`, `Rank=14`, `Ammo=16`, `Cloaked=25`, `TypeNameHash=26`, `Money=82`, `ArmorMultiplier=38`, `FirepowerMultiplier=39`, `SpeedMultiplier=40`, `ROFMultiplier=41`, `WeaponRangeMultiplier=42`, `WeaponRangeExtra=43` | `host_get` hand match arms + `ext_modules` Reader / House economy | `TypedApi.Techno` (Strength/Category/X/Y/Z/Cloaked/TargetReference/TypeReference/TypeNameHash/Cell etc), `House.Credits`, generated Raw constants | ReadModel `TechnoSnapshot` / `HouseSnapshot`; generated bindings; SDK thin compat forwarding | ReadModel + engine provider (platform/engine) |
+| R86 generic read-only object properties | 12 | `Experience=15`, `Storage=17`, `Transport=18`, `PassengerCount=19`, `TransportSpaceLeft=20`, `DisguiseType=23`, `DisguiseOwner=24`, `Facing=27`, `TurretFacing=28`, `Armor=29`, `DoorOpen=36`, `Animating=37` | `host_get` IDs 15/17–20/23–24/27–29/36–37 → `ext_modules::read_sim_property` (existing `Reader`); non-OK Reader status → host 4 | `TypedApi.Techno` 12 hand accessors; artifact probes; Rust host contract test `host_get_generic_object_properties_reuse_the_module_reader` | ReadModel Techno/Transport snapshots; provider fills semantic values/status once; generated C# binding + descriptors; remove hand accessors/arms | ReadModel + engine provider (platform/engine) |
+| R86 type numeric metadata | 4 | `PassengerCapacity=251`, `SizeLimitBits=252`, `TypeInsignificant=253`, `TypeDontScore=254` | `host_get` arms 251–254 read resolved `ObjectType.passengers/size_limit/insignificant/dont_score` | `TypedApi.Techno.PassengerCapacity/SizeLimit/TypeInsignificant/TypeDontScore`; probes; Rust test `host_get_type_level_techno_metadata_uses_the_resolved_object_type` | ReadModel `ObjectTypeSnapshot` + Techno summary fields; generated binding; replace arms/accessors | ReadModel + engine provider (platform/engine) |
+| R86 passenger roster window | 2 constants describing 128 ids | `PassengerSlotFirst=300`, `PassengerSlotCount=128` (ids 300–427) | `host_get` arm 300–427 reads cargo passengers then garrison occupants; absent/zero → status 3 | `TypedApi.Techno.TryGetPassenger`, `GetPassengers`; fake-host harness 45 checks; Rust roster test | ReadModel transport/roster snapshot + batch query (explicit length/capacity/overflow status); generated binding; no manual slot range | ReadModel + engine provider (platform/engine) |
+
+Legacy property ids that are present in the enum but not exposed as a
+hand-written `Techno` convenience accessor are still part of the frozen
+property/ABI surface (for example modifier stat identifiers) and must be
+mapped or explicitly retired in Phase 2.
+
+### 1.2 WASM appendix-7 reader-backed properties (existing, not hand-expanded here)
+
+The existing `ext_modules::Reader` supplies the appendix-7 properties
+(including e.g. `Layer`, `LandType`, `Experience`, `Storage`, `Transport`,
+`PassengerCount`, `TransportSpaceLeft`, `Disguise*`, `Facing`, `TurretFacing`,
+`Armor`, `DoorOpen`, `Animating`). They are already engine semantics and are
+the preferred provider source for ReadModel fields. They are **not** a license
+to append further `host_get` arms: new fields enter the ReadModel and its
+provider instead.
+
+### 1.3 Category-5 resolved type/ART text keys (13 keys)
+
+Engine constant: `EXTENSION_INI_CATEGORY_TYPE_TEXT = 5`;
+`EXTENSION_INI_TYPE_TEXT_KEYS` in `Oreo/src/rules/extension_ini.rs`; computed
+on read via `RuleSet::type_text_metadata` / `type_text_value` from the resolved
+`ObjectType` and bound `ArtRegistry` (`host_ini_value` category-5 branch).
+
+| # | Key | Source | Missing semantics | Migration target | Owner |
+|---:|---|---|---|---|---|
+| 1 | `Id` | `ObjectType.id` | always present for resolved type | `ObjectTypeSnapshot.id` text view | ReadModel + engine provider |
+| 2 | `GroupAs` | `ObjectType::type_selection_key()` (Ares override or id) | resolved fallback | `ObjectTypeSnapshot.group_as` | same |
+| 3 | `Name` | `ObjectType.name: Option<String>` raw CSF id | `Missing` when None | `ObjectTypeSnapshot.name` text view + status | same |
+| 4 | `UiName` | `ObjectType.ui_name: Option<String>` raw CSF id | `Missing` when None | `ObjectTypeSnapshot.ui_name` | same |
+| 5 | `Image` | `ObjectType.image` rules image key | always present | `ObjectTypeSnapshot.image` | same |
+| 6 | `Armor` | `ObjectType.armor` | `Armor=none` default present | `ObjectTypeSnapshot.armor` | same |
+| 7 | `ArtImage` | `ArtEntry.image: Option<String>` | `Missing` when None/empty/absent ART | `ArtSnapshot.art_image` | same |
+| 8 | `Cameo` | `ArtEntry.cameo` | `Missing` when None | `ArtSnapshot.cameo` | same |
+| 9 | `AltCameo` | `ArtEntry.alt_cameo` | `Missing` when None | `ArtSnapshot.alt_cameo` | same |
+| 10 | `CameoPCX` | `ArtEntry.cameo_pcx` | `Missing` when None | `ArtSnapshot.cameo_pcx` | same |
+| 11 | `AltCameoPCX` | `ArtEntry.alt_cameo_pcx` | `Missing` when None | `ArtSnapshot.alt_cameo_pcx` | same |
+| 12 | `CameoPicture` | `ArtEntry.cameo_picture` | `Missing` when None | `ArtSnapshot.cameo_picture` | same |
+| 13 | `AltCameoPicture` | `ArtEntry.alt_cameo_picture` | `Missing` when None | `ArtSnapshot.alt_cameo_picture` | same |
+
+Current public wrapper: `OreoTypeTextStatus`, `ExtensionContext.TryReadTypeText
+(ulong, string, out string)`, `Techno.TryReadTypeText(string, out string)` in
+`TypedApi.cs`. These are frozen bootstrap; Phase 2/3 moves strings to
+generated ABI-safe views with explicit present/missing/empty status, and
+removes the manual key/provider mapping from `extension_ini.rs`.
+
+### 1.4 C1 functional INI alpha (category 4)
+
+| Surface | Current implementation | Gap / migration target | Owner |
+|---|---|---|---|
+| Category 4 raw feature sections | `EXTENSION_INI_CATEGORY_FEATURE=4`; `retain_feature_sections` stores raw non-empty strings for `[Oreo.Extensions.*]`; `RuleSet::extension_ini_value`; `host_ini_value` category 4 | Typed C1 config ReadModel: declared schema/defaults/ranges/enums, missing-vs-explicit-empty, reload/epoch. Freeze allows bug fixes only within current surface. | ReadModel config module + engine provider (platform/engine) |
+| SDK alpha wrappers | `OreoFeatureIniStatus`, `ExtensionContext.FeatureSectionHash`, `TryReadFeatureIni`; `AttachEffectDemo` lazy config read | Replace manual status enum/method mapping with generated config bindings once typed C1 model exists; keep alpha only as experimental bootstrap until then. | SDK facade → generated config bindings |
+
+### 1.5 Other read-only surfaces outside the property/INI matrix
+
+- `Techno.TypeReference` / `TypeNameHash` / `Owner` (legacy properties above).
+- `TypeReference`/`ObjectType`/`AnimType` opaque handles and action helpers;
+  verbs/actions are **not** read-only bindings and stay in handwritten SDK.
+- `House.Index`/`House.Credits` (credits is legacy property 82).
+- Generated Raw wire constants/structs (`Oreo.Extensions.Sdk.Raw`,
+  `specs/abi/native-abi.v1.json`, `Oreo.Extensions.Sdk.Raw/Raw/Abi.g.cs`) stay
+  for existing ABI/wire needs; read-only property descriptors/ids move under
+  ReadModel generator ownership in Phase 2.
+- Managed fake-host/probe harnesses under ignored artifacts and SDK tests are
+  discovery/verification only; they are not a second binding definition and
+  must not be extended by hand for new read fields.
+
+### 1.6 Frozen operation, event and hook surface (Operation/EventModel seeds)
+
+| Surface | Count / seeds | Current implementation | Migration target | Owner |
+|---|---:|---|---|---|
+| `OreoAction` raw action ids | 19 | `specs/abi/native-abi.v1.json` `OreoAction`: `FireWeapon=1000`, `LaunchSuperWeapon=1001`, `SpawnAnim=1002`, `AttachAnim=1003`, `Remove=1004`, `Kill=1005`, `Damage=1006`, `Heal=1007`, `CreateObject=1008`, `SetMission=1009`, `Teleport=1010`, `AddMoney=1015`, `AllowType=1016`, `SetOwner=1017`, `Modify=1022`, `SetVar=1024`, `DetonateWarhead=1026`, `Log=1034`, `Convert=1035` | Operation/EventModel `LocalDeferredAction` descriptors (typed request/result/receipt, generated ids/packing/guards); handwritten engine effect/queue stays | ReadModel/OperationModel + engine effect handler |
+| Public `TypedApi` verbs (bootstrap) | Techno: `Heal`, `Damage`, `Kill`, `Remove`, `Teleport`, `FireWeapon`, `ConvertTo`, `PlayAnimation`, `AttachAnimation`, `Modify`; House: `AddMoney`, `LaunchSuperWeapon`, `AllowType`; Context: `SetVariable`, `CreateObject`, `DetonateWarhead` (plus facade indexers/UI submit as separate local/presentation surfaces) | Hand-written signatures/packing in `TypedApi.cs`, forwarding to `QueueAction`/Modify raw paths | Operation/EventModel declarations → generated C# typed methods/requests/results/receipts; SDK may keep thin ergonomic forwarding only (no duplicated ids/packing) | OperationModel + SDK facade |
+| D21 GrantCredits | 1 seed `ReplicatedPlayerCommand` (D21 remains **PARTIAL**, UI→copy→authoritative credit grant only; not a general boarding command) | Existing auth/OutList/transport/DoList/dedupe/cap hand-written; public D21 UI submit/probe surface frozen | OperationModel `ReplicatedPlayerCommand` descriptor/proxy with schema/version/issuer/ordering/dedupe/cap and accepted-vs-executed receipt types; engine policy remains handwritten | OperationModel + engine command/auth provider |
+| Hook/event/decision ids | 23 hook ids (`HookFrameEnd=1` … `HookProjectileFrame=22`, `HookLaunch=23`; decisions include `HookTechnoReceiveDamage=16`, `HookTakeDamage=17`, `HookTechnoFireAt=18`, `HookBulletDetonate=19`, `HookLogicUpdate=20`, `HookLogicLateUpdate=21`) plus generator-exported typed callbacks | `OreoAbi.Hook*` constants, `[OreoHookBinding]`/`[OreoGlobal]`, generator-emitted `OreoExtensionBase` callbacks and hand-written payload structs | EventModel descriptors plus generated typed payload/result/callback signatures; hooks' engine callsite/timing/chain semantics stay handwritten and tested | Operation/EventModel + engine hook callsite provider |
+| UI command surface | existing D21 UI/local command seed (`ui_submit` etc.; presentation/local) | Host `UiSubmit`/typed facade; frozen bootstrap | PresentationOnly operations declared in model where public/typed; engine local UI policy stays handwritten; new **replicated** commands must be modelled, never hand-added | OperationModel + UI handler |
+
+The machine-readable freeze baseline is `specs/readmodel/freeze-baseline.json`;
+Run `python tools/readmodel_freeze/check_freeze.py`. It guards the 41
+`OreoProperty` ids, 19 `OreoAction` ids, 23 hook ids, 13 category-5 keys and
+the roster window against manual additions/changes. Deliberate Phase 2
+migration updates the baseline only together with parity evidence.
+
+## 2. Consumer dependency snapshot
+
+| Consumer | Needed semantic data | Current status | RFC 0002 path |
+|---|---|---|---|
+| Mars `UnitFilterBar` | Own objects' `GroupAs`/type id/image/armor/cameo/PCX/picture presence, insignificance/dont-score, selection/ownership/type grouping | Pure kernel + strict text INI loader (Mars repo, independent); runtime read via bootstrap 251–254/category5 only in probes, not wired into Mars | Generated `ObjectTypeSnapshot`/`ArtSnapshot`/`TechnoSnapshot` bindings; Mars real component consumes generated bindings; no new point APIs |
+| Mars `SelectionHighlight` | Selection state, lifecycle/visibility, generic world draw brightness/repaint hook | Pure tracker/formula; host selection/brightness hooks not available | ReadModel selection/relations + future handwritten render hook boundary; not a manual read-only property |
+| Mars `BatchBoarding` | Passenger capacity/space/SizeLimit, per-pair `CanEnter` acceptance/reasons, generic replicated player command for boarding | Pure allocator/gesture/session; bootstrap capacity/roster in probes; `CanEnter`/generic UI-originated command not bound | ReadModel transport/relations snapshot + generated binding; handwritten engine relation provider (`Simulation::can_enter_transport`) and generic command channel |
+| `AttachEffectDemo` / Kratos-style tracer | Per-object state, damage event, timed modifier, animation lifecycle, C1 typed settings, type/weapon/warhead references | Compile-verified tracer + NativeAOT pack loads and reads C1 override in muted probe; damage-trigger/expiry/parity not exercised | Generated Techno/ObjectType/weapon/warhead/anim models + typed config; handwritten sim contribution/lifecycle backend |
+
+## 3. Migration phases and acceptance evidence
+
+| Gate | Requirement | Current evidence / next action |
+|---|---|---|
+| G1 Freeze | RFC merged; docs mark R86 read bindings, manual public verbs and D21 GrantCredits bootstrap/frozen; inventory complete; no new manual read fields/ids or public operation wrappers | RFC 0002 (including Operation/EventModel) accepted; README/ROADMAP/RFC0001/preview.2 notes updated; this matrix + machine freeze baseline + `tools/readmodel_freeze/check_freeze.py` committed. Freeze read/action/hook baseline = `0f9828e` + `5f2f55d` (roster slice already frozen bootstrap; no further manual additions). |
+| G2 Generator | Rust ReadModel contract + generator producing `Oreo.Extensions.Bindings`, descriptors/assertions/docs/stubs/schema; `--check` in CI; fixture proves add-one-field only model/provider+regen | Phase 1 iteration 12:00–13:00; see generated `extensions/src/Oreo.Extensions.Bindings`, `tools/readmodel_gen`, `specs/readmodel`, `docs/generated/readmodel-coverage.md`, CI and fixture test. |
+| G3 Migration parity | All existing read-only props/keys/roster/C1 status migrated; 0 behavior/status regression; hand maps removed; fixture field flow proven | Pending Phase 2 (after Phase 1); existing Rust/SDK/probe gates remain baseline. |
+| G4 Semantic breadth | Domains audited/covered; batch snapshots; missing/unsupported/overflow/large/zero handles; C1 typed incl missing-vs-empty/epoch | Pending Phase 3; domain modules skeleton exists in Phase 1. |
+| G5 Consumer proof | Mars UI + AttachEffect use generated bindings end-to-end without per-feature manual binding | Pending Phase 4; only then new preview advertises generated read-only surface. |
+
+No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
+repository and the generator/tests pass.

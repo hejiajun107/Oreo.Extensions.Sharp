@@ -1,8 +1,10 @@
-# RFC 0002 — Generated read models and dedicated binding library
+# RFC 0002 — Generated read models, operation bindings and dedicated binding library
 
-- **Status:** Accepted — mandatory architecture direction (2026-12-23). Supersedes
-  further point-by-point expansion of read-only bindings.
-- **Supersedes/constrains:** the read-only binding portion of
+- **Status:** Accepted — mandatory architecture direction (2026-12-23).
+  Supersedes further point-by-point expansion of read-only bindings and
+  hand-written public operation/method wrappers.
+- **Supersedes/constrains:** the read-only and public operation-binding
+  portions of
   [RFC 0001](0001-generic-extension-bindings.md) and the current Slice 1
   checklist in [ROADMAP.md](../ROADMAP.md).
 - **Related:** preview `0.1.0-preview.2`, `Oreo.Extensions.Sdk`,
@@ -13,26 +15,31 @@
 
 ## 1. Decision
 
-The read-only extension surface MUST become one generated binding chain:
+The read-only **and operation/method** extension surface MUST become one
+generated binding chain. There are two canonical semantic models (plus the
+event/hook signatures they carry):
 
 ```text
 engine internals (Rust, unstable)
-        │  handwritten engine adapter / provider
+        │  handwritten engine adapter / provider / effect implementation
         ▼
-Rust ReadModel contract modules (stable semantic snapshots; single source)
-        │  generator (one schema/model → many outputs)
+Rust ReadModel contract modules        Rust Operation/EventModel modules
+(stable semantic snapshots)           (actions/commands/queries/hooks/decisions)
+        └───────────────┬───────────────────────┘
+                        │ generator (one model → many outputs)
         ├── C# binding library `Oreo.Extensions.Bindings` (generated only)
-        ├── ABI IDs / wire interop / Rust descriptors / layout assertions
-        ├── generated SDK proxies or snapshot facades where mechanical
-        └── generated contract/fake-host tests and API documentation tables
+        ├── generated typed operation/event proxies (methods/request/result/receipt)
+        ├── ABI IDs / wire interop / Rust decode-validate-dispatch descriptors / layout assertions
+        ├── generated contract/fake-host tests and API documentation tables
         ▼
-handwritten thin semantic SDK (`Oreo.Extensions.Sdk`: verbs, ergonomics,
-validation sugar, diagnostics) → mod extensions
+handwritten thin semantic SDK (`Oreo.Extensions.Sdk`: ergonomics, business
+convenience, diagnostics) → mod extensions
 ```
 
 The public binding library is a first-class, separately named project/assembly.
-It is generated from the Rust ReadModel; it is not a folder of hand-written
-`TypedApi.cs` accessors or a single giant `Abi.g.cs` / `ext_native.rs`.
+It is generated from the Rust ReadModel and OperationModel; it is not a folder
+of hand-written `TypedApi.cs` accessors/verbs or a single giant `Abi.g.cs` /
+`ext_native.rs`.
 
 ## 2. Why this RFC is mandatory
 
@@ -72,25 +79,33 @@ expanded manually, the more expensive and unsafe the eventual migration.
 
 - Complete **semantic read** coverage for declared domains, so ordinary
   extensions read engine-owned state without engine/SDK changes.
+- Complete curated **operation/method** coverage for declared gameplay
+  operations (queries, deferred actions, replicated player commands, hooks,
+  events and decisions), so extensions call typed generated methods instead of
+  hand-written wrappers or raw IDs.
 - One canonical declared model; no second hand-written C# copy of field ids,
-  offsets, accessor mappings, key tables or documentation tables.
+  offsets, accessor/verb mappings, parameter/return packing, key tables or
+  documentation tables.
 - A dedicated generated C# binding assembly whose file/module structure
   mirrors the Rust ReadModel domain modules.
 - Batch/snapshot access as the primary read path; individual convenience
   getters are optional generated sugar, not the only public surface.
 - Deterministic status/missing/empty semantics and ABI layout checks generated
   from the same model.
-- Any new simple field that uses existing engine data is declared once and
-  regenerated; C# bindings, descriptors, contract stubs and docs update
-  automatically.
+- Any new simple field/operation that uses an existing provider/effect path is
+  declared once and regenerated; C# bindings/method signatures, descriptors,
+  contract stubs and docs update automatically.
 - Engine internals stay free to refactor behind handwritten providers.
 
 ### Non-goals
 
 - Exposing every private/internal field, pointer, cache, allocation, storage
   slot, vtable, or a direct mirror of Rust structs/`#[repr(C)]` engine memory.
-- Auto-generating semantic gameplay verbs, D21 network command authorization,
-  save migration policy, UI input policy or arbitrary C# business logic.
+- Auto-generating the **implementation/effects** of gameplay verbs, D21
+  network command authorization/replication, save migration policy, UI input
+  policy or arbitrary C# business logic. Public method signatures and
+  mechanical packing may be generated; their engine effects and policies stay
+  handwritten.
 - Freezing the entire engine as a stable public ABI. The ReadModel is a
   curated, versioned **semantic** contract; changing it is deliberate and
   governed.
@@ -104,9 +119,11 @@ expanded manually, the more expensive and unsafe the eventual migration.
 | Engine internals | engine developers | May refactor freely; not public layout |
 | Engine adapter/provider | engine developers (handwritten) | Copies one object's/type's semantic values into ReadModel; must be deterministic, bounded and side-effect free |
 | Rust ReadModel contract crate/modules | platform + engine review | Canonical source of field names/types/ids/status/docs; one semantic field declared once |
-| ABI descriptors / wire interop / assertions | generator | Generated from ReadModel/model schema; never hand edited |
-| `Oreo.Extensions.Bindings` (C# binding library) | generator | Entirely generated (apart from project metadata/license); reads, enums, ids, batch APIs, value views |
-| `Oreo.Extensions.Sdk` typed facade | platform | Thin handwritten verbs/business sugar; may contain generated partials; MUST NOT re-declare field mappings or ids |
+| Rust Operation/EventModel contract modules | platform + engine review | Canonical source of operation IDs, target/params/ranges, result/receipt/status, execution class, network class, hook/event/decision signatures and docs; one operation/event declared once |
+| Engine effect/command/hook implementation | engine developers (handwritten) | Executes the engine-side effect, queue/commit placement, authorization/replication/ordering, callsite/timing; never re-declares public ids/signatures/param packing |
+| ABI descriptors / wire interop / assertions | generator | Generated from ReadModel/OperationModel schema; never hand edited |
+| `Oreo.Extensions.Bindings` (C# binding library) | generator | Entirely generated (apart from project metadata/license); read snapshots/enums/ids/batch APIs AND typed operation/event proxies/request/result/receipt types |
+| `Oreo.Extensions.Sdk` typed facade | platform | Thin handwritten ergonomics/business sugar/diagnostics; generated operation/read proxies or forwarding, no hand-maintained field/verb/id mappings |
 | Extension pack | mod author | Consumes typed SDK/bindings; never private engine access |
 
 ### Canonical model location (target)
@@ -130,6 +147,15 @@ read_model/
   superweapon.rs
   map.rs / cell.rs
   config.rs         # typed functional INI/C1 schema once C1 is completed
+
+operation_model/
+  lib.rs
+  ids.rs            # stable operation/hook/decision ids, ranges, versions
+  common.rs         # ObjectRef/HouseRef/TypeRef/Receipt/Status/ParamRange
+  actions.rs        # local deferred 1C actions: Damage/Heal/Kill/Remove/Modify/CreateObject/Teleport/...
+  commands.rs       # replicated player commands (same-mod; D21 GrantCredits seed, future boarding, ...)
+  queries.rs        # semantic computed queries/relations not already snapshot fields (CanEnter, lookups, ...)
+  hooks.rs          # hook/event/decision signatures, payload/result, supported categories
 ```
 
 The exact crate name is an implementation detail; the **single source,
@@ -142,28 +168,38 @@ schema is a checked build artifact, not a second hand-maintained source.
 The following are MUST/MUST NOT requirements for every new change after this
 RFC lands.
 
-- **R1 — Freeze manual read-only expansion.** No new hand-written public
-  read-only property, metadata key, passenger slot, ABI property id, fake-host
-  mapping or contract-test stub may be added outside the generated model. The
-  R86 point bindings are frozen **bootstrap/experimental** surface; they may be
-  migrated, forwarded or removed according to this RFC, but not extended.
-  Exceptions require a written architecture waiver with an expiry and must not
-  become precedent.
+- **R1 — Freeze manual read-only and manual operation-wrapper expansion.** No
+  new hand-written public read-only property, metadata key, passenger slot,
+  ABI property id, fake-host mapping or contract-test stub may be added outside
+  the generated model. No new hand-written public gameplay verb/operation
+  wrapper, raw action id/request/result packing or hook/event signature may be
+  added outside the generated Operation/EventModel; existing preview.2
+  `TypedApi` handwritten verbs/actions and D21 GrantCredits prototype are
+  frozen **bootstrap/experimental** and are migration seeds only. Exceptions
+  require a written architecture waiver with an expiry and must not become
+  precedent. D21 and bug fixes may continue behind existing frozen surfaces,
+  but a new replicated operation must be declared in the OperationModel rather
+  than hand-added to SDK/IDL/test/docs separately.
 - **R2 — Single canonical model.** A semantic read field is declared once in
-  the Rust ReadModel (with type, stable id where applicable, presence/status
-  rules and documentation). C# binding definitions must not be handwritten
-  duplicates of that declaration.
-- **R3 — Generate all mechanical layers.** One generator from the ReadModel
-  MUST produce: C# binding structs/snapshots/enums/ids, batch query signatures
-  or descriptors where mechanical, wire interop and layout assertions, Rust
-  descriptor/dispatch tables where mechanical, generated contract/fake-host
-  stubs, and API/doc coverage tables. Generated files carry a `DO NOT EDIT`
-  header and CI fails if regeneration produces a diff.
-- **R4 — Dedicated binding assembly.** C# consumers get read-only data through
-  `Oreo.Extensions.Bindings` (or a small explicitly named successor generated
-  project). Binding files are split by Rust ReadModel domain module; generated
-  and handwritten code MUST NOT be mixed in one giant file. The semantic SDK
-  references this assembly; it does not copy its fields/ids.
+  the Rust ReadModel; a public operation/hook is declared once in the Rust
+  Operation/EventModel (id, target, typed parameters/ranges, result/receipt/
+  status, execution/network class and documentation). C# binding definitions,
+  method signatures, request/result structs and ids must not be handwritten
+  duplicates of those declarations.
+- **R3 — Generate all mechanical layers.** One generator (or one coordinated
+  generator suite over the ReadModel + Operation/EventModel) MUST produce:
+  C# binding structs/snapshots/enums/ids, batch query signatures, wire
+  interop/layout assertions, C# typed method/proxy signatures and request/
+  result/receipt types for operations, hook/event/decision typed signatures,
+  Rust decode/validate/dispatch descriptor tables where mechanical, generated
+  contract/fake-host stubs, and API/doc coverage tables. Generated files carry
+  a `DO NOT EDIT` header and CI fails if regeneration produces a diff.
+- **R4 — Dedicated binding assembly.** C# consumers get read-only data and
+  typed operation/event proxies through `Oreo.Extensions.Bindings` (or a small
+  explicitly named successor generated project). Binding files are split by
+  Rust ReadModel/OperationModel domain module; generated and handwritten code
+  MUST NOT be mixed in one giant file. The semantic SDK references this
+  assembly; it does not copy its fields/ids/method wrappers.
 - **R5 — Semantic model only.** Exposed types are stable semantic values
   (handles, ids, enums, integers/floats with defined units/bits, status,
   strings via generated ABI-safe views). No raw pointers, private struct
@@ -187,12 +223,16 @@ RFC lands.
   complex verbs/actions/world mutations, D21 command authorization/replication,
   UI/input policy, save/migration semantics, semantic validation and tests for
   those behaviors. Providers do not expose their internal storage layout.
-- **R9 — New-field workflow.** For a field backed by existing engine/provider
-  data: edit the Rust ReadModel/provider, run the generator, commit generated
-  C#/descriptors/tests/docs. It MUST NOT require hand edits in C#
-  `TypedApi.cs`, Raw ids, Rust match arms for field ids, fake-host tables and
-  docs in parallel. If new data requires a provider, that provider is the only
-  new engine-side code, and it fills the same stable model.
+- **R9 — New-field/operation workflow.** For a field backed by existing
+  engine/provider data: edit the Rust ReadModel/provider, run the generator,
+  commit generated C#/descriptors/tests/docs. For an operation backed by an
+  existing effect/dispatch mechanism: declare it in the OperationModel, add
+  only the handwritten engine effect/handler/policy hook if non-mechanical,
+  then regenerate. It MUST NOT require hand edits in C# `TypedApi.cs`, Raw
+  ids, action method signatures, Rust field/action descriptor tables,
+  fake-host tables and docs in parallel. If new data/effect requires engine
+  code, that provider/handler is the only new engine-side code; public
+  signatures/protocol remain generated from the stable model.
 - **R10 — Versioning and compatibility.** The ReadModel has a version/schema
   identity separate from the Rust engine version and from raw wire structs.
   Stable fields are append-only within a model major; removals/type/meaning
@@ -203,12 +243,78 @@ RFC lands.
   modules (loader/host_get/host_ini/state/ui/commands/tests etc.) before
   adding further bulk read code; no new read property branches may be appended
   to the monolithic file. Large test blocks move to sibling/integration files.
-- **R12 — Review gate.** A change that adds or changes a public read-only
-  surface must show its ReadModel declaration and generated output. A PR that
-  hand-adds a read-only property/id/key/roster slot is rejected by architecture
-  review; an ABI append for a hand-written getter is not accepted as
-  “generated ABI” evidence. CI must run generator `--check`, binding layout
-  tests and the generated-add-a-field fixture.
+- **R12 — Review gate.** A change that adds or changes a public read-only or
+  public operation/event surface must show its ReadModel/OperationModel
+  declaration and generated output. A PR that hand-adds a read-only
+  property/id/key/roster slot or hand-adds a public operation wrapper/raw
+  request packing/hook signature is rejected by architecture review; an ABI
+  append for a hand-written getter or hand-written verb is not accepted as
+  “generated bindings” evidence. CI must run generator `--check`, binding
+  layout tests and both generated-add-a-field and generated-add-an-operation
+  fixtures.
+- **R13 — OperationModel is mandatory for public methods.** Every public
+  extension method that maps to an engine action, query, player command,
+  hook, event/decision or durable receipt MUST be described in the
+  Operation/EventModel with a typed descriptor. Hand-written C# public verbs
+  may remain only as thin ergonomic forwarding to generated operation proxies;
+  they MUST NOT contain their own id, parameter encoding, result/status mapping
+  or a second signature definition.
+- **R14 — Separate implementation class and network class in the model.** Each
+  operation declares an execution class at minimum:
+  `ReadQuery`, `LocalDeferredAction` (1C/safe-point queued), `ReplicatedPlayerCommand`
+  (goes through the engine-owned command/transport path), `ReplicatedDeterministicAction`
+  (only if an approved engine mechanism exists), or `PresentationOnly`
+  (no authoritative mutation). The model also declares authority/ownership,
+  target kind, capabilities and whether the result is synchronous, accepted
+  receipt/pending or queued-only. Unknown/misclassified operations are refused
+  by generated guards; a generated `LocalDeferredAction` method must never be
+  presented as synchronized across peers.
+- **R15 — Generated operation artifacts.** For each operation the generator
+  produces (as applicable): C# typed method/request/result/receipt types,
+  range/required/optional checks, stable opcode/action id and schema version,
+  Raw request/result wire structs and layout assertions, Rust decode/validate/
+  dispatch descriptor stubs/tables, capability/admission guards, fake-host
+  stubs, contract tests and documentation/receipt tables. Mechanical parameter
+  encoding (handles, enum values, fixed-point/ranges, arrays/bounded lists,
+  optional values) is generated, not hand duplicated.
+- **R16 — Handwritten operation implementation boundary.** Handwritten code is
+  required only for the actual engine effect/handler, queue/safe-point
+  placement, ordering/reentrancy, authorization/ownership checks, network
+  replication/transport, DoList admission/dedupe/capacity, hook callsite/
+  timing and semantic/security tests that cannot be derived from the model.
+  It must plug into generated descriptors/guards; it may not declare its own
+  public method signature, action id or raw packing. Provider/handler layout
+  stays private.
+- **R17 — Receipt and accepted-vs-executed semantics are part of the schema.**
+  `Accepted`/queued receipt, `Executed`/committed result, `Refused`/typed
+  failure and pending/expiry are explicit generated types and docs. A public
+  generated method must make clear whether it returns synchronously, returns
+  a receipt that is not yet executed, or is queued-only. The API must not hide
+  dispatch-time refusal or capacity limits behind a generic "accepted"; D21
+  and other replicated commands keep their authorization/issuer/dedupe/cap
+  rules in the handwritten engine but expose their schema/receipts through
+  generated types.
+- **R18 — Replicated commands are first-class OperationModel entries.** Any
+  authoritative player command, including D21 GrantCredits as the seed and
+  future boarding/other gameplay commands, MUST be declared as
+  `ReplicatedPlayerCommand` with explicit schema/version, authority/issuer,
+  ordering/sequence/dedupe/cap semantics and generated C# submit proxy.
+  Generation only produces signatures/guards/protocol types; the handwritten
+  engine remains responsible for admission → OutList → CommandExchange/
+  sequenced transport → DoList, checksum/replay/save and failure behavior.
+  Generation does not make a command network-replicated by itself.
+- **R19 — Hook/event/decision signatures generated too.** Hook/event/decision
+  ids, payload/result record types, supported subject categories and typed C#
+  callback signatures MUST be generated from the EventModel/ABI schema where
+  mechanical. Engine callsite placement, timing and decision-chain semantics
+  stay handwritten and tested. Hand-written components/scripts bind to
+  generated typed callbacks/records rather than declaring duplicate payloads.
+- **R20 — Curated public operations, not a reflection mirror.** Do not
+  auto-export all internal Rust methods or C++-style native functions. The
+  OperationModel is a curated, reviewed, versioned public semantic API. Bulk/
+  batch operations are preferred where callers would otherwise loop over many
+  per-object calls. Feature-specific operation names are forbidden unless the
+  feature itself is a documented generic extension surface.
 
 ## 6. Coverage target: complete semantic read model
 
@@ -246,6 +352,37 @@ extension is added to the model once, not as a feature-specific host API.
 Ownership is the engine/platform team; consumers request semantic fields via
 the model, not via new public interfaces.
 
+## 6.1 Coverage target: generated operation, event and command model
+
+The Operation/EventModel covers public **methods** as well as data. “Complete”
+means every curated public semantic operation of the declared execution
+classes is declared once and its mechanical surface is generated; it does not
+mean mirroring every internal Rust method.
+
+| Class | Examples (migration inventory) | Generated surface | Handwritten engine part |
+|---|---|---|---|
+| `ReadQuery` | batch snapshots, lookups, `CanEnter`/relations, derived type/ART queries | C# typed query/result, params/bounds/status, descriptor/tests/docs | query implementation/provider |
+| `LocalDeferredAction` | Damage, Heal, Kill/Remove, Modify, CreateObject, Teleport, Convert, Attach/PlayAnimation, LaunchSuperWeapon, DetonateWarhead, SetVar/AllowType, AddMoney (existing `OreoAction`/typed verbs) | C# typed method/request/receipt, opcode/id/range/packing, Rust decode/validate/dispatch descriptor, fake-host/tests/docs | actual world effect, safe-point queue/1C drain/reentrancy, conditional validations |
+| `ReplicatedPlayerCommand` | D21 GrantCredits (seed); future generic boarding/allowed player commands | C# submit proxy + request/receipt types, schema/version/ids/guards, generated tests/docs | issuer/authority checks, OutList/admission/CommandExchange/sequenced transport/DoList/dedupe/cap/replay/save |
+| `ReplicatedDeterministicAction` | only actions submitted through an approved deterministic engine mechanism | model/guard/protocol signatures | mechanism + policy implementation; must not be invented in generator |
+| `PresentationOnly` | local UI state/submit/input affordances supported by general UI model | typed local method/proxy where declared | engine/app presentation/input policy; never authoritative |
+| Hook/Event/Decision (`EventModel`) | `TechnoReceiveDamage`/`TakeDamage` decisions, `ObjectCreated`, `TechnoUpdate`, `FrameEnd`, projectile/anim/SW hooks, new generic events | event/hook/decision ids, typed payload/result records/callbacks, descriptors/stubs/docs | callsite placement/timing, chain/ordering/reentrancy semantics |
+| Functional config (`ConfigModel`, C1) | typed feature sections `[Oreo.Extensions.*]` | generated schema/keys/defaults/ranges/enums/status/accessors/docs | source/provider from final merged rules, epoch/reload policy |
+
+Migration inventory MUST cover at least all existing public `OreoAction`
+typed verbs in `TypedApi.cs`, the existing `[OreoVerb]`/Host action surface
+(Scoped/modify/create-object/teleport/animation variables/SW etc.), D21
+GrantCredits, public hook/decision callbacks exported by the generator, and
+the typed C1/C1-alpha surface. Operations that are inherently queued-only
+(`Modify`, `AllowType`, etc.) stay explicitly queued-only in generated
+receipts/docs; generation MUST NOT invent synchronous readback.
+
+A fixture operation declared only in a test model must generate: C# typed
+method + request/result/receipt, ids/schema/capability guard, Rust decode/
+validate descriptor, fake-host/contract stub and docs row from one
+declaration; only the test engine effect handler is handwritten. Adding a new
+existing-mechanism operation for real should follow the same path.
+
 ## 7. Migration plan and gates
 
 ### Phase 0 — Freeze the wrong growth path (immediate)
@@ -258,24 +395,35 @@ the model, not via new public interfaces.
   `extension_ini.rs`, harnesses or docs. No new read-only ABI property IDs
   until the generated chain exists (bug fixes that preserve existing surface
   are allowed and still need tests).
-- D21, UI, C1 read-only alpha bug fixes and release validation may continue
-  within existing frozen surface; they MUST NOT add new manual read fields.
-- Inventory existing read-only surface and consumers (41 OreoProperty ids, 12
-  new props, 251–254, category5 keys, roster, C1 status enum/methods, existing
-  Reader-backed properties) into a migration matrix with owners.
+- Stop adding hand-written public gameplay verb/operation wrappers, raw
+  action-request/result packing or hook/event signatures. Existing
+  `TypedApi` handwritten verbs/actions and D21 GrantCredits are frozen
+  bootstrap seeds to migrate, not templates to copy. D21, UI, C1 alpha bug
+  fixes and release validation may continue within the frozen surface; a new
+  replicated operation must be declared in OperationModel when the generated
+  chain is available, or receive an explicit architecture waiver if truly
+  needed before Phase 1.
+- Inventory existing read-only **and operation/event surfaces** and consumers:
+  41 OreoProperty ids, 12 new props, 251–254, category5 keys, roster, C1
+  status/enum/methods, all public typed verbs in TypedApi, Host actions/verbs,
+  generator-exported hook/decision callbacks, D21 GrantCredits, UI commands;
+  list generated vs handwritten parts and owners in the migration matrix.
 
-### Phase 1 — ReadModel + generator + binding library skeleton
+### Phase 1 — ReadModel + OperationModel + generator + binding library skeleton
 
-- Create the Rust ReadModel contract crate/modules and the generator; establish
-  generated schema dump and CI `--check`.
+- Create the Rust ReadModel contract modules and Operation/EventModel modules;
+  establish the generator (or coordinated suite) over both and checked schema
+  dumps with CI `--check`.
 - Create `Oreo.Extensions.Bindings` generated C# project (or approved successor
   name) with domain-split generated files; wire generated layout/descriptor
   assertions. Raw wire interop may remain in generated `Sdk.Raw` beneath it.
-- Establish a generator fixture test that adds one fixture-only field to a
-  test model/provider, regenerates, and verifies C# binding + descriptor +
-  doc table + contract stub all change with no manual secondary edits.
+- Establish two generator fixture tests: (1) add one fixture-only read field
+  to a test model/provider; (2) add one fixture-only operation to an
+  OperationModel test with an existing effect path; regenerate and verify C#
+  binding/method + ids/request/result/receipt + descriptor + doc table +
+  contract stub all change with no manual secondary edits.
 
-### Phase 2 — Migrate all current manual read bindings
+### Phase 2 — Migrate all current manual read bindings and public verbs/events
 
 - Move all R86/legacy read-only properties/metadata/roster/C1 status surface
   into ReadModel declarations/providers; generate C# bindings and Rust
@@ -289,6 +437,20 @@ the model, not via new public interfaces.
 - Acceptance 2A: `rg`/architecture test proves no hand-written read-only field
   mapping remains in `TypedApi.cs` / `host_get` / `extension_ini.rs` for the
   migrated surface; bindings are generated and CI diff-checked.
+- Move all public typed verbs/actions (`Damage`, `Heal`, `Kill/Remove`,
+  `FireWeapon`, `ConvertTo`, `Teleport`, `AttachAnimation`, `PlayAnimation`,
+  `LaunchSuperWeapon`, `DetonateWarhead`, `CreateObject`, `Modify`,
+  `AllowType`, `SetVar`, `House.AddMoney`, etc.) and generator-exported
+  hook/decision signatures into the Operation/EventModel; generate C# typed
+  methods/request/result/receipts and descriptors; replace hand-written method
+  bodies with forwarding to generated proxies while keeping actual engine
+  effects/queues/handlers handwritten. D21 GrantCredits is represented as the
+  first `ReplicatedPlayerCommand` descriptor with generated submit proxy;
+  handwritten engine keeps authorization/OutList/transport/DoList/dedupe/cap.
+- Acceptance 2B: all migrated verbs are declared once in OperationModel; no
+  manual duplicate public signatures/ids/packing remain in `TypedApi.cs`,
+  Raw generated files, fake-host tables or docs; queued-only/receipt status
+  matches existing behavior exactly.
 
 ### Phase 3 — Complete semantic coverage + split host modules
 
@@ -298,26 +460,38 @@ the model, not via new public interfaces.
   code in monolith.
 - Batch read/snapshot performance and dual-backend tests; status/overflow/lifetime
   tests; generated docs coverage.
+- Complete semantic operation coverage for established public categories;
+  any new operation with existing effect/mechanism is declared in
+  OperationModel and regenerated rather than hand-added. Do not auto-export
+  private Rust methods; replicated/deterministic classes require an approved
+  engine mechanism (R14/R18).
 
 ### Phase 4 — Consumer proof and re-open feature slices
 
-- Mars `UnitFilterBar` and `SelectionHighlight` must read their required
-  data (groups/ART metadata/selection state) through generated bindings and
-  run as real extension packs without any per-feature manually bound property;
-  AttachEffect must use the generated type/weapon/warhead/object model and C1
-  typed config; only then resume C2–C8 feature slices and a new preview whose
-  public read-only binding surface is generated.
+- Mars `UnitFilterBar` and `SelectionHighlight` must read required data and
+  call any supported operations through generated bindings and run as real
+  extension packs without per-feature manually bound properties/verbs;
+  AttachEffect must use the generated type/weapon/warhead/object model,
+  generated hook/event/decision signatures, generated `Modify`/animation/
+  effect operation proxies and C1 typed config; only then resume C2–C8
+  feature slices and a new preview whose public read and operation binding
+  surfaces are generated.
 - No new consumer feature may be used as justification for reintroducing
-  manual point bindings; if a semantic field is missing, extend the ReadModel
-  and regenerate.
+  manual point bindings or manual public verbs; if a semantic field or
+  operation is missing, extend the ReadModel/OperationModel and regenerate.
+- Replicated Mars BatchBoarding (C8) is a future consumer proof of a generated
+  `ReplicatedPlayerCommand`/generic boarding operation, not a reason to
+  hand-add another public submit method outside the model.
 
 ## 8. Acceptance gates (definition of done for this RFC)
 
-- **G1 (Freeze):** RFC merged; ROADMAP/RFC0001/preview notes mark R86 bindings
-  bootstrap/frozen; no new manual read fields/ids since freeze.
-- **G2 (Generator exists):** Rust ReadModel → generated C# binding library +
-  descriptors/assertions/docs/tests; generator `--check` in CI; no hand-edited
-  generated files.
+- **G1 (Freeze):** RFC merged; ROADMAP/RFC0001/preview notes mark R86 read
+  bindings, manual public verbs and D21 GrantCredits bootstrap/frozen; no new
+  manual read fields/ids or public operation wrappers since freeze.
+- **G2 (Generator exists):** Rust ReadModel + Operation/EventModel → generated
+  C# binding library + descriptors/assertions/docs/tests; generator `--check`
+  in CI; no hand-edited generated files; fixture field and fixture operation
+  both regenerate mechanically.
 - **G3 (Migration parity):** all pre-existing read-only properties/keys/roster
   migrated with 0 behavior/status regressions; hand-written field maps removed;
   adding one simple fixture field requires only model/provider + regenerate.
@@ -326,31 +500,49 @@ the model, not via new public interfaces.
   missing/unsupported/overflow and large/zero handles; C1 typed gating meets
   Mars H1 including missing vs empty + epoch/reload.
 - **G5 (Consumer proof):** at least one Mars UI feature and AttachEffect use
-  generated bindings end-to-end without per-feature bindings; only then
-  advertise the binding surface in a new preview.
+  generated read/write-operation/event bindings end-to-end without
+  per-feature bindings; only then advertise the binding surface in a new
+  preview.
+- **G6 (Operation migration):** all existing public typed verbs/actions and
+  generator-exported hook/decision signatures are declared in
+  Operation/EventModel; generated C# proxies/request/result/receipts and Rust
+  descriptors serve them; no hand-written duplicate public method
+  signatures/ids/packing; queued-only/receipt/status behavior parity passes.
+  D21 GrantCredits is a generated `ReplicatedPlayerCommand` descriptor/proxy
+  with handwritten engine authorization/replication intact.
+- **G7 (Operation breadth + fixture):** adding a fixture-only operation using
+  an existing effect/dispatch path requires only OperationModel declaration +
+  (if needed) handwritten handler/effect + regenerate; C# typed method/request
+  /receipt/ids/tests/docs appear automatically. New established operations
+  follow this path, not hand-written SDK verbs.
 
-Until G2–G5 are met, the preview.2 read-only additions remain experimental
-bootstrap APIs; documentation must say so and MUST NOT present them as the
-complete general read model or expand them field by field.
+Until G2–G7 are met, the preview.2 read-only additions and hand-written verbs
+remain experimental bootstrap APIs; documentation must say so and MUST NOT
+present them as the complete general read/operation model or expand them
+field by field/verb by verb.
 
 ## 9. Impact on existing docs and consumers
 
-- `docs/ROADMAP.md`: the read-model/generator/binding migration is the first
-  P0; Slice 1 C1/Mars/AttachEffect work is gated on it rather than adding
-  more manual points.
+- `docs/ROADMAP.md`: the read-model/operation-model/generator/binding
+  migration is the first P0; Slice 1 C1/Mars/AttachEffect work is gated on it
+  rather than adding more manual points or manual public verbs.
 - `docs/rfcs/0001-generic-extension-bindings.md`: keeps its product/RFC goals;
   its read-only binding implementation is constrained by this RFC.
 - `docs/release-notes/0.1.0-preview.2.md`: label its read-only slice and C1
   alpha as bootstrap/experimental; next public preview should ship generated
   bindings.
 - D21 narrow MVP, UI/rendering, checksum and release work are unaffected in
-  status; they must not be used to justify adding manual read-only surface.
+  status; they must not be used to justify adding manual read-only surface or
+  manual public operation wrappers. D21’s existing GrantCredits is the seed
+  `ReplicatedPlayerCommand` to migrate; future replicated operations must be
+  modelled, implemented through the handwritten engine command pipeline and
+  exposed through generated proxies.
 - Package topology may evolve (generated binding assembly as part of the SDK
   package or a dedicated package); that packaging decision remains with SDK
   release review. The binding source and generated boundary are mandatory now.
 
 ## 10. One-line rule
 
-**Read the complete semantic model through generated, module-aligned bindings;
-never grow the public read surface by hand-adding another property in five
-files.**
+**Read and call the complete curated semantic model through generated,
+module-aligned bindings; never grow the public read or operation surface by
+hand-adding another property, verb, id or packing rule in five files.**

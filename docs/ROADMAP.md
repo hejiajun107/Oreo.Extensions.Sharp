@@ -6,49 +6,66 @@ driven by two demanding consumers: the Mars UI suite and a Kratos-style
 finished when it builds, is tested and unblocks its consumer.
 
 > **2026-12-23 architecture direction — RFC 0002 is now the P0 gate for all
-> read-only bindings.** The `0.1.0-preview.2` point bindings (12 extra
-> `Techno` properties, type numeric ids 251–254, category-5 metadata keys,
-> the passenger roster and C1 alpha) are **bootstrap/experimental and frozen
-> for expansion**. Do not add another hand-written read-only property, key,
-> roster slot, ABI property id or fake-host mapping. Read-only public data
-> MUST move to one generated chain: a Rust semantic **ReadModel** contract →
-> generated, domain-module-aligned C# binding library
+> read-only bindings AND public operation/method bindings.** The
+> `0.1.0-preview.2` point bindings (12 extra `Techno` properties, type numeric
+> ids 251–254, category-5 metadata keys, the passenger roster and C1 alpha),
+> the hand-written public verbs/actions in `TypedApi`/Host and the D21
+> GrantCredits prototype are **bootstrap/experimental and frozen for
+> expansion**. Do not add another hand-written read-only property, key,
+> roster slot, ABI property id, fake-host mapping, public method wrapper, raw
+> request/result packing or hook/event signature. Both read data and
+> operations MUST move to the generated chain: Rust semantic **ReadModel +
+> Operation/EventModel** → generated, domain-module-aligned C# binding library
 > **`Oreo.Extensions.Bindings`** → thin handwritten `Oreo.Extensions.Sdk`
-> verbs. Slice 1 consumer work below is gated on this P0 migration.
+> ergonomics. Slice 1–4 consumer work below is gated on this P0 migration.
 > See [RFC 0002 — Generated read models and dedicated binding library](rfcs/0002-generated-read-models-and-binding-library.md).
 
-## P0 — Generated ReadModel + dedicated binding library (RFC 0002, mandatory)
+## P0 — Generated ReadModel + Operation/EventModel + dedicated binding library (RFC 0002, mandatory)
 
 - [ ] **Phase 0 — Freeze the wrong growth path (immediate):** no new manual
-      read-only bindings/ids; mark R86 point bindings and C1 alpha as
-      bootstrap/experimental in README/preview notes; inventory existing
-      read-only surface and consumers. D21/release fixes may continue only
-      within the frozen surface.
+      read-only bindings/ids or hand-written public operation/method wrappers;
+      mark R86 point bindings, C1 alpha, existing TypedApi verbs and D21
+      GrantCredits as bootstrap/experimental in docs; inventory existing read
+      and operation/event surfaces and consumers. D21/release fixes may
+      continue only within the frozen surface (new replicated operations must
+      be declared in OperationModel or get a written waiver).
 - [ ] **Phase 1 — Contract + generator:** create the module-aligned Rust
-      ReadModel contract and provider boundary; build the generator from that
-      single source; create generated `Oreo.Extensions.Bindings` (domain-split
-      files, no hand-written read mappings); generator `--check` in CI.
-- [ ] **Phase 2 — Migrate all existing read-only bindings:** move the 41
-      `OreoProperty` ids, R86 additions, type numeric metadata, category-5
-      text keys, passenger roster and C1 status surface into the ReadModel;
-      replace handwritten accessors/host branches with generated forwarding;
-      prove behavior/status parity and delete duplicate hand maps.
+      ReadModel and Operation/EventModel contract/provider boundaries; build
+      the generator over both; create generated `Oreo.Extensions.Bindings`
+      (domain-split files, no hand-written read or method mappings); generator
+      `--check` in CI; fixture field AND fixture operation regenerate fully.
+- [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
+      events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
+      metadata, category-5 text keys, passenger roster, C1 status surface,
+      all public TypedApi/Host verbs (Damage/Heal/Modify/Teleport/Attach.../
+      AddMoney/etc.), generator-exported hook/decision signatures and D21
+      GrantCredits into ReadModel/OperationEventModel; generated C# proxies/
+      request/result/receipts replace hand-written signatures/packing while
+      actual engine effects/queues/auth/replication stay handwritten; parity
+      0 regression; delete duplicate hand maps/signatures.
 - [ ] **Phase 3 — Complete semantic breadth + split host modules:** audit and
       cover Techno/House/Type/ART/Weapon/Warhead/Projectile/Bullet/Anim/SuperWeapon/
-      Map/Cell/relations (`CanEnter`, transport, weapons, warheads, etc.) and
-      typed C1; batch snapshot reads as primary; split the ~578 KB
-      `ext_native.rs` into `ext_host/` domain modules and move tests out.
+      Map/Cell/relations (`CanEnter`, transport, weapons, warheads, etc.),
+      typed C1 and semantic operations/events; batch snapshot reads primary;
+      split the ~578 KB `ext_native.rs` into `ext_host/` domain modules and
+      move tests out.
 - [ ] **Phase 4 — Consumer proof:** Mars `UnitFilterBar`/`SelectionHighlight`
-      and AttachEffect consume generated bindings end-to-end without any
-      per-feature manually bound property; only then resume Slice 1+ feature
-      wiring and cut a new preview with generated read-only surface.
+      and AttachEffect consume generated read/operation/event bindings
+      end-to-end without any per-feature manually bound property or verb;
+      future replicated BatchBoarding uses a generated
+      `ReplicatedPlayerCommand` proxy over handwritten engine transport. Only
+      then resume Slice 1+ feature wiring and cut a new preview with generated
+      surfaces.
 
-**Acceptance gates (RFC 0002 §8):** no new manual read fields since freeze;
-generator diff-check + dedicated binding assembly; 0 parity regression for all
-legacy read-only bindings; adding a simple fixture field requires only
-ReadModel/provider + regenerate; C1 typed meets Mars H1; consumer proof passes.
-Until these gates pass, preview.2 read-only APIs are experimental bootstrap
-surface, not the complete general read model.
+**Acceptance gates (RFC 0002 §8, G1–G7):** no new manual read fields or manual
+public operation wrappers since freeze; generator diff-check + dedicated
+binding assembly; 0 parity regression for all legacy read bindings, typed
+verbs and hook/decision signatures; adding a simple fixture field or fixture
+operation requires only model/provider/handler + regenerate; D21
+GrantCredits is a generated `ReplicatedPlayerCommand` proxy with handwritten
+engine authorization/replication; C1 typed meets Mars H1; consumer proof
+passes. Until these gates pass, preview.2 read-only APIs and handwritten verbs
+are experimental bootstrap surface, not the complete general model.
 
 ## Now — public foundation
 
@@ -69,10 +86,12 @@ surface, not the complete general read model.
 
 ## Slice 1 — configuration + read-only data for extensions
 
-> **Gated by P0 above.** The checked R86 items below are bootstrap
-> consumer-discovery prototypes, not evidence that point-by-point binding is
-> the platform growth path. They are frozen under RFC 0002 and must migrate to
-> the generated ReadModel/binding chain; do not extend them manually.
+> **Gated by P0 above.** The checked R86 items below and the existing
+> hand-written public TypedApi/Host verbs/actions are bootstrap
+> consumer-discovery prototypes, not evidence that point-by-point binding or
+> manual method wrappers are the platform growth path. They are frozen under
+> RFC 0002 and must migrate to the generated ReadModel + Operation/EventModel
+> binding chain; do not extend them manually.
 
 - [ ] C1: official functional INI reader from final merged rules with
       missing-vs-empty distinction, typed validation and reload/epoch rules.
@@ -159,6 +178,10 @@ surface, not the complete general read model.
 
 ## Slice 2 — local presentation enablement
 
+> **Gated by P0 + generated operation/event bindings.** No per-feature manual
+> public methods or selection/image/brightness APIs outside the generated
+> model.
+
 - [ ] Local selection enumeration/observation and retain/cancel-selection
       operations for own objects.
 - [ ] General image/asset access and drawing primitives (solid, bitmap/texture,
@@ -169,6 +192,10 @@ surface, not the complete general read model.
 
 ## Slice 3 — input + authoritative commands
 
+> **Gated by P0 + generated OperationModel.** D21 GrantCredits is the seed
+> `ReplicatedPlayerCommand`; future boarding/commands must be declared and
+> generated, with handwritten engine transport/authorization behind them.
+
 - [ ] Raw pointer/keyboard gesture stream with capture/cancel semantics.
 - [ ] General authoritative command submission for stock player commands
       (including transport boarding) with receipts, ordering, dedupe,
@@ -177,6 +204,9 @@ surface, not the complete general read model.
       LAN and replay/save runs.
 
 ## Slice 4 — simulation extension runtime (AttachEffect)
+
+> **Gated by P0 + generated read/operation/hook bindings.** No AttachEffect-
+> specific engine/host methods; use generated general typed surfaces.
 
 - [x] First compile-verified tracer (`extensions/samples/AttachEffectDemo`)
       composing per-object state, damage notification, timed firepower
