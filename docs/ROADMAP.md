@@ -201,10 +201,18 @@ semantic; engine untouched).
       IDs in cargo-then-garrison order (out-of-range/empty → status 3);
       SDK `Techno.TryGetPassenger(index, out passenger)` and
       `Techno.GetPassengers()` (documented 128-slot cap; host failures
-      propagate, never a silent empty roster). Real-rules Host contract target
-      **9/9 PASS** incl. new mixed cargo/garrison test; SDK Release build
-      0 warnings/errors; fake-host harness 45 checks PASS. Rebuild/live probe
-      and final gates for this slice are pending.
+   propagate, never a silent empty roster). Real-rules Host contract target
+   **9/9 PASS** incl. new mixed cargo/garrison test; SDK Release build
+   0 warnings/errors; fake-host harness 45 checks PASS. Evening validation:
+   debug `cc9e23c7…` / release `8a35982d…` rebuilt from clean Oreo `9511da1`;
+   real muted probes on both PASS (C1 Found/type/capacity metadata intact;
+   roster API returns empty `count=0 first8=[]` on the map's unloaded objects,
+   while the non-empty mixed cargo+garrison roster is covered by the Rust
+   contract test); CoreCLR T1 28/28 + T2 PASS on release with rebuilt bridge
+   `a1762cd9…`; natural `r86-roster-rfc2-final` **PASS** (core 6585/11/605 =
+   7201 unchanged, integration 9/9 incl. roster test, merged 6594/11/605 =
+   7210, Pack.All 55/0/7146, failed-name diff 0, parity unchanged); SkipBuild
+   default+AllPacks FRESH 6/6 probe stages, 43/43 artifacts unchanged.
 - [x] Read-only resolved type/ART **string metadata** slice for selection and
       filter UI: the existing Host `IniValue` callback now answers
       extension INI category 5 with final parsed values computed on read from
