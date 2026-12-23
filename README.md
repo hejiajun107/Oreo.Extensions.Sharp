@@ -30,7 +30,11 @@ packs.
 > public SDK repository contains generated schema/bindings, not a separately
 > hand-maintained second Rust model. Engine core types are not annotated or
 > restructured for bindings: the provider/adapter lives in a separate
-> engine-side module/crate and reuses existing Reader/rules/ART accessors. See
+> engine-side module/crate and reuses existing Reader/rules/ART accessors via a
+> generic source-descriptor table and generated snapshot fillers—NOT a
+> hand-written per-field provider trait/class; existing-source fields need
+> zero provider code and only genuine data gaps register one custom source
+> function. See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).
 

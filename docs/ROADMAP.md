@@ -34,6 +34,10 @@ finished when it builds, is tested and unblocks its consumer.
 > engine core types; fields already exposed by `Reader`/rules/ART need only
 > adapter model declarations, and genuinely new data needs at most one small
 > adapter accessor.
+> R25: the provider is a small generic adapter over existing
+> Reader/rules/ART/config read paths plus a `source` descriptor table, not a
+> hand-written per-field trait/class. Existing-source fields need zero
+> provider code; only genuine gaps register one custom source function.
 > See [RFC 0002 — Generated read models and dedicated binding library](rfcs/0002-generated-read-models-and-binding-library.md).
 
 ## P0 — Generated ReadModel + Operation/EventModel + dedicated binding library (RFC 0002, mandatory)
@@ -56,7 +60,9 @@ finished when it builds, is tested and unblocks its consumer.
       internal/test-only. Relocate the provisional `extensions/readmodel/`
       scaffold to the engine/provider-owned canonical source; do not keep a
       manually mirrored SDK contract. Keep the adapter/provider separate from
-      engine core types (R24); no per-field annotations on engine internals.
+      engine core types (R24); no per-field annotations on engine internals;
+      implement a generic source-routed provider (R25), not per-field trait
+      methods.
 
 > **Phase 1 provisional scaffold status (12:00–13:00 iteration):** a working
 > generator chain and provisional public scaffold landed: 11-domain Rust
@@ -94,7 +100,7 @@ finished when it builds, is tested and unblocks its consumer.
       then resume Slice 1+ feature wiring and cut a new preview with generated
       surfaces.
 
-**Acceptance gates (RFC 0002 §8, G1–G10):** no new manual read fields or manual
+**Acceptance gates (RFC 0002 §8, G1–G11):** no new manual read fields or manual
 public operation wrappers since freeze; generator diff-check + dedicated
 binding assembly; 0 parity regression for all legacy read bindings, typed
 verbs and hook/decision signatures; adding a simple fixture field or fixture
@@ -109,7 +115,10 @@ readmodel mirror remains). Until these gates pass, preview.2 read-only APIs
 and handwritten verbs are experimental bootstrap surface, not the complete
 general model; G10 minimal engine intrusion passes (no annotations/layout
 changes on engine core types; adapter-only; existing Reader/rules/ART fields
-need no new core code).
+need no new core code); G11 lightweight generic provider passes (no handwritten
+per-field provider trait/class; closed source-kind routing; zero provider code
+for existing Reader/rules/ART/config fields; at most one custom source function
+for a genuine gap).
 
 ## Now — public foundation
 

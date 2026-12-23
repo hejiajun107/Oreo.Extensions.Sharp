@@ -397,6 +397,25 @@ RFC lands.
   annotate or restructure core types). A public binding is never a reason to
   modify engine core layout/behavior; annotations belong on adapter-owned
   model structs/registry entries, not engine internals.
+- **R25 — Lightweight generic provider, not a per-field trait mirror.** The
+  handwritten provider MUST be a small adapter over existing engine read
+  sources, not a hand-written trait/class with one method per public field
+  (`trait TechnoReadProvider { fn health(...); fn passenger_count(...); ... }`
+  is explicitly rejected as an anti-pattern). The model descriptor carries a
+  `source` mapping to a small closed set of source kinds (for example existing
+  `ext_modules::Reader` property, resolved `ObjectType` field, `RuleSet`
+  extension value, category-5 type/ART text key, ART registry value, typed C1
+  config key, or a registered custom relation function). The adapter exposes
+  generic operations such as `read_slot(target, descriptor) -> ValueSlot` /
+  generated snapshot fillers and batches all fields into one engine-side read.
+  Fields already served by `Reader`/rules/ART/config registries MUST add zero
+  provider code. Only genuinely new data with no existing source may register
+  one small adapter function/accessor (and, if reusable, extend the existing
+  engine registry once); even then it is registered in the source table, not
+  repeated as hand-written trait methods, ABI ids, C# accessors, stubs and docs.
+  Per-field methods in generated code are acceptable; per-field handwritten
+  provider boilerplate is not. C# calls one batch/snapshot API; no per-field
+  host round-trip is required for a snapshot.
 
 ### 5.1 Public API shape: domain names first
 
@@ -643,6 +662,14 @@ existing-mechanism operation for real should follow the same path.
   code; genuinely new fields require at most a small adapter/ext-host
   accessor. Architecture tests/review confirm the engine core diff is empty or
   limited to documented thin visibility/accessor changes, not per-field edits.
+- **G11 (Lightweight generic provider):** no hand-written per-field provider
+  trait/class; the adapter routes model `source` descriptors through a small
+  closed set of generic engine read paths and existing Reader/rules/ART/config
+  registries; already-served fields need zero new provider code; only genuine
+  gaps register one small custom source/accessor. Generated snapshot builders
+  call the generic source table/batch; adding a fixture field from an existing
+  source requires no handwritten provider method/trait, and adding a genuine
+  fixture gap requires at most one registered custom source function.
 - **G3 (Migration parity):** all pre-existing read-only properties/keys/roster
   migrated with 0 behavior/status regressions; hand-written field maps removed;
   adding one simple fixture field requires only model/provider + regenerate.
@@ -675,7 +702,7 @@ existing-mechanism operation for real should follow the same path.
   `*Record` copies and state that engine mutates fields continuously, while
   C# writes only through generated operations/commands/decisions.
 
-Until G2–G10 are met, the preview.2 read-only additions and hand-written verbs
+Until G2–G11 are met, the preview.2 read-only additions and hand-written verbs
 remain experimental bootstrap APIs; documentation must say so and MUST NOT
 present them as the complete general read/operation model or expand them
 field by field/verb by verb.
