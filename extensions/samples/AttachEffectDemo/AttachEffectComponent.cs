@@ -34,6 +34,7 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
     private const long DefaultFirepower = 98_304; // 1.5 in 16.16 fixed point
 
     private ExtensionContext? _context;
+    private bool _configured;
     private bool _enabled = true;
     private int _effectFrames = DefaultEffectFrames;
     private long _firepower = DefaultFirepower;
@@ -42,6 +43,17 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
     public override void OnRegister(ExtensionContext context)
     {
         _context = context;
+        context.Log("[AE-TRACER] registered section=" + FeatureSection + " (configuration read lazily in the first simulation hook)");
+    }
+
+    /// <summary>
+    /// The Host rules pointer is installed for simulation hooks, not during
+    /// OnRegister; read the optional feature settings lazily on first hook.
+    /// </summary>
+    private void EnsureConfigured(ExtensionContext context)
+    {
+        if (_configured) return;
+        _configured = true;
         // C1 alpha: optional raw feature settings from the final merged rules.
         // Missing keys keep the defaults; host/access errors are logged and
         // leave defaults in place. Typed/schema validation is still the
@@ -65,7 +77,7 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
                     System.Globalization.CultureInfo.InvariantCulture, out var index) && index >= 0)
                 _animationIndex = index;
         });
-        context.Log("[AE-TRACER] registered section=" + FeatureSection
+        context.Log("[AE-TRACER] configured section=" + FeatureSection
             + " enabled=" + (_enabled ? 1 : 0)
             + " frames=" + _effectFrames.ToString(System.Globalization.CultureInfo.InvariantCulture)
             + " firepower=" + _firepower.ToString(System.Globalization.CultureInfo.InvariantCulture)
@@ -102,7 +114,9 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
     public override void OnTechnoReceiveDamage(ref TechnoReceiveDamageCall call)
     {
         var context = _context;
-        if (context == null || !_enabled || call.Subject == 0 || call.Damage <= 0) return;
+        if (context == null || call.Subject == 0 || call.Damage <= 0) return;
+        EnsureConfigured(context);
+        if (!_enabled) return;
         try
         {
             var state = context.Techno(call.Subject).Ext<AttachEffectState>();
@@ -126,6 +140,8 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
     {
         var context = _context;
         if (context == null || call.Subject == 0) return;
+        EnsureConfigured(context);
+        if (!_enabled) return;
         try
         {
             var tank = context.Techno(call.Subject);

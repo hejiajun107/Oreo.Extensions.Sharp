@@ -38,6 +38,12 @@ finished when it builds, is tested and unblocks its consumer.
       TurretFacing, ArmorType, DoorOpen and Animating; Host `Get` reuses the
       existing ext_modules `Reader` (focused Rust contract test passes;
       non-OK Reader statuses remain host status 4).
+- [x] Real muted hidden probe on rebuilt debug exe validated the new read-only
+      properties and C1 alpha: absent feature section reads `Missing` in a
+      simulation hook; a `[Oreo.Extensions.*]` section in a map-layer INI
+      reads `Found` with final values; `RulesUnavailable` before rules in
+      `OnRegister` (read settings lazily in hooks); clean exit/audio0.
+      Release rebuild/regression pending.
 - [ ] General object/type model backed by one declared schema: type IDs, final
       rules and ART metadata strings/values.
 - [ ] Passenger/transport read-only model: roster, count, capacity,

@@ -16,9 +16,13 @@ feature and not yet runtime-validated.
 - C1 alpha feature settings: on register the tracer reads optional raw keys
   from `[Oreo.Extensions.Demo.AttachEffect]` through
   `ExtensionContext.TryReadFeatureIni` (`Enabled`, `DurationFrames`,
-  `FirepowerFixedPoint`, `AnimationIndex`); missing keys keep documented
-  defaults and host/access errors are logged. Typed validation and
-  missing-vs-explicit-empty distinction are still pending full C1.
+  `FirepowerFixedPoint`, `AnimationIndex`) lazily in the first simulation hook
+  (the Host rules pointer is installed for hooks, not `OnRegister`); missing
+  keys keep documented defaults and host/access errors are logged. Typed
+  validation and missing-vs-explicit-empty distinction are still pending full
+  C1. A real muted debug probe validated the C1 path (`Found` values from a
+  map-layer override and `Missing` when absent) and the new generic read-only
+  object properties; that probe is separate from this compiled tracer.
 - `OnTechnoUpdate` deterministic per-object tick to apply a timed generic
   stat modifier `Techno.Modify(ModifierStat.FirepowerMultiplier,
   ModifierOp.Multiply, …)` and attach an animation through
