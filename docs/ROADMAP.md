@@ -349,6 +349,21 @@ finished when it builds, is tested and unblocks its consumer.
 > fixture, scenario/epoch reload test; **rebuild exe and rerun natural/full
 > fastloop for persistence source** is pending (current `dac7aacd…`/
 > `848ba2f0…` are pre-persistence C1 candidate).
+>
+> **C1 persistence gates PASS (05:45):** rebuilt debug `89026bbd…` @05:12:01
+> and release `9b8424ef…` @05:21:48 from clean Oreo `08a8a64`; real muted
+> probes on both PASS (Found/HelloMars/Count7, Empty len0, Missing len0,
+> exit0/180/audio0/clean). Natural `r86-c1-persist-final` **PASS** (34/34;
+> core **6591/11/605=7207** (+2: ini roundtrip + extension_ini authored
+> order/revival; extension_ini21); integration **10/10**; merged
+> **6601/11/605=7217**; Pack.All **55/0/7152 filtered**; failed names same
+> baseline11 incl. the 3 known migration failures, diff0; parity identical;
+> stamps clean). Strict `-RequireFreshHost` full fastloop on release
+> `9b8424ef…` + bridge `521e6f93…`: default **19/19 FRESH** (59.55s),
+> AllPacks **42/42 FRESH** (137.35s), SDK/packs/probes rebuilt, checks
+> 27/116/94/98/305/452. WASM layout pin/new-target frozen fixture/epoch
+> reload test remain; Phase4 consumer proof, ext_native split, next preview
+> still open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

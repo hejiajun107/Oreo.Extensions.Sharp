@@ -268,5 +268,11 @@ intact/cleared keys Missing; tests extension_ini21, save_codec10, roundtrip1,
 migration13 pass + same3 known baseline failures as clean HEAD. WASM layout
 pin/new-target fixture/epoch reload test and rebuilt-exe gates pending.
 
+**C1 persistence gates (05:45):** debug89026bbd/release9b8424ef built+real
+muted probes PASS; natural r86-c1-persist-final PASS (core6591/11/605=7207,
+integration10, merged6601/11/605=7217, Pack.All55/0/7152, failed diff0,
+parity same); strict FRESH full fastloop default19/19 (59.55s) AllPacks42/42
+(137.35s). WASM pin/new-target fixture/epoch reload/Phase4/preview remain.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.
