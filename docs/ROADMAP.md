@@ -82,6 +82,14 @@ finished when it builds, is tested and unblocks its consumer.
       integration 6/6 incl. new Host Get contract test); NativeAOT D21 smoke
       and CoreCLR T1/T2 re-validated on the rebuilt release; CoreCLR bridge
       rebuilt and SkipBuild fastloop FRESH with 6/6 probe stages.
+- [x] Freshness/regression gates for the type numeric + ART text metadata
+      iteration: natural suite PASS (core 6585 passed / 11 known baseline /
+      605 ignored, +3 rules tests → extension_ini 16; integration 8/8 incl.
+      the new category-5 Host contract test; Pack.All 55; merged 6593 / 11 /
+      605 = 7209; failed-name diff 0; parity unchanged); debug/release
+      metadata probes PASS; D21 NativeAOT six probes and CoreCLR T1/T2 PASS
+      on the rebuilt release; bridge rebuilt for ABI freshness and SkipBuild
+      default/AllPacks FRESH with 6/6 probe stages and no republish.
 - [ ] General object/type model backed by one declared schema: type IDs, final
       rules and ART metadata strings/values.
 - [ ] Passenger/transport read-only model: roster, count, capacity,
