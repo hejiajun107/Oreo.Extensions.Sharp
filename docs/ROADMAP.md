@@ -44,7 +44,11 @@ finished when it builds, is tested and unblocks its consumer.
       bits), `TypeInsignificant`, `TypeDontScore`, declared as custom
       append-only IDs 251–254 above the wasm property range 0–250; real rules
       fixture test passes (positive/negative capacity, SizeLimit=2.5 bits,
-      flags, unflagged defaults). Runtime probe/rebuild for this slice pending.
+      flags, unflagged defaults). Rebuilt debug/release muted probes confirm
+      them against a live rules/map override: `AMCV` with `Passengers=9`,
+      `SizeLimit=3.5` reads capacity 9, size_limit 3.5, space_left 9;
+      `CAPOWR` reads `insignificant=1`, `dont_score=0`; other objects read
+      their resolved zeros/nonzeros consistently.
 - [x] Read-only resolved type/ART **string metadata** slice for selection and
       filter UI: the existing Host `IniValue` callback now answers
       extension INI category 5 with final parsed values computed on read from
@@ -62,8 +66,11 @@ finished when it builds, is tested and unblocks its consumer.
       `ExtensionContext.TryReadTypeText` and `Techno.TryReadTypeText`.
       Focused rules tests (default/Ares `GroupAs`, ART fields and missing
       cases, no store pollution) and the real Host `IniValue` contract test
-      pass; SDK Release build and `abi_gen --check` unaffected. Runtime
-      probe/rebuild for this slice pending.
+      pass; SDK Release build and `abi_gen --check` unaffected. Rebuilt
+      debug/release muted probes read live type text for map objects:
+      `CAPOWR Id/GroupAs/Image=CAPOWR Armor=concrete`, `AMCV Id=AMCV
+      Image=MCV Armor=heavy Cameo=MCVICON` (ArtImage/AltCameo/PCX/Picture
+      missing), `SMCV Cameo=SMCVICON`, and unknown key→Missing.
 - [x] Real muted hidden probe on rebuilt debug exe validated the new read-only
       properties and C1 alpha: absent feature section reads `Missing` in a
       simulation hook; a `[Oreo.Extensions.*]` section in a map-layer INI
