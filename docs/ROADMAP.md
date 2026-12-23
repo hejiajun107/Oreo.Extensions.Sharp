@@ -284,6 +284,22 @@ finished when it builds, is tested and unblocks its consumer.
 > **126/126 PASS**. Unmodeled hooks remain handwritten residual; C1 typed,
 > setters, C# bridges for new field families, Phase3/4, natural/fastloop and
 > preview.3 remain open.
+>
+> **Nightly consolidated gates (02:00):** natural `r86-rfc2-night-final`
+> **PASS** on frozen root `cecebe5` / Oreo `9511da1` (exit0, 34/34, wall
+> 1089.24s): core **6585/11/605=7201**, integration rebuilt **9/9**
+> (incl. roster), merged **6594/11/605=7210**, Pack.All **55/0/7146**,
+> failed-name diff0, parity identical, stamps clean. Full managed fastloop
+> from frozen source (no SkipBuild): default **19/19 PASS** (55.43s),
+> AllPacks **42/42 PASS** (126.58s), rebuild 18 native +11 CoreCLR packs +
+> SDK/Raw/Generators/Bindings +6 probes; only warning diagnostics were 13
+> pre-existing analyzer RS2008 in Generators. Strict `-RequireFreshHost`
+> remains a mechanical exe-mtime STALE vs regenerated `Raw Abi.g.cs`
+> (Oreo/ABI content unchanged; exes untouched), so fastloop is recorded as
+> **managed compile/probe parity only, host=STALE**, not native ABI/runtime
+> revalidation. Rebuilt packs/assemblies have new hashes (see internal
+> nightly evidence); old CoreCLR pins are superseded. C1 typed, Phase4
+> consumer proof, preview.3 and remaining residuals are still open.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,
