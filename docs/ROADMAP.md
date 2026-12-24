@@ -438,7 +438,11 @@ finished when it builds, is tested and unblocks its consumer.
 > muted spot-check on existing debug exe `89026bbd…`: republished
 > BindingsProbe `16165508…` C1 Found/Empty/Missing PASS; republished
 > AttachEffectDemo `cdd5d597…` canonical 16/16 Present through new router,
-> exit0/audio0/clean. Limits: unscoped direct reads with >1 active runtime
+> exit0/audio0/clean. Strict `-RequireFreshHost` fastloop on the committed
+> fix: default **19/19 FRESH** (42.05s), AllPacks **42/42 FRESH** (118.23s);
+> AllPacks build logs 0 warning diagnostics, default only 13 pre-existing
+> RS2008 analyzer warnings in Round47 publish log, 0 errors; CI on `60edc30`
+> success. Limits: unscoped direct reads with >1 active runtime
 > fail closed; abandoned non-null context that never calls
 > `ReadModelBridge.Release` stays active; Rust `OreoPort` is still not the
 > sole cross-language provider and numeric Weapon/Warhead/Projectile/Anim/

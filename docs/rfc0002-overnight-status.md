@@ -180,6 +180,12 @@ claim that RFC 0002 is fully done; the remaining gaps are listed explicitly.
   `House` lines **16/16 Present** through the new router; typed config
   override Valid. This is a runtime spot-check, not a real multi-client
   shutdown/reinit probe (managed harness covers those transitions).
+- **Managed gates on the committed fix:** CI on `60edc30` **success**; strict
+  `-RequireFreshHost` fastloop against existing debug exe `89026bbd…` +
+  bridge `521e6f93…`: default **19/19 FRESH** (42.05s), AllPacks **42/42
+  FRESH** (118.23s), SDK/packs/probes rebuilt and passing. AllPacks build
+  logs had 0 warning diagnostics; default had 13 pre-existing RS2008 analyzer
+  release-tracking warnings in the Round47 publish log only, 0 errors.
 - **Limits:** direct canonical reads outside any generated scope with more
   than one active runtime intentionally fail closed; an abandoned non-null
   host context that never calls `ReadModelBridge.Release` keeps its entry

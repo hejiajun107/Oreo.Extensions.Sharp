@@ -307,6 +307,9 @@ null; stale scopes never fall through. Verified 36/36 guards, SDK 0 warnings,
 real generated-runtime fake-host lifecycle harness194/194, hook regression
 126/126, all70 sample/pack builds; real muted spots BindingsProbe16165508 C1
 Found/Empty/Missing and AttachEffectDemo cdd5d597 canonical16/16 Present.
+Strict FRESH fastloop on fix: default19/19 (42.05s), AllPacks42/42 (118.23s),
+0 errors; AllPacks build logs 0 warnings, default 13 pre-existing RS2008 only;
+CI on60edc30 success.
 Limits: unscoped direct reads with >1 active runtime fail closed; abandoned
 non-null context without Release remains active; Rust OreoPort not sole
 cross-language provider; numeric new-family C# routing still Unsupported.
