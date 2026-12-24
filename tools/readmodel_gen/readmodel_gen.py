@@ -30,6 +30,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+import inventory_gen
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_DIR = ROOT / "extensions" / "readmodel" / "src"
 
@@ -49,7 +51,7 @@ OPERATION_MODEL_MODULE = "operation_model"
 NON_MODEL_MODULES = {"operation_model", "generated", "provider"}
 # Generator-owned schema dump names inside specs/readmodel. Other files there
 # (for example the lead-owned freeze-baseline.json) are never touched.
-GENERATED_SCHEMA_PATTERNS = ("readmodel.v*.json", "operation-model.v*.json")
+GENERATED_SCHEMA_PATTERNS = ("readmodel.v*.json", "operation-model.v*.json", "inventory-model.v*.json")
 
 SUPPORT_MODULES = ("ids", "status")
 
@@ -6907,7 +6909,7 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
     return _finish(lines)
 
 
-def emit_rust_generated_mod(full: ReadModel, schema: dict) -> str:
+def emit_rust_generated_mod(full: ReadModel, schema: dict, include_inventory: bool = False) -> str:
     """Emits the generated Rust module wiring."""
     lines = [
         _header("generated/mod"),
@@ -6916,8 +6918,10 @@ def emit_rust_generated_mod(full: ReadModel, schema: dict) -> str:
         "",
         "pub mod snapshots;",
         "pub mod source_table;",
-        "",
     ]
+    if include_inventory:
+        lines.append("pub mod inventory_model;")
+    lines.append("")
     return _finish(lines)
 
 
@@ -6926,7 +6930,14 @@ def emit_rust_generated_mod(full: ReadModel, schema: dict) -> str:
 # ---------------------------------------------------------------------------
 
 
-def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str]:
+def render_outputs(
+    full: ReadModel,
+    operations: OperationModel,
+    inventory: dict | None = None,
+    overlay: dict | None = None,
+    inventory_digest: str = "",
+    overlay_digest: str = "",
+) -> dict[str, str]:
     """Renders every generated artifact (ReadModel + Operation/EventModel) in memory."""
     schema = build_schema(full)
     operation_schema = build_operation_schema(operations)
@@ -6956,16 +6967,41 @@ def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str
     outputs[f"{GENERATED_RELDIR}/Events/Hooks.g.cs"] = emit_hooks(operations, operation_schema)
     outputs[f"{SDK_GENERATED_RELDIR}/Events/HookDispatch.g.cs"] = emit_generated_sdk_hooks(operations)
     outputs[f"{SDK_GENERATED_RELDIR}/Operations/DomainOperations.g.cs"] = emit_sdk_domain_operations(operations)
-    outputs[f"{RUST_GENERATED_RELDIR}/mod.rs"] = emit_rust_generated_mod(full, schema)
+    outputs[f"{RUST_GENERATED_RELDIR}/mod.rs"] = emit_rust_generated_mod(full, schema, include_inventory=inventory is not None)
     outputs[f"{RUST_GENERATED_RELDIR}/source_table.rs"] = emit_rust_source_table(full, schema)
     outputs[f"{RUST_GENERATED_RELDIR}/snapshots.rs"] = emit_rust_snapshots(full, schema)
+    if inventory is not None:
+        if overlay is None:
+            raise GeneratorError("inventory rendering requires an overlay")
+        outputs.update(
+            inventory_gen.render_inventory(
+                inventory,
+                overlay,
+                inventory_digest,
+                overlay_digest,
+                generated_reldir=GENERATED_RELDIR,
+                rust_generated_reldir=RUST_GENERATED_RELDIR,
+            )
+        )
     return outputs
 
 
-def generate_outputs(model_dir: Path | str) -> dict[str, str]:
+def generate_outputs(
+    model_dir: Path | str,
+    inventory_path: Path | str | None = None,
+    overlay_path: Path | str | None = None,
+) -> dict[str, str]:
     """Parses a model directory (ReadModel + Operation/EventModel) and renders every artifact in memory."""
     full = load_model(model_dir)
-    return render_outputs(full, load_operation_model(model_dir, {nt.name: nt for nt in full.newtypes}))
+    operations = load_operation_model(model_dir, {nt.name: nt for nt in full.newtypes})
+    if inventory_path is None:
+        return render_outputs(full, operations)
+    inventory, inventory_digest = inventory_gen.load_inventory(inventory_path)
+    if overlay_path is None:
+        sibling = Path(inventory_path).resolve().parent / "inventory-overlay.v1.json"
+        overlay_path = sibling if sibling.is_file() else ROOT / "specs" / "readmodel" / "inventory-overlay.v1.json"
+    overlay, overlay_digest = inventory_gen.load_overlay(overlay_path)
+    return render_outputs(full, operations, inventory, overlay, inventory_digest, overlay_digest)
 
 
 def _extra_outputs(out_root: Path, expected: set[str]) -> list[str]:
@@ -7106,16 +7142,40 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=None, help="repository root (default: this script's repository)")
     parser.add_argument("--model-dir", type=Path, default=None, help="ReadModel Rust src directory (default: <root>/extensions/readmodel/src)")
     parser.add_argument("--out-root", type=Path, default=None, help="output root for generated files (default: <root>)")
+    parser.add_argument("--inventory", type=Path, default=None, help="extracted inventory JSON (default: <out-root>/specs/readmodel/inventory.v1.json when present; absent keeps legacy-only output)")
+    parser.add_argument("--overlay", type=Path, default=None, help="thin inventory overlay JSON (default: sibling inventory-overlay.v1.json, else <repo>/specs/readmodel/inventory-overlay.v1.json)")
     args = parser.parse_args(argv)
     root = (args.root or ROOT).resolve()
     model_dir = (args.model_dir or (root / "extensions" / "readmodel" / "src")).resolve()
     out_root = (args.out_root or root).resolve()
 
+    inventory_path = args.inventory
+    overlay_path = args.overlay
+    if inventory_path is None and overlay_path is None:
+        candidate = out_root / "specs" / "readmodel" / "inventory.v1.json"
+        if candidate.is_file():
+            inventory_path = candidate
+    elif inventory_path is None:
+        print("readmodel_gen: error: --overlay requires --inventory (or a default inventory under the output root)", file=sys.stderr)
+        return 2
+
     try:
         full = load_model(model_dir)
         operations = load_operation_model(model_dir, {nt.name: nt for nt in full.newtypes})
-        outputs = render_outputs(full, operations)
-    except GeneratorError as exc:
+        inventory = overlay = None
+        inventory_digest = overlay_digest = ""
+        if inventory_path is not None:
+            inventory, inventory_digest = inventory_gen.load_inventory(inventory_path)
+            if overlay_path is None:
+                sibling = Path(inventory_path).resolve().parent / "inventory-overlay.v1.json"
+                overlay_path = sibling if sibling.is_file() else ROOT / "specs" / "readmodel" / "inventory-overlay.v1.json"
+            if not Path(overlay_path).is_file():
+                raise inventory_gen.InventoryGeneratorError(
+                    f"inventory overlay not found: {overlay_path}; pass --overlay <path>"
+                )
+            overlay, overlay_digest = inventory_gen.load_overlay(overlay_path)
+        outputs = render_outputs(full, operations, inventory, overlay, inventory_digest, overlay_digest)
+    except (GeneratorError, inventory_gen.InventoryGeneratorError) as exc:
         print(f"readmodel_gen: error: {exc}", file=sys.stderr)
         return 2
 
@@ -7131,6 +7191,16 @@ def main(argv: list[str] | None = None) -> int:
         f"{sum(1 for o in operations.operations if o.cls == 'ReadQuery')} queries), {len(operations.hooks)} hooks; "
         f"OperationModel {operations.version} (major {operations.major}) schema {operation_schema['schema_hash']}"
     )
+    if inventory is not None and overlay is not None:
+        built_schema = json.loads(outputs[inventory_gen.INVENTORY_SCHEMA_RELPATH])
+        cov = built_schema["coverage"]
+        summary += (
+            f"; inventory {built_schema['inventory']['digest'][:16]} + overlay {built_schema['overlay']['digest'][:16]}"
+            f" -> {cov['generated']['models']} inventory models, {cov['generated']['record_fields']} fields,"
+            f" {cov['generated']['executable_reader_routes']} executable Reader routes,"
+            f" {cov['generated']['extracted_enums']} enums, {cov['generated']['raw_id_enums']} raw ID enums"
+            f" (deferred {cov['totals']['deferred']} raw/typed items; not complete G15)"
+        )
 
     if args.check:
         problems = check_outputs(outputs, out_root)

@@ -29,6 +29,7 @@ Coverage:
 """
 from __future__ import annotations
 
+import copy
 import difflib
 import hashlib
 import json
@@ -46,9 +47,16 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import readmodel_gen as gen  # noqa: E402
+import inventory_gen  # noqa: E402
 
 PROD_MODEL_DIR = ROOT / "extensions" / "readmodel" / "src"
 FIXTURES = HERE / "fixtures"
+INVENTORY_FIXTURES = FIXTURES / "inventory"
+PROD_INVENTORY = ROOT / "specs" / "readmodel" / "inventory.v1.json"
+PROD_OVERLAY = ROOT / "specs" / "readmodel" / "inventory-overlay.v1.json"
+INVENTORY_SCHEMA = "specs/readmodel/inventory-model.v1.json"
+INVENTORY_DOCS = "docs/generated/readmodel-inventory-coverage.md"
+INVENTORY_OUTPUT_COUNT = 61
 BINDINGS_CSPROJ = ROOT / gen.BINDINGS_RELDIR / "Oreo.Extensions.Bindings.csproj"
 EXT_NATIVE = ROOT / "Oreo" / "src" / "sim" / "ext_native.rs"
 
@@ -58,6 +66,8 @@ READMODEL_DOCS = "docs/generated/readmodel-coverage.md"
 OPERATION_DOCS = "docs/generated/operation-model-coverage.md"
 NAMING_MAP_DOCS = "docs/generated/readmodel-naming-map.md"
 GENERATED = gen.GENERATED_RELDIR
+INVENTORY_GENERATED = f"{GENERATED}/Inventory"
+INVENTORY_RUST = f"{gen.RUST_GENERATED_RELDIR}/inventory_model.rs"
 READ_TECHNO_LIVE = f"{GENERATED}/techno/FixtureTechno.g.cs"
 READ_TECHNO = f"{GENERATED}/techno/FixtureTechnoRecord.g.cs"
 READ_TRANSPORT_LIVE = f"{GENERATED}/transport/FixtureTransport.g.cs"
@@ -159,16 +169,37 @@ class BaselineTests(unittest.TestCase):
         result = run_cli("--check")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("--check OK", result.stdout)
-        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        outputs = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
         self.assertEqual(gen.check_outputs(outputs, ROOT), [])
 
     def test_committed_outputs_match_generator_byte_for_byte(self) -> None:
-        outputs = gen.generate_outputs(PROD_MODEL_DIR)
-        self.assertEqual(len(outputs), 49)
+        outputs = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
+        self.assertEqual(len(outputs), INVENTORY_OUTPUT_COUNT)
         for rel, content in outputs.items():
             path = ROOT / rel
             self.assertTrue(path.is_file(), f"missing committed generated file {rel}")
             self.assertEqual(path.read_bytes(), content.encode("utf-8"), f"committed generated file drifted: {rel}")
+
+    def test_legacy_outputs_stay_byte_identical_when_inventory_is_added(self) -> None:
+        legacy = gen.generate_outputs(PROD_MODEL_DIR)
+        self.assertEqual(len(legacy), 49)
+        full = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
+        for rel, content in legacy.items():
+            if rel == RUST_MOD:
+                # Only the generated module wiring gains the minimal inventory module exposure.
+                self.assertEqual(full[rel], content.replace("pub mod source_table;\n", "pub mod source_table;\npub mod inventory_model;\n"))
+            else:
+                self.assertEqual(full[rel], content, f"legacy generated output changed: {rel}")
+        for rel in (
+            INVENTORY_SCHEMA, INVENTORY_DOCS, INVENTORY_RUST,
+            f"{INVENTORY_GENERATED}/InventoryBatch.g.cs",
+            f"{INVENTORY_GENERATED}/InventoryDescriptors.g.cs",
+            f"{INVENTORY_GENERATED}/InventoryEnums.g.cs",
+            f"{INVENTORY_GENERATED}/InventoryRegistries.g.cs",
+            f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs",
+        ):
+            self.assertIn(rel, full)
+            self.assertNotIn(rel, legacy)
 
     def test_schema_hashes_are_reproducible(self) -> None:
         for rel in (READMODEL_SCHEMA, OPERATION_SCHEMA):
@@ -1518,7 +1549,7 @@ class ArchitectureGuardTests(unittest.TestCase):
             self.assertIn(snippet, text)
         self.assertNotIn("ProjectReference", text)
         self.assertNotIn("PackageReference", text)
-        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        outputs = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
         project_dir = ROOT / gen.BINDINGS_RELDIR
         for path in project_dir.rglob("*.cs"):
             parts = path.relative_to(project_dir).parts
@@ -3294,6 +3325,320 @@ class ReadModelBatchFoundationTests(unittest.TestCase):
         self.assertIn("Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));", batch)
         self.assertIn("ReadModelRuntime.UnavailableTechno(new ObjectId(targets[index].Subject))", batch)
         self.assertIn("ReadModelRuntime.UnavailableMapCell(targets[index].CellX, targets[index].CellY)", batch)
+
+
+class InventoryGeneratorTests(unittest.TestCase):
+    """R29/G15 inventory-driven generator: provenance, arithmetic, guards and fixture proof."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.inventory, cls.inventory_digest = inventory_gen.load_inventory(PROD_INVENTORY)
+        cls.overlay, cls.overlay_digest = inventory_gen.load_overlay(PROD_OVERLAY)
+        cls.schema = json.loads((ROOT / INVENTORY_SCHEMA).read_text(encoding="utf-8"))
+        cls.coverage = cls.schema["coverage"]
+
+    def test_inventory_model_schema_digests_and_generator_identity(self) -> None:
+        self.assertEqual(self.schema["schema"], "oreo.readmodel.inventory-model.v1")
+        self.assertEqual(self.schema["version"], "1.0.0")
+        self.assertEqual(self.schema["generator"]["name"], "inventory_gen")
+        self.assertEqual(self.schema["generator"]["version"], inventory_gen.GENERATOR_VERSION)
+        self.assertEqual(self.schema["inventory"]["digest"], self.inventory_digest)
+        self.assertEqual(self.schema["overlay"]["digest"], self.overlay_digest)
+        self.assertEqual(self.inventory_digest, hashlib.sha256(PROD_INVENTORY.read_bytes()).hexdigest())
+        self.assertEqual(self.overlay_digest, hashlib.sha256(PROD_OVERLAY.read_bytes()).hexdigest())
+        body = {key: value for key, value in self.schema.items() if key != "schema_hash"}
+        self.assertEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(body).encode("utf-8")).hexdigest())
+        self.assertRegex(self.schema["schema_hash"], r"^[0-9a-f]{64}$")
+        self.assertIs(self.schema["scope"]["complete"], False)
+        # Pure function of inventory + overlay + generator version.
+        first = inventory_gen.render_inventory(self.inventory, self.overlay, self.inventory_digest, self.overlay_digest)
+        second = inventory_gen.render_inventory(self.inventory, self.overlay, self.inventory_digest, self.overlay_digest)
+        self.assertEqual(first, second)
+        self.assertEqual(first[INVENTORY_SCHEMA], (ROOT / INVENTORY_SCHEMA).read_text(encoding="utf-8"))
+        self.assertEqual(first[INVENTORY_DOCS], (ROOT / INVENTORY_DOCS).read_text(encoding="utf-8"))
+        self.assertEqual(first[INVENTORY_RUST], (ROOT / INVENTORY_RUST).read_text(encoding="utf-8"))
+
+    def test_coverage_arithmetic_and_scope_honesty(self) -> None:
+        facets = {facet["facet"]: facet for facet in self.coverage["facets"]}
+        for name, facet in facets.items():
+            self.assertEqual(facet["raw"], facet["auto"] + facet["overlay"] + facet["deferred"], name)
+            self.assertEqual(sum(facet["reasons"].values()), facet["deferred"], name)
+            self.assertGreaterEqual(facet["raw"], 0, name)
+        totals = self.coverage["totals"]
+        self.assertEqual(totals["raw"], sum(f["raw"] for f in facets.values()))
+        self.assertEqual(totals["auto"], sum(f["auto"] for f in facets.values()))
+        self.assertEqual(totals["overlay"], sum(f["overlay"] for f in facets.values()))
+        self.assertEqual(totals["deferred"], sum(f["deferred"] for f in facets.values()))
+        self.assertEqual(totals["raw"], totals["auto"] + totals["overlay"] + totals["deferred"])
+        # Raw inventory totals come from extracted rows, never hard-coded counts.
+        inv = self.inventory
+        self.assertEqual(facets["Reader properties (wasm-ext)"]["raw"], len(inv["registries"]["reader_properties"]))
+        self.assertEqual(facets["Native properties (native-abi OreoProperty)"]["raw"], len(inv["registries"]["native_properties"]))
+        self.assertEqual(facets["Native host_get ids"]["raw"], len(inv["registries"]["native_host_get"]))
+        self.assertEqual(facets["Actions (wasm-ext stock)"]["raw"], 146)
+        self.assertEqual(facets["Actions (wasm-ext atomic)"]["raw"], 48)
+        self.assertEqual(facets["Hooks/events (native-abi OreoAbi)"]["raw"], 23)
+        # Reader accounting: auto (including overlay refinements) + overlay-only + deferred == raw.
+        reader = facets["Reader properties (wasm-ext)"]
+        self.assertEqual((reader["auto"], reader["overlay"], reader["deferred"]), (5, 2, 244))
+        self.assertEqual(self.coverage["overlay_only_additions"]["reader_routes_bound_only_by_overlay"], 2)
+        self.assertEqual(self.coverage["overlay_only_additions"]["reader_route_conversion_refinements"], 5)
+        self.assertEqual(self.coverage["overlay_only_additions"]["record_fields_added_by_overlay"], 0)
+        # Generated models/fields/routes/enums are counted from the emitted model, not claims.
+        generated = self.coverage["generated"]
+        self.assertEqual(generated["models"], 5)
+        model_fields = sum(len(m["fields"]) for m in self.schema["models"])
+        self.assertEqual(generated["record_fields"], model_fields)
+        self.assertEqual(generated["field_statuses"], model_fields)
+        self.assertEqual(generated["executable_reader_routes"], 7)
+        self.assertEqual(generated["executable_reader_routes"], sum(1 for m in self.schema["models"] for f in m["fields"] if f["executable"]))
+        self.assertEqual(generated["unbound_record_fields"], model_fields - 7)
+        self.assertEqual(generated["extracted_enums"], 4)
+        self.assertEqual(generated["raw_id_enums"], 4)
+        self.assertEqual([e["cs_name"] for e in self.schema["enums"]],
+                         ["InventoryObjectCategory", "InventoryPipScale", "InventoryTargetZoneScanType", "InventoryVhpScan"])
+        # Typed actions/hooks/native properties are all explicitly deferred (no fake executable coverage).
+        for name in ("Actions (wasm-ext stock)", "Actions (wasm-ext atomic)", "Actions (native-abi OreoAction)",
+                     "Hooks/events (native-abi OreoAbi)", "Hooks/events (readmodel curated)",
+                     "Native properties (native-abi OreoProperty)", "Native host_get ids"):
+            self.assertEqual((facets[name]["auto"], facets[name]["overlay"], facets[name]["deferred"]),
+                             (0, 0, facets[name]["raw"]), name)
+        self.assertEqual(facets["method"]["auto"], 0)
+        self.assertEqual(facets["method"]["deferred"], facets["method"]["raw"])
+        self.assertTrue(all(route["property_id"] in inventory_gen.EXECUTABLE_READER_IDS for route in self.coverage["executable_routes"]))
+        doc = (ROOT / INVENTORY_DOCS).read_text(encoding="utf-8")
+        self.assertIn("raw = auto + overlay + deferred", doc)
+        self.assertIn("not complete G15 coverage", doc)
+        self.assertIn("Selected inventory models/records: **5**", doc)
+        self.assertIn("**7**", doc)
+        self.assertIn("## Recorded inventory conflicts", doc)
+        self.assertEqual(len(self.schema["conflicts"]), len(inv.get("conflicts", [])))
+        self.assertGreater(len(self.schema["conflicts"]), 0)
+
+    def test_generated_names_are_collision_proof_and_every_field_has_status(self) -> None:
+        enum_text = (ROOT / INVENTORY_GENERATED / "InventoryEnums.g.cs").read_text(encoding="utf-8")
+        cs_types = re.findall(r"\bpublic\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", enum_text)
+        record_files = sorted((ROOT / INVENTORY_GENERATED).glob("*InventoryRecord.g.cs"))
+        self.assertEqual(len(record_files), 5)
+        for path in record_files:
+            text = path.read_text(encoding="utf-8")
+            cs_types += re.findall(r"\bpublic\s+readonly\s+record\s+struct\s+(\w+)", text)
+            record_name = path.name.replace(".g.cs", "")
+            self.assertIn(f"public readonly record struct {record_name}(", text)
+            self.assertIn("ReadStatus Status);", text)
+        self.assertEqual(len(cs_types), len(set(cs_types)), f"duplicate generated C# public types: {cs_types}")
+        rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
+        rust_types = re.findall(r"^pub\s+(?:struct|enum)\s+(\w+)", rust_text, re.M)
+        self.assertEqual(len(rust_types), len(set(rust_types)), f"duplicate generated Rust public types: {rust_types}")
+        for model in self.schema["models"]:
+            text = (ROOT / INVENTORY_GENERATED / f"{model['canonical']}InventoryRecord.g.cs").read_text(encoding="utf-8")
+            for field in model["fields"]:
+                self.assertIn(f"{field['cs_type']} {field['cs_name']},", text)
+                self.assertIn(f"ReadStatus {field['status_cs_name']},", text)
+                self.assertIn(f"    pub {field['name']}: {field['rust_type']},", rust_text)
+                self.assertIn(f"    pub {field['status_name']}: ReadStatus,", rust_text)
+        descriptors = (ROOT / INVENTORY_GENERATED / "InventoryDescriptors.g.cs").read_text(encoding="utf-8")
+        self.assertEqual(descriptors.count("new ReadFieldRoute("), sum(len(m["fields"]) for m in self.schema["models"]))
+        self.assertEqual(descriptors.count("ReadSourceFamily.Reader"), 7)
+        for route in self.coverage["executable_routes"]:
+            self.assertIn(f"ReadSourceFamily.Reader, {route['property_id']}u, ReadConversion.", descriptors)
+        # Raw ID enums and raw registry data are preserved per surface; collisions never merge ids.
+        self.assertIn("public enum InventoryWasmStockAction", enum_text)
+        self.assertIn("public enum InventoryWasmAtomicAction", enum_text)
+        self.assertIn("public enum InventoryNativeOreoAction", enum_text)
+        self.assertIn("public enum InventoryAbiHook", enum_text)
+        self.assertIn("FireWeapon = 1000,", enum_text)
+        self.assertIn("Log = 1033,", enum_text)
+        self.assertIn("Log = 1034,", enum_text)
+        registries = (ROOT / INVENTORY_GENERATED / "InventoryRegistries.g.cs").read_text(encoding="utf-8")
+        self.assertIn('internal static readonly InventoryRegistryDescriptor[] ReaderProperties', registries)
+        self.assertIn("new InventoryRegistryDescriptor(\"wasm-ext\", \"PROPERTIES\", 3L, \"Health\")", registries)
+        self.assertIn("new InventoryRegistryDescriptor(\"native-host-get\", \"host_get\", 82L, \"Money\")", registries)
+        self.assertIn("WASM_ATOMIC_ACTIONS", rust_text)
+        self.assertIn("ABI_HOOKS", rust_text)
+
+    def test_overlay_guard_rejects_member_enumeration_and_bad_bindings(self) -> None:
+        base = copy.deepcopy(self.overlay)
+        cases: list[tuple[str, callable, str]] = []
+        bad = copy.deepcopy(base)
+        bad["members"] = []
+        cases.append(("top-level members", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "member-level"))
+        bad = copy.deepcopy(base)
+        bad["models"][0]["fields"] = {"health": "int"}
+        cases.append(("model fields", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "member-level"))
+        bad = copy.deepcopy(base)
+        bad["models"][0]["methods"] = ["fire"]
+        cases.append(("model methods", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "member-level"))
+        bad = copy.deepcopy(base)
+        bad["extra"] = {}
+        cases.append(("unknown top key", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "unsupported top-level"))
+        bad = copy.deepcopy(base)
+        bad["reader_bindings"][0]["property"] = "NotAProperty"
+        cases.append(("unknown property", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "not in the wasm-ext Reader registry"))
+        bad = copy.deepcopy(base)
+        bad["reader_bindings"].append({"property": "DoorOpen", "model": "Techno", "member": "armor", "conversion": "raw_i64"})
+        cases.append(("unsupported reader id", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "no executable public Reader read path"))
+        bad = copy.deepcopy(base)
+        bad["reader_bindings"][0]["member"] = "not_an_extracted_member"
+        cases.append(("unknown member", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "not an auto-eligible extracted member"))
+        bad = copy.deepcopy(base)
+        bad["reader_bindings"][0]["conversion"] = "enum"
+        cases.append(("unsupported conversion", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "not a supported typed conversion"))
+        bad = copy.deepcopy(base)
+        bad["models"].append(copy.deepcopy(bad["models"][0]))
+        cases.append(("duplicate canonical", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "duplicate overlay canonical"))
+        bad = copy.deepcopy(base)
+        bad["schema"] = "wrong"
+        cases.append(("wrong schema", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "overlay schema"))
+        for label, call, pattern in cases:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(inventory_gen.InventoryGeneratorError, pattern):
+                    call()
+        # The committed overlay is thin: only allowed keys and no member lists.
+        self.assertEqual(set(self.overlay) - inventory_gen.ALLOWED_OVERLAY_TOP, set())
+        for model in self.overlay["models"]:
+            self.assertEqual(set(model) - inventory_gen.ALLOWED_OVERLAY_MODEL, set())
+        for binding in self.overlay.get("reader_bindings", []):
+            self.assertEqual(set(binding) - inventory_gen.ALLOWED_OVERLAY_BINDING, set())
+
+    def test_fixture_added_reader_entry_and_public_getter_creates_field_status_route(self) -> None:
+        inv, inv_digest = inventory_gen.load_inventory(INVENTORY_FIXTURES / "base_inventory.json")
+        ov, ov_digest = inventory_gen.load_overlay(INVENTORY_FIXTURES / "overlay.json")
+        base = inventory_gen.render_inventory(inv, ov, inv_digest, ov_digest)
+        base_schema = json.loads(base[INVENTORY_SCHEMA])
+        self.assertEqual([f["name"] for f in base_schema["models"][0]["fields"]], ["health", "owner", "category", "armor"])
+        record_rel = f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs"
+        self.assertNotIn("Ammo", base[record_rel])
+        # Only the fixture inventory JSON changes: add one Reader registry row and one
+        # public getter whose extracted return type is non-scalar (Option). The Reader
+        # route must be derived mechanically with the default raw_i64 conversion.
+        augmented = copy.deepcopy(inv)
+        augmented["registries"]["reader_properties"].append({
+            "id": 16, "modifiable": False, "name": "Ammo", "namespace": "PROPERTIES",
+            "origin": "fixture:lib.rs:234", "readable": True, "surface": "wasm-ext",
+        })
+        augmented["members"].append({
+            "async": False, "cfg": None, "const": False, "doc": "Fixture ammo getter.",
+            "eligibility": "auto", "file": "Oreo/src/sim/game_entity.rs",
+            "id": "vera20k_core::sim::game_entity::GameEntity#ammo", "kind": "getter",
+            "mutating": False, "name": "ammo", "owner": "vera20k_core::sim::game_entity::GameEntity",
+            "owner_name": "GameEntity", "params": [], "reason": None, "receiver": "&self",
+            "returns": {"display": "Option<&TechnoAmmo>", "kind": "named", "name": "Option"},
+            "span": [18, 5], "unsafe": False, "visibility": "public",
+        })
+        aug_digest = hashlib.sha256(json.dumps(augmented, sort_keys=True).encode("utf-8")).hexdigest()
+        aug = inventory_gen.render_inventory(augmented, ov, aug_digest, ov_digest)
+        aug_schema = json.loads(aug[INVENTORY_SCHEMA])
+        self.assertEqual(aug_schema["models"][0]["fields"][:-1], base_schema["models"][0]["fields"])
+        new_field = aug_schema["models"][0]["fields"][-1]
+        self.assertEqual(
+            (new_field["name"], new_field["source_member"], new_field["member_kind"], new_field["binding"],
+             new_field["property"], new_field["property_id"], new_field["conversion"], new_field["route"],
+             new_field["executable"], new_field["cs_type"], new_field["rust_type"]),
+            ("ammo", "ammo", "getter", "reader", "Ammo", 16, "raw_i64", "auto", True, "long", "i64"),
+        )
+        # C# record property + status.
+        self.assertIn("    long Ammo,", aug[record_rel])
+        self.assertIn("    ReadStatus AmmoStatus,", aug[record_rel])
+        # C# descriptor route through the existing Reader family with default raw_i64.
+        descriptors = aug[f"{INVENTORY_GENERATED}/InventoryDescriptors.g.cs"]
+        self.assertIn("ReadSourceFamily.Reader, 16u, ReadConversion.RawI64", descriptors)
+        self.assertEqual(descriptors.count("ReadSourceFamily.Reader"), 4)
+        # C# runtime filler requests and decodes the new Reader field, with status handling.
+        batch = aug[f"{INVENTORY_GENERATED}/InventoryBatch.g.cs"]
+        self.assertIn("ReadSlotRequest.Provider(target, ReadSourceFamily.Reader, 16u, ReadConversion.RawI64)", batch)
+        self.assertIn("long ammo = 0;", batch)
+        self.assertIn("ammo = ReadSlotReader.ReadI64(result", batch)
+        self.assertIn("ammoStatus", batch)
+        # Rust field, companion status, source descriptor and filler accessor.
+        rust = aug[INVENTORY_RUST]
+        self.assertIn("    pub ammo: i64,", rust)
+        self.assertIn("    pub ammo_status: ReadStatus,", rust)
+        self.assertIn('FieldSource::new("TechnoInventorySnapshot", "ammo", 4, SourceSpec::reader(16, Conversion::RawI64)).optional(),', rust)
+        self.assertIn("adapter.read_slot(&target, &TECHNO_INVENTORY_SOURCES[4].source).to_i64()", rust)
+        # Coverage arithmetic and counts update mechanically (Reader auto routes 3 -> 4).
+        reader = next(f for f in aug_schema["coverage"]["facets"] if f["facet"] == "Reader properties (wasm-ext)")
+        self.assertEqual((reader["raw"], reader["auto"], reader["overlay"], reader["deferred"]), (5, 4, 0, 1))
+        self.assertEqual(aug_schema["coverage"]["generated"]["executable_reader_routes"], 4)
+        # Deterministic rerun.
+        self.assertEqual(aug, inventory_gen.render_inventory(augmented, ov, aug_digest, ov_digest))
+        # The fixture-generated C# (legacy + fixture inventory) compiles with the real csproj.
+        full = gen.load_model(PROD_MODEL_DIR)
+        operations = gen.load_operation_model(PROD_MODEL_DIR, {nt.name: nt for nt in full.newtypes})
+        outputs = gen.render_outputs(full, operations, augmented, ov, aug_digest, ov_digest)
+        with tempfile.TemporaryDirectory(prefix="oreo_inv_fixture_") as tmp:
+            out_root = Path(tmp)
+            for rel, content in outputs.items():
+                path = out_root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content.encode("utf-8"))
+            compile_generated_bindings(self, out_root)
+
+    def test_cli_inventory_fixture_check_stale_pruning_and_legacy_only(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="oreo_inv_cli_") as tmp:
+            out_root = Path(tmp)
+            specs_dir = out_root / "specs" / "readmodel"
+            specs_dir.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(INVENTORY_FIXTURES / "base_inventory.json", specs_dir / "inventory.v1.json")
+            shutil.copy2(INVENTORY_FIXTURES / "overlay.json", specs_dir / "inventory-overlay.v1.json")
+            # Default inventory/overlay paths resolve under the output root; one run writes both layers.
+            result = run_cli("--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("inventory", result.stdout)
+            self.assertIn(str(INVENTORY_SCHEMA), result.stdout)
+            for rel in (INVENTORY_SCHEMA, INVENTORY_DOCS, INVENTORY_RUST,
+                        f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs",
+                        f"{INVENTORY_GENERATED}/InventoryBatch.g.cs"):
+                self.assertTrue((out_root / rel).is_file(), rel)
+            check = run_cli("--check", "--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+            self.assertIn("--check OK", check.stdout)
+            # Stale generated record fails --check.
+            record = out_root / INVENTORY_GENERATED / "TechnoInventoryRecord.g.cs"
+            record.write_bytes(record.read_bytes() + b"\n")
+            stale = run_cli("--check", "--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn(f"out-of-date generated file: {INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs", stale.stderr)
+            # Stale coverage doc fails --check.
+            self.assertEqual(run_cli("--model-dir", PROD_MODEL_DIR, "--out-root", out_root).returncode, 0)
+            docs = out_root / INVENTORY_DOCS
+            docs.write_bytes(docs.read_bytes() + b"\n")
+            stale_docs = run_cli("--check", "--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertNotEqual(stale_docs.returncode, 0)
+            self.assertIn(f"out-of-date generated file: {INVENTORY_DOCS}", stale_docs.stderr)
+            self.assertEqual(run_cli("--model-dir", PROD_MODEL_DIR, "--out-root", out_root).returncode, 0)
+            # Extra generator-owned inventory file fails --check and is pruned by regeneration.
+            extra = out_root / INVENTORY_GENERATED / "Stale.g.cs"
+            extra.write_text("// stale\n", encoding="utf-8")
+            extra_check = run_cli("--check", "--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertNotEqual(extra_check.returncode, 0)
+            self.assertIn(f"extra generated file: {INVENTORY_GENERATED}/Stale.g.cs", extra_check.stderr)
+            pruned = run_cli("--model-dir", PROD_MODEL_DIR, "--out-root", out_root)
+            self.assertEqual(pruned.returncode, 0, pruned.stdout + pruned.stderr)
+            self.assertIn(f"removed {INVENTORY_GENERATED}/Stale.g.cs", pruned.stdout)
+            self.assertFalse(extra.exists())
+            # The hand-authored overlay/inventory inputs are never pruned.
+            self.assertTrue((specs_dir / "inventory.v1.json").is_file())
+            self.assertTrue((specs_dir / "inventory-overlay.v1.json").is_file())
+
+        # External fixture roots with no inventory stay legacy-only.
+        with tempfile.TemporaryDirectory(prefix="oreo_inv_legacy_") as tmp:
+            out_root = Path(tmp) / "out"
+            fixtures = copy_fixture_tree(Path(tmp) / "fixtures")
+            source = fixtures / "readmodel" / "src"
+            result = run_cli("--model-dir", source, "--out-root", out_root)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertNotIn("inventory", result.stdout)
+            self.assertFalse((out_root / INVENTORY_GENERATED).exists())
+            self.assertFalse((out_root / INVENTORY_RUST).exists())
+            self.assertFalse((out_root / INVENTORY_SCHEMA).exists())
+            self.assertFalse((out_root / INVENTORY_DOCS).exists())
+            self.assertFalse((out_root / "specs" / "readmodel" / "inventory-model.v1.json").exists())
+            check = run_cli("--check", "--model-dir", source, "--out-root", out_root)
+            self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+            legacy = gen.generate_outputs(source)
+            self.assertNotIn(INVENTORY_RUST, legacy)
+            self.assertFalse(any("Generated/Inventory/" in rel for rel in legacy))
 
 
 if __name__ == "__main__":

@@ -4,3 +4,4 @@
 
 pub mod snapshots;
 pub mod source_table;
+pub mod inventory_model;

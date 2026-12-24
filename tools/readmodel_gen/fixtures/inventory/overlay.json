@@ -1,0 +1,26 @@
+{
+  "description": "Synthetic inventory overlay fixture for generator tests: thin model root + reviewed Reader conversions only, never member enumeration.",
+  "models": [
+    {
+      "canonical": "Techno",
+      "root": "vera20k_core::sim::game_entity::GameEntity",
+      "target": "subject"
+    }
+  ],
+  "reader_bindings": [
+    {
+      "conversion": "narrow_i32",
+      "member": "health",
+      "model": "Techno",
+      "property": "Health"
+    },
+    {
+      "conversion": "handle_u64",
+      "member": "owner",
+      "model": "Techno",
+      "property": "Owner"
+    }
+  ],
+  "schema": "oreo.readmodel.inventory-overlay.v1",
+  "version": "1.0.0"
+}

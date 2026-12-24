@@ -1,0 +1,15 @@
+{
+  "schema": "oreo.operation-model.v1",
+  "version": "1.0.0",
+  "operations": [
+    { "id": 1000, "name": "FireWeapon", "class": "LocalDeferredAction" },
+    { "id": 1001, "name": "Log", "class": "LocalDeferredAction" },
+    { "id": 1002, "name": "ConvertTo", "class": "LocalDeferredAction" },
+    { "id": 1, "name": "GrantCredits", "class": "ReplicatedPlayerCommand" },
+    { "id": 2001, "name": "CanEnter", "class": "ReadQuery" }
+  ],
+  "hooks": [
+    { "id": 1, "name": "FrameEnd", "kind": "Event", "category": "Global" },
+    { "id": 6, "name": "TechnoUpdate", "kind": "Event", "category": "Techno" }
+  ]
+}

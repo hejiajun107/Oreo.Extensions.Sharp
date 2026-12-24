@@ -1,0 +1,76 @@
+{
+  "description": "Thin inventory-model overlay: model naming/root resolvers and reviewed Reader property conversions only. It never enumerates extracted members; typed fields and statuses are generated from specs/readmodel/inventory.v1.json facts + generator rules.",
+  "models": [
+    {
+      "canonical": "Techno",
+      "root": "vera20k_core::sim::game_entity::GameEntity",
+      "target": "subject"
+    },
+    {
+      "canonical": "ObjectType",
+      "root": "vera20k_core::rules::object_type::ObjectType",
+      "target": "type"
+    },
+    {
+      "canonical": "WeaponType",
+      "root": "vera20k_core::rules::weapon_type::WeaponType",
+      "target": "type"
+    },
+    {
+      "canonical": "WarheadType",
+      "root": "vera20k_core::rules::warhead_type::WarheadType",
+      "target": "type"
+    },
+    {
+      "canonical": "ArtEntry",
+      "root": "vera20k_core::rules::art_data::ArtEntry",
+      "target": "type"
+    }
+  ],
+  "reader_bindings": [
+    {
+      "conversion": "narrow_i32",
+      "member": "health",
+      "model": "Techno",
+      "property": "Health"
+    },
+    {
+      "conversion": "handle_u64",
+      "member": "owner",
+      "model": "Techno",
+      "property": "Owner"
+    },
+    {
+      "conversion": "narrow_u8",
+      "member": "category",
+      "model": "Techno",
+      "property": "Category"
+    },
+    {
+      "conversion": "raw_i64",
+      "member": "mission",
+      "model": "Techno",
+      "property": "Mission"
+    },
+    {
+      "conversion": "raw_i64",
+      "member": "ammo",
+      "model": "Techno",
+      "property": "Ammo"
+    },
+    {
+      "conversion": "narrow_u8",
+      "member": "body_facing",
+      "model": "Techno",
+      "property": "Facing"
+    },
+    {
+      "conversion": "bool_nonzero",
+      "member": "cloak",
+      "model": "Techno",
+      "property": "Cloaked"
+    }
+  ],
+  "schema": "oreo.readmodel.inventory-overlay.v1",
+  "version": "1.0.0"
+}

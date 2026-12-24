@@ -1,0 +1,42 @@
+{
+  "schema": "oreo-native-abi/1",
+  "version": { "major": 1, "minor": 0 },
+  "constants": {
+    "OreoProperty": {
+      "consts": [
+        { "name": "Type", "type": "int", "expr": "0" },
+        { "name": "Owner", "type": "int", "expr": "1" },
+        { "name": "Health", "type": "int", "expr": "2" },
+        { "name": "Strength", "type": "int", "expr": "3" },
+        { "name": "ArmorMultiplier", "type": "int", "expr": "4" },
+        { "name": "TypeNameHash", "type": "int", "expr": "8" },
+        { "name": "PassengerSlotCount", "type": "int", "expr": "9" },
+        { "name": "Money", "type": "int", "expr": "82" },
+        { "name": "PassengerCapacity", "type": "int", "expr": "251" },
+        { "name": "PassengerSlotFirst", "type": "int", "expr": "300" }
+      ]
+    },
+    "OreoAction": {
+      "consts": [
+        { "name": "FireWeapon", "type": "int", "expr": "1000" },
+        { "name": "Log", "type": "int", "expr": "1002" },
+        { "name": "Convert", "type": "int", "expr": "1003" }
+      ]
+    },
+    "OreoAbi": {
+      "consts": [
+        { "name": "AbiMajor", "type": "uint", "expr": "1" },
+        { "name": "HookFrameEnd", "type": "uint", "expr": "1" },
+        { "name": "HookTechnoUpdate", "type": "uint", "expr": "6" },
+        { "name": "HookScenarioEnd", "type": "uint", "expr": "3" },
+        { "name": "HookCallHasResult", "type": "uint", "expr": "1u << 0" },
+        { "name": "HookCallDecision", "type": "uint", "expr": "1u << 1" }
+      ]
+    },
+    "OreoReadModelLimits": {
+      "consts": [
+        { "name": "MaxRequestsPerCall", "type": "uint", "expr": "4096" }
+      ]
+    }
+  }
+}

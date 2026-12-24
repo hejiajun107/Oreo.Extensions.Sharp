@@ -1,0 +1,470 @@
+{
+  "conflicts": [
+    {
+      "detail": "fixture conflict: id 26 is overloaded across surfaces",
+      "id": 26,
+      "kind": "property-id-collision",
+      "name": "Moving",
+      "surfaces": [
+        "wasm-ext",
+        "native-host-get"
+      ]
+    }
+  ],
+  "counts": {},
+  "members": [
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "discriminant": null,
+      "doc": "Fixture health field (named type, not scalar).",
+      "eligibility": "auto",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "id": "vera20k_core::sim::game_entity::GameEntity#health",
+      "kind": "field",
+      "mutating": false,
+      "name": "health",
+      "owner": "vera20k_core::sim::game_entity::GameEntity",
+      "owner_name": "GameEntity",
+      "params": [],
+      "reason": null,
+      "receiver": "none",
+      "returns": {
+        "display": "Health",
+        "kind": "named",
+        "name": "Health"
+      },
+      "span": [
+        12,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "doc": "Fixture owner getter.",
+      "eligibility": "auto",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "id": "vera20k_core::sim::game_entity::GameEntity#owner",
+      "kind": "getter",
+      "mutating": false,
+      "name": "owner",
+      "owner": "vera20k_core::sim::game_entity::GameEntity",
+      "owner_name": "GameEntity",
+      "params": [],
+      "reason": null,
+      "receiver": "&self",
+      "returns": {
+        "display": "InternedId",
+        "kind": "named",
+        "name": "InternedId"
+      },
+      "span": [
+        13,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "doc": "Fixture category getter (auto name-matches Reader Category).",
+      "eligibility": "auto",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "id": "vera20k_core::sim::game_entity::GameEntity#category",
+      "kind": "getter",
+      "mutating": false,
+      "name": "category",
+      "owner": "vera20k_core::sim::game_entity::GameEntity",
+      "owner_name": "GameEntity",
+      "params": [],
+      "reason": null,
+      "receiver": "&self",
+      "returns": {
+        "display": "u8",
+        "kind": "primitive",
+        "name": "u8"
+      },
+      "span": [
+        14,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "doc": "Fixture armor field referencing a fieldless enum.",
+      "eligibility": "auto",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "id": "vera20k_core::sim::game_entity::GameEntity#armor",
+      "kind": "field",
+      "mutating": false,
+      "name": "armor",
+      "owner": "vera20k_core::sim::game_entity::GameEntity",
+      "owner_name": "GameEntity",
+      "params": [],
+      "reason": null,
+      "receiver": "none",
+      "returns": {
+        "display": "ObjectCategory",
+        "kind": "named",
+        "name": "ObjectCategory"
+      },
+      "span": [
+        15,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "doc": "Fixture non-scalar field that must stay deferred.",
+      "eligibility": "auto",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "id": "vera20k_core::sim::game_entity::GameEntity#position",
+      "kind": "field",
+      "mutating": false,
+      "name": "position",
+      "owner": "vera20k_core::sim::game_entity::GameEntity",
+      "owner_name": "GameEntity",
+      "params": [],
+      "reason": null,
+      "receiver": "none",
+      "returns": {
+        "display": "Position",
+        "kind": "named",
+        "name": "Position"
+      },
+      "span": [
+        16,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "doc": "Fixture mutating method that must stay deferred.",
+      "eligibility": "deferred",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "id": "vera20k_core::sim::game_entity::GameEntity#fire",
+      "kind": "method",
+      "mutating": true,
+      "name": "fire",
+      "owner": "vera20k_core::sim::game_entity::GameEntity",
+      "owner_name": "GameEntity",
+      "params": [],
+      "reason": "mutating-receiver",
+      "receiver": "&mut self",
+      "returns": {
+        "display": "()",
+        "kind": "unit",
+        "name": "()"
+      },
+      "span": [
+        17,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "discriminant": null,
+      "doc": "Ground fixture variant.",
+      "eligibility": "auto",
+      "file": "Oreo/src/rules/object_type.rs",
+      "id": "vera20k_core::rules::object_type::ObjectCategory#Ground",
+      "kind": "variant",
+      "mutating": false,
+      "name": "Ground",
+      "owner": "vera20k_core::rules::object_type::ObjectCategory",
+      "owner_name": "ObjectCategory",
+      "params": [],
+      "reason": null,
+      "receiver": "none",
+      "returns": {
+        "display": "ObjectCategory",
+        "kind": "other",
+        "name": "ObjectCategory"
+      },
+      "span": [
+        27,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "discriminant": null,
+      "doc": "Air fixture variant.",
+      "eligibility": "auto",
+      "file": "Oreo/src/rules/object_type.rs",
+      "id": "vera20k_core::rules::object_type::ObjectCategory#Air",
+      "kind": "variant",
+      "mutating": false,
+      "name": "Air",
+      "owner": "vera20k_core::rules::object_type::ObjectCategory",
+      "owner_name": "ObjectCategory",
+      "params": [],
+      "reason": null,
+      "receiver": "none",
+      "returns": {
+        "display": "ObjectCategory",
+        "kind": "other",
+        "name": "ObjectCategory"
+      },
+      "span": [
+        28,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    },
+    {
+      "async": false,
+      "cfg": null,
+      "const": false,
+      "discriminant": "5",
+      "doc": "Unreferenced enum variant.",
+      "eligibility": "auto",
+      "file": "Oreo/src/rules/object_type.rs",
+      "id": "vera20k_core::rules::object_type::PipScale#Five",
+      "kind": "variant",
+      "mutating": false,
+      "name": "Five",
+      "owner": "vera20k_core::rules::object_type::PipScale",
+      "owner_name": "PipScale",
+      "params": [],
+      "reason": null,
+      "receiver": "none",
+      "returns": {
+        "display": "PipScale",
+        "kind": "other",
+        "name": "PipScale"
+      },
+      "span": [
+        31,
+        5
+      ],
+      "unsafe": false,
+      "visibility": "public"
+    }
+  ],
+  "registries": {
+    "actions": [
+      {
+        "id": 0,
+        "name": "Guard",
+        "origin": "fixture:action_kinds.rs:9",
+        "set": "stock",
+        "namespace": "STOCK_ACTIONS",
+        "surface": "wasm-ext"
+      },
+      {
+        "id": 1000,
+        "name": "FireWeapon",
+        "origin": "fixture:action_kinds.rs:58",
+        "set": "atomic",
+        "namespace": "ATOMIC_ACTIONS",
+        "surface": "wasm-ext"
+      }
+    ],
+    "events": [
+      {
+        "abi_name": "HookFrameEnd",
+        "id": 1,
+        "name": "FrameEnd",
+        "namespace": "OreoAbi",
+        "origin": "fixture:native-abi.v1.json#constants.OreoAbi",
+        "set": "abi-hook",
+        "surface": "native-abi"
+      }
+    ],
+    "exec_allowlist": [
+      {
+        "id": 1000,
+        "name": "FireWeapon",
+        "namespace": "ext_modules::actions::ATOMIC",
+        "origin": "fixture:actions.rs:200",
+        "surface": "ext-modules-exec"
+      }
+    ],
+    "native_actions": [
+      {
+        "id": 1000,
+        "name": "FireWeapon",
+        "namespace": "OreoAction",
+        "origin": "fixture:native-abi.v1.json#constants.OreoAction",
+        "surface": "native-abi"
+      }
+    ],
+    "native_host_get": [
+      {
+        "backing": "money-special",
+        "id": 82,
+        "name": "Money",
+        "namespace": "host_get",
+        "origin": "fixture:ext_native.rs:3452",
+        "surface": "native-host-get"
+      }
+    ],
+    "native_properties": [
+      {
+        "id": 82,
+        "name": "Money",
+        "namespace": "OreoProperty",
+        "origin": "fixture:native-abi.v1.json#constants.OreoProperty",
+        "surface": "native-abi"
+      }
+    ],
+    "reader_properties": [
+      {
+        "id": 1,
+        "modifiable": false,
+        "name": "Owner",
+        "namespace": "PROPERTIES",
+        "origin": "fixture:lib.rs:233",
+        "readable": true,
+        "surface": "wasm-ext"
+      },
+      {
+        "id": 2,
+        "modifiable": false,
+        "name": "Category",
+        "namespace": "PROPERTIES",
+        "origin": "fixture:lib.rs:233",
+        "readable": true,
+        "surface": "wasm-ext"
+      },
+      {
+        "id": 3,
+        "modifiable": false,
+        "name": "Health",
+        "namespace": "PROPERTIES",
+        "origin": "fixture:lib.rs:233",
+        "readable": true,
+        "surface": "wasm-ext"
+      },
+      {
+        "id": 36,
+        "modifiable": false,
+        "name": "DoorOpen",
+        "namespace": "PROPERTIES",
+        "origin": "fixture:lib.rs:236",
+        "readable": true,
+        "surface": "wasm-ext"
+      }
+    ],
+    "readmodel_hooks": [
+      {
+        "id": 1,
+        "kind": "event",
+        "name": "FrameEnd",
+        "namespace": "operation-model.v1.json#hooks",
+        "origin": "fixture:operation-model.v1.json#hooks",
+        "surface": "readmodel"
+      }
+    ],
+    "readmodel_operations": [
+      {
+        "class": "LocalDeferredAction",
+        "id": 1007,
+        "name": "Heal",
+        "namespace": "operation-model.v1.json#operations",
+        "origin": "fixture:operation-model.v1.json#operations",
+        "surface": "readmodel"
+      }
+    ]
+  },
+  "schema": "oreo.readmodel.inventory.v1",
+  "scope": {
+    "complete": false,
+    "notes": "Synthetic generator fixture; not real extraction.",
+    "roots": [
+      "Oreo/src/sim/game_entity.rs"
+    ]
+  },
+  "source": {
+    "inputs": [],
+    "oreo_commit": "fixture"
+  },
+  "types": [
+    {
+      "cfg": null,
+      "doc": "Synthetic fixture root for inventory generation tests.",
+      "file": "Oreo/src/sim/game_entity.rs",
+      "generics": "",
+      "id": "vera20k_core::sim::game_entity::GameEntity",
+      "kind": "struct",
+      "name": "GameEntity",
+      "span": [
+        10,
+        1
+      ],
+      "visibility": "public"
+    },
+    {
+      "cfg": null,
+      "doc": "Synthetic fieldless fixture enum referenced by GameEntity.armor.",
+      "file": "Oreo/src/rules/object_type.rs",
+      "generics": "",
+      "id": "vera20k_core::rules::object_type::ObjectCategory",
+      "kind": "enum",
+      "name": "ObjectCategory",
+      "span": [
+        25,
+        1
+      ],
+      "visibility": "public"
+    },
+    {
+      "cfg": null,
+      "doc": "Unreferenced fixture enum that must stay deferred.",
+      "file": "Oreo/src/rules/object_type.rs",
+      "generics": "",
+      "id": "vera20k_core::rules::object_type::PipScale",
+      "kind": "enum",
+      "name": "PipScale",
+      "span": [
+        30,
+        1
+      ],
+      "visibility": "public"
+    },
+    {
+      "cfg": null,
+      "doc": "Unscoped fixture struct that must stay deferred.",
+      "file": "Oreo/src/ui/widget.rs",
+      "generics": "",
+      "id": "vera20k_core::ui::widget::Widget",
+      "kind": "struct",
+      "name": "Widget",
+      "span": [
+        5,
+        1
+      ],
+      "visibility": "public"
+    }
+  ],
+  "version": "1.0.0"
+}
