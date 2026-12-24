@@ -6,6 +6,7 @@ using System.Buffers.Binary;
 using System.Collections.Generic;
 using Oreo.Extensions.Bindings;
 using Oreo.Extensions.Bindings.Events;
+using Oreo.Extensions.Bindings.Operations;
 
 namespace Oreo.Extensions;
 
@@ -49,6 +50,48 @@ public abstract partial class OreoExtensionBase
         payload.Frame = legacy.Frame;
     }
 
+    /// <summary>Canonical generated ObjectDestroyed event callback. The default bridges to the legacy <see cref="OnObjectDestroyed(ref ObjectDestroyedCall)"/> override.</summary>
+    public virtual void OnObjectDestroyed(ObjectDestroyedHookPayload payload)
+    {
+        var legacy = new ObjectDestroyedCall { Subject = payload.Subject.Value };
+        OnObjectDestroyed(ref legacy);
+        payload.Subject = new ObjectId(legacy.Subject);
+    }
+
+    /// <summary>Canonical generated TechnoLateUpdate event callback. The default bridges to the legacy <see cref="OnTechnoLateUpdate(ref TechnoLateUpdateCall)"/> override.</summary>
+    public virtual void OnTechnoLateUpdate(TechnoLateUpdateHookPayload payload)
+    {
+        var legacy = new TechnoLateUpdateCall { Subject = payload.Subject.Value };
+        OnTechnoLateUpdate(ref legacy);
+        payload.Subject = new ObjectId(legacy.Subject);
+    }
+
+    /// <summary>Canonical generated TechnoPut event callback. The default bridges to the legacy <see cref="OnTechnoPut(ref TechnoPutCall)"/> override.</summary>
+    public virtual void OnTechnoPut(TechnoPutHookPayload payload)
+    {
+        var legacy = new TechnoPutCall { Subject = payload.Subject.Value };
+        OnTechnoPut(ref legacy);
+        payload.Subject = new ObjectId(legacy.Subject);
+    }
+
+    /// <summary>Canonical generated TechnoRemove event callback. The default bridges to the legacy <see cref="OnTechnoRemove(ref TechnoRemoveCall)"/> override.</summary>
+    public virtual void OnTechnoRemove(TechnoRemoveHookPayload payload)
+    {
+        var legacy = new TechnoRemoveCall { Subject = payload.Subject.Value };
+        OnTechnoRemove(ref legacy);
+        payload.Subject = new ObjectId(legacy.Subject);
+    }
+
+    /// <summary>Canonical generated BulletDetonate event callback. The default bridges to the legacy <see cref="OnBulletDetonate(ref BulletDetonateCall)"/> override.</summary>
+    public virtual void OnBulletDetonate(BulletDetonateHookPayload payload)
+    {
+        var legacy = new BulletDetonateCall { Subject = payload.Subject.Value, Cell = payload.Cell.Value, Warhead = payload.Warhead.Value };
+        OnBulletDetonate(ref legacy);
+        payload.Subject = new ObjectId(legacy.Subject);
+        payload.Cell = new CellRef(legacy.Cell);
+        payload.Warhead = new WarheadRef(legacy.Warhead);
+    }
+
     /// <summary>Frozen legacy ABI callback for the HouseUpdate event (hook id 12). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
     public virtual void OnHouseUpdate(ref HouseUpdateCall call) { }
 
@@ -60,6 +103,21 @@ public abstract partial class OreoExtensionBase
 
     /// <summary>Frozen legacy ABI callback for the LogicLateUpdate event (hook id 21). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
     public virtual void OnLogicLateUpdate(ref LogicLateUpdateCall call) { }
+
+    /// <summary>Frozen legacy ABI callback for the ObjectDestroyed event (hook id 5). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
+    public virtual void OnObjectDestroyed(ref ObjectDestroyedCall call) { }
+
+    /// <summary>Frozen legacy ABI callback for the TechnoLateUpdate event (hook id 7). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
+    public virtual void OnTechnoLateUpdate(ref TechnoLateUpdateCall call) { }
+
+    /// <summary>Frozen legacy ABI callback for the TechnoPut event (hook id 14). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
+    public virtual void OnTechnoPut(ref TechnoPutCall call) { }
+
+    /// <summary>Frozen legacy ABI callback for the TechnoRemove event (hook id 15). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
+    public virtual void OnTechnoRemove(ref TechnoRemoveCall call) { }
+
+    /// <summary>Frozen legacy ABI callback for the BulletDetonate event (hook id 19). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>
+    public virtual void OnBulletDetonate(ref BulletDetonateCall call) { }
 
 }
 
@@ -73,10 +131,13 @@ public static class OreoGeneratedHookEvents
     /// <summary>Invokes one component's generated typed event callback with a decoded payload.</summary>
     public delegate void CallbackInvoker(OreoExtensionBase component, object payload);
 
-    /// <summary>One model-declared generic event binding: hook id, required raw payload bytes, decoder and typed callback invoker.</summary>
+    /// <summary>Forwards the pristine raw-decoded payload to the generated object-extension relay for a migrated event.</summary>
+    public delegate void ObjectRelayInvoker(object payload, OreoObjectPackHost host, ExtensionContext context);
+
+    /// <summary>One model-declared generic event binding: hook id, required raw payload bytes, decoder, typed callback invoker and optional object-extension relay.</summary>
     public sealed class Binding
     {
-        internal Binding(uint hookId, int payloadSize, string wireStruct, string payloadType, PayloadDecoder decode, CallbackInvoker invoke)
+        internal Binding(uint hookId, int payloadSize, string wireStruct, string payloadType, PayloadDecoder decode, CallbackInvoker invoke, ObjectRelayInvoker? objectRelay)
         {
             HookId = hookId;
             PayloadSize = payloadSize;
@@ -84,6 +145,7 @@ public static class OreoGeneratedHookEvents
             PayloadType = payloadType;
             Decode = decode;
             Invoke = invoke;
+            ObjectRelay = objectRelay;
         }
 
         /// <summary>Stable EventModel hook id.</summary>
@@ -98,14 +160,21 @@ public static class OreoGeneratedHookEvents
         public PayloadDecoder Decode { get; }
         /// <summary>Generated typed component callback invoker.</summary>
         public CallbackInvoker Invoke { get; }
+        /// <summary>Generated object-extension relay for this hook; null when the event has no object relay.</summary>
+        public ObjectRelayInvoker? ObjectRelay { get; }
     }
 
     private static readonly Binding[] _all = new Binding[]
     {
-        new Binding(HookIds.HouseUpdate, 8, "HouseHookPayload", "HouseUpdateHookPayload", DecodeHouseUpdate, InvokeHouseUpdate),
-        new Binding(HookIds.TechnoFireAt, 24, "TechnoFireAtPayload", "TechnoFireAtHookPayload", DecodeTechnoFireAt, InvokeTechnoFireAt),
-        new Binding(HookIds.LogicUpdate, 8, "LogicFramePayload", "LogicUpdateHookPayload", DecodeLogicUpdate, InvokeLogicUpdate),
-        new Binding(HookIds.LogicLateUpdate, 8, "LogicFramePayload", "LogicLateUpdateHookPayload", DecodeLogicLateUpdate, InvokeLogicLateUpdate),
+        new Binding(HookIds.HouseUpdate, 8, "HouseHookPayload", "HouseUpdateHookPayload", DecodeHouseUpdate, InvokeHouseUpdate, null),
+        new Binding(HookIds.TechnoFireAt, 24, "TechnoFireAtPayload", "TechnoFireAtHookPayload", DecodeTechnoFireAt, InvokeTechnoFireAt, null),
+        new Binding(HookIds.LogicUpdate, 8, "LogicFramePayload", "LogicUpdateHookPayload", DecodeLogicUpdate, InvokeLogicUpdate, null),
+        new Binding(HookIds.LogicLateUpdate, 8, "LogicFramePayload", "LogicLateUpdateHookPayload", DecodeLogicLateUpdate, InvokeLogicLateUpdate, null),
+        new Binding(HookIds.ObjectDestroyed, 8, "ObjectDestroyedPayload", "ObjectDestroyedHookPayload", DecodeObjectDestroyed, InvokeObjectDestroyed, ObjectRelayObjectDestroyed),
+        new Binding(HookIds.TechnoLateUpdate, 8, "SubjectHookPayload", "TechnoLateUpdateHookPayload", DecodeTechnoLateUpdate, InvokeTechnoLateUpdate, ObjectRelayTechnoLateUpdate),
+        new Binding(HookIds.TechnoPut, 8, "SubjectHookPayload", "TechnoPutHookPayload", DecodeTechnoPut, InvokeTechnoPut, ObjectRelayTechnoPut),
+        new Binding(HookIds.TechnoRemove, 8, "SubjectHookPayload", "TechnoRemoveHookPayload", DecodeTechnoRemove, InvokeTechnoRemove, ObjectRelayTechnoRemove),
+        new Binding(HookIds.BulletDetonate, 24, "BulletDetonatePayload", "BulletDetonateHookPayload", DecodeBulletDetonate, InvokeBulletDetonate, ObjectRelayBulletDetonate),
     };
 
     /// <summary>Every model-declared generic event binding in EventModel declaration order.</summary>
@@ -147,6 +216,38 @@ public static class OreoGeneratedHookEvents
         return new LogicLateUpdateHookPayload(rawFrame);
     }
 
+    private static object DecodeObjectDestroyed(ReadOnlySpan<byte> raw)
+    {
+        ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+        return new ObjectDestroyedHookPayload(new ObjectId(rawSubject));
+    }
+
+    private static object DecodeTechnoLateUpdate(ReadOnlySpan<byte> raw)
+    {
+        ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+        return new TechnoLateUpdateHookPayload(new ObjectId(rawSubject));
+    }
+
+    private static object DecodeTechnoPut(ReadOnlySpan<byte> raw)
+    {
+        ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+        return new TechnoPutHookPayload(new ObjectId(rawSubject));
+    }
+
+    private static object DecodeTechnoRemove(ReadOnlySpan<byte> raw)
+    {
+        ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+        return new TechnoRemoveHookPayload(new ObjectId(rawSubject));
+    }
+
+    private static object DecodeBulletDetonate(ReadOnlySpan<byte> raw)
+    {
+        ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));
+        ulong rawCell = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(8, 8));
+        ulong rawWarhead = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(16, 8));
+        return new BulletDetonateHookPayload(new ObjectId(rawSubject), new CellRef(rawCell), new WarheadRef(rawWarhead));
+    }
+
     private static void InvokeHouseUpdate(OreoExtensionBase component, object payload)
     {
         component.OnHouseUpdate((HouseUpdateHookPayload)payload);
@@ -165,6 +266,61 @@ public static class OreoGeneratedHookEvents
     private static void InvokeLogicLateUpdate(OreoExtensionBase component, object payload)
     {
         component.OnLogicLateUpdate((LogicLateUpdateHookPayload)payload);
+    }
+
+    private static void InvokeObjectDestroyed(OreoExtensionBase component, object payload)
+    {
+        component.OnObjectDestroyed((ObjectDestroyedHookPayload)payload);
+    }
+
+    private static void InvokeTechnoLateUpdate(OreoExtensionBase component, object payload)
+    {
+        component.OnTechnoLateUpdate((TechnoLateUpdateHookPayload)payload);
+    }
+
+    private static void InvokeTechnoPut(OreoExtensionBase component, object payload)
+    {
+        component.OnTechnoPut((TechnoPutHookPayload)payload);
+    }
+
+    private static void InvokeTechnoRemove(OreoExtensionBase component, object payload)
+    {
+        component.OnTechnoRemove((TechnoRemoveHookPayload)payload);
+    }
+
+    private static void InvokeBulletDetonate(OreoExtensionBase component, object payload)
+    {
+        component.OnBulletDetonate((BulletDetonateHookPayload)payload);
+    }
+
+    private static void ObjectRelayObjectDestroyed(object payload, OreoObjectPackHost host, ExtensionContext context)
+    {
+        var p = (ObjectDestroyedHookPayload)payload;
+        host.OnObjectDestroyed(p.Subject.Value, context);
+    }
+
+    private static void ObjectRelayTechnoLateUpdate(object payload, OreoObjectPackHost host, ExtensionContext context)
+    {
+        var p = (TechnoLateUpdateHookPayload)payload;
+        host.OnTechnoLateUpdate(p.Subject.Value, context.Frame, context);
+    }
+
+    private static void ObjectRelayTechnoPut(object payload, OreoObjectPackHost host, ExtensionContext context)
+    {
+        var p = (TechnoPutHookPayload)payload;
+        host.OnTechnoPut(p.Subject.Value, context);
+    }
+
+    private static void ObjectRelayTechnoRemove(object payload, OreoObjectPackHost host, ExtensionContext context)
+    {
+        var p = (TechnoRemoveHookPayload)payload;
+        host.OnTechnoRemove(p.Subject.Value, context);
+    }
+
+    private static void ObjectRelayBulletDetonate(object payload, OreoObjectPackHost host, ExtensionContext context)
+    {
+        var p = (BulletDetonateHookPayload)payload;
+        host.OnBulletDetonate(p.Subject.Value, context);
     }
 
 }

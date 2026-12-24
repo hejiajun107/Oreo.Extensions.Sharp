@@ -4,7 +4,7 @@
 //! chain/reentrancy semantics and decision application. Generation produces
 //! typed payload/result records, callback delegates, ids, descriptors and docs.
 
-use super::WarheadRef;
+use super::{CellRef, WarheadRef};
 use crate::{HouseId, ObjectId};
 
 /// @hook HOOK_TECHNO_RECEIVE_DAMAGE TechnoReceiveDamage
@@ -143,4 +143,73 @@ pub struct LogicUpdateHookPayload {
 pub struct LogicLateUpdateHookPayload {
     /// One-based committed logic tick number shared with LogicUpdate and FrameEnd.
     pub frame: i64,
+}
+
+/// @hook HOOK_OBJECT_DESTROYED ObjectDestroyed
+/// @kind Event
+/// @category Global
+/// @dispatch generic
+/// @wire ObjectDestroyedPayload
+/// @legacy ObjectDestroyedCall
+/// @objectRelay subject
+/// Payload for the ObjectDestroyed event hook (existing Hook 5). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+pub struct ObjectDestroyedHookPayload {
+    /// Stable handle of the destroyed object.
+    pub subject: ObjectId,
+}
+
+/// @hook HOOK_TECHNO_LATE_UPDATE TechnoLateUpdate
+/// @kind Event
+/// @category Techno
+/// @dispatch generic
+/// @wire SubjectHookPayload
+/// @legacy TechnoLateUpdateCall
+/// @objectRelay subjectFrame
+/// Payload for the TechnoLateUpdate event hook (existing Hook 7). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+pub struct TechnoLateUpdateHookPayload {
+    /// Stable handle of the Techno being late-updated.
+    pub subject: ObjectId,
+}
+
+/// @hook HOOK_TECHNO_PUT TechnoPut
+/// @kind Event
+/// @category Techno
+/// @dispatch generic
+/// @wire SubjectHookPayload
+/// @legacy TechnoPutCall
+/// @objectRelay subject
+/// Payload for the TechnoPut event hook (existing Hook 14). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+pub struct TechnoPutHookPayload {
+    /// Stable handle of the Techno entering the world.
+    pub subject: ObjectId,
+}
+
+/// @hook HOOK_TECHNO_REMOVE TechnoRemove
+/// @kind Event
+/// @category Techno
+/// @dispatch generic
+/// @wire SubjectHookPayload
+/// @legacy TechnoRemoveCall
+/// @objectRelay subject
+/// Payload for the TechnoRemove event hook (existing Hook 15). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+pub struct TechnoRemoveHookPayload {
+    /// Stable handle of the Techno leaving the world.
+    pub subject: ObjectId,
+}
+
+/// @hook HOOK_BULLET_DETONATE BulletDetonate
+/// @kind Event
+/// @category Bullet
+/// @dispatch generic
+/// @wire BulletDetonatePayload
+/// @legacy BulletDetonateCall
+/// @objectRelay subject
+/// Payload for the BulletDetonate event hook (existing Hook 19). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+pub struct BulletDetonateHookPayload {
+    /// Stable handle of the detonating bullet.
+    pub subject: ObjectId,
+    /// Map cell reference of the detonation supplied by the callsite.
+    pub cell: CellRef,
+    /// Opaque warhead reference supplied by the callsite; zero when none.
+    pub warhead: WarheadRef,
 }

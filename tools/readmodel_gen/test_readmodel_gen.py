@@ -205,7 +205,7 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(op_schema["docs"]["local_action_count"], 18)
         self.assertEqual(op_schema["docs"]["replicated_command_count"], 1)
         self.assertEqual(op_schema["docs"]["read_query_count"], 1)
-        self.assertEqual(op_schema["docs"]["hook_count"], 9)
+        self.assertEqual(op_schema["docs"]["hook_count"], 14)
 
     def test_operation_model_seeds_and_semantics(self) -> None:
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
@@ -243,6 +243,11 @@ class BaselineTests(unittest.TestCase):
             "TechnoFireAt": (18, "Event", "Techno"),
             "LogicUpdate": (20, "Event", "Global"),
             "LogicLateUpdate": (21, "Event", "Global"),
+            "ObjectDestroyed": (5, "Event", "Global"),
+            "TechnoLateUpdate": (7, "Event", "Techno"),
+            "TechnoPut": (14, "Event", "Techno"),
+            "TechnoRemove": (15, "Event", "Techno"),
+            "BulletDetonate": (19, "Event", "Bullet"),
         })
         self.assertEqual({name: hook["dispatch"] for name, hook in hooks.items()}, {
             "FrameEnd": "handwritten",
@@ -254,6 +259,11 @@ class BaselineTests(unittest.TestCase):
             "TechnoFireAt": "generic",
             "LogicUpdate": "generic",
             "LogicLateUpdate": "generic",
+            "ObjectDestroyed": "generic",
+            "TechnoLateUpdate": "generic",
+            "TechnoPut": "generic",
+            "TechnoRemove": "generic",
+            "BulletDetonate": "generic",
         })
         self.assertEqual(
             [(w["field"], w["wire_type"], w["offset"], w["conversion"]) for w in hooks["TechnoFireAt"]["wire_fields"]],
@@ -2429,15 +2439,20 @@ class HookCallbackArchitectureTests(unittest.TestCase):
 
 
 class GenericHookDispatchArchitectureTests(unittest.TestCase):
-    """Model-driven generic event runtime: pilots are generated/table-driven, never handwritten.
+    """Model-driven generic event runtime: pilots and Wave2 flat events are generated/table-driven.
 
-    HouseUpdate(12), TechnoFireAt(18), LogicUpdate(20) and LogicLateUpdate(21)
-    are flat observational events. Their typed payload/delegate live in the
-    generated Bindings, their typed virtual callbacks + legacy ref-call bridge +
-    raw-byte decoder + callback invoker table are emitted by readmodel_gen into
-    the generated SDK partial, and OreoExtensionGenerator only forwards to
-    OreoGeneratedHookEvents.Find. The five older modeled hooks keep their
-    existing handwritten dispatch and the remaining legacy handlers are untouched.
+    Wave1 pilots: HouseUpdate(12), TechnoFireAt(18), LogicUpdate(20), LogicLateUpdate(21).
+    Wave2 object-relay batch: ObjectDestroyed(5), TechnoLateUpdate(7), TechnoPut(14),
+    TechnoRemove(15), BulletDetonate(19).
+
+    Typed payload/delegates live in the generated Bindings; typed virtual callbacks,
+    legacy ref-call bridges, raw-byte decoders, callback invokers and generated
+    object-extension relays are emitted by readmodel_gen into the generated SDK
+    partial. OreoExtensionGenerator only forwards to OreoGeneratedHookEvents.Find;
+    object relays receive a pristine raw re-decode after component callbacks, never
+    component-mutated payload copies. The five older modeled hooks keep their
+    existing handwritten dispatch; auto-script relay events (8..11, 13) and legacy
+    decisions stay handwritten/untouched.
     """
 
     PILOTS = (
@@ -2447,18 +2462,23 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
         ("LogicUpdate", 20, "LogicUpdateHookPayload", "LogicFramePayload", 8, "LogicUpdateCall"),
         ("LogicLateUpdate", 21, "LogicLateUpdateHookPayload", "LogicFramePayload", 8, "LogicLateUpdateCall"),
     )
+    WAVE2 = (
+        # name, id, payload, wire, wire size, legacy call, object relay shape
+        ("ObjectDestroyed", 5, "ObjectDestroyedHookPayload", "ObjectDestroyedPayload", 8, "ObjectDestroyedCall", "subject"),
+        ("TechnoLateUpdate", 7, "TechnoLateUpdateHookPayload", "SubjectHookPayload", 8, "TechnoLateUpdateCall", "subjectFrame"),
+        ("TechnoPut", 14, "TechnoPutHookPayload", "SubjectHookPayload", 8, "TechnoPutCall", "subject"),
+        ("TechnoRemove", 15, "TechnoRemoveHookPayload", "SubjectHookPayload", 8, "TechnoRemoveCall", "subject"),
+        ("BulletDetonate", 19, "BulletDetonateHookPayload", "BulletDetonatePayload", 24, "BulletDetonateCall", "subject"),
+    )
     HANDWRITTEN_MODELED = ("FrameEnd", "ObjectCreated", "TechnoUpdate", "TechnoReceiveDamage", "TakeDamage")
     LEGACY_UNMODELED_ABI = (
-        "HookScenarioStart", "HookScenarioEnd", "HookTechnoLateUpdate", "HookSuperWeaponLaunch",
-        "HookProjectileFrame", "HookLaunch", "HookObjectDestroyed", "HookBulletDetonate",
+        "HookScenarioStart", "HookScenarioEnd", "HookSuperWeaponLaunch", "HookProjectileFrame", "HookLaunch",
     )
     LEGACY_UNMODELED_LOOP_ENTRIES = (
         '("HookAnimUpdate", "AnimUpdateCall", "OnAnimUpdate")',
         '("HookAnimLateUpdate", "AnimLateUpdateCall", "OnAnimLateUpdate")',
         '("HookBulletUpdate", "BulletUpdateCall", "OnBulletUpdate")',
         '("HookBulletLateUpdate", "BulletLateUpdateCall", "OnBulletLateUpdate")',
-        '("HookTechnoPut", "TechnoPutCall", "OnTechnoPut")',
-        '("HookTechnoRemove", "TechnoRemoveCall", "OnTechnoRemove")',
     )
 
     def _generator_source(self) -> str:
@@ -2494,11 +2514,17 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
         self.assertIn("public static class OreoGeneratedHookEvents", sdk)
         self.assertIn("public static IReadOnlyList<Binding> All => _all;", sdk)
         self.assertIn("public static Binding? Find(uint hookId)", sdk)
-        table_entries = re.findall(r"new Binding\((HookIds\.\w+), (\d+), \"(\w+)\", \"(\w+)\", Decode(\w+), Invoke(\w+)\),", sdk)
-        self.assertEqual(table_entries, [
-            (f"HookIds.{name}", str(size), wire, payload, name, name)
+        table_entries = re.findall(r"new Binding\((HookIds\.\w+), (\d+), \"(\w+)\", \"(\w+)\", Decode(\w+), Invoke(\w+), (\w+)\),", sdk)
+        expected_entries = [
+            (f"HookIds.{name}", str(size), wire, payload, name, name, "null")
             for name, _id, payload, wire, size, _legacy in self.PILOTS
-        ])
+        ] + [
+            (f"HookIds.{name}", str(size), wire, payload, name, name, f"ObjectRelay{name}")
+            for name, _id, payload, wire, size, _legacy, _relay in self.WAVE2
+        ]
+        self.assertEqual(table_entries, expected_entries)
+        self.assertIn("public delegate void ObjectRelayInvoker(object payload, OreoObjectPackHost host, ExtensionContext context);", sdk)
+        self.assertIn("public ObjectRelayInvoker? ObjectRelay { get; }", sdk)
         decode_expectations = {
             "HouseUpdate": [
                 "ulong rawHouse = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));",
@@ -2517,6 +2543,28 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
             "LogicLateUpdate": [
                 "long rawFrame = BinaryPrimitives.ReadInt64LittleEndian(raw.Slice(0, 8));",
                 "return new LogicLateUpdateHookPayload(rawFrame);",
+            ],
+            "ObjectDestroyed": [
+                "ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));",
+                "return new ObjectDestroyedHookPayload(new ObjectId(rawSubject));",
+            ],
+            "TechnoLateUpdate": [
+                "ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));",
+                "return new TechnoLateUpdateHookPayload(new ObjectId(rawSubject));",
+            ],
+            "TechnoPut": [
+                "ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));",
+                "return new TechnoPutHookPayload(new ObjectId(rawSubject));",
+            ],
+            "TechnoRemove": [
+                "ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));",
+                "return new TechnoRemoveHookPayload(new ObjectId(rawSubject));",
+            ],
+            "BulletDetonate": [
+                "ulong rawSubject = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(0, 8));",
+                "ulong rawCell = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(8, 8));",
+                "ulong rawWarhead = BinaryPrimitives.ReadUInt64LittleEndian(raw.Slice(16, 8));",
+                "return new BulletDetonateHookPayload(new ObjectId(rawSubject), new CellRef(rawCell), new WarheadRef(rawWarhead));",
             ],
         }
         bridge_expectations = {
@@ -2538,6 +2586,28 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
                 "var legacy = new LogicLateUpdateCall { Frame = payload.Frame };",
                 "payload.Frame = legacy.Frame;",
             ],
+            "ObjectDestroyed": [
+                "var legacy = new ObjectDestroyedCall { Subject = payload.Subject.Value };",
+                "payload.Subject = new ObjectId(legacy.Subject);",
+            ],
+            "TechnoLateUpdate": [
+                "var legacy = new TechnoLateUpdateCall { Subject = payload.Subject.Value };",
+                "payload.Subject = new ObjectId(legacy.Subject);",
+            ],
+            "TechnoPut": [
+                "var legacy = new TechnoPutCall { Subject = payload.Subject.Value };",
+                "payload.Subject = new ObjectId(legacy.Subject);",
+            ],
+            "TechnoRemove": [
+                "var legacy = new TechnoRemoveCall { Subject = payload.Subject.Value };",
+                "payload.Subject = new ObjectId(legacy.Subject);",
+            ],
+            "BulletDetonate": [
+                "var legacy = new BulletDetonateCall { Subject = payload.Subject.Value, Cell = payload.Cell.Value, Warhead = payload.Warhead.Value };",
+                "payload.Subject = new ObjectId(legacy.Subject);",
+                "payload.Cell = new CellRef(legacy.Cell);",
+                "payload.Warhead = new WarheadRef(legacy.Warhead);",
+            ],
         }
         for name, _id, payload, _wire, _size, legacy in self.PILOTS:
             self.assertIn(f"public virtual void On{name}({payload} payload)", sdk)
@@ -2548,6 +2618,21 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
             self.assertIn(f"private static void Invoke{name}(OreoExtensionBase component, object payload)", sdk)
             for snippet in decode_expectations[name] + bridge_expectations[name]:
                 self.assertIn(snippet, sdk, f"{name}: {snippet}")
+        for name, _id, payload, _wire, _size, legacy, relay_shape in self.WAVE2:
+            self.assertIn(f"public virtual void On{name}({payload} payload)", sdk)
+            self.assertIn(f"public virtual void On{name}(ref {legacy} call) {{ }}", sdk)
+            self.assertIn(f"On{name}(ref legacy);", sdk)
+            self.assertIn(f"component.On{name}(({payload})payload);", sdk)
+            self.assertIn(f"private static object Decode{name}(ReadOnlySpan<byte> raw)", sdk)
+            self.assertIn(f"private static void Invoke{name}(OreoExtensionBase component, object payload)", sdk)
+            self.assertIn(f"private static void ObjectRelay{name}(object payload, OreoObjectPackHost host, ExtensionContext context)", sdk)
+            relay_call = f"host.On{name}(p.Subject.Value, context.Frame, context);" if relay_shape == "subjectFrame" else f"host.On{name}(p.Subject.Value, context);"
+            self.assertIn(relay_call, sdk, f"{name} relay call")
+            for snippet in decode_expectations[name] + bridge_expectations[name]:
+                self.assertIn(snippet, sdk, f"{name}: {snippet}")
+        # Wave2 relays never receive Cell/Warhead; only the pristine raw subject is forwarded, matching the old handwritten calls.
+        self.assertIn("host.OnBulletDetonate(p.Subject.Value, context);", sdk)
+        self.assertNotIn("host.OnBulletDetonate(p.Subject.Value, p.Cell.Value", sdk)
         # The generated generic bridge mirrors payload mutations back, exactly like
         # the existing handwritten LegacyHookBridge pattern for the modeled hooks.
         self.assertIn("OnHouseUpdate(ref legacy);\n        payload.House = new HouseId(legacy.House);", sdk)
@@ -2563,9 +2648,22 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
             "HouseUpdate", "TechnoFireAt", "LogicUpdate", "LogicLateUpdate",
         ):
             self.assertNotIn(pilot_token, source, f"handwritten pilot token {pilot_token!r} leaked into OreoExtensionGenerator.cs")
+        for wave2_token in (
+            "HookObjectDestroyed", "HookTechnoLateUpdate", "HookTechnoPut", "HookTechnoRemove", "HookBulletDetonate",
+            "ObjectDestroyedCall", "TechnoLateUpdateCall", "TechnoPutCall", "TechnoRemoveCall", "BulletDetonateCall",
+            "ObjectDestroyedHookPayload", "TechnoLateUpdateHookPayload", "TechnoPutHookPayload", "TechnoRemoveHookPayload", "BulletDetonateHookPayload",
+            "ObjectDestroyedPayload", "BulletDetonatePayload",
+            "OnObjectDestroyed", "OnTechnoLateUpdate", "OnTechnoPut", "OnTechnoRemove", "OnBulletDetonate",
+            "ObjectDestroyed", "TechnoLateUpdate", "TechnoPut", "TechnoRemove", "BulletDetonate",
+        ):
+            self.assertNotIn(wave2_token, source, f"handwritten Wave2 token {wave2_token!r} leaked into OreoExtensionGenerator.cs")
         self.assertEqual(source.count("OreoGeneratedHookEvents.Find(call->HookId)"), 1)
-        self.assertEqual(source.count("__generatedEvent.Decode("), 1)
+        # One payload decode for component callbacks plus one pristine raw re-decode inside the generated object relay.
+        self.assertEqual(source.count("__generatedEvent.Decode("), 2)
         self.assertEqual(source.count("__generatedEvent.Invoke(b, __generatedPayload)"), 1)
+        self.assertEqual(source.count("__generatedEvent.ObjectRelay != null"), 1)
+        self.assertEqual(source.count("__generatedEvent.ObjectRelay(__relayPayload, _objectHost!, _objectCtx!)"), 1)
+        self.assertEqual(source.count("var __relayPayload = __generatedEvent.Decode(new ReadOnlySpan<byte>(call->Payload, __generatedEvent.PayloadSize));"), 1)
         self.assertIn("global::Oreo.Extensions.OreoGeneratedHookEvents.Find(call->HookId)", source)
         self.assertIn("call->PayloadSize < (uint)__generatedEvent.PayloadSize", source)
         # Existing five modeled hooks and legacy unmodeled handlers stay exactly as handwritten as before.
@@ -2590,10 +2688,33 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
         for filename, text in sdk_sources.items():
             for token in tokens:
                 self.assertNotIn(token, text, f"handwritten SDK source {filename} contains pilot token {token!r}")
+        # Wave2 callbacks/bridges are generated too. ObjectExtension.cs legitimately
+        # owns the object-extension relay methods with matching On* names, so only
+        # Component.cs is checked for the typed/legacy callback overloads themselves;
+        # payload/legacy *Call declarations and bridge invocations must be absent from
+        # every handwritten SDK source.
+        wave2_global_tokens = (
+            "ObjectDestroyedHookPayload", "TechnoLateUpdateHookPayload", "TechnoPutHookPayload", "TechnoRemoveHookPayload", "BulletDetonateHookPayload",
+            "ObjectDestroyedCall", "TechnoLateUpdateCall", "TechnoPutCall", "TechnoRemoveCall", "BulletDetonateCall",
+            "OreoGeneratedHookEvents",
+        )
+        wave2_component_tokens = (
+            "OnObjectDestroyed(", "OnTechnoLateUpdate(", "OnTechnoPut(", "OnTechnoRemove(", "OnBulletDetonate(",
+        )
+        for filename, text in sdk_sources.items():
+            for token in wave2_global_tokens:
+                self.assertNotIn(token, text, f"handwritten SDK source {filename} contains Wave2 token {token!r}")
+            for token in ("OnObjectDestroyed(ref ", "OnTechnoLateUpdate(ref ", "OnTechnoPut(ref ", "OnTechnoRemove(ref ", "OnBulletDetonate(ref "):
+                self.assertNotIn(token, text, f"handwritten SDK source {filename} declares legacy Wave2 callback {token!r}")
+        for token in wave2_component_tokens:
+            self.assertNotIn(token, component, f"handwritten Component.cs contains Wave2 callback {token!r}")
         # Only the generated SDK partial owns pilot typed/legacy callbacks and the table.
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
         sdk = outputs[SDK_HOOK_DISPATCH]
         for name, _id, payload, _wire, _size, legacy in self.PILOTS:
+            self.assertIn(f"public virtual void On{name}({payload} payload)", sdk)
+            self.assertIn(f"public virtual void On{name}(ref {legacy} call)", sdk)
+        for name, _id, payload, _wire, _size, legacy, _relay in self.WAVE2:
             self.assertIn(f"public virtual void On{name}({payload} payload)", sdk)
             self.assertIn(f"public virtual void On{name}(ref {legacy} call)", sdk)
 
@@ -2611,6 +2732,30 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
         self.assertEqual(hooks["LogicLateUpdate"]["wire_fields"], [
             {"name": "frame", "field": "Frame", "wire_type": "long", "offset": 0, "csharp_type": "long", "conversion": "direct"},
         ])
+
+    def test_wave2_declarations_require_explicit_generic_wire_legacy_and_object_relay(self) -> None:
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        schema = json.loads(outputs[OPERATION_SCHEMA])
+        hooks = {hook["name"]: hook for hook in schema["hooks"]}
+        for name, hook_id, payload, wire, _size, legacy, relay_shape in self.WAVE2:
+            self.assertEqual(
+                (hooks[name]["id"], hooks[name]["kind"], hooks[name]["dispatch"], hooks[name]["wire_struct"], hooks[name]["legacy_call"], hooks[name]["object_relay"]),
+                (hook_id, "Event", "generic", wire, legacy, relay_shape), name,
+            )
+            self.assertEqual(hooks[name]["payload"][0]["csharp_type"], "ObjectId", name)
+            self.assertEqual(hooks[name]["wire_fields"][0]["wire_type"], "ulong", name)
+            self.assertEqual(hooks[name]["wire_fields"][0]["offset"], 0, name)
+        # Only the object-relay batch carries relay metadata; older pilots have none.
+        for name, *_rest in self.PILOTS:
+            self.assertEqual(hooks[name]["object_relay"], "", name)
+        self.assertEqual(hooks["BulletDetonate"]["wire_fields"], [
+            {"name": "subject", "field": "Subject", "wire_type": "ulong", "offset": 0, "csharp_type": "ObjectId", "conversion": "newtype"},
+            {"name": "cell", "field": "Cell", "wire_type": "ulong", "offset": 8, "csharp_type": "CellRef", "conversion": "newtype"},
+            {"name": "warhead", "field": "Warhead", "wire_type": "ulong", "offset": 16, "csharp_type": "WarheadRef", "conversion": "newtype"},
+        ])
+        # Auto-script relay events 8..11/13 and decisions 22/23 stay off the generated generic runtime.
+        for handwritten_name in ("AnimUpdate", "AnimLateUpdate", "BulletUpdate", "BulletLateUpdate", "SuperWeaponLaunch", "ProjectileFrame", "Launch"):
+            self.assertNotIn(handwritten_name, hooks)
 
     def _load_modified_hooks(self, old: str, new: str, count: int = 1) -> None:
         with tempfile.TemporaryDirectory(prefix="generic-hook-invalid-") as td:
@@ -2635,7 +2780,9 @@ class GenericHookDispatchArchitectureTests(unittest.TestCase):
             ("    pub house: HouseId,", "    pub house: i64,", "payload field 'house' C# type 'long' is not wire-compatible with raw 'ulong'"),
             ("    pub weapon_index: i32,", "    pub weapon_index: i64,", "payload field 'weapon_index' C# type 'long' is not wire-compatible with raw 'int'"),
             ("/// @kind Event\n/// @category House", "/// @kind Decision\n/// @category House", "'@dispatch generic' supports observational Event hooks only"),
-            ("/// @kind Event\n/// @category Global\n/// Payload for the FrameEnd", "/// @kind Event\n/// @category Global\n/// @wire HouseHookPayload\n/// Payload for the FrameEnd", "'@wire'/'@legacy' bindings require '@dispatch generic'"),
+            ("/// @kind Event\n/// @category Global\n/// Payload for the FrameEnd", "/// @kind Event\n/// @category Global\n/// @wire HouseHookPayload\n/// Payload for the FrameEnd", "'@wire'/'@legacy'/'@objectRelay' bindings require '@dispatch generic'"),
+            ("/// @objectRelay subject\n/// Payload for the ObjectDestroyed", "/// @objectRelay bogus\n/// Payload for the ObjectDestroyed", "unknown '@objectRelay' value 'bogus'"),
+            ("/// @hook HOOK_LOGIC_UPDATE LogicUpdate\n/// @kind Event\n/// @category Global\n/// @dispatch generic\n/// @wire LogicFramePayload\n/// @legacy LogicUpdateCall", "/// @hook HOOK_LOGIC_UPDATE LogicUpdate\n/// @kind Event\n/// @category Global\n/// @dispatch generic\n/// @wire LogicFramePayload\n/// @legacy LogicUpdateCall\n/// @objectRelay subject", "'@objectRelay subject' requires a flat 'subject' payload field backed by a raw ulong"),
         ]
         for old, new, expected in cases:
             with self.subTest(expected=expected):

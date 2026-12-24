@@ -31,6 +31,16 @@ public static class HookIds
     public const uint LogicUpdate = 20u;
     /// <summary>LogicLateUpdate (Event, hook id 21).</summary>
     public const uint LogicLateUpdate = 21u;
+    /// <summary>ObjectDestroyed (Event, hook id 5).</summary>
+    public const uint ObjectDestroyed = 5u;
+    /// <summary>TechnoLateUpdate (Event, hook id 7).</summary>
+    public const uint TechnoLateUpdate = 7u;
+    /// <summary>TechnoPut (Event, hook id 14).</summary>
+    public const uint TechnoPut = 14u;
+    /// <summary>TechnoRemove (Event, hook id 15).</summary>
+    public const uint TechnoRemove = 15u;
+    /// <summary>BulletDetonate (Event, hook id 19).</summary>
+    public const uint BulletDetonate = 19u;
 }
 
 /// <summary>Descriptor for one declared hook/event/decision signature.</summary>
@@ -59,6 +69,11 @@ internal static class HookDescriptors
         new HookDescriptor(18u, "TechnoFireAt", HookKind.Event, HookCategory.Techno, "TechnoFireAtHookPayload", "", "TechnoFireAtHookCallback", "Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
         new HookDescriptor(20u, "LogicUpdate", HookKind.Event, HookCategory.Global, "LogicUpdateHookPayload", "", "LogicUpdateHookCallback", "Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
         new HookDescriptor(21u, "LogicLateUpdate", HookKind.Event, HookCategory.Global, "LogicLateUpdateHookPayload", "", "LogicLateUpdateHookCallback", "Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
+        new HookDescriptor(5u, "ObjectDestroyed", HookKind.Event, HookCategory.Global, "ObjectDestroyedHookPayload", "", "ObjectDestroyedHookCallback", "Payload for the ObjectDestroyed event hook (existing Hook 5). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay."),
+        new HookDescriptor(7u, "TechnoLateUpdate", HookKind.Event, HookCategory.Techno, "TechnoLateUpdateHookPayload", "", "TechnoLateUpdateHookCallback", "Payload for the TechnoLateUpdate event hook (existing Hook 7). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay."),
+        new HookDescriptor(14u, "TechnoPut", HookKind.Event, HookCategory.Techno, "TechnoPutHookPayload", "", "TechnoPutHookCallback", "Payload for the TechnoPut event hook (existing Hook 14). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay."),
+        new HookDescriptor(15u, "TechnoRemove", HookKind.Event, HookCategory.Techno, "TechnoRemoveHookPayload", "", "TechnoRemoveHookCallback", "Payload for the TechnoRemove event hook (existing Hook 15). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay."),
+        new HookDescriptor(19u, "BulletDetonate", HookKind.Event, HookCategory.Bullet, "BulletDetonateHookPayload", "", "BulletDetonateHookCallback", "Payload for the BulletDetonate event hook (existing Hook 19). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay."),
     };
 }
 
@@ -217,3 +232,67 @@ public sealed record LogicLateUpdateHookPayload(long frame)
 
 /// <summary>Generated callback signature for the LogicLateUpdate event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
 public delegate void LogicLateUpdateHookCallback(LogicLateUpdateHookPayload payload);
+
+/// <summary>Typed payload for the ObjectDestroyed event hook (hook id 5, category Global). Payload for the ObjectDestroyed event hook (existing Hook 5). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.</summary>
+public sealed record ObjectDestroyedHookPayload(ObjectId subject)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public ObjectDestroyedHookPayload() : this(default(ObjectId)) { }
+    /// <summary>Stable handle of the destroyed object.</summary>
+    public ObjectId Subject { get; set; } = subject;
+}
+
+/// <summary>Generated callback signature for the ObjectDestroyed event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void ObjectDestroyedHookCallback(ObjectDestroyedHookPayload payload);
+
+/// <summary>Typed payload for the TechnoLateUpdate event hook (hook id 7, category Techno). Payload for the TechnoLateUpdate event hook (existing Hook 7). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.</summary>
+public sealed record TechnoLateUpdateHookPayload(ObjectId subject)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoLateUpdateHookPayload() : this(default(ObjectId)) { }
+    /// <summary>Stable handle of the Techno being late-updated.</summary>
+    public ObjectId Subject { get; set; } = subject;
+}
+
+/// <summary>Generated callback signature for the TechnoLateUpdate event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void TechnoLateUpdateHookCallback(TechnoLateUpdateHookPayload payload);
+
+/// <summary>Typed payload for the TechnoPut event hook (hook id 14, category Techno). Payload for the TechnoPut event hook (existing Hook 14). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.</summary>
+public sealed record TechnoPutHookPayload(ObjectId subject)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoPutHookPayload() : this(default(ObjectId)) { }
+    /// <summary>Stable handle of the Techno entering the world.</summary>
+    public ObjectId Subject { get; set; } = subject;
+}
+
+/// <summary>Generated callback signature for the TechnoPut event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void TechnoPutHookCallback(TechnoPutHookPayload payload);
+
+/// <summary>Typed payload for the TechnoRemove event hook (hook id 15, category Techno). Payload for the TechnoRemove event hook (existing Hook 15). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.</summary>
+public sealed record TechnoRemoveHookPayload(ObjectId subject)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoRemoveHookPayload() : this(default(ObjectId)) { }
+    /// <summary>Stable handle of the Techno leaving the world.</summary>
+    public ObjectId Subject { get; set; } = subject;
+}
+
+/// <summary>Generated callback signature for the TechnoRemove event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void TechnoRemoveHookCallback(TechnoRemoveHookPayload payload);
+
+/// <summary>Typed payload for the BulletDetonate event hook (hook id 19, category Bullet). Payload for the BulletDetonate event hook (existing Hook 19). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.</summary>
+public sealed record BulletDetonateHookPayload(ObjectId subject, CellRef cell, WarheadRef warhead)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public BulletDetonateHookPayload() : this(default(ObjectId), default(CellRef), default(WarheadRef)) { }
+    /// <summary>Stable handle of the detonating bullet.</summary>
+    public ObjectId Subject { get; set; } = subject;
+    /// <summary>Map cell reference of the detonation supplied by the callsite.</summary>
+    public CellRef Cell { get; set; } = cell;
+    /// <summary>Opaque warhead reference supplied by the callsite; zero when none.</summary>
+    public WarheadRef Warhead { get; set; } = warhead;
+}
+
+/// <summary>Generated callback signature for the BulletDetonate event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void BulletDetonateHookCallback(BulletDetonateHookPayload payload);

@@ -1055,6 +1055,18 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                    if (call->Payload == null || call->PayloadSize < (uint)__generatedEvent.PayloadSize) return (int)OreoStatus.InvalidArgument;");
         sb.AppendLine("                    var __generatedPayload = __generatedEvent.Decode(new ReadOnlySpan<byte>(call->Payload, __generatedEvent.PayloadSize));");
         sb.AppendLine("                    foreach (var c in comps) if (c is OreoExtensionBase b) __generatedEvent.Invoke(b, __generatedPayload);");
+        if (hasObjectExtensions)
+        {
+            // Object-extension relay keeps the legacy ordering: component
+            // callbacks (including legacy ref-call mutations) run first, then
+            // the relay receives the pristine raw-decoded payload, never a
+            // component-mutated copy. Hooks without a generated relay skip this.
+            sb.AppendLine("                    if (__generatedEvent.ObjectRelay != null)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        var __relayPayload = __generatedEvent.Decode(new ReadOnlySpan<byte>(call->Payload, __generatedEvent.PayloadSize));");
+            sb.AppendLine("                        __generatedEvent.ObjectRelay(__relayPayload, _objectHost!, _objectCtx!);");
+            sb.AppendLine("                    }");
+        }
         sb.AppendLine("                    return 0;");
         sb.AppendLine("                }");
         sb.AppendLine("                switch (call->HookId)");
@@ -1084,16 +1096,6 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTechnoUpdate(payload);");
         if (hasObjectExtensions)
             sb.AppendLine("                        _objectHost!.OnTechnoUpdate(p.Subject, _objectCtx!.Frame, _objectCtx!);");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    case OreoAbi.HookTechnoLateUpdate:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(SubjectHookPayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(SubjectHookPayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new TechnoLateUpdateCall { Subject = p.Subject };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTechnoLateUpdate(ref managed);");
-        if (hasObjectExtensions)
-            sb.AppendLine("                        _objectHost!.OnTechnoLateUpdate(p.Subject, _objectCtx!.Frame, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         foreach (var hook in new[]
@@ -1140,26 +1142,6 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
                 sb.AppendLine("                        global::Oreo.Extensions.OreoAutoScriptHost.OnSuperWeaponLaunch(managed, _autoCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
-        foreach (var hook in new[]
-        {
-            ("HookTechnoPut", "TechnoPutCall", "OnTechnoPut"),
-            ("HookTechnoRemove", "TechnoRemoveCall", "OnTechnoRemove"),
-        })
-        {
-            sb.AppendLine("                    case OreoAbi." + hook.Item1 + ":");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(SubjectHookPayload)) return (int)OreoStatus.InvalidArgument;");
-            sb.AppendLine("                        var p = *(SubjectHookPayload*)call->Payload;");
-            sb.AppendLine("                        var managed = new " + hook.Item2 + " { Subject = p.Subject };");
-            sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b." + hook.Item3 + "(ref managed);");
-            if (hasObjectExtensions)
-            {
-                var objectEntry = hook.Item1 == "HookTechnoPut" ? "OnTechnoPut" : "OnTechnoRemove";
-                sb.AppendLine("                        _objectHost!." + objectEntry + "(p.Subject, _objectCtx!);");
-            }
-            sb.AppendLine("                        return 0;");
-            sb.AppendLine("                    }");
-        }
         sb.AppendLine("                    case OreoAbi.HookProjectileFrame:");
         sb.AppendLine("                    {");
         sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(ProjectileFramePayload)) return (int)OreoStatus.InvalidArgument;");
@@ -1259,26 +1241,6 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnObjectCreated(payload);");
         if (hasObjectExtensions)
             sb.AppendLine("                        _objectHost!.OnTechnoCreated(p.Subject, _objectCtx!);");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    case OreoAbi.HookObjectDestroyed:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(ObjectDestroyedPayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(ObjectDestroyedPayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new ObjectDestroyedCall { Subject = p.Subject };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnObjectDestroyed(ref managed);");
-        if (hasObjectExtensions)
-            sb.AppendLine("                        _objectHost!.OnObjectDestroyed(p.Subject, _objectCtx!);");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    case OreoAbi.HookBulletDetonate:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(BulletDetonatePayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(BulletDetonatePayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new BulletDetonateCall { Subject = p.Subject, Cell = p.Cell, Warhead = p.Warhead };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnBulletDetonate(ref managed);");
-        if (hasObjectExtensions)
-            sb.AppendLine("                        _objectHost!.OnBulletDetonate(p.Subject, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    case HookIds.TechnoReceiveDamage:");

@@ -67,14 +67,11 @@ public abstract partial class OreoExtensionBase
         LegacyHookBridge.ApplyLegacy(legacy, payload);
     }
     public virtual void OnTechnoUpdate(ref TechnoUpdateCall call) { }
-    public virtual void OnTechnoLateUpdate(ref TechnoLateUpdateCall call) { }
     public virtual void OnAnimUpdate(ref AnimUpdateCall call) { }
     public virtual void OnAnimLateUpdate(ref AnimLateUpdateCall call) { }
     public virtual void OnBulletUpdate(ref BulletUpdateCall call) { }
     public virtual void OnBulletLateUpdate(ref BulletLateUpdateCall call) { }
     public virtual void OnSuperWeaponLaunch(ref SuperWeaponLaunchCall call) { }
-    public virtual void OnTechnoPut(ref TechnoPutCall call) { }
-    public virtual void OnTechnoRemove(ref TechnoRemoveCall call) { }
     public virtual void OnProjectileFrame(ref ProjectileFrameCall call) { }
     public virtual void OnLaunch(ref LaunchCall call) { }
     /// <summary>Canonical generated ObjectCreated event callback. The default bridges to the legacy <see cref="OnObjectCreated(ref ObjectCreatedCall)"/> override.</summary>
@@ -85,8 +82,6 @@ public abstract partial class OreoExtensionBase
         LegacyHookBridge.ApplyLegacy(legacy, payload);
     }
     public virtual void OnObjectCreated(ref ObjectCreatedCall call) { }
-    public virtual void OnObjectDestroyed(ref ObjectDestroyedCall call) { }
-    public virtual void OnBulletDetonate(ref BulletDetonateCall call) { }
     public virtual void OnDestroy() { }
 
     /// <summary>

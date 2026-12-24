@@ -13,12 +13,12 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 | Property | Value |
 | --- | --- |
 | OperationModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `3aaf7c12e01a3d588c5f267c7e1c6b0a358968096de4ef9592b785f7f3de38a8` |
+| Schema SHA-256 | `d1dd26644541ff6091a27229477ca7966639939aac4000464c24920155bafb87` |
 | Operations | 20 |
 | LocalDeferredAction | 18 |
 | ReplicatedPlayerCommand | 1 |
 | ReadQuery | 1 |
-| Hooks/events/decisions | 9 |
+| Hooks/events/decisions | 14 |
 | Machine schema | `specs/readmodel/operation-model.v1.json` |
 
 ## Operations
@@ -481,6 +481,11 @@ Receipt semantics: Accepted is tentative and NOT proof of execution: the intent 
 | 18 | `TechnoFireAt` | Event | Techno | `TechnoFireAtHookPayload` | _none (event)_ | `TechnoFireAtHookCallback` | Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
 | 20 | `LogicUpdate` | Event | Global | `LogicUpdateHookPayload` | _none (event)_ | `LogicUpdateHookCallback` | Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
 | 21 | `LogicLateUpdate` | Event | Global | `LogicLateUpdateHookPayload` | _none (event)_ | `LogicLateUpdateHookCallback` | Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
+| 5 | `ObjectDestroyed` | Event | Global | `ObjectDestroyedHookPayload` | _none (event)_ | `ObjectDestroyedHookCallback` | Payload for the ObjectDestroyed event hook (existing Hook 5). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay. |
+| 7 | `TechnoLateUpdate` | Event | Techno | `TechnoLateUpdateHookPayload` | _none (event)_ | `TechnoLateUpdateHookCallback` | Payload for the TechnoLateUpdate event hook (existing Hook 7). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay. |
+| 14 | `TechnoPut` | Event | Techno | `TechnoPutHookPayload` | _none (event)_ | `TechnoPutHookCallback` | Payload for the TechnoPut event hook (existing Hook 14). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay. |
+| 15 | `TechnoRemove` | Event | Techno | `TechnoRemoveHookPayload` | _none (event)_ | `TechnoRemoveHookCallback` | Payload for the TechnoRemove event hook (existing Hook 15). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay. |
+| 19 | `BulletDetonate` | Event | Bullet | `BulletDetonateHookPayload` | _none (event)_ | `BulletDetonateHookCallback` | Payload for the BulletDetonate event hook (existing Hook 19). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay. |
 
 ### `TechnoReceiveDamage` (hook id 16, Decision, Techno)
 
@@ -627,6 +632,78 @@ Payload `LogicLateUpdateHookPayload`:
 Callback: `LogicLateUpdateHookCallback` — `(payload)`; observational event, no result returned to the engine.
 
 Dispatch: generated `@dispatch generic` event runtime (raw wire struct `LogicFramePayload`, legacy ref-call mirror `LogicLateUpdateCall`).
+
+### `ObjectDestroyed` (hook id 5, Event, Global)
+
+Payload for the ObjectDestroyed event hook (existing Hook 5). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+
+Payload `ObjectDestroyedHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Subject` | `subject` | `ObjectId` | `ObjectId` | Stable handle of the destroyed object. |
+
+Callback: `ObjectDestroyedHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `ObjectDestroyedPayload`, legacy ref-call mirror `ObjectDestroyedCall`). Generated object-extension relay `OnObjectDestroyed` receives the pristine raw payload after component callbacks (`subject`).
+
+### `TechnoLateUpdate` (hook id 7, Event, Techno)
+
+Payload for the TechnoLateUpdate event hook (existing Hook 7). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+
+Payload `TechnoLateUpdateHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Subject` | `subject` | `ObjectId` | `ObjectId` | Stable handle of the Techno being late-updated. |
+
+Callback: `TechnoLateUpdateHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `SubjectHookPayload`, legacy ref-call mirror `TechnoLateUpdateCall`). Generated object-extension relay `OnTechnoLateUpdate` receives the pristine raw payload after component callbacks (`subjectFrame`).
+
+### `TechnoPut` (hook id 14, Event, Techno)
+
+Payload for the TechnoPut event hook (existing Hook 14). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+
+Payload `TechnoPutHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Subject` | `subject` | `ObjectId` | `ObjectId` | Stable handle of the Techno entering the world. |
+
+Callback: `TechnoPutHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `SubjectHookPayload`, legacy ref-call mirror `TechnoPutCall`). Generated object-extension relay `OnTechnoPut` receives the pristine raw payload after component callbacks (`subject`).
+
+### `TechnoRemove` (hook id 15, Event, Techno)
+
+Payload for the TechnoRemove event hook (existing Hook 15). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+
+Payload `TechnoRemoveHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Subject` | `subject` | `ObjectId` | `ObjectId` | Stable handle of the Techno leaving the world. |
+
+Callback: `TechnoRemoveHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `SubjectHookPayload`, legacy ref-call mirror `TechnoRemoveCall`). Generated object-extension relay `OnTechnoRemove` receives the pristine raw payload after component callbacks (`subject`).
+
+### `BulletDetonate` (hook id 19, Event, Bullet)
+
+Payload for the BulletDetonate event hook (existing Hook 19). The generated generic event runtime decodes the flat raw payload, mirrors it through the frozen legacy call adapter and forwards the pristine raw subject to the generated object-extension relay.
+
+Payload `BulletDetonateHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Subject` | `subject` | `ObjectId` | `ObjectId` | Stable handle of the detonating bullet. |
+| `Cell` | `cell` | `CellRef` | `CellRef` | Map cell reference of the detonation supplied by the callsite. |
+| `Warhead` | `warhead` | `WarheadRef` | `WarheadRef` | Opaque warhead reference supplied by the callsite; zero when none. |
+
+Callback: `BulletDetonateHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `BulletDetonatePayload`, legacy ref-call mirror `BulletDetonateCall`). Generated object-extension relay `OnBulletDetonate` receives the pristine raw payload after component callbacks (`subject`).
 
 ## Shared value types and enums
 

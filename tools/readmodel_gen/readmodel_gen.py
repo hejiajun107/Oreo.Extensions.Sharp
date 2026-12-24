@@ -636,6 +636,7 @@ class Hook:
     legacy_call: str = ""
     wire_fields: tuple["HookWireField", ...] = ()
     legacy_fields: tuple[tuple[str, str], ...] = ()
+    object_relay: str = ""
 
     @property
     def payload_type(self) -> str:
@@ -1237,6 +1238,7 @@ def _parse_hook_fields(fields: list[tuple[str, str, list[str]]], newtypes: dict[
 # (and in the legacy call when one is declared). No per-event decode code is
 # written by hand in OreoExtensionGenerator.cs or the SDK.
 GENERIC_HOOK_DISPATCHES = ("handwritten", "generic")
+OBJECT_RELAY_SHAPES = ("subject", "subjectFrame")
 _HOOK_WIRE_READERS: dict[str, tuple[str, int]] = {
     "ulong": ("ReadUInt64LittleEndian", 8),
     "long": ("ReadInt64LittleEndian", 8),
@@ -1291,7 +1293,7 @@ def _abi_struct_layout(struct_name: str, where: str, expected_layout: str) -> tu
     return layout, size
 
 
-def _bind_generic_hook(hook: Hook, payload_fields: tuple[HookField, ...], wire: str, legacy_call: str, where: str) -> Hook:
+def _bind_generic_hook(hook: Hook, payload_fields: tuple[HookField, ...], wire: str, legacy_call: str, object_relay: str, where: str) -> Hook:
     """Validates and resolves the mechanical raw/legacy binding for one @dispatch generic event hook."""
     if hook.kind != "Event":
         raise GeneratorError(f"{where}: '@dispatch generic' supports observational Event hooks only (got {hook.kind}); decisions keep their handwritten chain/writeback semantics")
@@ -1341,11 +1343,17 @@ def _bind_generic_hook(hook: Hook, payload_fields: tuple[HookField, ...], wire: 
                     f"{where}: legacy call '{legacy_call}.{field.cs_name}' has type '{legacy_type}' but wire field type is '{wire_field.raw_type}'; generic legacy mirror currently requires identical primitive types"
                 )
             legacy_fields.append((field.cs_name, legacy_type))
+    if object_relay and object_relay not in OBJECT_RELAY_SHAPES:
+        raise GeneratorError(f"{where}: unknown '@objectRelay' value '{object_relay}' (allowed: {', '.join(OBJECT_RELAY_SHAPES)})")
+    if object_relay:
+        subject = next((wf for wf in wire_fields if wf.name == "subject"), None)
+        if subject is None or subject.raw_type != "ulong":
+            raise GeneratorError(f"{where}: '@objectRelay {object_relay}' requires a flat 'subject' payload field backed by a raw ulong")
     return Hook(
         hook.id, hook.name, hook.kind, hook.category, hook.doc,
         payload_fields, hook.result_fields, hook.module,
         dispatch=hook.dispatch, wire=wire, legacy_call=legacy_call,
-        wire_fields=tuple(wire_fields), legacy_fields=tuple(legacy_fields),
+        wire_fields=tuple(wire_fields), legacy_fields=tuple(legacy_fields), object_relay=object_relay,
     )
 
 
@@ -1358,7 +1366,7 @@ def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, New
     for name, docs, fields in structs:
         where = f"operation_model/hooks.rs:{name}"
         if docs and docs[0].strip().startswith("@"):
-            tags, doc = _split_tags(docs, where, {"hook", "kind", "category", "dispatch", "wire", "legacy"})
+            tags, doc = _split_tags(docs, where, {"hook", "kind", "category", "dispatch", "wire", "legacy", "objectRelay"})
             for required in ("hook", "kind", "category"):
                 if required not in tags or not tags[required]:
                     raise GeneratorError(f"{where}: missing required tag '@{required}'")
@@ -1389,10 +1397,10 @@ def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, New
             if dispatch == "generic":
                 if "legacy" in tags and not tags["legacy"]:
                     raise GeneratorError(f"{where}: '@legacy' requires a frozen managed *Call struct name")
-                hook = _bind_generic_hook(hook, payload_fields, tags.get("wire", ""), tags.get("legacy", ""), where)
+                hook = _bind_generic_hook(hook, payload_fields, tags.get("wire", ""), tags.get("legacy", ""), tags.get("objectRelay", ""), where)
             else:
-                if "wire" in tags or "legacy" in tags:
-                    raise GeneratorError(f"{where}: '@wire'/'@legacy' bindings require '@dispatch generic'")
+                if "wire" in tags or "legacy" in tags or "objectRelay" in tags:
+                    raise GeneratorError(f"{where}: '@wire'/'@legacy'/'@objectRelay' bindings require '@dispatch generic'")
             payloads[hook_name] = hook
         elif name.endswith("HookResult"):
             hook_name = name[: -len("HookResult")]
@@ -1415,7 +1423,8 @@ def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, New
         hooks.append(Hook(payload.id, payload.name, payload.kind, payload.category, payload.doc,
                           payload.payload_fields, results.get(hook_name), "hooks",
                           dispatch=payload.dispatch, wire=payload.wire, legacy_call=payload.legacy_call,
-                          wire_fields=payload.wire_fields, legacy_fields=payload.legacy_fields))
+                          wire_fields=payload.wire_fields, legacy_fields=payload.legacy_fields,
+                          object_relay=payload.object_relay))
     return tuple(hooks)
 
 
@@ -4570,6 +4579,7 @@ def build_operation_schema(full: OperationModel) -> dict:
             "dispatch": h.dispatch,
             "wire_struct": h.wire,
             "legacy_call": h.legacy_call,
+            "object_relay": h.object_relay,
             "payload": [
                 {"name": f.name, "field": f.cs_name, "type": f.type, "csharp_type": f.csharp_type, "doc": f.doc}
                 for f in h.payload_fields
@@ -5182,7 +5192,8 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
     lines = [
         _header("operation_model/hooks"), "#nullable enable", "",
         "using System;", "using System.Buffers.Binary;", "using System.Collections.Generic;",
-        "using Oreo.Extensions.Bindings;", "using Oreo.Extensions.Bindings.Events;", "",
+        "using Oreo.Extensions.Bindings;", "using Oreo.Extensions.Bindings.Events;",
+        "using Oreo.Extensions.Bindings.Operations;", "",
         "namespace Oreo.Extensions;", "",
         "// Generated model-driven generic event callbacks and dispatch table. Generated; do not edit.",
         "// OreoExtensionGenerator only forwards through OreoGeneratedHookEvents; no per-event switch arm,",
@@ -5239,10 +5250,13 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
         "    /// <summary>Invokes one component's generated typed event callback with a decoded payload.</summary>",
         "    public delegate void CallbackInvoker(OreoExtensionBase component, object payload);",
         "",
-        "    /// <summary>One model-declared generic event binding: hook id, required raw payload bytes, decoder and typed callback invoker.</summary>",
+        "    /// <summary>Forwards the pristine raw-decoded payload to the generated object-extension relay for a migrated event.</summary>",
+        "    public delegate void ObjectRelayInvoker(object payload, OreoObjectPackHost host, ExtensionContext context);",
+        "",
+        "    /// <summary>One model-declared generic event binding: hook id, required raw payload bytes, decoder, typed callback invoker and optional object-extension relay.</summary>",
         "    public sealed class Binding",
         "    {",
-        "        internal Binding(uint hookId, int payloadSize, string wireStruct, string payloadType, PayloadDecoder decode, CallbackInvoker invoke)",
+        "        internal Binding(uint hookId, int payloadSize, string wireStruct, string payloadType, PayloadDecoder decode, CallbackInvoker invoke, ObjectRelayInvoker? objectRelay)",
         "        {",
         "            HookId = hookId;",
         "            PayloadSize = payloadSize;",
@@ -5250,6 +5264,7 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
         "            PayloadType = payloadType;",
         "            Decode = decode;",
         "            Invoke = invoke;",
+        "            ObjectRelay = objectRelay;",
         "        }",
         "",
         "        /// <summary>Stable EventModel hook id.</summary>",
@@ -5264,6 +5279,8 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
         "        public PayloadDecoder Decode { get; }",
         "        /// <summary>Generated typed component callback invoker.</summary>",
         "        public CallbackInvoker Invoke { get; }",
+        "        /// <summary>Generated object-extension relay for this hook; null when the event has no object relay.</summary>",
+        "        public ObjectRelayInvoker? ObjectRelay { get; }",
         "    }",
         "",
         "    private static readonly Binding[] _all = new Binding[]",
@@ -5271,8 +5288,9 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
     ]
     for h in generic:
         _, wire_size = _abi_struct_layout(h.wire, f"operation_model/hooks.rs:{h.payload_type}", "wire")
+        relay = f"ObjectRelay{h.name}" if h.object_relay else "null"
         lines.append(
-            f"        new Binding(HookIds.{h.name}, {wire_size}, {_cs_string(h.wire)}, {_cs_string(h.payload_type)}, Decode{h.name}, Invoke{h.name}),"
+            f"        new Binding(HookIds.{h.name}, {wire_size}, {_cs_string(h.wire)}, {_cs_string(h.payload_type)}, Decode{h.name}, Invoke{h.name}, {relay}),"
         )
     lines += [
         "    };",
@@ -5308,6 +5326,20 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
             f"    private static void Invoke{h.name}(OreoExtensionBase component, object payload)",
             "    {",
             f"        component.On{h.name}(({h.payload_type})payload);",
+            "    }",
+            "",
+        ]
+    for h in generic:
+        if not h.object_relay:
+            continue
+        subject_wf = next(wf for wf in h.wire_fields if wf.name == "subject")
+        subject_expr = "p.Subject.Value" if subject_wf.conversion == "newtype" else "p.Subject"
+        relay_args = f"{subject_expr}, context.Frame, context" if h.object_relay == "subjectFrame" else f"{subject_expr}, context"
+        lines += [
+            f"    private static void ObjectRelay{h.name}(object payload, OreoObjectPackHost host, ExtensionContext context)",
+            "    {",
+            f"        var p = ({h.payload_type})payload;",
+            f"        host.On{h.name}({relay_args});",
             "    }",
             "",
         ]
@@ -5742,9 +5774,14 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
             "",
         ]
         if h.is_generic_event:
+            relay_text = (
+                f" Generated object-extension relay `On{h.name}` receives the pristine raw payload after component callbacks (`{h.object_relay}`)."
+                if h.object_relay else ""
+            )
             lines += [
                 f"Dispatch: generated `@dispatch {h.dispatch}` event runtime (raw wire struct `{h.wire}`, "
-                + (f"legacy ref-call mirror `{h.legacy_call}`)." if h.legacy_call else "no legacy ref-call mirror."),
+                + (f"legacy ref-call mirror `{h.legacy_call}`)." if h.legacy_call else "no legacy ref-call mirror.")
+                + relay_text,
                 "",
             ]
     lines += [

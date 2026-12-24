@@ -1893,7 +1893,7 @@ internal static class OperationContract
     /// <summary>Breaking-change major of the Operation/EventModel contract.</summary>
     public const int ModelMajor = 1;
     /// <summary>SHA-256 of the canonical normalized Operation/EventModel schema.</summary>
-    public const string SchemaHash = "3aaf7c12e01a3d588c5f267c7e1c6b0a358968096de4ef9592b785f7f3de38a8";
+    public const string SchemaHash = "d1dd26644541ff6091a27229477ca7966639939aac4000464c24920155bafb87";
     /// <summary>Total number of declared operations.</summary>
     public const int OperationCount = 20;
     /// <summary>Number of declared LocalDeferredAction operations.</summary>
@@ -1903,7 +1903,7 @@ internal static class OperationContract
     /// <summary>Number of declared ReadQuery operations.</summary>
     public const int ReadQueryCount = 1;
     /// <summary>Number of declared hooks/events/decisions.</summary>
-    public const int HookCount = 9;
+    public const int HookCount = 14;
 
     /// <summary>Verifies descriptor counts, id uniqueness and fake-host coverage against the generated schema counts.</summary>
     public static void Verify()
