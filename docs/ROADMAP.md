@@ -875,3 +875,27 @@ Rules:
   hidden types), full G14 (remaining raw enum-like fields), and **R29/G15
   source-extracted bulk model (not started)** remain open. Do not mark
   G2–G15 closed.
+
+### R29/G15 S1 source-extraction foundation (02:47, `0eb6fab`) — NOT G15 complete
+
+- `tools/readmodel_extract` (Rust syn) extracts real Oreo registries/public AST
+  into checked-in `specs/readmodel/inventory.v1.json` (251 Reader props/158
+  readable; native host_get161; ABI props41; wasm actions194; native actions19;
+  hooks23/readmodel hooks14/operations20; 23 surface conflicts retained; 55
+  selected public types/1,572 members with private/test/unsafe/mutating
+  exclusions counted; scope.complete=false). Deterministic `--check`; 7 tests.
+- `inventory_gen.py` + thin `inventory-overlay.v1.json` auto-generate new
+  collision-proof Rust/C# inventory namespaces: 5 models/557 optional fields
+  with statuses, 4 extracted enums, 4 raw ID enums, 759 raw registry rows;
+  legacy handwritten models/generated outputs untouched. Coverage report:
+  raw2386 = auto587 + overlay2 + deferred1797; **only 7 executable Reader
+  routes**, 550 generated fields unbound/Unsupported; typed actions/hooks 0.
+- Additive proof (`artifacts/round86/r29-g15/e2e_proof.py`): mutating only a
+  copied synthetic fixture adds Reader property/action/public getter; rerun
+  extractor+generator yields new generated field/status/route/filler with no
+  tool/generator/overlay/C#/test edits.
+- G15 remains **open**: generic public read seam/generated accessors for real
+  arbitrary Reader/getters, self-describing typed action/hook descriptors,
+  broader auto coverage and eventual replacement of frozen handwritten domain
+  models are pending. No Wave5/hooks/C1/sample/feature expansion while R29/G15
+  is the sole mainline; platform usability under G2–G15 not claimed.

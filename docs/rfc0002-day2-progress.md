@@ -450,3 +450,81 @@ and on user-docs `4f280d5`):
   full fastloop on `a8091b3`/exes95fa/bridge039 remains green (default19/19,
   AllPacks42/42). Real muted evidence remains pinned to exes
   `4997683a…`/`95fa0f72…` and the packs at those runs.
+
+## 02:47 R29/G15 S1 foundation — extractor → inventory → generated inventory models (NOT G15 complete)
+
+Per user 01:19 direction all Wave5/hooks/C1/sample/feature expansion stopped;
+only R29/G15 is being worked. Landed on top of `4c4d0b3` in **`0eb6fab`**:
+handwritten domain `.rs` models untouched; legacy generated ReadModel/
+OperationModel outputs byte-identical.
+
+- **Source extractor** `tools/readmodel_extract/` (Rust `syn 2.0.117`,
+  deterministic sorted JSON, no timestamps/abs paths, fail-closed parse):
+  real run against Oreo `bf7c89f` reads 47 hashed inputs / 3,257 Oreo source
+  files in ~4.7s; `--check` detects drift; `cargo test` **7/7**.
+  - Registry facts (surfaces never merged by numeric ID; 23 explicit
+    conflicts): wasm `PROPERTIES` **251** (158 readable / 28 modifiable);
+    native host_get **161** accepted IDs = 148 direct +12 Reader +1 Money
+    special; ABI `OreoProperty` **41** (34 accepted by current host_get, 7
+    null); wasm actions **194** = 146 named stock +48 atomic; native
+    `OreoAction` **19**; ext_modules exec allowlist **36**; ABI hooks **23**;
+    readmodel hooks **14**; readmodel operations **20**. Collisions recorded
+    (e.g. wasm26 Moving vs native TypeNameHash; wasm128 Sight vs native
+    PassengerSlotCount; Money82 house-special vs wasm reader; wasm Log1033/
+    Convert1034 vs native Log1034/Convert1035).
+  - Public Rust AST inventory (6 selected roots + companion inherent impls):
+    **55 types** (42 structs+13 enums), **1,572 public members** = 1,463
+    auto-eligible +109 deferred-by-eligibility (991 fields,58 variants,487
+    getters,36 methods); private/restricted/cfg(test)/mutating/unsafe/trait-impl
+    exclusions counted. Explicit syntactic scope (`scope.complete=false`).
+  - Checked-in [inventory.v1.json](specs/readmodel/inventory.v1.json)
+    (1.60 MB, sha `483d2833…`) reproducible byte-identically.
+- **Inventory generator** `tools/readmodel_gen/inventory_gen.py` + thin
+  [inventory-overlay.v1.json](specs/readmodel/inventory-overlay.v1.json)
+  (model roots + reviewed Reader conversions only; guard rejects member-level
+  overlay enumeration). Integrated into `readmodel_gen.py --inventory/--overlay`
+  (defaults repo paths; external fixture roots stay legacy-only); one run
+  writes/checks legacy + inventory suites: **61 generated files** in sync.
+  Legacy outputs byte-identical; only `generated/mod.rs` gains
+  `pub mod inventory_model;`.
+  - Auto-generated new namespaces (no handwritten field/provider/C# map):
+    Rust `oreo_ext_readmodel::generated::inventory_model`;
+    C# `Oreo.Extensions.Bindings.Inventory.*` records/enums + internal
+    `Generated.Inventory` descriptors/routes/batch; machine schema
+    `inventory-model.v1.json`. **5 models** (Techno/ObjectType/WeaponType/
+    WarheadType/ArtEntry), **557 fields** all optional + per-field status +
+    aggregate, **4 fieldless extracted enums** (16 variants), **4 raw ID
+    enums** (236 members), **759 raw registry rows** emitted as C#+Rust data.
+  - **Honest executable coverage:** only **7 Reader routes** currently bind
+    through the existing Reader batch port (Techno Health3/Owner1/Category2/
+    Mission12/Ammo16/Facing27/Cloaked25); **550 generated fields are unbound
+    (`Unsupported`)** pending approved generic read/accessor primitives.
+    Typed actions/hooks/native properties are **0**; raw ID enums/rows only.
+    Coverage report [readmodel-inventory-coverage.md](docs/generated/readmodel-inventory-coverage.md):
+    raw **2,386** = auto **587** + overlay **2** + deferred **1,797**, arithmetic
+    guarded, explicit scope `complete=false`; **not complete G15 coverage**.
+- **Zero-hand-edit additive proof:** artifact `artifacts/round86/r29-g15/e2e_proof.py`
+  copies the synthetic Oreo fixture, mutates only that copy (registers new
+  Reader property at id12 + new atomic action + adds public `shield_regen`
+  getter), reruns extractor + generator with unchanged tool/generator/overlay/
+  C#/tests: baseline reader rows10→aug13, new action row id1004, generated
+  TechnoInventoryRecord gains `long ShieldRegen`+`ShieldRegenStatus`, descriptor
+  and batch route `ReadSourceFamily.Reader,12,RawI64`, Rust snapshot/filler/
+  status field; E2E PASS. Extractor unit test separately proves additive
+  provider/action/public getter extraction on fixture rerun; generator
+  Python test proves augmented inventory compiles generated C#.
+- **Verification:** extractor check/tests7 OK; `readmodel_gen --check`61 OK;
+  Python **58/58** tests OK (51 prior +7 InventoryGeneratorTests); Rust
+  readmodel **20/20**; Bindings and SDK Release build 0 warnings/0 errors.
+  Extractor `syn` is a local dev tool (target gitignored); public CI consumes
+  checked-in inventory; an integrated job still needs to rerun extractor for
+  drift protection.
+- **Remaining before G15 can be claimed:** generic executable path for real
+  arbitrary Reader IDs/typed public getters (current OreoPort allowlist/engine
+  `Reader` is crate-private); typed self-describing action/hook signatures
+  (registry alone only names/IDs; typed methods/callbacks deferred);
+  auto-generated coverage of the 37 unscoped types/9 enums/1,797 deferred
+  facets; broader runtime-generated accessors and tests; eventually delete/
+  replace legacy handwritten domain models after parity. Until then **G15 is
+  not complete and the platform is not claimed usable under G2–G15**; no
+  further hand-written model expansion.
