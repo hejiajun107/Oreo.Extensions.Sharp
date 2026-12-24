@@ -8,7 +8,7 @@ using Oreo.Extensions.Bindings.Inventory;
 
 namespace Oreo.Extensions.Bindings.Generated.Inventory;
 
-/// <summary>Generated inventory batch fillers. Executable Reader routes reuse the single existing generic batch port; no new wire family is introduced. Deferred fields report Unsupported without a request.</summary>
+/// <summary>Generated inventory batch fillers. Executable routes reuse the single existing generic batch port through existing Reader and reviewed typed wire families; no new wire family is introduced. Deferred fields report Unsupported without a request.</summary>
 internal static class InventoryBatchRuntime
 {
     /// <summary>The single existing generic batch port installed by the SDK router; null fails closed to statuses, never fake values.</summary>
@@ -23,12 +23,48 @@ internal static class InventoryBatchRuntime
         return InventoryBatchFillers.ReadTechnoInventory(BatchPort, targets);
     }
 
+    /// <summary>Reads <see cref="ObjectTypeInventoryRecord"/> values for resolved type-name hashes in input order through the existing batch port.</summary>
+    internal static ObjectTypeInventoryRecord[] ReadObjectTypeInventory(ReadOnlySpan<ulong> typeNameHashes)
+    {
+        if (typeNameHashes.Length == 0) return Array.Empty<ObjectTypeInventoryRecord>();
+        var targets = new ReadTarget[typeNameHashes.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(typeNameHash: typeNameHashes[index]);
+        return InventoryBatchFillers.ReadObjectTypeInventory(BatchPort, targets);
+    }
+
+    /// <summary>Reads <see cref="WeaponTypeInventoryRecord"/> values for resolved type-name hashes in input order through the existing batch port.</summary>
+    internal static WeaponTypeInventoryRecord[] ReadWeaponTypeInventory(ReadOnlySpan<ulong> typeNameHashes)
+    {
+        if (typeNameHashes.Length == 0) return Array.Empty<WeaponTypeInventoryRecord>();
+        var targets = new ReadTarget[typeNameHashes.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(typeNameHash: typeNameHashes[index]);
+        return InventoryBatchFillers.ReadWeaponTypeInventory(BatchPort, targets);
+    }
+
+    /// <summary>Reads <see cref="WarheadTypeInventoryRecord"/> values for resolved type-name hashes in input order through the existing batch port.</summary>
+    internal static WarheadTypeInventoryRecord[] ReadWarheadTypeInventory(ReadOnlySpan<ulong> typeNameHashes)
+    {
+        if (typeNameHashes.Length == 0) return Array.Empty<WarheadTypeInventoryRecord>();
+        var targets = new ReadTarget[typeNameHashes.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(typeNameHash: typeNameHashes[index]);
+        return InventoryBatchFillers.ReadWarheadTypeInventory(BatchPort, targets);
+    }
+
+    /// <summary>Reads <see cref="ArtEntryInventoryRecord"/> values for resolved type-name hashes in input order through the existing batch port.</summary>
+    internal static ArtEntryInventoryRecord[] ReadArtEntryInventory(ReadOnlySpan<ulong> typeNameHashes)
+    {
+        if (typeNameHashes.Length == 0) return Array.Empty<ArtEntryInventoryRecord>();
+        var targets = new ReadTarget[typeNameHashes.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(typeNameHash: typeNameHashes[index]);
+        return InventoryBatchFillers.ReadArtEntryInventory(BatchPort, targets);
+    }
+
 }
 
 /// <summary>Generated inventory batch request builders, decoders and fail-closed fallbacks.</summary>
 internal static class InventoryBatchFillers
 {
-    /// <summary>Builds the contiguous Reader-family requests for vera20k_core::sim::game_entity::GameEntity entity subjects in input order.</summary>
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::sim::game_entity::GameEntity entity subject targets in input order.</summary>
     internal static ReadSlotRequest[] BuildTechnoInventoryRequests(ReadOnlySpan<ReadTarget> targets)
     {
         var requests = new ReadSlotRequest[targets.Length * 7];
@@ -78,7 +114,7 @@ internal static class InventoryBatchFillers
         return records;
     }
 
-    /// <summary>Decodes one TechnoInventoryRecord from its bound Reader results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    /// <summary>Decodes one TechnoInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
     internal static TechnoInventoryRecord DecodeTechnoInventory(ReadOnlySpan<ReadBatchResult> results)
     {
         var resultIndex = 0;
@@ -298,6 +334,2106 @@ internal static class InventoryBatchFillers
         var gapSuperchargedStatus = ReadStatus.Unsupported;
         if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
         return new TechnoInventoryRecord(buildingOnline, buildingOnlineStatus, aresToggledOff, aresToggledOffStatus, bodyFacing, bodyFacingStatus, health, healthStatus, mission, missionStatus, isNominalSurvivor, isNominalSurvivorStatus, isWarpedOut, isWarpedOutStatus, ammo, ammoStatus, buildingCloakStage, buildingCloakStageStatus, inPlayfield, inPlayfieldStatus, onBridge, onBridgeStatus, deployVoiceSuppressed, deployVoiceSuppressedStatus, isMissionOnly, isMissionOnlyStatus, isOnCarryall, isOnCarryallStatus, stableId, stableIdStatus, owner, ownerStatus, cloak, cloakStatus, isVoxel, isVoxelStatus, category, categoryStatus, technoCtorRandomWord, technoCtorRandomWordStatus, objectGroup, objectGroupStatus, controlGroup, controlGroupStatus, footRetargetAfterStop, footRetargetAfterStopStatus, isHarvester, isHarvesterStatus, driverKilled, driverKilledStatus, isFallingDown, isFallingDownStatus, isAlive, isAliveStatus, isObjectAlive, isObjectAliveStatus, inLimbo, inLimboStatus, isActive, isActiveStatus, isAiAlive, isAiAliveStatus, isDeployed, isDeployedStatus, isFullyDeployed, isFullyDeployedStatus, infantryDeployDoing, infantryDeployDoingStatus, inConstructionBstate, inConstructionBstateStatus, inActiveBstate, inActiveBstateStatus, buildingUp, buildingUpStatus, buildingDown, buildingDownStatus, buildingReadyLatch, buildingReadyLatchStatus, empRemaining, empRemainingStatus, airSpatialEnterOrder, airSpatialEnterOrderStatus, currentWeaponNumber, currentWeaponNumberStatus, currentTurretIndex, currentTurretIndexStatus, unitDeploying, unitDeployingStatus, landingForDeploy, landingForDeployStatus, aiFrozen, aiFrozenStatus, isWarpingIn, isWarpingInStatus, gapSupercharged, gapSuperchargedStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::rules::object_type::ObjectType resolved type-name hash targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildObjectTypeInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 10];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 2u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 7u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 3u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 9u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 4u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 5u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 6u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 8u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 0u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 1u, ReadConversion.F64Bits);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads ObjectTypeInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static ObjectTypeInventoryRecord[] ReadObjectTypeInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<ObjectTypeInventoryRecord>();
+        var records = new ObjectTypeInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[10];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeObjectTypeInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildObjectTypeInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeObjectTypeInventory(results.AsSpan(index * 10, 10));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one ObjectTypeInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static ObjectTypeInventoryRecord DecodeObjectTypeInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        InventoryObjectCategory category = default;
+        var categoryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int cost = 0;
+        ReadStatus costStatus;
+        try
+        {
+            cost = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            costStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            cost = 0;
+            costStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && costStatus != ReadStatus.Present) status = costStatus;
+        int soylent = 0;
+        var soylentStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int points = 0;
+        ReadStatus pointsStatus;
+        try
+        {
+            points = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            pointsStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            points = 0;
+            pointsStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && pointsStatus != ReadStatus.Present) status = pointsStatus;
+        bool factoryPlant = false;
+        var factoryPlantStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool trainable = false;
+        var trainableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool notHuman = false;
+        var notHumanStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int strength = 0;
+        ReadStatus strengthStatus;
+        try
+        {
+            strength = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            strengthStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            strength = 0;
+            strengthStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && strengthStatus != ReadStatus.Present) status = strengthStatus;
+        bool dontScore = false;
+        ReadStatus dontScoreStatus;
+        try
+        {
+            dontScore = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            dontScoreStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            dontScore = false;
+            dontScoreStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && dontScoreStatus != ReadStatus.Present) status = dontScoreStatus;
+        double specialThreatValue = 0.0;
+        var specialThreatValueStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int threatPosed = 0;
+        var threatPosedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int leadershipRating = 0;
+        var leadershipRatingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int speed = 0;
+        ReadStatus speedStatus;
+        try
+        {
+            speed = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            speedStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            speed = 0;
+            speedStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && speedStatus != ReadStatus.Present) status = speedStatus;
+        int walkRate = 0;
+        var walkRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int idleRate = 0;
+        var idleRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool accelerates = false;
+        var acceleratesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool passive = false;
+        var passiveStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isTrain = false;
+        var isTrainStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int slowdownDistance = 0;
+        var slowdownDistanceStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int sight = 0;
+        ReadStatus sightStatus;
+        try
+        {
+            sight = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            sightStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            sight = 0;
+            sightStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && sightStatus != ReadStatus.Present) status = sightStatus;
+        int techLevel = 0;
+        ReadStatus techLevelStatus;
+        try
+        {
+            techLevel = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            techLevelStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            techLevel = 0;
+            techLevelStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && techLevelStatus != ReadStatus.Present) status = techLevelStatus;
+        bool doubleOwned = false;
+        var doubleOwnedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int aiBasePlanningSide = 0;
+        var aiBasePlanningSideStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool aiBuildThis = false;
+        var aiBuildThisStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool allowedToStartInMultiplayer = false;
+        var allowedToStartInMultiplayerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int buildLimit = 0;
+        var buildLimitStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int aibuildLimit = 0;
+        var aibuildLimitStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool forbidParallelAiQueues = false;
+        var forbidParallelAiQueuesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        InventoryTargetZoneScanType targetZoneScanType = default;
+        var targetZoneScanTypeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int aiPlanningCount = 0;
+        var aiPlanningCountStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool requiresStolenAlliedTech = false;
+        var requiresStolenAlliedTechStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool requiresStolenSovietTech = false;
+        var requiresStolenSovietTechStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool requiresStolenThirdTech = false;
+        var requiresStolenThirdTechStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int power = 0;
+        var powerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int pixelSelectionBracketDelta = 0;
+        var pixelSelectionBracketDeltaStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool phobosPassengersBySize = false;
+        var phobosPassengersBySizeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int leptonMindControlOffset = 0;
+        var leptonMindControlOffsetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int adjacent = 0;
+        var adjacentStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool protectWithWall = false;
+        var protectWithWallStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool wantsExtraSpace = false;
+        var wantsExtraSpaceStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool baseNormal = false;
+        var baseNormalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool eligibileForAllyBuilding = false;
+        var eligibileForAllyBuildingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crewed = false;
+        var crewedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool preventAttackMove = false;
+        var preventAttackMoveStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasTurret = false;
+        var hasTurretStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool turretSpins = false;
+        var turretSpinsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretRot = 0;
+        var turretRotStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int radialFireSegments = 0;
+        var radialFireSegmentsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool turretAnimIsVoxel = false;
+        var turretAnimIsVoxelStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretAnimX = 0;
+        var turretAnimXStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretAnimY = 0;
+        var turretAnimYStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretAnimYSort = 0;
+        var turretAnimYSortStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretAnimZAdjust = 0;
+        var turretAnimZAdjustStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool barrelAnimIsVoxel = false;
+        var barrelAnimIsVoxelStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool opportunityFire = false;
+        var opportunityFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canRetaliate = false;
+        var canRetaliateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canApproachTarget = false;
+        var canApproachTargetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canRecalcApproachTarget = false;
+        var canRecalcApproachTargetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canPassiveAcquire = false;
+        var canPassiveAcquireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sprayAttack = false;
+        var sprayAttackStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool distributedFire = false;
+        var distributedFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        InventoryVhpScan vhpScan = default;
+        var vhpScanStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool explodes = false;
+        var explodesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool selfHealing = false;
+        var selfHealingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        float deathWeaponDamageModifier = 0.0f;
+        var deathWeaponDamageModifierStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool superWeaponPerBuilding = false;
+        var superWeaponPerBuildingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool nukeSilo = false;
+        var nukeSiloStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        float chargedAnimTime = 0.0f;
+        var chargedAnimTimeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool spySat = false;
+        var spySatStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool gapGenerator = false;
+        var gapGeneratorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool radar = false;
+        var radarStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool radarInvisible = false;
+        var radarInvisibleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool radarVisible = false;
+        var radarVisibleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool insignificant = false;
+        ReadStatus insignificantStatus;
+        try
+        {
+            insignificant = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            insignificantStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            insignificant = false;
+            insignificantStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && insignificantStatus != ReadStatus.Present) status = insignificantStatus;
+        bool toProtect = false;
+        var toProtectStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool harvester = false;
+        var harvesterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crateGoodie = false;
+        var crateGoodieStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool spawned = false;
+        var spawnedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool refinery = false;
+        var refineryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool weeder = false;
+        var weederStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool dockUnload = false;
+        var dockUnloadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bib = false;
+        var bibStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool gate = false;
+        var gateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint deployTimeTicks = 0;
+        var deployTimeTicksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint gateCloseDelayTicks = 0;
+        var gateCloseDelayTicksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int storage = 0;
+        var storageStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployingAnimKeepUnitVisible = false;
+        var deployingAnimKeepUnitVisibleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployingAnimReverseForUndeploy = false;
+        var deployingAnimReverseForUndeployStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployingAnimUseUnitDrawer = false;
+        var deployingAnimUseUnitDrawerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployingAnimAllowAnyDirection = false;
+        var deployingAnimAllowAnyDirectionStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isSimpleDeployerConsiderPathfinding = false;
+        var isSimpleDeployerConsiderPathfindingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int ammo = 0;
+        var ammoStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int initialAmmo = 0;
+        var initialAmmoStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int reload = 0;
+        var reloadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int emptyReload = 0;
+        var emptyReloadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int reloadIncrement = 0;
+        var reloadIncrementStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool damageReducesReadiness = false;
+        var damageReducesReadinessStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        float readinessReductionMultiplier = 0.0f;
+        var readinessReductionMultiplierStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool manualReload = false;
+        var manualReloadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int spawnsNumber = 0;
+        var spawnsNumberStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint spawnRegenRate = 0;
+        var spawnRegenRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint spawnReloadRate = 0;
+        var spawnReloadRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool missileSpawn = false;
+        var missileSpawnStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int slavesNumber = 0;
+        var slavesNumberStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int slaveRegenRate = 0;
+        var slaveRegenRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int slaveReloadRate = 0;
+        var slaveReloadRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool slaved = false;
+        var slavedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fearless = false;
+        var fearlessStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fraidycat = false;
+        var fraidycatStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool civilian = false;
+        var civilianStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crawls = false;
+        var crawlsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int fireUpFrame = 0;
+        var fireUpFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int fireProneFrame = 0;
+        var fireProneFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int secondaryFireFrame = 0;
+        var secondaryFireFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int secondaryProneFrame = 0;
+        var secondaryProneFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int harvestRate = 0;
+        var harvestRateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool resourceGatherer = false;
+        var resourceGathererStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool resourceDestination = false;
+        var resourceDestinationStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool orePurifier = false;
+        var orePurifierStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool consideredAircraft = false;
+        var consideredAircraftStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int zfudgeCliff = 0;
+        var zfudgeCliffStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int zfudgeColumn = 0;
+        var zfudgeColumnStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int zfudgeTunnel = 0;
+        var zfudgeTunnelStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int zfudgeBridge = 0;
+        var zfudgeBridgeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool tooBigToFitUnderBridge = false;
+        var tooBigToFitUnderBridgeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crashable = false;
+        var crashableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool tiltCrashJumpjet = false;
+        var tiltCrashJumpjetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool teleporter = false;
+        var teleporterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool moveToShroud = false;
+        var moveToShroudStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hoverAttack = false;
+        var hoverAttackStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool balloonHover = false;
+        var balloonHoverStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool targetLaser = false;
+        var targetLaserStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isSimpleDeployer = false;
+        var isSimpleDeployerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isLimpetMine = false;
+        var isLimpetMineStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isLimpetDrone = false;
+        var isLimpetDroneStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployToLand = false;
+        var deployToLandStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool airportBound = false;
+        var airportBoundStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fighter = false;
+        var fighterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool flyBy = false;
+        var flyByStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool flyBack = false;
+        var flyBackStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool landable = false;
+        var landableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool jumpjet = false;
+        var jumpjetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool poweredUnit = false;
+        var poweredUnitStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte deployFacing = 0;
+        var deployFacingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool constructionYard = false;
+        var constructionYardStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int basePlanTypeIndex = 0;
+        var basePlanTypeIndexStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isBaseDefense = false;
+        var isBaseDefenseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hoverPad = false;
+        var hoverPadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isTemple = false;
+        var isTempleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isPlug = false;
+        var isPlugStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int antiAirValue = 0;
+        var antiAirValueStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int antiArmorValue = 0;
+        var antiArmorValueStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int antiInfantryValue = 0;
+        var antiInfantryValueStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crushable = false;
+        var crushableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployedCrushable = false;
+        var deployedCrushableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crusher = false;
+        var crusherStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool tiltsWhenCrushes = false;
+        var tiltsWhenCrushesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool omniCrusher = false;
+        var omniCrusherStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool omniCrushResistant = false;
+        var omniCrushResistantStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool immuneToRadiation = false;
+        var immuneToRadiationStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool damageSelf = false;
+        var damageSelfStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool immune = false;
+        var immuneStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool typeImmune = false;
+        var typeImmuneStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool immuneToPsionics = false;
+        var immuneToPsionicsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool warpable = false;
+        var warpableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bombable = false;
+        var bombableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int bombSight = 0;
+        var bombSightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int mindControlRingOffset = 0;
+        var mindControlRingOffsetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool immuneToPsionicWeapons = false;
+        var immuneToPsionicWeaponsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool immuneToPoison = false;
+        var immuneToPoisonStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool weaponsFactory = false;
+        var weaponsFactoryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool cloning = false;
+        var cloningStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool engineer = false;
+        var engineerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool ivan = false;
+        var ivanStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool infiltrate = false;
+        var infiltrateStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool agent = false;
+        var agentStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool thief = false;
+        var thiefStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployer = false;
+        var deployerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool capturable = false;
+        var capturableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool spyable = false;
+        var spyableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool needsEngineer = false;
+        var needsEngineerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool repairable = false;
+        var repairableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canBeOccupied = false;
+        var canBeOccupiedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool leaveRubble = false;
+        var leaveRubbleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crateBeneath = false;
+        var crateBeneathStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crateBeneathIsMoney = false;
+        var crateBeneathIsMoneyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canOccupyFire = false;
+        var canOccupyFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool showOccupantPips = false;
+        var showOccupantPipsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bridgeRepairHut = false;
+        var bridgeRepairHutStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool laserFence = false;
+        var laserFenceStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool laserFencePost = false;
+        var laserFencePostStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool firestormWall = false;
+        var firestormWallStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int passengers = 0;
+        ReadStatus passengersStatus;
+        try
+        {
+            passengers = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            passengersStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            passengers = 0;
+            passengersStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && passengersStatus != ReadStatus.Present) status = passengersStatus;
+        double sizeLimit = 0.0;
+        ReadStatus sizeLimitStatus;
+        try
+        {
+            sizeLimit = ReadSlotReader.ReadF64(results[resultIndex++].AsValueSlot());
+            sizeLimitStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            sizeLimit = 0.0;
+            sizeLimitStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && sizeLimitStatus != ReadStatus.Present) status = sizeLimitStatus;
+        double size = 0.0;
+        var sizeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool openTopped = false;
+        var openToppedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool gunner = false;
+        var gunnerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int ifvMode = 0;
+        var ifvModeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int openTransportWeapon = 0;
+        var openTransportWeaponStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deployFire = false;
+        var deployFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int undeployDelay = 0;
+        var undeployDelayStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int fireAngle = 0;
+        var fireAngleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int deployFireWeapon = 0;
+        var deployFireWeaponStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint maxNumberOccupants = 0;
+        var maxNumberOccupantsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool occupier = false;
+        var occupierStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool assaulter = false;
+        var assaulterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool vehicleThief = false;
+        var vehicleThiefStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        InventoryPipScale pipScale = default;
+        var pipScaleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool infantryAbsorb = false;
+        var infantryAbsorbStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool unitAbsorb = false;
+        var unitAbsorbStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool grinding = false;
+        var grindingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hospital = false;
+        var hospitalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bunkerable = false;
+        var bunkerableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int weaponCount = 0;
+        var weaponCountStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int navalTargeting = 0;
+        var navalTargetingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int landTargeting = 0;
+        var landTargetingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool underwater = false;
+        var underwaterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool organic = false;
+        var organicStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool parasiteable = false;
+        var parasiteableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int suppressionThreshold = 0;
+        var suppressionThresholdStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool reselectIfLimboed = false;
+        var reselectIfLimboedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool rejoinTeamIfLimboed = false;
+        var rejoinTeamIfLimboedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool unnatural = false;
+        var unnaturalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool natural = false;
+        var naturalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool pushy = false;
+        var pushyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool berserkFriendly = false;
+        var berserkFriendlyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool mobileFire = false;
+        var mobileFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hunterSeeker = false;
+        var hunterSeekerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool nonVehicle = false;
+        var nonVehicleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool jumpjetTurn = false;
+        var jumpjetTurnStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool empPulseCannon = false;
+        var empPulseCannonStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasStupidGuardMode = false;
+        var hasStupidGuardModeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool tickTank = false;
+        var tickTankStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isGattling = false;
+        var isGattlingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool artillary = false;
+        var artillaryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretCount = 0;
+        var turretCountStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasTurretTooltips = false;
+        var hasTurretTooltipsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool drainable = false;
+        var drainableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int produceCashStartup = 0;
+        var produceCashStartupStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int produceCashAmount = 0;
+        var produceCashAmountStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int produceCashDelay = 0;
+        var produceCashDelayStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool overpowerable = false;
+        var overpowerableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attackCursorOnFriendlies = false;
+        var attackCursorOnFriendliesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sabotageCursor = false;
+        var sabotageCursorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool c4 = false;
+        var c4Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canC4 = false;
+        var canC4Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool eligibleForDelayKill = false;
+        var eligibleForDelayKillStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool invisible = false;
+        var invisibleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool legalTarget = false;
+        var legalTargetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool invisibleInGame = false;
+        var invisibleInGameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool placeAnywhere = false;
+        var placeAnywhereStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool unitRepair = false;
+        var unitRepairStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bunker = false;
+        var bunkerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool unitReload = false;
+        var unitReloadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool helipad = false;
+        var helipadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int numberOfDocks = 0;
+        var numberOfDocksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool togglePower = false;
+        var togglePowerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int infantryGainSelfHeal = 0;
+        var infantryGainSelfHealStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int unitsGainSelfHeal = 0;
+        var unitsGainSelfHealStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool powered = false;
+        var poweredStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool poweredSpecial = false;
+        var poweredSpecialStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canDisguise = false;
+        var canDisguiseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool permaDisguise = false;
+        var permaDisguiseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool disguiseWhenStill = false;
+        var disguiseWhenStillStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool wall = false;
+        var wallStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool unsellable = false;
+        var unsellableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool clickRepairable = false;
+        var clickRepairableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool selectable = false;
+        var selectableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isSelectableCombatant = false;
+        var isSelectableCombatantStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canBeHidden = false;
+        var canBeHiddenStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool revealToAll = false;
+        var revealToAllStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool waterBound = false;
+        var waterBoundStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool naval = false;
+        var navalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int numberImpassableRows = 0;
+        var numberImpassableRowsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasSpotlight = false;
+        var hasSpotlightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int maxDebris = 0;
+        var maxDebrisStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int minDebris = 0;
+        var minDebrisStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool closeRange = false;
+        var closeRangeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool stupidHunt = false;
+        var stupidHuntStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool defaultToGuardArea = false;
+        var defaultToGuardAreaStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool cyborg = false;
+        var cyborgStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isWebImmune = false;
+        var isWebImmuneStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool damageSparks = false;
+        var damageSparksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool useOwnName = false;
+        var useOwnNameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool damSmkOffScrnRel = false;
+        var damSmkOffScrnRelStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int refinerySmokeFrames = 0;
+        var refinerySmokeFramesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int gapRadiusInCells = 0;
+        var gapRadiusInCellsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int superGapRadiusInCells = 0;
+        var superGapRadiusInCellsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int psychicDetectionRadius = 0;
+        var psychicDetectionRadiusStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sensorArray = false;
+        var sensorArrayStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sensors = false;
+        var sensorsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte sensorsSight = 0;
+        var sensorsSightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool detectDisguise = false;
+        var detectDisguiseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte detectDisguiseRange = 0;
+        var detectDisguiseRangeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool noShadow = false;
+        var noShadowStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool cloakable = false;
+        var cloakableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int cloakingSpeed = 0;
+        var cloakingSpeedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool cloakStop = false;
+        var cloakStopStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        sbyte cloakRadiusInCells = 0;
+        var cloakRadiusInCellsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool cloakGenerator = false;
+        var cloakGeneratorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double flyPitchSpeed = 0.0;
+        var flyPitchSpeedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double flyRollAngleRadians = 0.0;
+        var flyRollAngleRadiansStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        float flyRollAngleF32 = 0.0f;
+        var flyRollAngleF32Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        float flyPitchAngleRadians = 0.0f;
+        var flyPitchAngleRadiansStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool refineryUseStorage = false;
+        var refineryUseStorageStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sensorArrayWarn = false;
+        var sensorArrayWarnStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool noSpawnAlt = false;
+        var noSpawnAltStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool visceroid = false;
+        var visceroidStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool nominal = false;
+        var nominalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool spyRevealsProduction = false;
+        var spyRevealsProductionStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool aresFake = false;
+        var aresFakeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool aresFirestormWall = false;
+        var aresFirestormWallStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool wallBuildSpeedApplies = false;
+        var wallBuildSpeedAppliesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool noManualFire = false;
+        var noManualFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool noManualUnload = false;
+        var noManualUnloadStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool factoryExplicitOnly = false;
+        var factoryExplicitOnlyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool factoryOwnersPermanent = false;
+        var factoryOwnersPermanentStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool factoryHasAllPlans = false;
+        var factoryHasAllPlansStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool healthBarPermanent = false;
+        var healthBarPermanentStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool healthBarHide = false;
+        var healthBarHideStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool healthBarHidePips = false;
+        var healthBarHidePipsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool healthBarPermanentPipScale = false;
+        var healthBarPermanentPipScaleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool digitalDisplayDisable = false;
+        var digitalDisplayDisableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool placementPreview = false;
+        var placementPreviewStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool placementPreviewRemap = false;
+        var placementPreviewRemapStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int voxelShadowIndex = 0;
+        var voxelShadowIndexStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isDropship = false;
+        var isDropshipStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasRadialIndicator = false;
+        var hasRadialIndicatorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool concentricRadialIndicator = false;
+        var concentricRadialIndicatorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attacksFriendlies = false;
+        var attacksFriendliesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int pipWrap = 0;
+        var pipWrapStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int ammoPipFrame = 0;
+        var ammoPipFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int emptyAmmoPipFrame = 0;
+        var emptyAmmoPipFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int ammoPipWrapStartFrame = 0;
+        var ammoPipWrapStartFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool showSpawnsPips = false;
+        var showSpawnsPipsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int spawnsPipFrame = 0;
+        var spawnsPipFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int emptySpawnsPipFrame = 0;
+        var emptySpawnsPipFrameStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool absorbsPassengers = false;
+        var absorbsPassengersStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool aresPassengersBySize = false;
+        var aresPassengersBySizeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool pipsDrawForAll = false;
+        var pipsDrawForAllStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint pip = 0;
+        var pipStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint occupyPip = 0;
+        var occupyPipStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int factoryRtti = 0;
+        var factoryRttiStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasFactory = false;
+        var hasFactoryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canAttackMove = false;
+        var canAttackMoveStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool gdiBarracks = false;
+        var gdiBarracksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool armory = false;
+        var armoryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool nodBarracks = false;
+        var nodBarracksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool yuriBarracks = false;
+        var yuriBarracksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint dockContactCapacity = 0;
+        var dockContactCapacityStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool is1x1WithUndeploy = false;
+        var is1x1WithUndeployStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canTogglePower = false;
+        var canTogglePowerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bandSelectable = false;
+        var bandSelectableStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool buildConstEligible = false;
+        var buildConstEligibleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool baseReservationWriterEligible = false;
+        var baseReservationWriterEligibleStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool emitsDamageSpark = false;
+        var emitsDamageSparkStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasRallyLine = false;
+        var hasRallyLineStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new ObjectTypeInventoryRecord(category, categoryStatus, cost, costStatus, soylent, soylentStatus, points, pointsStatus, factoryPlant, factoryPlantStatus, trainable, trainableStatus, notHuman, notHumanStatus, strength, strengthStatus, dontScore, dontScoreStatus, specialThreatValue, specialThreatValueStatus, threatPosed, threatPosedStatus, leadershipRating, leadershipRatingStatus, speed, speedStatus, walkRate, walkRateStatus, idleRate, idleRateStatus, accelerates, acceleratesStatus, passive, passiveStatus, isTrain, isTrainStatus, slowdownDistance, slowdownDistanceStatus, sight, sightStatus, techLevel, techLevelStatus, doubleOwned, doubleOwnedStatus, aiBasePlanningSide, aiBasePlanningSideStatus, aiBuildThis, aiBuildThisStatus, allowedToStartInMultiplayer, allowedToStartInMultiplayerStatus, buildLimit, buildLimitStatus, aibuildLimit, aibuildLimitStatus, forbidParallelAiQueues, forbidParallelAiQueuesStatus, targetZoneScanType, targetZoneScanTypeStatus, aiPlanningCount, aiPlanningCountStatus, requiresStolenAlliedTech, requiresStolenAlliedTechStatus, requiresStolenSovietTech, requiresStolenSovietTechStatus, requiresStolenThirdTech, requiresStolenThirdTechStatus, power, powerStatus, pixelSelectionBracketDelta, pixelSelectionBracketDeltaStatus, phobosPassengersBySize, phobosPassengersBySizeStatus, leptonMindControlOffset, leptonMindControlOffsetStatus, adjacent, adjacentStatus, protectWithWall, protectWithWallStatus, wantsExtraSpace, wantsExtraSpaceStatus, baseNormal, baseNormalStatus, eligibileForAllyBuilding, eligibileForAllyBuildingStatus, crewed, crewedStatus, preventAttackMove, preventAttackMoveStatus, hasTurret, hasTurretStatus, turretSpins, turretSpinsStatus, turretRot, turretRotStatus, radialFireSegments, radialFireSegmentsStatus, turretAnimIsVoxel, turretAnimIsVoxelStatus, turretAnimX, turretAnimXStatus, turretAnimY, turretAnimYStatus, turretAnimYSort, turretAnimYSortStatus, turretAnimZAdjust, turretAnimZAdjustStatus, barrelAnimIsVoxel, barrelAnimIsVoxelStatus, opportunityFire, opportunityFireStatus, canRetaliate, canRetaliateStatus, canApproachTarget, canApproachTargetStatus, canRecalcApproachTarget, canRecalcApproachTargetStatus, canPassiveAcquire, canPassiveAcquireStatus, sprayAttack, sprayAttackStatus, distributedFire, distributedFireStatus, vhpScan, vhpScanStatus, explodes, explodesStatus, selfHealing, selfHealingStatus, deathWeaponDamageModifier, deathWeaponDamageModifierStatus, superWeaponPerBuilding, superWeaponPerBuildingStatus, nukeSilo, nukeSiloStatus, chargedAnimTime, chargedAnimTimeStatus, spySat, spySatStatus, gapGenerator, gapGeneratorStatus, radar, radarStatus, radarInvisible, radarInvisibleStatus, radarVisible, radarVisibleStatus, insignificant, insignificantStatus, toProtect, toProtectStatus, harvester, harvesterStatus, crateGoodie, crateGoodieStatus, spawned, spawnedStatus, refinery, refineryStatus, weeder, weederStatus, dockUnload, dockUnloadStatus, bib, bibStatus, gate, gateStatus, deployTimeTicks, deployTimeTicksStatus, gateCloseDelayTicks, gateCloseDelayTicksStatus, storage, storageStatus, deployingAnimKeepUnitVisible, deployingAnimKeepUnitVisibleStatus, deployingAnimReverseForUndeploy, deployingAnimReverseForUndeployStatus, deployingAnimUseUnitDrawer, deployingAnimUseUnitDrawerStatus, deployingAnimAllowAnyDirection, deployingAnimAllowAnyDirectionStatus, isSimpleDeployerConsiderPathfinding, isSimpleDeployerConsiderPathfindingStatus, ammo, ammoStatus, initialAmmo, initialAmmoStatus, reload, reloadStatus, emptyReload, emptyReloadStatus, reloadIncrement, reloadIncrementStatus, damageReducesReadiness, damageReducesReadinessStatus, readinessReductionMultiplier, readinessReductionMultiplierStatus, manualReload, manualReloadStatus, spawnsNumber, spawnsNumberStatus, spawnRegenRate, spawnRegenRateStatus, spawnReloadRate, spawnReloadRateStatus, missileSpawn, missileSpawnStatus, slavesNumber, slavesNumberStatus, slaveRegenRate, slaveRegenRateStatus, slaveReloadRate, slaveReloadRateStatus, slaved, slavedStatus, fearless, fearlessStatus, fraidycat, fraidycatStatus, civilian, civilianStatus, crawls, crawlsStatus, fireUpFrame, fireUpFrameStatus, fireProneFrame, fireProneFrameStatus, secondaryFireFrame, secondaryFireFrameStatus, secondaryProneFrame, secondaryProneFrameStatus, harvestRate, harvestRateStatus, resourceGatherer, resourceGathererStatus, resourceDestination, resourceDestinationStatus, orePurifier, orePurifierStatus, consideredAircraft, consideredAircraftStatus, zfudgeCliff, zfudgeCliffStatus, zfudgeColumn, zfudgeColumnStatus, zfudgeTunnel, zfudgeTunnelStatus, zfudgeBridge, zfudgeBridgeStatus, tooBigToFitUnderBridge, tooBigToFitUnderBridgeStatus, crashable, crashableStatus, tiltCrashJumpjet, tiltCrashJumpjetStatus, teleporter, teleporterStatus, moveToShroud, moveToShroudStatus, hoverAttack, hoverAttackStatus, balloonHover, balloonHoverStatus, targetLaser, targetLaserStatus, isSimpleDeployer, isSimpleDeployerStatus, isLimpetMine, isLimpetMineStatus, isLimpetDrone, isLimpetDroneStatus, deployToLand, deployToLandStatus, airportBound, airportBoundStatus, fighter, fighterStatus, flyBy, flyByStatus, flyBack, flyBackStatus, landable, landableStatus, jumpjet, jumpjetStatus, poweredUnit, poweredUnitStatus, deployFacing, deployFacingStatus, constructionYard, constructionYardStatus, basePlanTypeIndex, basePlanTypeIndexStatus, isBaseDefense, isBaseDefenseStatus, hoverPad, hoverPadStatus, isTemple, isTempleStatus, isPlug, isPlugStatus, antiAirValue, antiAirValueStatus, antiArmorValue, antiArmorValueStatus, antiInfantryValue, antiInfantryValueStatus, crushable, crushableStatus, deployedCrushable, deployedCrushableStatus, crusher, crusherStatus, tiltsWhenCrushes, tiltsWhenCrushesStatus, omniCrusher, omniCrusherStatus, omniCrushResistant, omniCrushResistantStatus, immuneToRadiation, immuneToRadiationStatus, damageSelf, damageSelfStatus, immune, immuneStatus, typeImmune, typeImmuneStatus, immuneToPsionics, immuneToPsionicsStatus, warpable, warpableStatus, bombable, bombableStatus, bombSight, bombSightStatus, mindControlRingOffset, mindControlRingOffsetStatus, immuneToPsionicWeapons, immuneToPsionicWeaponsStatus, immuneToPoison, immuneToPoisonStatus, weaponsFactory, weaponsFactoryStatus, cloning, cloningStatus, engineer, engineerStatus, ivan, ivanStatus, infiltrate, infiltrateStatus, agent, agentStatus, thief, thiefStatus, deployer, deployerStatus, capturable, capturableStatus, spyable, spyableStatus, needsEngineer, needsEngineerStatus, repairable, repairableStatus, canBeOccupied, canBeOccupiedStatus, leaveRubble, leaveRubbleStatus, crateBeneath, crateBeneathStatus, crateBeneathIsMoney, crateBeneathIsMoneyStatus, canOccupyFire, canOccupyFireStatus, showOccupantPips, showOccupantPipsStatus, bridgeRepairHut, bridgeRepairHutStatus, laserFence, laserFenceStatus, laserFencePost, laserFencePostStatus, firestormWall, firestormWallStatus, passengers, passengersStatus, sizeLimit, sizeLimitStatus, size, sizeStatus, openTopped, openToppedStatus, gunner, gunnerStatus, ifvMode, ifvModeStatus, openTransportWeapon, openTransportWeaponStatus, deployFire, deployFireStatus, undeployDelay, undeployDelayStatus, fireAngle, fireAngleStatus, deployFireWeapon, deployFireWeaponStatus, maxNumberOccupants, maxNumberOccupantsStatus, occupier, occupierStatus, assaulter, assaulterStatus, vehicleThief, vehicleThiefStatus, pipScale, pipScaleStatus, infantryAbsorb, infantryAbsorbStatus, unitAbsorb, unitAbsorbStatus, grinding, grindingStatus, hospital, hospitalStatus, bunkerable, bunkerableStatus, weaponCount, weaponCountStatus, navalTargeting, navalTargetingStatus, landTargeting, landTargetingStatus, underwater, underwaterStatus, organic, organicStatus, parasiteable, parasiteableStatus, suppressionThreshold, suppressionThresholdStatus, reselectIfLimboed, reselectIfLimboedStatus, rejoinTeamIfLimboed, rejoinTeamIfLimboedStatus, unnatural, unnaturalStatus, natural, naturalStatus, pushy, pushyStatus, berserkFriendly, berserkFriendlyStatus, mobileFire, mobileFireStatus, hunterSeeker, hunterSeekerStatus, nonVehicle, nonVehicleStatus, jumpjetTurn, jumpjetTurnStatus, empPulseCannon, empPulseCannonStatus, hasStupidGuardMode, hasStupidGuardModeStatus, tickTank, tickTankStatus, isGattling, isGattlingStatus, artillary, artillaryStatus, turretCount, turretCountStatus, hasTurretTooltips, hasTurretTooltipsStatus, drainable, drainableStatus, produceCashStartup, produceCashStartupStatus, produceCashAmount, produceCashAmountStatus, produceCashDelay, produceCashDelayStatus, overpowerable, overpowerableStatus, attackCursorOnFriendlies, attackCursorOnFriendliesStatus, sabotageCursor, sabotageCursorStatus, c4, c4Status, canC4, canC4Status, eligibleForDelayKill, eligibleForDelayKillStatus, invisible, invisibleStatus, legalTarget, legalTargetStatus, invisibleInGame, invisibleInGameStatus, placeAnywhere, placeAnywhereStatus, unitRepair, unitRepairStatus, bunker, bunkerStatus, unitReload, unitReloadStatus, helipad, helipadStatus, numberOfDocks, numberOfDocksStatus, togglePower, togglePowerStatus, infantryGainSelfHeal, infantryGainSelfHealStatus, unitsGainSelfHeal, unitsGainSelfHealStatus, powered, poweredStatus, poweredSpecial, poweredSpecialStatus, canDisguise, canDisguiseStatus, permaDisguise, permaDisguiseStatus, disguiseWhenStill, disguiseWhenStillStatus, wall, wallStatus, unsellable, unsellableStatus, clickRepairable, clickRepairableStatus, selectable, selectableStatus, isSelectableCombatant, isSelectableCombatantStatus, canBeHidden, canBeHiddenStatus, revealToAll, revealToAllStatus, waterBound, waterBoundStatus, naval, navalStatus, numberImpassableRows, numberImpassableRowsStatus, hasSpotlight, hasSpotlightStatus, maxDebris, maxDebrisStatus, minDebris, minDebrisStatus, closeRange, closeRangeStatus, stupidHunt, stupidHuntStatus, defaultToGuardArea, defaultToGuardAreaStatus, cyborg, cyborgStatus, isWebImmune, isWebImmuneStatus, damageSparks, damageSparksStatus, useOwnName, useOwnNameStatus, damSmkOffScrnRel, damSmkOffScrnRelStatus, refinerySmokeFrames, refinerySmokeFramesStatus, gapRadiusInCells, gapRadiusInCellsStatus, superGapRadiusInCells, superGapRadiusInCellsStatus, psychicDetectionRadius, psychicDetectionRadiusStatus, sensorArray, sensorArrayStatus, sensors, sensorsStatus, sensorsSight, sensorsSightStatus, detectDisguise, detectDisguiseStatus, detectDisguiseRange, detectDisguiseRangeStatus, noShadow, noShadowStatus, cloakable, cloakableStatus, cloakingSpeed, cloakingSpeedStatus, cloakStop, cloakStopStatus, cloakRadiusInCells, cloakRadiusInCellsStatus, cloakGenerator, cloakGeneratorStatus, flyPitchSpeed, flyPitchSpeedStatus, flyRollAngleRadians, flyRollAngleRadiansStatus, flyRollAngleF32, flyRollAngleF32Status, flyPitchAngleRadians, flyPitchAngleRadiansStatus, refineryUseStorage, refineryUseStorageStatus, sensorArrayWarn, sensorArrayWarnStatus, noSpawnAlt, noSpawnAltStatus, visceroid, visceroidStatus, nominal, nominalStatus, spyRevealsProduction, spyRevealsProductionStatus, aresFake, aresFakeStatus, aresFirestormWall, aresFirestormWallStatus, wallBuildSpeedApplies, wallBuildSpeedAppliesStatus, noManualFire, noManualFireStatus, noManualUnload, noManualUnloadStatus, factoryExplicitOnly, factoryExplicitOnlyStatus, factoryOwnersPermanent, factoryOwnersPermanentStatus, factoryHasAllPlans, factoryHasAllPlansStatus, healthBarPermanent, healthBarPermanentStatus, healthBarHide, healthBarHideStatus, healthBarHidePips, healthBarHidePipsStatus, healthBarPermanentPipScale, healthBarPermanentPipScaleStatus, digitalDisplayDisable, digitalDisplayDisableStatus, placementPreview, placementPreviewStatus, placementPreviewRemap, placementPreviewRemapStatus, voxelShadowIndex, voxelShadowIndexStatus, isDropship, isDropshipStatus, hasRadialIndicator, hasRadialIndicatorStatus, concentricRadialIndicator, concentricRadialIndicatorStatus, attacksFriendlies, attacksFriendliesStatus, pipWrap, pipWrapStatus, ammoPipFrame, ammoPipFrameStatus, emptyAmmoPipFrame, emptyAmmoPipFrameStatus, ammoPipWrapStartFrame, ammoPipWrapStartFrameStatus, showSpawnsPips, showSpawnsPipsStatus, spawnsPipFrame, spawnsPipFrameStatus, emptySpawnsPipFrame, emptySpawnsPipFrameStatus, absorbsPassengers, absorbsPassengersStatus, aresPassengersBySize, aresPassengersBySizeStatus, pipsDrawForAll, pipsDrawForAllStatus, pip, pipStatus, occupyPip, occupyPipStatus, factoryRtti, factoryRttiStatus, hasFactory, hasFactoryStatus, canAttackMove, canAttackMoveStatus, gdiBarracks, gdiBarracksStatus, armory, armoryStatus, nodBarracks, nodBarracksStatus, yuriBarracks, yuriBarracksStatus, dockContactCapacity, dockContactCapacityStatus, is1x1WithUndeploy, is1x1WithUndeployStatus, canTogglePower, canTogglePowerStatus, bandSelectable, bandSelectableStatus, buildConstEligible, buildConstEligibleStatus, baseReservationWriterEligible, baseReservationWriterEligibleStatus, emitsDamageSpark, emitsDamageSparkStatus, hasRallyLine, hasRallyLineStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::rules::weapon_type::WeaponType resolved type-name hash targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildWeaponTypeInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 10];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 0u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 1u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 2u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 4u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 3u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 6u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 5u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 7u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 10u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WeaponField, 11u, ReadConversion.BoolNonzero);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads WeaponTypeInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static WeaponTypeInventoryRecord[] ReadWeaponTypeInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<WeaponTypeInventoryRecord>();
+        var records = new WeaponTypeInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[10];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeWeaponTypeInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildWeaponTypeInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeWeaponTypeInventory(results.AsSpan(index * 10, 10));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one WeaponTypeInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static WeaponTypeInventoryRecord DecodeWeaponTypeInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        int damage = 0;
+        ReadStatus damageStatus;
+        try
+        {
+            damage = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            damageStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            damage = 0;
+            damageStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && damageStatus != ReadStatus.Present) status = damageStatus;
+        int rangeLeptons = 0;
+        ReadStatus rangeLeptonsStatus;
+        try
+        {
+            rangeLeptons = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            rangeLeptonsStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            rangeLeptons = 0;
+            rangeLeptonsStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && rangeLeptonsStatus != ReadStatus.Present) status = rangeLeptonsStatus;
+        int rof = 0;
+        ReadStatus rofStatus;
+        try
+        {
+            rof = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            rofStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            rof = 0;
+            rofStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && rofStatus != ReadStatus.Present) status = rofStatus;
+        int speed = 0;
+        ReadStatus speedStatus;
+        try
+        {
+            speed = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            speedStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            speed = 0;
+            speedStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && speedStatus != ReadStatus.Present) status = speedStatus;
+        int burst = 0;
+        ReadStatus burstStatus;
+        try
+        {
+            burst = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            burstStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            burst = 0;
+            burstStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && burstStatus != ReadStatus.Present) status = burstStatus;
+        int aresProjectileRange = 0;
+        var aresProjectileRangeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool revealOnFire = false;
+        var revealOnFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool terrainFire = false;
+        var terrainFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool disguiseFireOnly = false;
+        var disguiseFireOnlyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sabotageCursor = false;
+        var sabotageCursorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool migAttackCursor = false;
+        var migAttackCursorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int ambientDamage = 0;
+        ReadStatus ambientDamageStatus;
+        try
+        {
+            ambientDamage = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            ambientDamageStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            ambientDamage = 0;
+            ambientDamageStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && ambientDamageStatus != ReadStatus.Present) status = ambientDamageStatus;
+        int disguiseFakeBlinkTime = 0;
+        var disguiseFakeBlinkTimeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int minimumRangeLeptons = 0;
+        ReadStatus minimumRangeLeptonsStatus;
+        try
+        {
+            minimumRangeLeptons = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            minimumRangeLeptonsStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            minimumRangeLeptons = 0;
+            minimumRangeLeptonsStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && minimumRangeLeptonsStatus != ReadStatus.Present) status = minimumRangeLeptonsStatus;
+        int laserDuration = 0;
+        var laserDurationStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool laserTracking = false;
+        var laserTrackingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int radLevel = 0;
+        ReadStatus radLevelStatus;
+        try
+        {
+            radLevel = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            radLevelStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            radLevel = 0;
+            radLevelStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && radLevelStatus != ReadStatus.Present) status = radLevelStatus;
+        bool useFireParticles = false;
+        var useFireParticlesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool useSparkParticles = false;
+        var useSparkParticlesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool omniFire = false;
+        var omniFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool distributedWeaponFire = false;
+        var distributedWeaponFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isRailgun = false;
+        var isRailgunStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool lobber = false;
+        var lobberStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bright = false;
+        var brightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isSonic = false;
+        var isSonicStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool spawner = false;
+        var spawnerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool limboLaunch = false;
+        var limboLaunchStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool decloakToFire = false;
+        var decloakToFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool cellRangefinding = false;
+        var cellRangefindingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fireOnce = false;
+        var fireOnceStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool neverUse = false;
+        var neverUseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool infiniteMindControl = false;
+        var infiniteMindControlStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fireWhileMoving = false;
+        var fireWhileMovingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool drainWeapon = false;
+        var drainWeaponStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fireInTransport = false;
+        var fireInTransportStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool suicide = false;
+        var suicideStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool turboBoost = false;
+        var turboBoostStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool supress = false;
+        var supressStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool camera = false;
+        var cameraStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool charges = false;
+        var chargesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isLaser = false;
+        var isLaserStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool diskLaser = false;
+        var diskLaserStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isLine = false;
+        var isLineStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isBigLaser = false;
+        var isBigLaserStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isHouseColor = false;
+        var isHouseColorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool ionSensitive = false;
+        var ionSensitiveStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool areaFire = false;
+        var areaFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isElectricBolt = false;
+        var isElectricBoltStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool drawBoltAsLaser = false;
+        var drawBoltAsLaserStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ushort boltRandomRange = 0;
+        var boltRandomRangeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ushort boltSegmentLength = 0;
+        var boltSegmentLengthStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isAlternateColor = false;
+        var isAlternateColorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isRadBeam = false;
+        var isRadBeamStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isRadEruption = false;
+        var isRadEruptionStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isMagBeam = false;
+        var isMagBeamStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attachEffectCheckOnFirer = false;
+        var attachEffectCheckOnFirerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attachEffectIgnoreFromSameSource = false;
+        var attachEffectIgnoreFromSameSourceStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attachEffectRequiredAny = false;
+        var attachEffectRequiredAnyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attachEffectDisallowedAny = false;
+        var attachEffectDisallowedAnyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool attachEffectSameSourceOnly = false;
+        var attachEffectSameSourceOnlyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool phobosLaserIsSingleColor = false;
+        var phobosLaserIsSingleColorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int phobosLaserThickness = 0;
+        var phobosLaserThicknessStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int noMoneyNoTalk = 0;
+        ReadStatus noMoneyNoTalkStatus;
+        try
+        {
+            noMoneyNoTalk = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            noMoneyNoTalkStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            noMoneyNoTalk = 0;
+            noMoneyNoTalkStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && noMoneyNoTalkStatus != ReadStatus.Present) status = noMoneyNoTalkStatus;
+        bool dontNeedMoney = false;
+        ReadStatus dontNeedMoneyStatus;
+        try
+        {
+            dontNeedMoney = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            dontNeedMoneyStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            dontNeedMoney = false;
+            dontNeedMoneyStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && dontNeedMoneyStatus != ReadStatus.Present) status = dontNeedMoneyStatus;
+        bool hasAttachEffectGates = false;
+        var hasAttachEffectGatesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int reportCount = 0;
+        var reportCountStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new WeaponTypeInventoryRecord(damage, damageStatus, rangeLeptons, rangeLeptonsStatus, rof, rofStatus, speed, speedStatus, burst, burstStatus, aresProjectileRange, aresProjectileRangeStatus, revealOnFire, revealOnFireStatus, terrainFire, terrainFireStatus, disguiseFireOnly, disguiseFireOnlyStatus, sabotageCursor, sabotageCursorStatus, migAttackCursor, migAttackCursorStatus, ambientDamage, ambientDamageStatus, disguiseFakeBlinkTime, disguiseFakeBlinkTimeStatus, minimumRangeLeptons, minimumRangeLeptonsStatus, laserDuration, laserDurationStatus, laserTracking, laserTrackingStatus, radLevel, radLevelStatus, useFireParticles, useFireParticlesStatus, useSparkParticles, useSparkParticlesStatus, omniFire, omniFireStatus, distributedWeaponFire, distributedWeaponFireStatus, isRailgun, isRailgunStatus, lobber, lobberStatus, bright, brightStatus, isSonic, isSonicStatus, spawner, spawnerStatus, limboLaunch, limboLaunchStatus, decloakToFire, decloakToFireStatus, cellRangefinding, cellRangefindingStatus, fireOnce, fireOnceStatus, neverUse, neverUseStatus, infiniteMindControl, infiniteMindControlStatus, fireWhileMoving, fireWhileMovingStatus, drainWeapon, drainWeaponStatus, fireInTransport, fireInTransportStatus, suicide, suicideStatus, turboBoost, turboBoostStatus, supress, supressStatus, camera, cameraStatus, charges, chargesStatus, isLaser, isLaserStatus, diskLaser, diskLaserStatus, isLine, isLineStatus, isBigLaser, isBigLaserStatus, isHouseColor, isHouseColorStatus, ionSensitive, ionSensitiveStatus, areaFire, areaFireStatus, isElectricBolt, isElectricBoltStatus, drawBoltAsLaser, drawBoltAsLaserStatus, boltRandomRange, boltRandomRangeStatus, boltSegmentLength, boltSegmentLengthStatus, isAlternateColor, isAlternateColorStatus, isRadBeam, isRadBeamStatus, isRadEruption, isRadEruptionStatus, isMagBeam, isMagBeamStatus, attachEffectCheckOnFirer, attachEffectCheckOnFirerStatus, attachEffectIgnoreFromSameSource, attachEffectIgnoreFromSameSourceStatus, attachEffectRequiredAny, attachEffectRequiredAnyStatus, attachEffectDisallowedAny, attachEffectDisallowedAnyStatus, attachEffectSameSourceOnly, attachEffectSameSourceOnlyStatus, phobosLaserIsSingleColor, phobosLaserIsSingleColorStatus, phobosLaserThickness, phobosLaserThicknessStatus, noMoneyNoTalk, noMoneyNoTalkStatus, dontNeedMoney, dontNeedMoneyStatus, hasAttachEffectGates, hasAttachEffectGatesStatus, reportCount, reportCountStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::rules::warhead_type::WarheadType resolved type-name hash targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildWarheadTypeInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 11];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 0u, ReadConversion.F64Bits);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 2u, ReadConversion.F64Bits);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 4u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 5u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 6u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 10u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 3u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 9u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 7u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 8u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 11u, ReadConversion.F64Bits);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads WarheadTypeInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static WarheadTypeInventoryRecord[] ReadWarheadTypeInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<WarheadTypeInventoryRecord>();
+        var records = new WarheadTypeInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[11];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeWarheadTypeInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildWarheadTypeInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeWarheadTypeInventory(results.AsSpan(index * 11, 11));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one WarheadTypeInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static WarheadTypeInventoryRecord DecodeWarheadTypeInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        double cellSpreadF64 = 0.0;
+        ReadStatus cellSpreadF64Status;
+        try
+        {
+            cellSpreadF64 = ReadSlotReader.ReadF64(results[resultIndex++].AsValueSlot());
+            cellSpreadF64Status = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            cellSpreadF64 = 0.0;
+            cellSpreadF64Status = failure.Status;
+        }
+        if (status == ReadStatus.Present && cellSpreadF64Status != ReadStatus.Present) status = cellSpreadF64Status;
+        float cellInsetF32 = 0.0f;
+        var cellInsetF32Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double percentAtMaxF64 = 0.0;
+        ReadStatus percentAtMaxF64Status;
+        try
+        {
+            percentAtMaxF64 = ReadSlotReader.ReadF64(results[resultIndex++].AsValueSlot());
+            percentAtMaxF64Status = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            percentAtMaxF64 = 0.0;
+            percentAtMaxF64Status = failure.Status;
+        }
+        if (status == ReadStatus.Present && percentAtMaxF64Status != ReadStatus.Present) status = percentAtMaxF64Status;
+        bool causesDelayKill = false;
+        var causesDelayKillStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int delayKillFrames = 0;
+        var delayKillFramesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double delayKillAtMaxF64 = 0.0;
+        var delayKillAtMaxF64Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool wall = false;
+        ReadStatus wallStatus;
+        try
+        {
+            wall = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            wallStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            wall = false;
+            wallStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && wallStatus != ReadStatus.Present) status = wallStatus;
+        bool wood = false;
+        ReadStatus woodStatus;
+        try
+        {
+            wood = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            woodStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            wood = false;
+            woodStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && woodStatus != ReadStatus.Present) status = woodStatus;
+        bool sparky = false;
+        var sparkyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fire = false;
+        ReadStatus fireStatus;
+        try
+        {
+            fire = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            fireStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            fire = false;
+            fireStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && fireStatus != ReadStatus.Present) status = fireStatus;
+        bool penetratesBunker = false;
+        ReadStatus penetratesBunkerStatus;
+        try
+        {
+            penetratesBunker = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            penetratesBunkerStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            penetratesBunker = false;
+            penetratesBunkerStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && penetratesBunkerStatus != ReadStatus.Present) status = penetratesBunkerStatus;
+        bool affectsAllies = false;
+        var affectsAlliesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool affectsEnemies = false;
+        var affectsEnemiesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool affectsNeutral = false;
+        var affectsNeutralStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool psychicDamage = false;
+        var psychicDamageStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int infDeath = 0;
+        ReadStatus infDeathStatus;
+        try
+        {
+            infDeath = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            infDeathStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            infDeath = 0;
+            infDeathStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && infDeathStatus != ReadStatus.Present) status = infDeathStatus;
+        double deformF64 = 0.0;
+        var deformF64Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int deformThreshold = 0;
+        var deformThresholdStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int deformDepth = 0;
+        var deformDepthStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int deformRadius = 0;
+        var deformRadiusStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bullets = false;
+        var bulletsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool veinhole = false;
+        var veinholeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int shakeXLo = 0;
+        var shakeXLoStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int shakeXHi = 0;
+        var shakeXHiStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int shakeYLo = 0;
+        var shakeYLoStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int shakeYHi = 0;
+        var shakeYHiStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool conventional = false;
+        ReadStatus conventionalStatus;
+        try
+        {
+            conventional = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            conventionalStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            conventional = false;
+            conventionalStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && conventionalStatus != ReadStatus.Present) status = conventionalStatus;
+        bool rocker = false;
+        ReadStatus rockerStatus;
+        try
+        {
+            rocker = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            rockerStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            rocker = false;
+            rockerStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && rockerStatus != ReadStatus.Present) status = rockerStatus;
+        bool directRocker = false;
+        ReadStatus directRockerStatus;
+        try
+        {
+            directRocker = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            directRockerStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            directRocker = false;
+            directRockerStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && directRockerStatus != ReadStatus.Present) status = directRockerStatus;
+        bool tiberium = false;
+        var tiberiumStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bright = false;
+        var brightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool clDisableRed = false;
+        var clDisableRedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool clDisableGreen = false;
+        var clDisableGreenStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool clDisableBlue = false;
+        var clDisableBlueStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double combatLightSizeF64 = 0.0;
+        var combatLightSizeF64Status = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double proneDamageF64 = 0.0;
+        ReadStatus proneDamageF64Status;
+        try
+        {
+            proneDamageF64 = ReadSlotReader.ReadF64(results[resultIndex++].AsValueSlot());
+            proneDamageF64Status = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            proneDamageF64 = 0.0;
+            proneDamageF64Status = failure.Status;
+        }
+        if (status == ReadStatus.Present && proneDamageF64Status != ReadStatus.Present) status = proneDamageF64Status;
+        bool wallAbsoluteDestroyer = false;
+        var wallAbsoluteDestroyerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool temporal = false;
+        var temporalStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isLocomotor = false;
+        var isLocomotorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool parasite = false;
+        var parasiteStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool psychedelic = false;
+        var psychedelicStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool ivanBomb = false;
+        var ivanBombStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool mindControl = false;
+        var mindControlStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool poison = false;
+        var poisonStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool airstrike = false;
+        var airstrikeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool radiation = false;
+        var radiationStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool culling = false;
+        var cullingStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int paralyzes = 0;
+        var paralyzesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool sonic = false;
+        var sonicStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool makesDisguise = false;
+        var makesDisguiseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool electricAssault = false;
+        var electricAssaultStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool bombDisarm = false;
+        var bombDisarmStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool nukeMaker = false;
+        var nukeMakerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool emEffect = false;
+        var emEffectStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int limpetFactor = 0;
+        var limpetFactorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int minDebris = 0;
+        var minDebrisStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int maxDebris = 0;
+        var maxDebrisStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int showMeTheMoney = 0;
+        var showMeTheMoneyStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool usesMediumWoodTargetMask = false;
+        var usesMediumWoodTargetMaskStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new WarheadTypeInventoryRecord(cellSpreadF64, cellSpreadF64Status, cellInsetF32, cellInsetF32Status, percentAtMaxF64, percentAtMaxF64Status, causesDelayKill, causesDelayKillStatus, delayKillFrames, delayKillFramesStatus, delayKillAtMaxF64, delayKillAtMaxF64Status, wall, wallStatus, wood, woodStatus, sparky, sparkyStatus, fire, fireStatus, penetratesBunker, penetratesBunkerStatus, affectsAllies, affectsAlliesStatus, affectsEnemies, affectsEnemiesStatus, affectsNeutral, affectsNeutralStatus, psychicDamage, psychicDamageStatus, infDeath, infDeathStatus, deformF64, deformF64Status, deformThreshold, deformThresholdStatus, deformDepth, deformDepthStatus, deformRadius, deformRadiusStatus, bullets, bulletsStatus, veinhole, veinholeStatus, shakeXLo, shakeXLoStatus, shakeXHi, shakeXHiStatus, shakeYLo, shakeYLoStatus, shakeYHi, shakeYHiStatus, conventional, conventionalStatus, rocker, rockerStatus, directRocker, directRockerStatus, tiberium, tiberiumStatus, bright, brightStatus, clDisableRed, clDisableRedStatus, clDisableGreen, clDisableGreenStatus, clDisableBlue, clDisableBlueStatus, combatLightSizeF64, combatLightSizeF64Status, proneDamageF64, proneDamageF64Status, wallAbsoluteDestroyer, wallAbsoluteDestroyerStatus, temporal, temporalStatus, isLocomotor, isLocomotorStatus, parasite, parasiteStatus, psychedelic, psychedelicStatus, ivanBomb, ivanBombStatus, mindControl, mindControlStatus, poison, poisonStatus, airstrike, airstrikeStatus, radiation, radiationStatus, culling, cullingStatus, paralyzes, paralyzesStatus, sonic, sonicStatus, makesDisguise, makesDisguiseStatus, electricAssault, electricAssaultStatus, bombDisarm, bombDisarmStatus, nukeMaker, nukeMakerStatus, emEffect, emEffectStatus, limpetFactor, limpetFactorStatus, minDebris, minDebrisStatus, maxDebris, maxDebrisStatus, showMeTheMoney, showMeTheMoneyStatus, usesMediumWoodTargetMask, usesMediumWoodTargetMaskStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::rules::art_data::ArtEntry resolved type-name hash targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildArtEntryInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 2];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.ArtPresence, 0u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.ArtPresence, 1u, ReadConversion.BoolNonzero);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads ArtEntryInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static ArtEntryInventoryRecord[] ReadArtEntryInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<ArtEntryInventoryRecord>();
+        var records = new ArtEntryInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[2];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeArtEntryInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildArtEntryInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeArtEntryInventory(results.AsSpan(index * 2, 2));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one ArtEntryInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static ArtEntryInventoryRecord DecodeArtEntryInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        bool cameo = false;
+        ReadStatus cameoStatus;
+        try
+        {
+            cameo = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            cameoStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            cameo = false;
+            cameoStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && cameoStatus != ReadStatus.Present) status = cameoStatus;
+        bool altCameo = false;
+        ReadStatus altCameoStatus;
+        try
+        {
+            altCameo = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            altCameoStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            altCameo = false;
+            altCameoStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && altCameoStatus != ReadStatus.Present) status = altCameoStatus;
+        bool newTheater = false;
+        var newTheaterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool theater = false;
+        var theaterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool scorch = false;
+        var scorchStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool crater = false;
+        var craterStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool forceBigCraters = false;
+        var forceBigCratersStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ushort frameWidth = 0;
+        var frameWidthStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ushort frameHeight = 0;
+        var frameHeightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool voxel = false;
+        var voxelStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int turretOffset = 0;
+        var turretOffsetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int yDrawOffset = 0;
+        var yDrawOffsetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int xDrawOffset = 0;
+        var xDrawOffsetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int buildingGateStages = 0;
+        var buildingGateStagesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool primaryFireDualOffset = false;
+        var primaryFireDualOffsetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool isAnimDelayedFire = false;
+        var isAnimDelayedFireStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool siloDamage = false;
+        var siloDamageStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool refineryUseNormalActiveAnim = false;
+        var refineryUseNormalActiveAnimStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int delayedFireDelay = 0;
+        var delayedFireDelayStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte shpFacings = 0;
+        var shpFacingsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int extraLight = 0;
+        var extraLightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool terrainPalette = false;
+        var terrainPaletteStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool useBuffer = false;
+        var useBufferStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool disableVoxelCache = false;
+        var disableVoxelCacheStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool disableShadowCache = false;
+        var disableShadowCacheStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool canBeHidden = false;
+        var canBeHiddenStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int height = 0;
+        var heightStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int normalZAdjust = 0;
+        var normalZAdjustStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool buildingDoubleThick = false;
+        var buildingDoubleThickStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new ArtEntryInventoryRecord(cameo, cameoStatus, altCameo, altCameoStatus, newTheater, newTheaterStatus, theater, theaterStatus, scorch, scorchStatus, crater, craterStatus, forceBigCraters, forceBigCratersStatus, frameWidth, frameWidthStatus, frameHeight, frameHeightStatus, voxel, voxelStatus, turretOffset, turretOffsetStatus, yDrawOffset, yDrawOffsetStatus, xDrawOffset, xDrawOffsetStatus, buildingGateStages, buildingGateStagesStatus, primaryFireDualOffset, primaryFireDualOffsetStatus, isAnimDelayedFire, isAnimDelayedFireStatus, siloDamage, siloDamageStatus, refineryUseNormalActiveAnim, refineryUseNormalActiveAnimStatus, delayedFireDelay, delayedFireDelayStatus, shpFacings, shpFacingsStatus, extraLight, extraLightStatus, terrainPalette, terrainPaletteStatus, useBuffer, useBufferStatus, disableVoxelCache, disableVoxelCacheStatus, disableShadowCache, disableShadowCacheStatus, canBeHidden, canBeHiddenStatus, height, heightStatus, normalZAdjust, normalZAdjustStatus, buildingDoubleThick, buildingDoubleThickStatus, status);
     }
 
 }

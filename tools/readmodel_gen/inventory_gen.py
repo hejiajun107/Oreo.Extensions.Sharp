@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 GENERATOR_NAME = "inventory_gen"
-GENERATOR_VERSION = "1.1.0"
+GENERATOR_VERSION = "1.2.0"
 GENERATOR_RELPATH = "tools/readmodel_gen/inventory_gen.py"
 
 INVENTORY_SCHEMA = "oreo.readmodel.inventory.v1"
@@ -38,7 +38,7 @@ INVENTORY_VERSION = "1.0.0"
 OVERLAY_SCHEMA = "oreo.readmodel.inventory-overlay.v1"
 OVERLAY_VERSION = "1.0.0"
 MODEL_SCHEMA = "oreo.readmodel.inventory-model.v1"
-MODEL_VERSION = "1.1.0"
+MODEL_VERSION = "1.2.0"
 
 INVENTORY_SCHEMA_RELPATH = "specs/readmodel/inventory-model.v1.json"
 INVENTORY_DOCS_RELPATH = "docs/generated/readmodel-inventory-coverage.md"
@@ -97,6 +97,164 @@ CONVERSIONS = {
     "narrow_u16": ("ushort", "u16", "0", "NarrowU16", "ReadU16", "to_u16"),
     "narrow_u32": ("uint", "u32", "0", "NarrowU32", "ReadU32", "to_u32"),
     "narrow_i32": ("int", "i32", "0", "NarrowI32", "ReadI32", "to_i32"),
+}
+# Rust primitive produced by each conversion. Used only to verify that a
+# reviewed typed-wire mapping is type-compatible with the extracted member
+# before the generator grants a route.
+CONVERSION_WIRE_TYPES = {
+    "raw_i64": "i64",
+    "raw_u64": "u64",
+    "handle_u64": "u64",
+    "f64_bits": "f64",
+    "bool_nonzero": "bool",
+    "narrow_u8": "u8",
+    "narrow_u16": "u16",
+    "narrow_u32": "u32",
+    "narrow_i32": "i32",
+}
+
+
+def _wire_entry(
+    name: str,
+    field_id: int,
+    variant: str,
+    conversion: str,
+    extracted_type: str,
+    *,
+    presence_only: bool = False,
+) -> dict[str, Any]:
+    return {
+        "name": name,
+        "field_id": field_id,
+        "variant": variant,
+        "conversion": conversion,
+        "wire_type": CONVERSION_WIRE_TYPES[conversion],
+        "extracted_type": extracted_type,
+        "presence_only": presence_only,
+    }
+
+
+# ---------------------------------------------------------------------------
+# R29/G15 Wave3 reviewed static typed-wire vocabulary.
+#
+# Only existing generic engine read families are listed. Every numeric id is
+# the enum declaration index in `extensions/readmodel/src/provider.rs` (also
+# mirrored by legacy `readmodel_gen.py` TYPE_FIELDS/WEAPON_FIELDS/
+# WARHEAD_FIELDS/ART_FIELDS and its emitted `ReadModelBatch.g.cs` routes).
+# Every conversion is an existing `ReadConversion` / provider `Conversion`.
+# No family, wire id, conversion or target resolver is invented here.
+#
+# `resolver` is the target key the engine port uses: "type" means the family
+# looks up the resolved rules type by `ReadTarget::type_name_hash` (all four
+# typed families below); Reader routes are "subject" and are resolved by the
+# existing name-matched / overlay-reviewed logic.
+#
+# `extracted_type` records the extracted member's wire scalar shape reviewed
+# against the provider slot:
+#   * scalar entries require the extracted return primitive to equal BOTH this
+#     reviewed extracted type and the conversion's wire type; otherwise the
+#     mapping is rejected (kept unbound) and reported in coverage;
+#   * ArtEntry cameo-family members return `Option<String>`; only the provider's
+#     boolean presence flag is mapped (never the Option payload), so these
+#     entries accept named `Option` returns and bind a bool presence field.
+# ---------------------------------------------------------------------------
+TYPED_WIRE_FAMILIES: dict[str, dict[str, Any]] = {
+    "type_field": {
+        "binding": "type_field",
+        "family": "TypeField",
+        "rust_enum": "TypeField",
+        "rust_constructor": "type_field",
+        "wire_family_id": 2,
+        "resolver": "type",
+        "provider_method": "read_type_field",
+        "fields": (
+            _wire_entry("passengers", 0, "Passengers", "narrow_i32", "i32"),
+            _wire_entry("size_limit", 1, "SizeLimit", "f64_bits", "f64"),
+            _wire_entry("cost", 2, "Cost", "narrow_i32", "i32"),
+            _wire_entry("strength", 3, "Strength", "narrow_i32", "i32"),
+            _wire_entry("speed", 4, "Speed", "narrow_i32", "i32"),
+            _wire_entry("sight", 5, "Sight", "narrow_i32", "i32"),
+            _wire_entry("tech_level", 6, "TechLevel", "narrow_i32", "i32"),
+            _wire_entry("points", 7, "Points", "narrow_i32", "i32"),
+            _wire_entry("insignificant", 8, "Insignificant", "bool_nonzero", "bool"),
+            _wire_entry("dont_score", 9, "DontScore", "bool_nonzero", "bool"),
+        ),
+    },
+    "weapon_field": {
+        "binding": "weapon_field",
+        "family": "WeaponField",
+        "rust_enum": "WeaponField",
+        "rust_constructor": "weapon_field",
+        "wire_family_id": 3,
+        "resolver": "type",
+        "provider_method": "read_weapon_field",
+        "fields": (
+            _wire_entry("damage", 0, "Damage", "narrow_i32", "i32"),
+            _wire_entry("range_leptons", 1, "RangeLeptons", "narrow_i32", "i32"),
+            _wire_entry("rof", 2, "Rof", "narrow_i32", "i32"),
+            _wire_entry("burst", 3, "Burst", "narrow_i32", "i32"),
+            _wire_entry("speed", 4, "Speed", "narrow_i32", "i32"),
+            _wire_entry("minimum_range_leptons", 5, "MinimumRangeLeptons", "narrow_i32", "i32"),
+            _wire_entry("ambient_damage", 6, "AmbientDamage", "narrow_i32", "i32"),
+            _wire_entry("rad_level", 7, "RadLevel", "narrow_i32", "i32"),
+            _wire_entry("warhead_name_hash", 8, "WarheadNameHash", "raw_u64", "u64"),
+            _wire_entry("projectile_name_hash", 9, "ProjectileNameHash", "raw_u64", "u64"),
+            _wire_entry("no_money_no_talk", 10, "NoMoneyNoTalk", "narrow_i32", "i32"),
+            _wire_entry("dont_need_money", 11, "DontNeedMoney", "bool_nonzero", "bool"),
+        ),
+    },
+    "warhead_field": {
+        "binding": "warhead_field",
+        "family": "WarheadField",
+        "rust_enum": "WarheadField",
+        "rust_constructor": "warhead_field",
+        "wire_family_id": 4,
+        "resolver": "type",
+        "provider_method": "read_warhead_field",
+        "fields": (
+            _wire_entry("cell_spread_f64", 0, "CellSpreadF64", "f64_bits", "f64"),
+            # Engine slot widens the native f32 to binary64 bits; the extracted
+            # member is f32 and no existing conversion narrows f64 -> f32, so
+            # this reviewed entry is intentionally rejected at binding time.
+            _wire_entry("cell_inset_f32", 1, "CellInsetF32", "f64_bits", "f32"),
+            _wire_entry("percent_at_max_f64", 2, "PercentAtMaxF64", "f64_bits", "f64"),
+            _wire_entry("inf_death", 3, "InfDeath", "narrow_i32", "i32"),
+            _wire_entry("wall", 4, "Wall", "bool_nonzero", "bool"),
+            _wire_entry("wood", 5, "Wood", "bool_nonzero", "bool"),
+            _wire_entry("fire", 6, "Fire", "bool_nonzero", "bool"),
+            _wire_entry("rocker", 7, "Rocker", "bool_nonzero", "bool"),
+            _wire_entry("direct_rocker", 8, "DirectRocker", "bool_nonzero", "bool"),
+            _wire_entry("conventional", 9, "Conventional", "bool_nonzero", "bool"),
+            _wire_entry("penetrates_bunker", 10, "PenetratesBunker", "bool_nonzero", "bool"),
+            _wire_entry("prone_damage_f64", 11, "ProneDamageF64", "f64_bits", "f64"),
+        ),
+    },
+    "art_presence": {
+        "binding": "art_presence",
+        "family": "ArtPresence",
+        "rust_enum": "ArtField",
+        "rust_constructor": "art_presence",
+        "wire_family_id": 8,
+        "resolver": "type",
+        "provider_method": "read_art_presence",
+        "fields": (
+            _wire_entry("cameo", 0, "Cameo", "bool_nonzero", "Option", presence_only=True),
+            _wire_entry("alt_cameo", 1, "AltCameo", "bool_nonzero", "Option", presence_only=True),
+            _wire_entry("cameo_pcx", 2, "CameoPcx", "bool_nonzero", "Option", presence_only=True),
+            _wire_entry("alt_cameo_pcx", 3, "AltCameoPcx", "bool_nonzero", "Option", presence_only=True),
+            _wire_entry("cameo_picture", 4, "CameoPicture", "bool_nonzero", "Option", presence_only=True),
+            _wire_entry("alt_cameo_picture", 5, "AltCameoPicture", "bool_nonzero", "Option", presence_only=True),
+        ),
+    },
+}
+# Reviewed root -> typed-family association. Only the actual extracted Oreo
+# rules types receive automatic typed-wire binding; the overlay still selects
+# which models exist and never enumerates members.
+TYPED_WIRE_ROOT_FAMILIES = {
+    "vera20k_core::rules::object_type::ObjectType": "type_field",
+    "vera20k_core::rules::weapon_type::WeaponType": "weapon_field",
+    "vera20k_core::rules::warhead_type::WarheadType": "warhead_field",
+    "vera20k_core::rules::art_data::ArtEntry": "art_presence",
 }
 RUST_KEYWORDS = {
     "as", "break", "const", "continue", "crate", "else", "enum", "extern",
@@ -895,8 +1053,8 @@ def _build_extracted_layer(
         "note": (
             "Structural contracts auto-generated from extracted public inventory facts only. "
             "Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, "
-            "provider request or conversion is generated here. Executable Reader routes exist only in the "
-            "overlay-selected model layer."
+            "provider request or conversion is generated here. Executable routes exist only in the "
+            "overlay-selected model layer (existing Reader and reviewed typed wire families)."
         ),
         "summary": summary,
         "structs": generated_structs,
@@ -1271,6 +1429,96 @@ def build_inventory_model(
             auto_props.add(rid)
     _require(auto_props.isdisjoint(overlay_only_props), "internal error: Reader auto/overlay route sets overlap")
 
+    # Auto-bind reviewed existing typed wire families. The static vocabulary
+    # above is keyed by exact extracted root type id and every candidate is
+    # type-checked against the extracted return shape before a route is granted.
+    typed_bindings: list[dict[str, Any]] = []
+    typed_rejections: list[dict[str, Any]] = []
+    for model in models:
+        canonical = model["canonical"]
+        family_key = TYPED_WIRE_ROOT_FAMILIES.get(model["root"])
+        if family_key is None:
+            continue
+        family_def = TYPED_WIRE_FAMILIES[family_key]
+        _require(
+            model["target"] == family_def["resolver"],
+            f"typed wire family {family_def['family']} for {canonical} resolves by target "
+            f"{family_def['resolver']!r} and requires overlay target {family_def['resolver']!r}",
+        )
+        entries_by_name = {entry["name"]: entry for entry in family_def["fields"]}
+        for member in candidates[canonical]:
+            member_name = str(member.get("name", ""))
+            entry = entries_by_name.get(member_name)
+            if entry is None:
+                continue
+            mid = str(member.get("id") or f"{member.get('owner')}#{member.get('name')}")
+            _require(
+                mid not in field_plans[canonical],
+                f"member {canonical}.{member_name} already has a route; typed wire auto-binding is ambiguous",
+            )
+            returns = member.get("returns")
+            rkind = returns.get("kind") if isinstance(returns, dict) else None
+            rname = returns.get("name") if isinstance(returns, dict) else None
+            if entry["presence_only"]:
+                extracted_ok = rkind == "named" and rname == entry["extracted_type"]
+                wire_ok = True
+            else:
+                extracted_ok = rkind == "primitive" and rname == entry["extracted_type"]
+                wire_ok = entry["wire_type"] == entry["extracted_type"]
+            if not (extracted_ok and wire_ok):
+                if not extracted_ok:
+                    reason = (
+                        f"extracted-return-{rkind}:{rname} does not match reviewed extracted type "
+                        f"{entry['extracted_type']}"
+                    )
+                else:
+                    reason = (
+                        f"existing conversion {entry['conversion']} yields {entry['wire_type']} "
+                        f"but extracted return is {entry['extracted_type']}"
+                    )
+                typed_rejections.append({
+                    "model": canonical,
+                    "member": member_name,
+                    "member_id": mid,
+                    "family": family_key,
+                    "family_name": family_def["family"],
+                    "wire_family_id": family_def["wire_family_id"],
+                    "wire_field": member_name,
+                    "wire_field_id": entry["field_id"],
+                    "conversion": entry["conversion"],
+                    "converted_type": entry["wire_type"],
+                    "extracted_type": entry["extracted_type"],
+                    "reason": reason,
+                })
+                deferred_member_reason[mid] = f"typed-wire-mapping-rejected:{reason}"
+                continue
+            field_plans[canonical][mid] = {
+                "source": "wire",
+                "member": member,
+                "family": family_key,
+                "field_id": entry["field_id"],
+                "wire_field": entry["name"],
+                "wire_variant": entry["variant"],
+                "presence_only": entry["presence_only"],
+                "conversion": entry["conversion"],
+                "route": "auto",
+            }
+            typed_bindings.append({
+                "model": canonical,
+                "member": member_name,
+                "member_id": mid,
+                "family": family_key,
+                "family_name": family_def["family"],
+                "wire_family_id": family_def["wire_family_id"],
+                "resolver": family_def["resolver"],
+                "wire_field": entry["name"],
+                "wire_field_id": entry["field_id"],
+                "wire_variant": entry["variant"],
+                "conversion": entry["conversion"],
+                "presence_only": entry["presence_only"],
+                "route": "auto",
+            })
+
     # --- build model records ----------------------------------------------------------
     for model in models:
         canonical = model["canonical"]
@@ -1297,7 +1545,8 @@ def build_inventory_model(
             binding = plan.get(mid)
             if binding is not None:
                 cs_type, rust_type, rust_default, cs_conv, cs_read, rust_accessor = CONVERSIONS[binding["conversion"]]
-                field = {
+                cs_default = "0UL" if cs_type == "ulong" else ("0.0f" if cs_type == "float" else ("0.0" if cs_type == "double" else ("false" if cs_type == "bool" else "0")))
+                bound = {
                     "name": rust_field,
                     "source_member": member_name,
                     "member_kind": member.get("kind"),
@@ -1307,20 +1556,45 @@ def build_inventory_model(
                     "cs_type": cs_type,
                     "rust_type": rust_type,
                     "rust_default": rust_default,
-                    "cs_default": "0UL" if cs_type == "ulong" else ("0.0f" if cs_type == "float" else ("0.0" if cs_type == "double" else ("false" if cs_type == "bool" else "0"))),
+                    "cs_default": cs_default,
                     "cs_cast": "",
-                    "binding": "reader",
-                    "property": binding["property"],
-                    "property_id": binding["property_id"],
                     "conversion": binding["conversion"],
                     "cs_conversion": cs_conv,
                     "cs_read": cs_read,
                     "rust_accessor": rust_accessor,
                     "route": binding["route"],
-                    "executable": model["target"] == "subject" and binding["property_id"] in ENTITY_EXECUTABLE_READER_IDS,
                     "reason": None,
                     "doc": _doc(member.get("doc", "")),
                 }
+                if binding["source"] == "reader":
+                    bound.update({
+                        "binding": "reader",
+                        "family": "Reader",
+                        "resolver": "subject",
+                        "property": binding["property"],
+                        "property_id": binding["property_id"],
+                        "wire_field": None,
+                        "wire_field_id": None,
+                        "wire_variant": None,
+                        "presence_only": False,
+                        "executable": model["target"] == "subject" and binding["property_id"] in ENTITY_EXECUTABLE_READER_IDS,
+                    })
+                else:
+                    family_def = TYPED_WIRE_FAMILIES[binding["family"]]
+                    bound.update({
+                        "binding": binding["family"],
+                        "family": family_def["family"],
+                        "resolver": family_def["resolver"],
+                        "property": None,
+                        "property_id": None,
+                        "wire_field": binding["wire_field"],
+                        "wire_field_id": binding["field_id"],
+                        "wire_variant": binding["wire_variant"],
+                        "presence_only": binding["presence_only"],
+                        "executable": model["target"] == family_def["resolver"],
+                    })
+                    _require(bound["executable"], f"internal error: typed wire route for {canonical}.{rust_field} is not executable")
+                field = bound
             else:
                 returns = member.get("returns")
                 if not isinstance(returns, dict):
@@ -1359,8 +1633,14 @@ def build_inventory_model(
                     "cs_default": cs_default,
                     "cs_cast": "",
                     "binding": "deferred",
+                    "family": None,
+                    "resolver": None,
                     "property": None,
                     "property_id": None,
+                    "wire_field": None,
+                    "wire_field_id": None,
+                    "wire_variant": None,
+                    "presence_only": False,
                     "conversion": None,
                     "cs_conversion": None,
                     "cs_read": None,
@@ -1476,6 +1756,9 @@ def build_inventory_model(
             _require(mid is not None, f"internal error: generated field {model['canonical']}.{f['name']} has no source member")
             overlay_generated_member_ids.add(mid)
     auto_generated_member_ids = overlay_generated_member_ids | extracted_generated_member_ids
+    # Members the structural layer defers as complex but the overlay runtime
+    # layer types through a real route (Reader or reviewed typed wire family).
+    structural_deferred_overlay_overlap = len(overlay_generated_member_ids & set(extracted_member_reasons))
     _require(overlay_generated_member_ids <= {_member_id(m) for m in members},
              "internal error: overlay-generated member id not present in inventory")
     _require(extracted_generated_member_ids <= {_member_id(m) for m in members},
@@ -1633,11 +1916,40 @@ def build_inventory_model(
                 executable_routes.append({
                     "model": model["canonical"],
                     "field": f["name"],
+                    "binding": f["binding"],
+                    "family": f["family"],
+                    "resolver": f["resolver"],
                     "property": f["property"],
                     "property_id": f["property_id"],
+                    "wire_field": f["wire_field"],
+                    "wire_field_id": f["wire_field_id"],
                     "conversion": f["conversion"],
                     "route": f["route"],
                 })
+    executable_reader_routes = [route for route in executable_routes if route["binding"] == "reader"]
+    executable_typed_wire_routes = [route for route in executable_routes if route["binding"] in TYPED_WIRE_FAMILIES]
+    _require(
+        len(executable_reader_routes) + len(executable_typed_wire_routes) == len(executable_routes),
+        "internal error: executable route is neither existing Reader nor reviewed typed-wire family",
+    )
+    typed_wire_vocabulary = []
+    typed_wire_routes_by_family: dict[str, dict[str, Any]] = {}
+    for family_key, family_def in TYPED_WIRE_FAMILIES.items():
+        typed_wire_vocabulary.append({
+            "binding": family_key,
+            "family": family_def["family"],
+            "wire_family_id": family_def["wire_family_id"],
+            "resolver": family_def["resolver"],
+            "provider_method": family_def["provider_method"],
+            "fields": [dict(entry) for entry in family_def["fields"]],
+        })
+        family_model = next((m["canonical"] for m in models if TYPED_WIRE_ROOT_FAMILIES.get(m["root"]) == family_key), None)
+        typed_wire_routes_by_family[family_key] = {
+            "model": family_model,
+            "auto": sum(1 for item in typed_bindings if item["family"] == family_key),
+            "executable": sum(1 for route in executable_typed_wire_routes if route["binding"] == family_key),
+            "rejected": sum(1 for item in typed_rejections if item["family"] == family_key),
+        }
     raw_registry_summary = {
         "reader_properties": len(registries["reader_properties"]),
         "native_properties": len(registries["native_properties"]),
@@ -1655,16 +1967,20 @@ def build_inventory_model(
     extracted_summary = extracted_layer["summary"]
     total_contract_fields = extracted_summary["fields"]
     execution = {
-        "runtime_executable_reader_routes": len(executable_routes),
+        "runtime_executable_reader_routes": len(executable_reader_routes),
+        "runtime_executable_typed_wire_routes": len(executable_typed_wire_routes),
+        "runtime_executable_routes": len(executable_routes),
         "runtime_layer_record_fields": total_generated_fields,
         "runtime_layer_unbound_fields": sum(1 for m in models for f in m["fields"] if f["binding"] == "deferred"),
         "structural_contract_records": extracted_summary["struct_records"],
         "structural_contract_fields": extracted_summary["fields"],
         "structural_executable_routes": 0,
         "note": (
-            "Only overlay-selected Reader routes are executable runtime routes and reuse the existing "
-            "ReadSourceFamily.Reader batch path. Extracted structural contract properties are compile-time "
-            "declarations only: no provider request, conversion or route is generated for them (0 executable routes)."
+            "Only overlay-selected routes backed by existing public engine ports are executable runtime routes: "
+            "Reader routes use ReadSourceFamily.Reader and reviewed type-resolved fields use only the existing "
+            "TypeField/WeaponField/WarheadField/ArtPresence families through the same batch port. Extracted structural "
+            "contract properties are compile-time declarations only: no provider request, conversion or route is "
+            "generated for them (0 executable routes)."
         ),
     }
     coverage = {
@@ -1676,11 +1992,16 @@ def build_inventory_model(
             "record_fields": total_generated_fields,
             "field_statuses": total_generated_fields,
             "record_statuses": len(models),
-            "executable_reader_routes": len(executable_routes),
+            "executable_reader_routes": len(executable_reader_routes),
+            "executable_typed_wire_routes": len(executable_typed_wire_routes),
+            "executable_runtime_routes": len(executable_routes),
             "unbound_record_fields": sum(1 for m in models for f in m["fields"] if f["binding"] == "deferred"),
             "reader_routes_auto": len(auto_props),
             "reader_routes_overlay_only": len(overlay_only_props),
             "reader_routes_overlay_refined": len(refined_props),
+            "typed_wire_routes_auto": len(typed_bindings),
+            "typed_wire_routes_rejected": len(typed_rejections),
+            "runtime_layer_structural_deferred_overlap": structural_deferred_overlay_overlap,
             "extracted_enums": len(generated_enums),
             "extracted_enum_variants": generated_variant_count,
             "raw_id_enums": len(raw_id_enums),
@@ -1723,7 +2044,23 @@ def build_inventory_model(
             "executable_reader_ids": sorted(EXECUTABLE_READER_IDS),
             "entity_executable_reader_ids": sorted(ENTITY_EXECUTABLE_READER_IDS),
             "unsupported_reader_ids": sorted(UNSUPPORTED_READER_IDS),
-            "note": "Reader routes use the existing ReadSourceFamily.Reader family and batch port. executable_reader_ids are the full 161 OreoPort ids: explicit fast paths plus the generic registered host_get export (36/82/300..427). Inventory targets are entity subject or type; house-only Money82 is executable in OreoPort but excluded from entity_executable_reader_ids. Non-entity roots stay structural only and ids without a public read path for the target stay deferred/unbound.",
+            "note": "Reader routes use the existing ReadSourceFamily.Reader family and batch port for entity-subject inventory targets (Techno). executable_reader_ids are the full 161 OreoPort ids: explicit fast paths plus the generic registered host_get export (36/82/300..427). house-only Money82 is executable in OreoPort but excluded from entity_executable_reader_ids. Type-resolved rules fields do not use Reader; they use only the reviewed existing typed wire families in typed_wire_runtime.",
+        },
+        "typed_wire_runtime": {
+            "note": (
+                "Reviewed static vocabulary of existing typed generic engine read families only "
+                "(TypeField, WeaponField, WarheadField, ArtPresence). Auto-bindings are granted only to the exact "
+                "extracted rules root and only when the extracted return shape is type-compatible with an existing "
+                "conversion. Every executable typed route is requested through the existing single batch port as "
+                "ReadSourceFamily.<Family> with its numeric family field id and ReadConversion, and through Rust "
+                "Adapter::read_slot with the existing SourceSpec constructor. No new wire family, enum variant, "
+                "numeric family id, conversion or engine code is introduced; mismatches stay unbound and are listed "
+                "in rejected_mappings."
+            ),
+            "families": typed_wire_vocabulary,
+            "routes_by_family": typed_wire_routes_by_family,
+            "bindings": typed_bindings,
+            "rejected_mappings": typed_rejections,
         },
         "raw_registry_summary": raw_registry_summary,
         "scope": {
@@ -1731,9 +2068,11 @@ def build_inventory_model(
             "complete": False,
             "inventory_scope": inventory.get("scope", {}),
             "notes": (
-                "Two generated layers: (1) overlay-selected runtime models with executable Reader routes only for existing "
-                "ReadSourceFamily.Reader ids; (2) extracted structural contracts for every extracted public type with zero "
-                "executable routes. AST-derived raw counts are syntactic public upper bounds. This is not complete G15 coverage."
+                "Two generated layers: (1) overlay-selected runtime models with executable routes only through existing "
+                "ReadSourceFamily.Reader ids (entity subjects) and reviewed existing type-resolved typed wire families "
+                "(TypeField/WeaponField/WarheadField/ArtPresence); (2) extracted structural contracts for every extracted "
+                "public type with zero executable routes. AST-derived raw counts are syntactic public upper bounds. "
+                "This is not complete G15 coverage."
             ),
         },
     }
@@ -1766,8 +2105,14 @@ def build_inventory_model(
                 "cs_type": f["cs_type"],
                 "rust_type": f["rust_type"],
                 "binding": f["binding"],
+                "family": f["family"],
+                "resolver": f["resolver"],
                 "property": f["property"],
                 "property_id": f["property_id"],
+                "wire_field": f["wire_field"],
+                "wire_field_id": f["wire_field_id"],
+                "wire_variant": f["wire_variant"],
+                "presence_only": f["presence_only"],
                 "conversion": f["conversion"],
                 "route": f["route"],
                 "executable": f["executable"],
@@ -1805,6 +2150,7 @@ def build_inventory_model(
             "extracted_layer": coverage["extracted_layer"],
             "overlay_only_additions": coverage["overlay_only_additions"],
             "reader_runtime": coverage["reader_runtime"],
+            "typed_wire_runtime": coverage["typed_wire_runtime"],
             "executable_routes": coverage["executable_routes"],
         },
         "conflicts": inventory.get("conflicts", []),
@@ -1838,16 +2184,22 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
     schema = built["schema"]
     inv_digest = schema["inventory"]["digest"]
     ov_digest = schema["overlay"]["digest"]
+    used_typed_enums = sorted({
+        TYPED_WIRE_FAMILIES[f["binding"]]["rust_enum"]
+        for model in models for f in model["fields"] if f["binding"] in TYPED_WIRE_FAMILIES
+    })
+    rust_imports = ["Adapter", *used_typed_enums, "Conversion", "FieldSource", "ReadTarget", "SourceSpec"]
     lines: list[str] = [
         _header(f"specs/readmodel/inventory.v1.json@{inv_digest[:16]} + specs/readmodel/inventory-overlay.v1.json@{ov_digest[:16]}"),
         "//! Generated inventory snapshots, source descriptors and fillers (RFC 0002 R29/G15).",
         "//! Pure function of the checked-in extracted inventory + thin overlay + generator version.",
         "//! Every generated field is optional with a companion status; unbound fields report `Unsupported`.",
-        "//! Reader routes call the existing generic adapter and are executable only for Reader ids with",
-        "//! a real public read path. This is not complete G15 coverage of unscoped types.",
+        "//! Executable routes call the existing generic adapter through existing Reader ids or the",
+        "//! reviewed static typed-wire vocabulary (TypeField/WeaponField/WarheadField/ArtPresence),",
+        "//! only where a real public engine read path exists. This is not complete G15 coverage of unscoped types.",
         "",
         "use crate::provider::{",
-        "    Adapter, Conversion, FieldSource, ReadTarget, SourceSpec,",
+        *[f"    {name}," for name in rust_imports],
         "};",
         "use crate::ReadStatus;",
         "",
@@ -1892,6 +2244,12 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
                     f"Reader property `{f['property']}` id {f['property_id']} via {f['conversion']} "
                     f"({'executable' if f['executable'] else 'unbound'}); extracted member `{f['source_member']}` ({f['member_kind']})."
                 )
+            elif f["binding"] in TYPED_WIRE_FAMILIES:
+                origin = (
+                    f"typed wire family `{f['family']}` field `{f['wire_field']}` id {f['wire_field_id']} via "
+                    f"{f['conversion']} ({'executable' if f['executable'] else 'unbound'}, resolver {f['resolver']}, route {f['route']}); "
+                    f"extracted member `{f['source_member']}` ({f['member_kind']})."
+                )
             else:
                 origin = (
                     f"unbound inventory field from extracted member `{f['source_member']}` ({f['member_kind']}); "
@@ -1910,6 +2268,12 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         for index, f in enumerate(model["fields"]):
             if f["binding"] == "reader":
                 source = f"SourceSpec::reader({f['property_id']}, Conversion::{f['cs_conversion']})"
+            elif f["binding"] in TYPED_WIRE_FAMILIES:
+                family_def = TYPED_WIRE_FAMILIES[f["binding"]]
+                source = (
+                    f"SourceSpec::{family_def['rust_constructor']}({family_def['rust_enum']}::{f['wire_variant']}, "
+                    f"Conversion::{f['cs_conversion']})"
+                )
             else:
                 source = 'SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)'
             lines.append(f"    FieldSource::new({_rust_str(snapshot)}, {_rust_str(f['name'])}, {index}, {source}).optional(),")
@@ -1921,7 +2285,7 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         lines.append("    let mut aggregate_status = ReadStatus::Present;")
         for index, f in enumerate(model["fields"]):
             status = f["status_name"]
-            if f["binding"] == "reader":
+            if f["binding"] == "reader" or f["binding"] in TYPED_WIRE_FAMILIES:
                 lines.append(
                     f"    let ({f['name']}, {status}) = match adapter.read_slot(&target, &{model['sources_rust']}[{index}].source).{f['rust_accessor']}() {{"
                 )
@@ -2255,8 +2619,17 @@ def emit_cs_descriptors(built: dict[str, Any]) -> str:
         lines.append("    {")
         for f in model["fields"]:
             if f["executable"]:
+                if f["binding"] == "reader":
+                    target_field = "Subject"
+                    family_name = "Reader"
+                    field_id = f["property_id"]
+                else:
+                    _require(f["binding"] in TYPED_WIRE_FAMILIES, f"internal error: unknown executable binding {f['binding']!r}")
+                    target_field = "TypeNameHash" if f["resolver"] == "type" else "Subject"
+                    family_name = f["family"]
+                    field_id = f["wire_field_id"]
                 lines.append(
-                    f"        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.Reader, {f['property_id']}u, ReadConversion.{f['cs_conversion']}),"
+                    f"        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.{target_field}, ReadSourceFamily.{family_name}, {field_id}u, ReadConversion.{f['cs_conversion']}),"
                 )
             else:
                 reason = _doc(f["reason"]).replace("*/", "* /").replace("//", "/ /")
@@ -2264,7 +2637,7 @@ def emit_cs_descriptors(built: dict[str, Any]) -> str:
                 lines.append("        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),")
         lines.append("    };")
         lines.append("")
-        lines.append(f"    /// <summary>Request count per target for <see cref=\"{model['record_cs']}\"/>; only executable Reader routes are requested.</summary>")
+        lines.append(f"    /// <summary>Request count per target for <see cref=\"{model['record_cs']}\"/>; only executable existing-family routes are requested.</summary>")
         lines.append(f"    internal const int {model['canonical']}InventoryRequestCount = {len(model['executable_fields'])};")
         lines.append("")
     lines += ["}", ""]
@@ -2285,7 +2658,7 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
         "",
         "namespace Oreo.Extensions.Bindings.Generated.Inventory;",
         "",
-        "/// <summary>Generated inventory batch fillers. Executable Reader routes reuse the single existing generic batch port; no new wire family is introduced. Deferred fields report Unsupported without a request.</summary>",
+        "/// <summary>Generated inventory batch fillers. Executable routes reuse the single existing generic batch port through existing Reader and reviewed typed wire families; no new wire family is introduced. Deferred fields report Unsupported without a request.</summary>",
         "internal static class InventoryBatchRuntime",
         "{",
         "    /// <summary>The single existing generic batch port installed by the SDK router; null fails closed to statuses, never fake values.</summary>",
@@ -2293,12 +2666,22 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
         "",
     ]
     for model in executable_models:
-        lines.append(f"    /// <summary>Reads <see cref=\"{model['record_cs']}\"/> values for entity subjects in input order through the existing batch port.</summary>")
-        lines.append(f"    internal static {model['record_cs']}[] Read{model['canonical']}Inventory(ReadOnlySpan<ulong> subjects)")
+        if model["target"] == "subject":
+            param_name = "subjects"
+            target_ctor = "new ReadTarget(subject: subjects[index])"
+            target_kind = "entity subjects"
+        elif model["target"] == "type":
+            param_name = "typeNameHashes"
+            target_ctor = "new ReadTarget(typeNameHash: typeNameHashes[index])"
+            target_kind = "resolved type-name hashes"
+        else:
+            raise InventoryGeneratorError(f"internal error: executable inventory model {model['canonical']} has unsupported target {model['target']!r}")
+        lines.append(f"    /// <summary>Reads <see cref=\"{model['record_cs']}\"/> values for {target_kind} in input order through the existing batch port.</summary>")
+        lines.append(f"    internal static {model['record_cs']}[] Read{model['canonical']}Inventory(ReadOnlySpan<ulong> {param_name})")
         lines.append("    {")
-        lines.append(f"        if (subjects.Length == 0) return Array.Empty<{model['record_cs']}>();")
-        lines.append("        var targets = new ReadTarget[subjects.Length];")
-        lines.append("        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(subject: subjects[index]);")
+        lines.append(f"        if ({param_name}.Length == 0) return Array.Empty<{model['record_cs']}>();")
+        lines.append(f"        var targets = new ReadTarget[{param_name}.Length];")
+        lines.append(f"        for (var index = 0; index < targets.Length; index++) targets[index] = {target_ctor};")
         lines.append(f"        return InventoryBatchFillers.Read{model['canonical']}Inventory(BatchPort, targets);")
         lines.append("    }")
         lines.append("")
@@ -2316,7 +2699,8 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
         canonical = model["canonical"]
         record = model["record_cs"]
         bound = model["executable_fields"]
-        lines.append(f"    /// <summary>Builds the contiguous Reader-family requests for {model['root']} entity subjects in input order.</summary>")
+        resolver_kind = "entity subject" if model["target"] == "subject" else "resolved type-name hash"
+        lines.append(f"    /// <summary>Builds the contiguous existing-family requests for {model['root']} {resolver_kind} targets in input order.</summary>")
         lines.append(f"    internal static ReadSlotRequest[] Build{canonical}InventoryRequests(ReadOnlySpan<ReadTarget> targets)")
         lines.append("    {")
         lines.append(f"        var requests = new ReadSlotRequest[targets.Length * {len(bound)}];")
@@ -2325,8 +2709,14 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
         lines.append("        {")
         lines.append("            var target = targets[targetIndex];")
         for f in bound:
+            if f["binding"] == "reader":
+                family_name = "Reader"
+                field_id = f["property_id"]
+            else:
+                family_name = f["family"]
+                field_id = f["wire_field_id"]
             lines.append(
-                f"            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.Reader, {f['property_id']}u, ReadConversion.{f['cs_conversion']});"
+                f"            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.{family_name}, {field_id}u, ReadConversion.{f['cs_conversion']});"
             )
         lines.append("        }")
         lines.append("        return requests;")
@@ -2363,7 +2753,7 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
         lines.append("        return records;")
         lines.append("    }")
         lines.append("")
-        lines.append(f"    /// <summary>Decodes one {record} from its bound Reader results; deferred fields report Unsupported and payload failures keep their status.</summary>")
+        lines.append(f"    /// <summary>Decodes one {record} from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>")
         lines.append(f"    internal static {record} Decode{canonical}Inventory(ReadOnlySpan<ReadBatchResult> results)")
         lines.append("    {")
         lines.append("        var resultIndex = 0;")
@@ -2427,11 +2817,11 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         f"- Generator: `{GENERATOR_NAME}` `{GENERATOR_VERSION}`; model schema `{MODEL_SCHEMA}` hash `{schema['schema_hash']}`",
         f"- Oreo commit (inventory source): `{schema['inventory'].get('oreo_commit')}`",
         f"- Inventory scope `complete`: `{str((cov['scope'].get('inventory_scope') or {}).get('complete', False)).lower()}`",
-        "- **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds. Two generated layers exist: (1) the overlay-selected runtime model layer, whose only executable routes are Reader-backed; and (2) the extracted structural contract layer for every extracted public type, which has zero executable routes. Every other facet is explicitly deferred below.",
+        "- **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds. Two generated layers exist: (1) the overlay-selected runtime model layer, whose executable routes use only existing Reader ids or the reviewed static vocabulary of existing typed wire families (TypeField/WeaponField/WarheadField/ArtPresence); and (2) the extracted structural contract layer for every extracted public type, which has zero executable routes. Every other facet is explicitly deferred below.",
         "",
         "## Selected scope",
         "",
-        "| Model | Overlay root | Target | Generated C# record | Generated Rust snapshot | Auto fields | Bound Reader fields | Unbound fields |",
+        "| Model | Overlay root | Target | Generated C# record | Generated Rust snapshot | Auto fields | Bound runtime fields | Unbound fields |",
         "|---|---|---|---|---|---:|---:|---:|",
     ]
     for m in models:
@@ -2445,11 +2835,12 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         "## Generated model counts",
         "",
-        "### Layer 1 — overlay-selected runtime inventory models (existing, unchanged)",
+        "### Layer 1 — overlay-selected runtime inventory models (existing Reader + reviewed typed-wire families)",
         "",
         f"- Selected inventory models/records: **{g['models']}**; record fields: **{g['record_fields']}**; per-field statuses: **{g['field_statuses']}**; aggregate statuses: **{g['record_statuses']}**",
-        f"- Executable Reader routes (existing `ReadSourceFamily.Reader` batch path): **{g['executable_reader_routes']}**; unbound record fields (`Unsupported`): **{g['unbound_record_fields']}**",
+        f"- Executable Reader routes (existing `ReadSourceFamily.Reader` batch path): **{g['executable_reader_routes']}**; executable typed-wire routes (existing `TypeField`/`WeaponField`/`WarheadField`/`ArtPresence` batch path): **{g['executable_typed_wire_routes']}**; total executable runtime routes: **{g['executable_runtime_routes']}**; unbound record fields (`Unsupported`): **{g['unbound_record_fields']}**",
         f"- Reader routes auto-matched: **{g['reader_routes_auto']}**; overlay-only routes: **{g['reader_routes_overlay_only']}**; overlay conversion refinements of auto routes: **{g['reader_routes_overlay_refined']}**",
+        f"- Typed-wire routes auto-matched from the reviewed static vocabulary: **{g['typed_wire_routes_auto']}**; reviewed mappings rejected as type/conversion-incompatible: **{g['typed_wire_routes_rejected']}**",
         f"- Generated fieldless extracted enums: **{g['extracted_enums']}** ({g['extracted_enum_variants']} variants; structural declaration order, runtime binding deferred)",
         f"- Raw inventory ID enums: **{g['raw_id_enums']}** ({g['raw_id_enum_members']} members); raw registry rows emitted as C# + Rust data entries: **{g['raw_registry_rows']}**",
         "",
@@ -2457,7 +2848,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         f"- Extracted public struct records: **{g['contract_records']}**; optional typed fields/properties: **{g['contract_fields']}**; per-field statuses: **{g['contract_field_statuses']}**; aggregate record statuses: **{g['contract_record_statuses']}**",
         f"- Extracted fieldless public enums: **{g['contract_enums']}** ({g['contract_enum_variants']} variants); deferred enums: **{g['contract_deferred_enums']}**; deferred non-struct types: **{g['contract_deferred_types']}**",
-        f"- Deferred members of extracted structs (complex named/reference/tuple/array returns, methods, mutating/unsafe/cfg items, collisions): **{g['contract_deferred_members']}**. These are structural-layer deferrals: 7 of them are Reader-bound complex fields that the overlay runtime layer types (so they count as `auto` in the union facets below), and 2 deferred methods belong to enum owners and are counted only in the `method` facet.",
+        f"- Deferred members of extracted structs (complex named/reference/tuple/array returns, methods, mutating/unsafe/cfg items, collisions): **{g['contract_deferred_members']}**. These are structural-layer deferrals: {g['runtime_layer_structural_deferred_overlap']} of them are complex fields that the overlay runtime layer types through executable routes (so they count as `auto` in the union facets below), and 2 deferred methods belong to enum owners and are counted only in the `method` facet.",
         f"- Executable runtime routes generated for this layer: **{g['contract_executable_routes']}**; structurally generated but runtime-unbound properties: **{g['contract_unbound_fields']}**",
         f"- Name disambiguations applied to keep generated C#/Rust names unique: **{g['contract_name_disambiguations']}**",
         f"- C# namespace: `{EXTRACTED_CS_NAMESPACE}`; Rust module: `{EXTRACTED_RUST_MODULE}`",
@@ -2491,7 +2882,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         "## Coverage arithmetic (raw = auto + overlay + deferred)",
         "",
-        "`auto` = generated typed coverage from extracted facts, counting each inventory member once when it received a typed property in either the overlay runtime layer or the extracted structural contract layer. Structural auto is **not** executable: only `coverage.executable_routes` / `generated.executable_reader_routes` are runtime routes. `overlay` = overlay-only additions (not refinements); `deferred` = explicit non-coverage with reasons. Each row is guarded in the generator and must satisfy the identity.",
+        "`auto` = generated typed coverage from extracted facts, counting each inventory member once when it received a typed property in either the overlay runtime layer or the extracted structural contract layer. Structural auto is **not** executable: only `coverage.executable_routes` (and its `generated.executable_runtime_routes` count) are runtime routes. `overlay` = overlay-only additions (not refinements); `deferred` = explicit non-coverage with reasons. Each row is guarded in the generator and must satisfy the identity.",
         "",
         "| Facet | Raw | Auto | Overlay | Deferred | Identity |",
         "|---|---:|---:|---:|---:|---|",
@@ -2527,17 +2918,47 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         f"- {cov['reader_runtime']['note']}",
         f"- Executable Reader ids: `{cov['reader_runtime']['executable_reader_ids']}`",
         f"- Unsupported Reader ids present in the wasm-ext registry: `{cov['reader_runtime']['unsupported_reader_ids']}`",
+        f"- {cov['typed_wire_runtime']['note']}",
+        "",
+        "### Typed-wire auto-mapping per existing family",
+        "",
+        "| Model | Existing family | Resolver | Auto-bound | Executable | Rejected (type/conversion) | Unbound fields in model |",
+        "|---|---|---|---:|---:|---:|---:|",
     ]
-    for route in cov["executable_routes"]:
+    for family_key, family_summary in cov["typed_wire_runtime"]["routes_by_family"].items():
+        family_def = TYPED_WIRE_FAMILIES[family_key]
+        family_model = next((m for m in models if m["canonical"] == family_summary["model"]), None)
+        model_unbound = sum(1 for f in family_model["fields"] if f["binding"] == "deferred") if family_model is not None else 0
         lines.append(
-            f"  - `{route['model']}.{route['field']}` ← Reader `{route['property']}` id {route['property_id']} via `{route['conversion']}` (route: {route['route']})"
+            f"| {family_summary['model'] or '—'} | `{family_def['family']}` (wire id {family_def['wire_family_id']}) | {family_def['resolver']} | {family_summary['auto']} | {family_summary['executable']} | {family_summary['rejected']} | {model_unbound} |"
         )
+    lines += ["", "Executable routes by family:", ""]
+    for route in cov["executable_routes"]:
+        if route["binding"] == "reader":
+            lines.append(
+                f"  - `{route['model']}.{route['field']}` ← Reader `{route['property']}` id {route['property_id']} via `{route['conversion']}` (resolver: {route['resolver']}; route: {route['route']})"
+            )
+        else:
+            lines.append(
+                f"  - `{route['model']}.{route['field']}` ← `{route['family']}` field `{route['wire_field']}` id {route['wire_field_id']} via `{route['conversion']}` (resolver: {route['resolver']}; route: {route['route']})"
+            )
+    rejected = cov["typed_wire_runtime"]["rejected_mappings"]
+    lines += ["", "Rejected reviewed mappings (kept unbound; no route/request emitted):", ""]
+    if rejected:
+        for item in rejected:
+            lines.append(
+                f"- `{item['model']}.{item['member']}` — `{item['family_name']}` field id {item['wire_field_id']} via `{item['conversion']}` would yield `{item['converted_type']}` but extracted return is `{item['extracted_type']}`: {item['reason']}"
+            )
+    else:
+        lines.append("- none")
     lines += [
-        "- Reader routes are emitted as `ReadFieldRoute` descriptors and internal C# batch fillers that send `ReadSourceFamily.Reader` requests through the existing `ReadModelBatchRuntime.BatchPort`, plus Rust `SourceSpec::reader` descriptors/fillers calling `Adapter::read_slot`. No new wire family or handwritten provider code is introduced.",
+        "",
+        "- Reader routes are emitted as `ReadFieldRoute` descriptors and internal C# batch fillers that send `ReadSourceFamily.Reader` requests through the existing `ReadModelBatchRuntime.BatchPort`, plus Rust `SourceSpec::reader` descriptors/fillers calling `Adapter::read_slot`.",
+        "- Typed-wire routes are emitted as `ReadFieldRoute` descriptors and internal C# batch fillers that send `ReadSlotRequest.Provider(target, ReadSourceFamily.<ExistingFamily>, <numeric field id>, ReadConversion.<ExistingConversion>)` through the same existing batch port, plus Rust `SourceSpec::type_field`/`weapon_field`/`warhead_field`/`art_presence` descriptors/fillers calling `Adapter::read_slot`. Numeric ids, conversions and resolvers mirror `provider.rs`/OreoPort and the legacy descriptors; no new wire family, enum variant, numeric id, conversion or handwritten provider code is introduced.",
         "- Unbound fields are generated into records/descriptors/source tables with `Deferred` routes and `Unsupported` status; they are **not** counted as executable coverage.",
         "- Extracted structural contracts are compile-time declarations only: they emit C# records/enums in `Oreo.Extensions.Bindings.Inventory.Extracted` and Rust items in `oreo_ext_readmodel::generated::inventory_model::extracted`. They emit **zero** `ReadFieldRoute` descriptors, zero batch requests, zero provider calls and zero conversions, and are never counted as executable runtime coverage.",
         "- The inventory C# runtime path and inventory-specific end-to-end host reads are compile-tested only in this pass; no fake executable coverage for typed actions, hooks, native properties or arbitrary methods is claimed.",
-        "- Every overlay-layer field is optional with a per-field `ReadStatus` companion; Reader fields default to `raw_i64` unless the overlay assigns a reviewed typed conversion. Every extracted structural property is optional/nullable with a per-field `ReadStatus` companion but has no runtime binding at all.",
+        "- Every overlay-layer field is optional with a per-field `ReadStatus` companion; Reader fields default to `raw_i64` unless the overlay assigns a reviewed typed conversion, and typed-wire fields use only the reviewed conversion from the static vocabulary that is type-compatible with the extracted return. Every extracted structural property is optional/nullable with a per-field `ReadStatus` companion but has no runtime binding at all.",
         "",
         "## Raw registry entries (data only; surfaces never merged)",
         "",

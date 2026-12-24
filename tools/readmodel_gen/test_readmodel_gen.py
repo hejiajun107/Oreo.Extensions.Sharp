@@ -69,23 +69,16 @@ GENERATED = gen.GENERATED_RELDIR
 INVENTORY_GENERATED = f"{GENERATED}/Inventory"
 INVENTORY_RUST = f"{gen.RUST_GENERATED_RELDIR}/inventory_model.rs"
 INVENTORY_EXTRACTED = f"{INVENTORY_GENERATED}/InventoryExtracted.g.cs"
-# R29/G15 Wave2 baseline guard: the existing five overlay-selected records,
-# descriptors, batch runtime, enums, registries and the Rust overlay section
-# must stay byte-identical while the extracted structural layer is added.
-INVENTORY_BASELINE_OVERLAY_FILE_HASHES = {
-    f"{INVENTORY_GENERATED}/ArtEntryInventoryRecord.g.cs": "625f2db260f0878389a940012353d6f1a373c2f5f274122b8f3e39e2e9dae599",
-    f"{INVENTORY_GENERATED}/InventoryBatch.g.cs": "ab67ec0273c1e494b83723019885c26fc00f98d8ebaff05667ab6f66a95bbc09",
-    f"{INVENTORY_GENERATED}/InventoryDescriptors.g.cs": "8d3e2b165db18d021c9d88c2b922dcc1d35c79b8ae3c65c1239faabae6c7945b",
+# R29/G15 Wave3 baseline guard: the structural extracted layer, the Reader-only
+# Techno record, enums and raw registries stay byte-identical while reviewed
+# existing typed-wire families auto-bind the type-resolved rules roots.
+INVENTORY_BASELINE_UNCHANGED_FILE_HASHES = {
     f"{INVENTORY_GENERATED}/InventoryEnums.g.cs": "b98ce0773dc38537e48dca40f533dafb9e1def07c60048c74b94b59794581da7",
     f"{INVENTORY_GENERATED}/InventoryRegistries.g.cs": "2a6511a244241bfce493864aaec1070792b35feebf5b374c9b30a4715e7b25f3",
-    f"{INVENTORY_GENERATED}/ObjectTypeInventoryRecord.g.cs": "4bfa9bdf26517fac510293b62466c9b3e9341ba86e1f13b13f1aa3e264edf51e",
+    f"{INVENTORY_GENERATED}/InventoryExtracted.g.cs": "7e48fa4adb23a139c80a0274ce3f6b366dc74881324bf94ea3f7afa7b328c842",
     f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs": "677b94ccff9cd951f80518ec8ca257fae4a424f7c0feb7d3ce64c1201f9a9bbc",
-    f"{INVENTORY_GENERATED}/WarheadTypeInventoryRecord.g.cs": "a5e3bd14fffdb65a4e280065ac5ecf54eba320cae17372399b8883928b38cbb0",
-    f"{INVENTORY_GENERATED}/WeaponTypeInventoryRecord.g.cs": "db9777006aeee59c808485ddd5d2f4b4146867b0f09e926f0ad45ec12b41d2a2",
 }
-INVENTORY_BASELINE_OVERLAY_SUBSET_DIGEST = "8342a650901ce44758c982d3a38401defb739686e0ad9b3f43ea208ffcc24cdf"
-INVENTORY_BASELINE_RUST_BYTES = 509221
-INVENTORY_BASELINE_RUST_SHA256 = "aac8019fbb3bb3ba67414469f535dac67019fec9d166bd611001ac2c7015ae9a"
+INVENTORY_WAVE3_SUBSET_DIGEST = "b022c20bc93418a15cb07d7524c45de9b60ca4e053c37167e37af3f7ed45e5f1"
 READ_TECHNO_LIVE = f"{GENERATED}/techno/FixtureTechno.g.cs"
 READ_TECHNO = f"{GENERATED}/techno/FixtureTechnoRecord.g.cs"
 READ_TRANSPORT_LIVE = f"{GENERATED}/transport/FixtureTransport.g.cs"
@@ -3357,11 +3350,11 @@ class InventoryGeneratorTests(unittest.TestCase):
 
     def test_inventory_model_schema_digests_and_generator_identity(self) -> None:
         self.assertEqual(self.schema["schema"], "oreo.readmodel.inventory-model.v1")
-        self.assertEqual(self.schema["version"], "1.1.0")
+        self.assertEqual(self.schema["version"], "1.2.0")
         self.assertEqual(self.schema["generator"]["name"], "inventory_gen")
         self.assertEqual(self.schema["generator"]["version"], inventory_gen.GENERATOR_VERSION)
-        self.assertEqual(inventory_gen.GENERATOR_VERSION, "1.1.0")
-        self.assertEqual(inventory_gen.MODEL_VERSION, "1.1.0")
+        self.assertEqual(inventory_gen.GENERATOR_VERSION, "1.2.0")
+        self.assertEqual(inventory_gen.MODEL_VERSION, "1.2.0")
         self.assertEqual(self.schema["generator"]["source"], "tools/readmodel_gen/inventory_gen.py")
         self.assertEqual(self.schema["inventory"]["digest"], self.inventory_digest)
         self.assertEqual(self.schema["overlay"]["digest"], self.overlay_digest)
@@ -3370,7 +3363,7 @@ class InventoryGeneratorTests(unittest.TestCase):
         body = {key: value for key, value in self.schema.items() if key != "schema_hash"}
         self.assertEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(body).encode("utf-8")).hexdigest())
         # The generator version is part of the canonical body and therefore the schema hash.
-        self.assertIn('"version":"1.1.0"', inventory_gen.canonical_json(self.schema["generator"]))
+        self.assertIn('"version":"1.2.0"', inventory_gen.canonical_json(self.schema["generator"]))
         version_bumped = copy.deepcopy(body)
         version_bumped["generator"]["version"] = "9.9.9"
         self.assertNotEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(version_bumped).encode("utf-8")).hexdigest())
@@ -3387,34 +3380,40 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertEqual(first[INVENTORY_RUST], (ROOT / INVENTORY_RUST).read_text(encoding="utf-8"))
         self.assertEqual(first[INVENTORY_EXTRACTED], (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8"))
 
-    def test_existing_overlay_layer_outputs_stay_byte_identical(self) -> None:
-        # The 5 existing overlay-selected records/routes (7 executable Reader
-        # fields, 550 unbound fields) are intentionally untouched by Wave2.
-        for rel, expected in INVENTORY_BASELINE_OVERLAY_FILE_HASHES.items():
+    def test_wave3_typed_wire_bindings_and_stable_artifacts(self) -> None:
+        # Wave3 adds reviewed existing typed-wire routes (7 -> 40 executable
+        # routes; 550 -> 519 unbound record fields). The structural extracted
+        # layer, Reader-only Techno record, enums and raw registries stay
+        # byte-identical; only the overlay runtime layer changes.
+        for rel, expected in INVENTORY_BASELINE_UNCHANGED_FILE_HASHES.items():
             self.assertEqual(hashlib.sha256((ROOT / rel).read_bytes()).hexdigest(), expected, rel)
         subset = {key: self.schema[key] for key in ("models", "enums", "raw_id_enums", "registries")}
         digest = hashlib.sha256(inventory_gen.canonical_json(subset).encode("utf-8")).hexdigest()
-        self.assertEqual(digest, INVENTORY_BASELINE_OVERLAY_SUBSET_DIGEST)
+        self.assertEqual(digest, INVENTORY_WAVE3_SUBSET_DIGEST)
         generated = self.schema["coverage"]["generated"]
         self.assertEqual(
             {key: generated[key] for key in (
                 "models", "record_fields", "field_statuses", "record_statuses", "executable_reader_routes",
-                "unbound_record_fields", "reader_routes_auto", "reader_routes_overlay_only",
+                "executable_typed_wire_routes", "executable_runtime_routes", "unbound_record_fields",
+                "reader_routes_auto", "reader_routes_overlay_only",
                 "reader_routes_overlay_refined", "extracted_enums", "extracted_enum_variants",
-                "raw_id_enums", "raw_id_enum_members", "raw_registry_rows",
+                "raw_id_enums", "raw_id_enum_members", "raw_registry_rows", "typed_wire_routes_auto",
+                "typed_wire_routes_rejected",
             )},
             {
-                "models": 5, "record_fields": 557, "field_statuses": 557, "record_statuses": 5,
-                "executable_reader_routes": 7, "unbound_record_fields": 550, "reader_routes_auto": 5,
+                "models": 5, "record_fields": 559, "field_statuses": 559, "record_statuses": 5,
+                "executable_reader_routes": 7, "executable_typed_wire_routes": 33,
+                "executable_runtime_routes": 40, "unbound_record_fields": 519, "reader_routes_auto": 5,
                 "reader_routes_overlay_only": 2, "reader_routes_overlay_refined": 5,
                 "extracted_enums": 4, "extracted_enum_variants": 16, "raw_id_enums": 4,
                 "raw_id_enum_members": 236, "raw_registry_rows": 759,
+                "typed_wire_routes_auto": 33, "typed_wire_routes_rejected": 1,
             },
         )
-        rust_bytes = (ROOT / INVENTORY_RUST).read_bytes()
-        self.assertGreater(len(rust_bytes), INVENTORY_BASELINE_RUST_BYTES)
-        self.assertEqual(hashlib.sha256(rust_bytes[:INVENTORY_BASELINE_RUST_BYTES]).hexdigest(), INVENTORY_BASELINE_RUST_SHA256)
-        self.assertTrue(rust_bytes[INVENTORY_BASELINE_RUST_BYTES:].startswith(b"\n// ---------------------------------------------------------------------------\n// Extracted structural contracts"))
+        rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
+        self.assertIn("SourceSpec::type_field(TypeField::Cost, Conversion::NarrowI32)", rust_text)
+        self.assertIn("SourceSpec::art_presence(ArtField::Cameo, Conversion::BoolNonzero)", rust_text)
+        self.assertIn("// Extracted structural contracts", rust_text)
         # Existing legacy generated outputs stay exactly as before.
         legacy = gen.generate_outputs(PROD_MODEL_DIR)
         full = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
@@ -3458,8 +3457,15 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertEqual(generated["record_fields"], model_fields)
         self.assertEqual(generated["field_statuses"], model_fields)
         self.assertEqual(generated["executable_reader_routes"], 7)
-        self.assertEqual(generated["executable_reader_routes"], sum(1 for m in self.schema["models"] for f in m["fields"] if f["executable"]))
-        self.assertEqual(generated["unbound_record_fields"], model_fields - 7)
+        self.assertEqual(generated["executable_typed_wire_routes"], 33)
+        self.assertEqual(generated["executable_runtime_routes"], 40)
+        self.assertEqual(generated["executable_runtime_routes"], sum(1 for m in self.schema["models"] for f in m["fields"] if f["executable"]))
+        self.assertEqual(generated["executable_runtime_routes"],
+                         generated["executable_reader_routes"] + generated["executable_typed_wire_routes"])
+        self.assertEqual(generated["unbound_record_fields"], model_fields - 40)
+        self.assertEqual(generated["typed_wire_routes_auto"], 33)
+        self.assertEqual(generated["typed_wire_routes_rejected"], 1)
+        self.assertEqual(generated["runtime_layer_structural_deferred_overlap"], 9)
         self.assertEqual(generated["extracted_enums"], 4)
         self.assertEqual(generated["raw_id_enums"], 4)
         self.assertEqual([e["cs_name"] for e in self.schema["enums"]],
@@ -3495,7 +3501,7 @@ class InventoryGeneratorTests(unittest.TestCase):
         expected_facets = {
             "types (struct/union/alias)": (42, 42, 0, 0),
             "enums": (13, 12, 0, 1),
-            "field": (991, 569, 0, 422),
+            "field": (991, 571, 0, 420),
             "getter": (487, 138, 0, 349),
             "method": (36, 0, 0, 36),
             "enum variants": (58, 57, 0, 1),
@@ -3504,18 +3510,22 @@ class InventoryGeneratorTests(unittest.TestCase):
         for name, expected in expected_facets.items():
             facet = facets[name]
             self.assertEqual((facet["raw"], facet["auto"], facet["overlay"], facet["deferred"]), expected, name)
-        # 700 structural properties + 7 overlay Reader-bound complex fields = 707
-        # unique auto-generated members; only the 7 overlay Reader fields execute.
-        self.assertEqual(facets["field"]["auto"] + facets["getter"]["auto"], 707)
-        self.assertEqual((totals["raw"], totals["auto"], totals["overlay"], totals["deferred"]), (2386, 823, 2, 1561))
+        # 700 structural properties + 7 overlay Reader-bound complex fields +
+        # 2 ArtEntry presence-bound Option members = 709 unique auto-generated
+        # members; only the 40 overlay runtime fields execute.
+        self.assertEqual(facets["field"]["auto"] + facets["getter"]["auto"], 709)
+        self.assertEqual(facets["field"]["reasons"]["non-scalar-return:named:Option"], 134)
+        self.assertEqual((totals["raw"], totals["auto"], totals["overlay"], totals["deferred"]), (2386, 825, 2, 1559))
         self.assertEqual(facets["enums"]["reasons"], {"generic-enum-deferred": 1})
         self.assertEqual(facets["enum variants"]["reasons"], {"generic-enum-deferred": 1})
         self.assertEqual(facets["method"]["reasons"], {"mutating-receiver": 22, "associated-function": 14})
         # Machine-readable execution honesty: structural layer has no runtime routes.
         execution = self.coverage["execution"]
         self.assertEqual(execution["runtime_executable_reader_routes"], 7)
-        self.assertEqual(execution["runtime_layer_record_fields"], 557)
-        self.assertEqual(execution["runtime_layer_unbound_fields"], 550)
+        self.assertEqual(execution["runtime_executable_typed_wire_routes"], 33)
+        self.assertEqual(execution["runtime_executable_routes"], 40)
+        self.assertEqual(execution["runtime_layer_record_fields"], 559)
+        self.assertEqual(execution["runtime_layer_unbound_fields"], 519)
         self.assertEqual(execution["structural_contract_records"], 42)
         self.assertEqual(execution["structural_contract_fields"], 700)
         self.assertEqual(execution["structural_executable_routes"], 0)
@@ -3540,12 +3550,27 @@ class InventoryGeneratorTests(unittest.TestCase):
                              (0, 0, facets[name]["raw"]), name)
         self.assertEqual(facets["method"]["auto"], 0)
         self.assertEqual(facets["method"]["deferred"], facets["method"]["raw"])
-        self.assertTrue(all(route["property_id"] in inventory_gen.EXECUTABLE_READER_IDS for route in self.coverage["executable_routes"]))
+        self.assertEqual(len(self.coverage["executable_routes"]), 40)
+        self.assertEqual(sum(1 for route in self.coverage["executable_routes"] if route["family"] == "Reader"), 7)
+        self.assertTrue(all(
+            route["property_id"] in inventory_gen.EXECUTABLE_READER_IDS and route["resolver"] == "subject"
+            for route in self.coverage["executable_routes"] if route["family"] == "Reader"
+        ))
+        self.assertTrue(all(
+            route["property_id"] is None and route["resolver"] == "type" and route["wire_field_id"] is not None
+            for route in self.coverage["executable_routes"] if route["family"] != "Reader"
+        ))
         doc = (ROOT / INVENTORY_DOCS).read_text(encoding="utf-8")
         self.assertIn("raw = auto + overlay + deferred", doc)
         self.assertIn("not complete G15 coverage", doc)
         self.assertIn("Selected inventory models/records: **5**", doc)
+        self.assertIn("record fields: **559**", doc)
         self.assertIn("**7**", doc)
+        self.assertIn("executable typed-wire routes (existing `TypeField`/`WeaponField`/`WarheadField`/`ArtPresence` batch path): **33**", doc)
+        self.assertIn("total executable runtime routes: **40**", doc)
+        self.assertIn("unbound record fields (`Unsupported`): **519**", doc)
+        self.assertIn("Typed-wire routes auto-matched from the reviewed static vocabulary: **33**", doc)
+        self.assertIn("reviewed mappings rejected as type/conversion-incompatible: **1**", doc)
         self.assertIn("Extracted public struct records: **42**", doc)
         self.assertIn("optional typed fields/properties: **700**", doc)
         self.assertIn("Executable runtime routes generated for this layer: **0**", doc)
@@ -3610,8 +3635,24 @@ class InventoryGeneratorTests(unittest.TestCase):
         descriptors = (ROOT / INVENTORY_GENERATED / "InventoryDescriptors.g.cs").read_text(encoding="utf-8")
         self.assertEqual(descriptors.count("new ReadFieldRoute("), sum(len(m["fields"]) for m in self.schema["models"]))
         self.assertEqual(descriptors.count("ReadSourceFamily.Reader"), 7)
+        self.assertEqual(descriptors.count("ReadSourceFamily.TypeField"), 10)
+        self.assertEqual(descriptors.count("ReadSourceFamily.WeaponField"), 10)
+        self.assertEqual(descriptors.count("ReadSourceFamily.WarheadField"), 11)
+        self.assertEqual(descriptors.count("ReadSourceFamily.ArtPresence"), 2)
+        self.assertEqual(descriptors.count("new ReadFieldRoute(ReadFieldCategory.Provider"), 40)
+        self.assertEqual(descriptors.count("new ReadFieldRoute(ReadFieldCategory.Deferred"), 519)
         for route in self.coverage["executable_routes"]:
-            self.assertIn(f"ReadSourceFamily.Reader, {route['property_id']}u, ReadConversion.", descriptors)
+            conversion_enum = inventory_gen.CONVERSIONS[route["conversion"]][3]
+            if route["family"] == "Reader":
+                self.assertIn(
+                    f"ReadTargetField.Subject, ReadSourceFamily.Reader, {route['property_id']}u, ReadConversion.{conversion_enum}",
+                    descriptors,
+                )
+            else:
+                self.assertIn(
+                    f"ReadTargetField.TypeNameHash, ReadSourceFamily.{route['family']}, {route['wire_field_id']}u, ReadConversion.{conversion_enum}",
+                    descriptors,
+                )
         # Raw ID enums and raw registry data are preserved per surface; collisions never merge ids.
         self.assertIn("public enum InventoryWasmStockAction", enum_text)
         self.assertIn("public enum InventoryWasmAtomicAction", enum_text)
@@ -3626,6 +3667,268 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertIn("new InventoryRegistryDescriptor(\"native-host-get\", \"host_get\", 82L, \"Money\")", registries)
         self.assertIn("WASM_ATOMIC_ACTIONS", rust_text)
         self.assertIn("ABI_HOOKS", rust_text)
+
+    def test_typed_wire_auto_mapping_cost_route_and_generated_bindings_compile(self) -> None:
+        # Reviewed static vocabulary: existing provider.rs enums, legacy
+        # readmodel_gen field tables and emitted ReadModelBatch routes only.
+        expected_vocab = {
+            "type_field": [
+                ("passengers", 0, "Passengers", "narrow_i32", "i32", "i32", False),
+                ("size_limit", 1, "SizeLimit", "f64_bits", "f64", "f64", False),
+                ("cost", 2, "Cost", "narrow_i32", "i32", "i32", False),
+                ("strength", 3, "Strength", "narrow_i32", "i32", "i32", False),
+                ("speed", 4, "Speed", "narrow_i32", "i32", "i32", False),
+                ("sight", 5, "Sight", "narrow_i32", "i32", "i32", False),
+                ("tech_level", 6, "TechLevel", "narrow_i32", "i32", "i32", False),
+                ("points", 7, "Points", "narrow_i32", "i32", "i32", False),
+                ("insignificant", 8, "Insignificant", "bool_nonzero", "bool", "bool", False),
+                ("dont_score", 9, "DontScore", "bool_nonzero", "bool", "bool", False),
+            ],
+            "weapon_field": [
+                ("damage", 0, "Damage", "narrow_i32", "i32", "i32", False),
+                ("range_leptons", 1, "RangeLeptons", "narrow_i32", "i32", "i32", False),
+                ("rof", 2, "Rof", "narrow_i32", "i32", "i32", False),
+                ("burst", 3, "Burst", "narrow_i32", "i32", "i32", False),
+                ("speed", 4, "Speed", "narrow_i32", "i32", "i32", False),
+                ("minimum_range_leptons", 5, "MinimumRangeLeptons", "narrow_i32", "i32", "i32", False),
+                ("ambient_damage", 6, "AmbientDamage", "narrow_i32", "i32", "i32", False),
+                ("rad_level", 7, "RadLevel", "narrow_i32", "i32", "i32", False),
+                ("warhead_name_hash", 8, "WarheadNameHash", "raw_u64", "u64", "u64", False),
+                ("projectile_name_hash", 9, "ProjectileNameHash", "raw_u64", "u64", "u64", False),
+                ("no_money_no_talk", 10, "NoMoneyNoTalk", "narrow_i32", "i32", "i32", False),
+                ("dont_need_money", 11, "DontNeedMoney", "bool_nonzero", "bool", "bool", False),
+            ],
+            "warhead_field": [
+                ("cell_spread_f64", 0, "CellSpreadF64", "f64_bits", "f64", "f64", False),
+                ("cell_inset_f32", 1, "CellInsetF32", "f64_bits", "f64", "f32", False),
+                ("percent_at_max_f64", 2, "PercentAtMaxF64", "f64_bits", "f64", "f64", False),
+                ("inf_death", 3, "InfDeath", "narrow_i32", "i32", "i32", False),
+                ("wall", 4, "Wall", "bool_nonzero", "bool", "bool", False),
+                ("wood", 5, "Wood", "bool_nonzero", "bool", "bool", False),
+                ("fire", 6, "Fire", "bool_nonzero", "bool", "bool", False),
+                ("rocker", 7, "Rocker", "bool_nonzero", "bool", "bool", False),
+                ("direct_rocker", 8, "DirectRocker", "bool_nonzero", "bool", "bool", False),
+                ("conventional", 9, "Conventional", "bool_nonzero", "bool", "bool", False),
+                ("penetrates_bunker", 10, "PenetratesBunker", "bool_nonzero", "bool", "bool", False),
+                ("prone_damage_f64", 11, "ProneDamageF64", "f64_bits", "f64", "f64", False),
+            ],
+            "art_presence": [
+                ("cameo", 0, "Cameo", "bool_nonzero", "bool", "Option", True),
+                ("alt_cameo", 1, "AltCameo", "bool_nonzero", "bool", "Option", True),
+                ("cameo_pcx", 2, "CameoPcx", "bool_nonzero", "bool", "Option", True),
+                ("alt_cameo_pcx", 3, "AltCameoPcx", "bool_nonzero", "bool", "Option", True),
+                ("cameo_picture", 4, "CameoPicture", "bool_nonzero", "bool", "Option", True),
+                ("alt_cameo_picture", 5, "AltCameoPicture", "bool_nonzero", "bool", "Option", True),
+            ],
+        }
+        vocab = self.coverage["typed_wire_runtime"]["families"]
+        self.assertEqual([family["binding"] for family in vocab], list(expected_vocab))
+        expected_headers = {
+            "type_field": ("TypeField", 2, "type", "read_type_field", "TypeField"),
+            "weapon_field": ("WeaponField", 3, "type", "read_weapon_field", "WeaponField"),
+            "warhead_field": ("WarheadField", 4, "type", "read_warhead_field", "WarheadField"),
+            "art_presence": ("ArtPresence", 8, "type", "read_art_presence", "ArtField"),
+        }
+        for family in vocab:
+            expected_family, expected_id, expected_resolver, expected_method, expected_rust_enum = expected_headers[family["binding"]]
+            self.assertEqual(
+                (family["family"], family["wire_family_id"], family["resolver"], family["provider_method"]),
+                (expected_family, expected_id, expected_resolver, expected_method),
+            )
+            static_def = inventory_gen.TYPED_WIRE_FAMILIES[family["binding"]]
+            self.assertEqual(static_def["rust_enum"], expected_rust_enum)
+            self.assertEqual(static_def["rust_constructor"], family["binding"])
+            actual_fields = [
+                (field["name"], field["field_id"], field["variant"], field["conversion"], field["wire_type"], field["extracted_type"], field["presence_only"])
+                for field in family["fields"]
+            ]
+            self.assertEqual(actual_fields, expected_vocab[family["binding"]], family["binding"])
+        self.assertEqual(inventory_gen.TYPED_WIRE_ROOT_FAMILIES, {
+            "vera20k_core::rules::object_type::ObjectType": "type_field",
+            "vera20k_core::rules::weapon_type::WeaponType": "weapon_field",
+            "vera20k_core::rules::warhead_type::WarheadType": "warhead_field",
+            "vera20k_core::rules::art_data::ArtEntry": "art_presence",
+        })
+        # Per-family actual executable routes and model unbound fields.
+        self.assertEqual(self.coverage["typed_wire_runtime"]["routes_by_family"], {
+            "type_field": {"model": "ObjectType", "auto": 10, "executable": 10, "rejected": 0},
+            "weapon_field": {"model": "WeaponType", "auto": 10, "executable": 10, "rejected": 0},
+            "warhead_field": {"model": "WarheadType", "auto": 11, "executable": 11, "rejected": 1},
+            "art_presence": {"model": "ArtEntry", "auto": 2, "executable": 2, "rejected": 0},
+        })
+        expected_bound = {
+            "ObjectType": {
+                "passengers": ("type_field", "TypeField", 0, "narrow_i32", "int", "i32"),
+                "size_limit": ("type_field", "TypeField", 1, "f64_bits", "double", "f64"),
+                "cost": ("type_field", "TypeField", 2, "narrow_i32", "int", "i32"),
+                "strength": ("type_field", "TypeField", 3, "narrow_i32", "int", "i32"),
+                "speed": ("type_field", "TypeField", 4, "narrow_i32", "int", "i32"),
+                "sight": ("type_field", "TypeField", 5, "narrow_i32", "int", "i32"),
+                "tech_level": ("type_field", "TypeField", 6, "narrow_i32", "int", "i32"),
+                "points": ("type_field", "TypeField", 7, "narrow_i32", "int", "i32"),
+                "insignificant": ("type_field", "TypeField", 8, "bool_nonzero", "bool", "bool"),
+                "dont_score": ("type_field", "TypeField", 9, "bool_nonzero", "bool", "bool"),
+            },
+            "WeaponType": {
+                "damage": ("weapon_field", "WeaponField", 0, "narrow_i32", "int", "i32"),
+                "range_leptons": ("weapon_field", "WeaponField", 1, "narrow_i32", "int", "i32"),
+                "rof": ("weapon_field", "WeaponField", 2, "narrow_i32", "int", "i32"),
+                "burst": ("weapon_field", "WeaponField", 3, "narrow_i32", "int", "i32"),
+                "speed": ("weapon_field", "WeaponField", 4, "narrow_i32", "int", "i32"),
+                "minimum_range_leptons": ("weapon_field", "WeaponField", 5, "narrow_i32", "int", "i32"),
+                "ambient_damage": ("weapon_field", "WeaponField", 6, "narrow_i32", "int", "i32"),
+                "rad_level": ("weapon_field", "WeaponField", 7, "narrow_i32", "int", "i32"),
+                "no_money_no_talk": ("weapon_field", "WeaponField", 10, "narrow_i32", "int", "i32"),
+                "dont_need_money": ("weapon_field", "WeaponField", 11, "bool_nonzero", "bool", "bool"),
+            },
+            "WarheadType": {
+                "cell_spread_f64": ("warhead_field", "WarheadField", 0, "f64_bits", "double", "f64"),
+                "percent_at_max_f64": ("warhead_field", "WarheadField", 2, "f64_bits", "double", "f64"),
+                "inf_death": ("warhead_field", "WarheadField", 3, "narrow_i32", "int", "i32"),
+                "wall": ("warhead_field", "WarheadField", 4, "bool_nonzero", "bool", "bool"),
+                "wood": ("warhead_field", "WarheadField", 5, "bool_nonzero", "bool", "bool"),
+                "fire": ("warhead_field", "WarheadField", 6, "bool_nonzero", "bool", "bool"),
+                "rocker": ("warhead_field", "WarheadField", 7, "bool_nonzero", "bool", "bool"),
+                "direct_rocker": ("warhead_field", "WarheadField", 8, "bool_nonzero", "bool", "bool"),
+                "conventional": ("warhead_field", "WarheadField", 9, "bool_nonzero", "bool", "bool"),
+                "penetrates_bunker": ("warhead_field", "WarheadField", 10, "bool_nonzero", "bool", "bool"),
+                "prone_damage_f64": ("warhead_field", "WarheadField", 11, "f64_bits", "double", "f64"),
+            },
+            "ArtEntry": {
+                "cameo": ("art_presence", "ArtPresence", 0, "bool_nonzero", "bool", "bool"),
+                "alt_cameo": ("art_presence", "ArtPresence", 1, "bool_nonzero", "bool", "bool"),
+            },
+        }
+        expected_model_counts = {
+            "Techno": (48, 7, 41),
+            "ObjectType": (357, 10, 347),
+            "WeaponType": (66, 10, 56),
+            "WarheadType": (59, 11, 48),
+            "ArtEntry": (29, 2, 27),
+        }
+        models = {model["canonical"]: model for model in self.schema["models"]}
+        for canonical, expected_fields in expected_bound.items():
+            model = models[canonical]
+            self.assertEqual(model["target"], "type")
+            self.assertEqual(
+                (len(model["fields"]), sum(1 for f in model["fields"] if f["executable"]),
+                 sum(1 for f in model["fields"] if f["binding"] == "deferred")),
+                expected_model_counts[canonical], canonical,
+            )
+            bound_fields = {
+                f["name"]: f for f in model["fields"] if f["binding"] in inventory_gen.TYPED_WIRE_FAMILIES
+            }
+            self.assertEqual(set(bound_fields), set(expected_fields), canonical)
+            for name, expected_tuple in expected_fields.items():
+                field = bound_fields[name]
+                self.assertIs(type(field["executable"]), bool)
+                self.assertTrue(field["executable"], f"{canonical}.{name}")
+                self.assertEqual(
+                    (field["binding"], field["family"], field["wire_field_id"], field["conversion"], field["cs_type"], field["rust_type"]),
+                    expected_tuple, f"{canonical}.{name}",
+                )
+                self.assertEqual(
+                    (field["route"], field["resolver"], field["property"], field["property_id"], field["reason"]),
+                    ("auto", "type", None, None, None), f"{canonical}.{name}",
+                )
+                self.assertEqual(field["wire_field"], name)
+                self.assertEqual(field["presence_only"], canonical == "ArtEntry")
+        for canonical in ("Techno",):
+            model = models[canonical]
+            self.assertEqual(
+                (len(model["fields"]), sum(1 for f in model["fields"] if f["executable"]),
+                 sum(1 for f in model["fields"] if f["binding"] == "deferred")),
+                expected_model_counts[canonical], canonical,
+            )
+        # Reviewed cell_inset_f32 entry is type-incompatible with the only
+        # existing f64-bits conversion: rejected, unbound and never routed.
+        warhead_cell_inset = next(f for f in models["WarheadType"]["fields"] if f["name"] == "cell_inset_f32")
+        self.assertEqual(
+            (warhead_cell_inset["binding"], warhead_cell_inset["family"], warhead_cell_inset["resolver"],
+             warhead_cell_inset["conversion"], warhead_cell_inset["cs_type"], warhead_cell_inset["rust_type"],
+             warhead_cell_inset["route"], warhead_cell_inset["executable"]),
+            ("deferred", None, None, None, "float", "f32", "deferred", False),
+        )
+        self.assertEqual(self.coverage["typed_wire_runtime"]["rejected_mappings"], [{
+            "model": "WarheadType",
+            "member": "cell_inset_f32",
+            "member_id": "vera20k_core::rules::warhead_type::WarheadType#cell_inset_f32",
+            "family": "warhead_field",
+            "family_name": "WarheadField",
+            "wire_family_id": 4,
+            "wire_field": "cell_inset_f32",
+            "wire_field_id": 1,
+            "conversion": "f64_bits",
+            "converted_type": "f64",
+            "extracted_type": "f32",
+            "reason": "existing conversion f64_bits yields f64 but extracted return is f32",
+        }])
+        # ArtEntry cameo family binds presence bools only, never the Option payload.
+        art_record = (ROOT / INVENTORY_GENERATED / "ArtEntryInventoryRecord.g.cs").read_text(encoding="utf-8")
+        self.assertIn("    bool Cameo,\n    ReadStatus CameoStatus,\n    bool AltCameo,\n    ReadStatus AltCameoStatus,", art_record)
+        self.assertNotIn("Option", art_record)
+        # C# descriptor for ObjectType.cost is a real TypeField provider route
+        # (id 2, NarrowI32) and not a Deferred/Unsupported placeholder.
+        descriptors = (ROOT / INVENTORY_GENERATED / "InventoryDescriptors.g.cs").read_text(encoding="utf-8")
+        cost_line = "new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.TypeNameHash, ReadSourceFamily.TypeField, 2u, ReadConversion.NarrowI32),"
+        self.assertIn(cost_line, descriptors)
+        self.assertNotIn("// deferred: unbound:no-executable-public-inventory-read-route\n        " + cost_line, descriptors)
+        self.assertNotIn("ReadSourceFamily.WarheadField, 1u", descriptors)
+        self.assertEqual(descriptors.count("ReadTargetField.TypeNameHash, ReadSourceFamily.TypeField"), 10)
+        self.assertEqual(descriptors.count("ReadTargetField.TypeNameHash, ReadSourceFamily.WeaponField"), 10)
+        self.assertEqual(descriptors.count("ReadTargetField.TypeNameHash, ReadSourceFamily.WarheadField"), 11)
+        self.assertEqual(descriptors.count("ReadTargetField.TypeNameHash, ReadSourceFamily.ArtPresence"), 2)
+        # C# batch builder sends the same real requests via the existing batch port.
+        batch = (ROOT / INVENTORY_GENERATED / "InventoryBatch.g.cs").read_text(encoding="utf-8")
+        self.assertIn("ReadSlotRequest.Provider(target, ReadSourceFamily.TypeField, 2u, ReadConversion.NarrowI32)", batch)
+        self.assertIn("ReadSlotRequest.Provider(target, ReadSourceFamily.ArtPresence, 0u, ReadConversion.BoolNonzero)", batch)
+        self.assertEqual(batch.count("ReadSlotRequest.Provider(target, "), 40)
+        self.assertEqual(batch.count("ReadSourceFamily.Reader, "), 7)
+        self.assertEqual(batch.count("ReadSourceFamily.TypeField, "), 10)
+        self.assertEqual(batch.count("ReadSourceFamily.WeaponField, "), 10)
+        self.assertEqual(batch.count("ReadSourceFamily.WarheadField, "), 11)
+        self.assertEqual(batch.count("ReadSourceFamily.ArtPresence, "), 2)
+        self.assertNotIn("ReadSourceFamily.WarheadField, 1u", batch)
+        self.assertIn("internal static ObjectTypeInventoryRecord[] ReadObjectTypeInventory(ReadOnlySpan<ulong> typeNameHashes)", batch)
+        self.assertIn("new ReadTarget(typeNameHash: typeNameHashes[index])", batch)
+        self.assertIn("internal static ArtEntryInventoryRecord[] ReadArtEntryInventory(ReadOnlySpan<ulong> typeNameHashes)", batch)
+        # Rust descriptors/fillers use the existing SourceSpec constructors and
+        # Adapter::read_slot accessors; no typed enum variant is fabricated.
+        rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
+        for expected in (
+            "SourceSpec::type_field(TypeField::Cost, Conversion::NarrowI32)",
+            "SourceSpec::type_field(TypeField::SizeLimit, Conversion::F64Bits)",
+            "SourceSpec::weapon_field(WeaponField::Damage, Conversion::NarrowI32)",
+            "SourceSpec::weapon_field(WeaponField::DontNeedMoney, Conversion::BoolNonzero)",
+            "SourceSpec::warhead_field(WarheadField::CellSpreadF64, Conversion::F64Bits)",
+            "SourceSpec::warhead_field(WarheadField::InfDeath, Conversion::NarrowI32)",
+            "SourceSpec::art_presence(ArtField::Cameo, Conversion::BoolNonzero)",
+            "SourceSpec::art_presence(ArtField::AltCameo, Conversion::BoolNonzero)",
+            "adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[1].source).to_i32()",
+            "adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[0].source).to_f64()",
+            "adapter.read_slot(&target, &ART_ENTRY_INVENTORY_SOURCES[0].source).to_bool()",
+            "    pub cameo: bool,",
+            "    pub alt_cameo: bool,",
+        ):
+            self.assertIn(expected, rust_text)
+        self.assertNotIn("WarheadField::CellInsetF32", rust_text)
+        # Guard: a typed family can never bind a model whose overlay resolver
+        # targets the wrong key (these families resolve by type_name_hash).
+        wrong_target = copy.deepcopy(self.overlay)
+        next(model for model in wrong_target["models"] if model["canonical"] == "ObjectType")["target"] = "subject"
+        with self.assertRaisesRegex(inventory_gen.InventoryGeneratorError, "requires overlay target 'type'"):
+            inventory_gen.build_inventory_model(self.inventory, wrong_target, self.inventory_digest, self.overlay_digest)
+        # Actual generated C# (legacy + Wave3 inventory outputs) compiles with the real csproj.
+        full = gen.load_model(PROD_MODEL_DIR)
+        operations = gen.load_operation_model(PROD_MODEL_DIR, {nt.name: nt for nt in full.newtypes})
+        outputs = gen.render_outputs(full, operations, self.inventory, self.overlay, self.inventory_digest, self.overlay_digest)
+        with tempfile.TemporaryDirectory(prefix="oreo_inv_wave3_") as tmp:
+            out_root = Path(tmp)
+            for rel, content in outputs.items():
+                path = out_root / rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(content.encode("utf-8"))
+            compile_generated_bindings(self, out_root)
 
     def test_extracted_layer_contracts_enums_deferrals_and_no_runtime_routes(self) -> None:
         extracted = self.schema["extracted"]

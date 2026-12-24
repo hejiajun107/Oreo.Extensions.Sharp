@@ -7,6 +7,10 @@ namespace Oreo.Extensions.Bindings.Inventory;
 
 /// <summary>Generated inventory record for selected root <c>vera20k_core::rules::art_data::ArtEntry</c> (type target). Every field is optional and carries a companion <see cref="ReadStatus"/>; unbound fields report Unsupported with default values.</summary>
 public readonly record struct ArtEntryInventoryRecord(
+    bool Cameo,
+    ReadStatus CameoStatus,
+    bool AltCameo,
+    ReadStatus AltCameoStatus,
     bool NewTheater,
     ReadStatus NewTheaterStatus,
     bool Theater,

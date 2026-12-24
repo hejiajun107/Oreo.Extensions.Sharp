@@ -2,11 +2,20 @@
 //! Generated inventory snapshots, source descriptors and fillers (RFC 0002 R29/G15).
 //! Pure function of the checked-in extracted inventory + thin overlay + generator version.
 //! Every generated field is optional with a companion status; unbound fields report `Unsupported`.
-//! Reader routes call the existing generic adapter and are executable only for Reader ids with
-//! a real public read path. This is not complete G15 coverage of unscoped types.
+//! Executable routes call the existing generic adapter through existing Reader ids or the
+//! reviewed static typed-wire vocabulary (TypeField/WeaponField/WarheadField/ArtPresence),
+//! only where a real public engine read path exists. This is not complete G15 coverage of unscoped types.
 
 use crate::provider::{
-    Adapter, Conversion, FieldSource, ReadTarget, SourceSpec,
+    Adapter,
+    ArtField,
+    TypeField,
+    WarheadField,
+    WeaponField,
+    Conversion,
+    FieldSource,
+    ReadTarget,
+    SourceSpec,
 };
 use crate::ReadStatus;
 
@@ -586,7 +595,7 @@ pub struct ObjectTypeInventorySnapshot {
     pub category: InventoryObjectCategory,
     /// Per-field read status companion for `category`.
     pub category_status: ReadStatus,
-    /// Auto-generated inventory field `cost`: unbound inventory field from extracted member `cost` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `cost`: typed wire family `TypeField` field `cost` id 2 via narrow_i32 (executable, resolver type, route auto); extracted member `cost` (field).
     pub cost: i32,
     /// Per-field read status companion for `cost`.
     pub cost_status: ReadStatus,
@@ -594,7 +603,7 @@ pub struct ObjectTypeInventorySnapshot {
     pub soylent: i32,
     /// Per-field read status companion for `soylent`.
     pub soylent_status: ReadStatus,
-    /// Auto-generated inventory field `points`: unbound inventory field from extracted member `points` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `points`: typed wire family `TypeField` field `points` id 7 via narrow_i32 (executable, resolver type, route auto); extracted member `points` (field).
     pub points: i32,
     /// Per-field read status companion for `points`.
     pub points_status: ReadStatus,
@@ -610,11 +619,11 @@ pub struct ObjectTypeInventorySnapshot {
     pub not_human: bool,
     /// Per-field read status companion for `not_human`.
     pub not_human_status: ReadStatus,
-    /// Auto-generated inventory field `strength`: unbound inventory field from extracted member `strength` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `strength`: typed wire family `TypeField` field `strength` id 3 via narrow_i32 (executable, resolver type, route auto); extracted member `strength` (field).
     pub strength: i32,
     /// Per-field read status companion for `strength`.
     pub strength_status: ReadStatus,
-    /// Auto-generated inventory field `dont_score`: unbound inventory field from extracted member `dont_score` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `dont_score`: typed wire family `TypeField` field `dont_score` id 9 via bool_nonzero (executable, resolver type, route auto); extracted member `dont_score` (field).
     pub dont_score: bool,
     /// Per-field read status companion for `dont_score`.
     pub dont_score_status: ReadStatus,
@@ -630,7 +639,7 @@ pub struct ObjectTypeInventorySnapshot {
     pub leadership_rating: i32,
     /// Per-field read status companion for `leadership_rating`.
     pub leadership_rating_status: ReadStatus,
-    /// Auto-generated inventory field `speed`: unbound inventory field from extracted member `speed` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `speed`: typed wire family `TypeField` field `speed` id 4 via narrow_i32 (executable, resolver type, route auto); extracted member `speed` (field).
     pub speed: i32,
     /// Per-field read status companion for `speed`.
     pub speed_status: ReadStatus,
@@ -658,11 +667,11 @@ pub struct ObjectTypeInventorySnapshot {
     pub slowdown_distance: i32,
     /// Per-field read status companion for `slowdown_distance`.
     pub slowdown_distance_status: ReadStatus,
-    /// Auto-generated inventory field `sight`: unbound inventory field from extracted member `sight` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `sight`: typed wire family `TypeField` field `sight` id 5 via narrow_i32 (executable, resolver type, route auto); extracted member `sight` (field).
     pub sight: i32,
     /// Per-field read status companion for `sight`.
     pub sight_status: ReadStatus,
-    /// Auto-generated inventory field `tech_level`: unbound inventory field from extracted member `tech_level` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `tech_level`: typed wire family `TypeField` field `tech_level` id 6 via narrow_i32 (executable, resolver type, route auto); extracted member `tech_level` (field).
     pub tech_level: i32,
     /// Per-field read status companion for `tech_level`.
     pub tech_level_status: ReadStatus,
@@ -874,7 +883,7 @@ pub struct ObjectTypeInventorySnapshot {
     pub radar_visible: bool,
     /// Per-field read status companion for `radar_visible`.
     pub radar_visible_status: ReadStatus,
-    /// Auto-generated inventory field `insignificant`: unbound inventory field from extracted member `insignificant` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `insignificant`: typed wire family `TypeField` field `insignificant` id 8 via bool_nonzero (executable, resolver type, route auto); extracted member `insignificant` (field).
     pub insignificant: bool,
     /// Per-field read status companion for `insignificant`.
     pub insignificant_status: ReadStatus,
@@ -1350,11 +1359,11 @@ pub struct ObjectTypeInventorySnapshot {
     pub firestorm_wall: bool,
     /// Per-field read status companion for `firestorm_wall`.
     pub firestorm_wall_status: ReadStatus,
-    /// Auto-generated inventory field `passengers`: unbound inventory field from extracted member `passengers` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `passengers`: typed wire family `TypeField` field `passengers` id 0 via narrow_i32 (executable, resolver type, route auto); extracted member `passengers` (field).
     pub passengers: i32,
     /// Per-field read status companion for `passengers`.
     pub passengers_status: ReadStatus,
-    /// Auto-generated inventory field `size_limit`: unbound inventory field from extracted member `size_limit` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `size_limit`: typed wire family `TypeField` field `size_limit` id 1 via f64_bits (executable, resolver type, route auto); extracted member `size_limit` (field).
     pub size_limit: f64,
     /// Per-field read status companion for `size_limit`.
     pub size_limit_status: ReadStatus,
@@ -2017,26 +2026,26 @@ pub struct ObjectTypeInventorySnapshot {
 /// Source descriptors for every field of `ObjectTypeInventorySnapshot` in stable generated field order.
 pub static OBJECT_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
     FieldSource::new("ObjectTypeInventorySnapshot", "category", 0, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "cost", 1, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "cost", 1, SourceSpec::type_field(TypeField::Cost, Conversion::NarrowI32)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "soylent", 2, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "points", 3, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "points", 3, SourceSpec::type_field(TypeField::Points, Conversion::NarrowI32)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "factory_plant", 4, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "trainable", 5, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "not_human", 6, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "strength", 7, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "dont_score", 8, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "strength", 7, SourceSpec::type_field(TypeField::Strength, Conversion::NarrowI32)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "dont_score", 8, SourceSpec::type_field(TypeField::DontScore, Conversion::BoolNonzero)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "special_threat_value", 9, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "threat_posed", 10, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "leadership_rating", 11, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "speed", 12, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "speed", 12, SourceSpec::type_field(TypeField::Speed, Conversion::NarrowI32)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "walk_rate", 13, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "idle_rate", 14, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "accelerates", 15, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "passive", 16, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "is_train", 17, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "slowdown_distance", 18, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "sight", 19, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "tech_level", 20, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "sight", 19, SourceSpec::type_field(TypeField::Sight, Conversion::NarrowI32)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "tech_level", 20, SourceSpec::type_field(TypeField::TechLevel, Conversion::NarrowI32)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "double_owned", 21, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "ai_base_planning_side", 22, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "ai_build_this", 23, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
@@ -2089,7 +2098,7 @@ pub static OBJECT_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
     FieldSource::new("ObjectTypeInventorySnapshot", "radar", 70, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "radar_invisible", 71, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "radar_visible", 72, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "insignificant", 73, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "insignificant", 73, SourceSpec::type_field(TypeField::Insignificant, Conversion::BoolNonzero)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "to_protect", 74, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "harvester", 75, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "crate_goodie", 76, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
@@ -2208,8 +2217,8 @@ pub static OBJECT_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
     FieldSource::new("ObjectTypeInventorySnapshot", "laser_fence", 189, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "laser_fence_post", 190, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "firestorm_wall", 191, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "passengers", 192, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ObjectTypeInventorySnapshot", "size_limit", 193, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "passengers", 192, SourceSpec::type_field(TypeField::Passengers, Conversion::NarrowI32)).optional(),
+    FieldSource::new("ObjectTypeInventorySnapshot", "size_limit", 193, SourceSpec::type_field(TypeField::SizeLimit, Conversion::F64Bits)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "size", 194, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "open_topped", 195, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("ObjectTypeInventorySnapshot", "gunner", 196, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
@@ -2381,30 +2390,55 @@ pub fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     let mut aggregate_status = ReadStatus::Present;
     let (category, category_status) = (InventoryObjectCategory::Infantry, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (cost, cost_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (cost, cost_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[1].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (soylent, soylent_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (points, points_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (points, points_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[3].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (factory_plant, factory_plant_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (trainable, trainable_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (not_human, not_human_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (strength, strength_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (dont_score, dont_score_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (strength, strength_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[7].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (dont_score, dont_score_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[8].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (special_threat_value, special_threat_value_status) = (0.0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (threat_posed, threat_posed_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (leadership_rating, leadership_rating_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (speed, speed_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (speed, speed_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[12].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (walk_rate, walk_rate_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (idle_rate, idle_rate_status) = (0, ReadStatus::Unsupported);
@@ -2417,10 +2451,20 @@ pub fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (slowdown_distance, slowdown_distance_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (sight, sight_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (tech_level, tech_level_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (sight, sight_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[19].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (tech_level, tech_level_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[20].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (double_owned, double_owned_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ai_base_planning_side, ai_base_planning_side_status) = (0, ReadStatus::Unsupported);
@@ -2525,8 +2569,13 @@ pub fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (radar_visible, radar_visible_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (insignificant, insignificant_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (insignificant, insignificant_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[73].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (to_protect, to_protect_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (harvester, harvester_status) = (false, ReadStatus::Unsupported);
@@ -2763,10 +2812,20 @@ pub fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (firestorm_wall, firestorm_wall_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (passengers, passengers_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (size_limit, size_limit_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (passengers, passengers_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[192].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (size_limit, size_limit_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[193].source).to_f64() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0.0, status)
+        }
+    };
     let (size, size_status) = (0.0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (open_topped, open_topped_status) = (false, ReadStatus::Unsupported);
@@ -3821,23 +3880,23 @@ pub fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
 /// Fields without an executable public read route report `Unsupported` and default values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WeaponTypeInventorySnapshot {
-    /// Auto-generated inventory field `damage`: unbound inventory field from extracted member `damage` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `damage`: typed wire family `WeaponField` field `damage` id 0 via narrow_i32 (executable, resolver type, route auto); extracted member `damage` (field).
     pub damage: i32,
     /// Per-field read status companion for `damage`.
     pub damage_status: ReadStatus,
-    /// Auto-generated inventory field `range_leptons`: unbound inventory field from extracted member `range_leptons` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `range_leptons`: typed wire family `WeaponField` field `range_leptons` id 1 via narrow_i32 (executable, resolver type, route auto); extracted member `range_leptons` (field).
     pub range_leptons: i32,
     /// Per-field read status companion for `range_leptons`.
     pub range_leptons_status: ReadStatus,
-    /// Auto-generated inventory field `rof`: unbound inventory field from extracted member `rof` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `rof`: typed wire family `WeaponField` field `rof` id 2 via narrow_i32 (executable, resolver type, route auto); extracted member `rof` (field).
     pub rof: i32,
     /// Per-field read status companion for `rof`.
     pub rof_status: ReadStatus,
-    /// Auto-generated inventory field `speed`: unbound inventory field from extracted member `speed` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `speed`: typed wire family `WeaponField` field `speed` id 4 via narrow_i32 (executable, resolver type, route auto); extracted member `speed` (field).
     pub speed: i32,
     /// Per-field read status companion for `speed`.
     pub speed_status: ReadStatus,
-    /// Auto-generated inventory field `burst`: unbound inventory field from extracted member `burst` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `burst`: typed wire family `WeaponField` field `burst` id 3 via narrow_i32 (executable, resolver type, route auto); extracted member `burst` (field).
     pub burst: i32,
     /// Per-field read status companion for `burst`.
     pub burst_status: ReadStatus,
@@ -3865,7 +3924,7 @@ pub struct WeaponTypeInventorySnapshot {
     pub mig_attack_cursor: bool,
     /// Per-field read status companion for `mig_attack_cursor`.
     pub mig_attack_cursor_status: ReadStatus,
-    /// Auto-generated inventory field `ambient_damage`: unbound inventory field from extracted member `ambient_damage` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `ambient_damage`: typed wire family `WeaponField` field `ambient_damage` id 6 via narrow_i32 (executable, resolver type, route auto); extracted member `ambient_damage` (field).
     pub ambient_damage: i32,
     /// Per-field read status companion for `ambient_damage`.
     pub ambient_damage_status: ReadStatus,
@@ -3873,7 +3932,7 @@ pub struct WeaponTypeInventorySnapshot {
     pub disguise_fake_blink_time: i32,
     /// Per-field read status companion for `disguise_fake_blink_time`.
     pub disguise_fake_blink_time_status: ReadStatus,
-    /// Auto-generated inventory field `minimum_range_leptons`: unbound inventory field from extracted member `minimum_range_leptons` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `minimum_range_leptons`: typed wire family `WeaponField` field `minimum_range_leptons` id 5 via narrow_i32 (executable, resolver type, route auto); extracted member `minimum_range_leptons` (field).
     pub minimum_range_leptons: i32,
     /// Per-field read status companion for `minimum_range_leptons`.
     pub minimum_range_leptons_status: ReadStatus,
@@ -3885,7 +3944,7 @@ pub struct WeaponTypeInventorySnapshot {
     pub laser_tracking: bool,
     /// Per-field read status companion for `laser_tracking`.
     pub laser_tracking_status: ReadStatus,
-    /// Auto-generated inventory field `rad_level`: unbound inventory field from extracted member `rad_level` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `rad_level`: typed wire family `WeaponField` field `rad_level` id 7 via narrow_i32 (executable, resolver type, route auto); extracted member `rad_level` (field).
     pub rad_level: i32,
     /// Per-field read status companion for `rad_level`.
     pub rad_level_status: ReadStatus,
@@ -4069,11 +4128,11 @@ pub struct WeaponTypeInventorySnapshot {
     pub phobos_laser_thickness: i32,
     /// Per-field read status companion for `phobos_laser_thickness`.
     pub phobos_laser_thickness_status: ReadStatus,
-    /// Auto-generated inventory field `no_money_no_talk`: unbound inventory field from extracted member `no_money_no_talk` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `no_money_no_talk`: typed wire family `WeaponField` field `no_money_no_talk` id 10 via narrow_i32 (executable, resolver type, route auto); extracted member `no_money_no_talk` (field).
     pub no_money_no_talk: i32,
     /// Per-field read status companion for `no_money_no_talk`.
     pub no_money_no_talk_status: ReadStatus,
-    /// Auto-generated inventory field `dont_need_money`: unbound inventory field from extracted member `dont_need_money` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `dont_need_money`: typed wire family `WeaponField` field `dont_need_money` id 11 via bool_nonzero (executable, resolver type, route auto); extracted member `dont_need_money` (field).
     pub dont_need_money: bool,
     /// Per-field read status companion for `dont_need_money`.
     pub dont_need_money_status: ReadStatus,
@@ -4091,23 +4150,23 @@ pub struct WeaponTypeInventorySnapshot {
 
 /// Source descriptors for every field of `WeaponTypeInventorySnapshot` in stable generated field order.
 pub static WEAPON_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
-    FieldSource::new("WeaponTypeInventorySnapshot", "damage", 0, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "range_leptons", 1, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "rof", 2, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "speed", 3, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "burst", 4, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "damage", 0, SourceSpec::weapon_field(WeaponField::Damage, Conversion::NarrowI32)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "range_leptons", 1, SourceSpec::weapon_field(WeaponField::RangeLeptons, Conversion::NarrowI32)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "rof", 2, SourceSpec::weapon_field(WeaponField::Rof, Conversion::NarrowI32)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "speed", 3, SourceSpec::weapon_field(WeaponField::Speed, Conversion::NarrowI32)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "burst", 4, SourceSpec::weapon_field(WeaponField::Burst, Conversion::NarrowI32)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "ares_projectile_range", 5, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "reveal_on_fire", 6, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "terrain_fire", 7, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "disguise_fire_only", 8, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "sabotage_cursor", 9, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "mig_attack_cursor", 10, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "ambient_damage", 11, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "ambient_damage", 11, SourceSpec::weapon_field(WeaponField::AmbientDamage, Conversion::NarrowI32)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "disguise_fake_blink_time", 12, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "minimum_range_leptons", 13, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "minimum_range_leptons", 13, SourceSpec::weapon_field(WeaponField::MinimumRangeLeptons, Conversion::NarrowI32)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "laser_duration", 14, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "laser_tracking", 15, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "rad_level", 16, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "rad_level", 16, SourceSpec::weapon_field(WeaponField::RadLevel, Conversion::NarrowI32)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "use_fire_particles", 17, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "use_spark_particles", 18, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "omni_fire", 19, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
@@ -4153,8 +4212,8 @@ pub static WEAPON_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
     FieldSource::new("WeaponTypeInventorySnapshot", "attach_effect_same_source_only", 59, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "phobos_laser_is_single_color", 60, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "phobos_laser_thickness", 61, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "no_money_no_talk", 62, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WeaponTypeInventorySnapshot", "dont_need_money", 63, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "no_money_no_talk", 62, SourceSpec::weapon_field(WeaponField::NoMoneyNoTalk, Conversion::NarrowI32)).optional(),
+    FieldSource::new("WeaponTypeInventorySnapshot", "dont_need_money", 63, SourceSpec::weapon_field(WeaponField::DontNeedMoney, Conversion::BoolNonzero)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "has_attach_effect_gates", 64, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WeaponTypeInventorySnapshot", "report_count", 65, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
 ];
@@ -4163,16 +4222,41 @@ pub static WEAPON_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
 pub fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> WeaponTypeInventorySnapshot {
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
-    let (damage, damage_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (range_leptons, range_leptons_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (rof, rof_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (speed, speed_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (burst, burst_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (damage, damage_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[0].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (range_leptons, range_leptons_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[1].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (rof, rof_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[2].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (speed, speed_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[3].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (burst, burst_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[4].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (ares_projectile_range, ares_projectile_range_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (reveal_on_fire, reveal_on_fire_status) = (false, ReadStatus::Unsupported);
@@ -4185,18 +4269,33 @@ pub fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (mig_attack_cursor, mig_attack_cursor_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (ambient_damage, ambient_damage_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (ambient_damage, ambient_damage_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[11].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (disguise_fake_blink_time, disguise_fake_blink_time_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (minimum_range_leptons, minimum_range_leptons_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (minimum_range_leptons, minimum_range_leptons_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[13].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (laser_duration, laser_duration_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (laser_tracking, laser_tracking_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (rad_level, rad_level_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (rad_level, rad_level_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[16].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (use_fire_particles, use_fire_particles_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (use_spark_particles, use_spark_particles_status) = (false, ReadStatus::Unsupported);
@@ -4287,10 +4386,20 @@ pub fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (phobos_laser_thickness, phobos_laser_thickness_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (no_money_no_talk, no_money_no_talk_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (dont_need_money, dont_need_money_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (no_money_no_talk, no_money_no_talk_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[62].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
+    let (dont_need_money, dont_need_money_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[63].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (has_attach_effect_gates, has_attach_effect_gates_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (report_count, report_count_status) = (0, ReadStatus::Unsupported);
@@ -4441,7 +4550,7 @@ pub fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
 /// Fields without an executable public read route report `Unsupported` and default values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WarheadTypeInventorySnapshot {
-    /// Auto-generated inventory field `cell_spread_f64`: unbound inventory field from extracted member `cell_spread_f64` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `cell_spread_f64`: typed wire family `WarheadField` field `cell_spread_f64` id 0 via f64_bits (executable, resolver type, route auto); extracted member `cell_spread_f64` (field).
     pub cell_spread_f64: f64,
     /// Per-field read status companion for `cell_spread_f64`.
     pub cell_spread_f64_status: ReadStatus,
@@ -4449,7 +4558,7 @@ pub struct WarheadTypeInventorySnapshot {
     pub cell_inset_f32: f32,
     /// Per-field read status companion for `cell_inset_f32`.
     pub cell_inset_f32_status: ReadStatus,
-    /// Auto-generated inventory field `percent_at_max_f64`: unbound inventory field from extracted member `percent_at_max_f64` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `percent_at_max_f64`: typed wire family `WarheadField` field `percent_at_max_f64` id 2 via f64_bits (executable, resolver type, route auto); extracted member `percent_at_max_f64` (field).
     pub percent_at_max_f64: f64,
     /// Per-field read status companion for `percent_at_max_f64`.
     pub percent_at_max_f64_status: ReadStatus,
@@ -4465,11 +4574,11 @@ pub struct WarheadTypeInventorySnapshot {
     pub delay_kill_at_max_f64: f64,
     /// Per-field read status companion for `delay_kill_at_max_f64`.
     pub delay_kill_at_max_f64_status: ReadStatus,
-    /// Auto-generated inventory field `wall`: unbound inventory field from extracted member `wall` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `wall`: typed wire family `WarheadField` field `wall` id 4 via bool_nonzero (executable, resolver type, route auto); extracted member `wall` (field).
     pub wall: bool,
     /// Per-field read status companion for `wall`.
     pub wall_status: ReadStatus,
-    /// Auto-generated inventory field `wood`: unbound inventory field from extracted member `wood` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `wood`: typed wire family `WarheadField` field `wood` id 5 via bool_nonzero (executable, resolver type, route auto); extracted member `wood` (field).
     pub wood: bool,
     /// Per-field read status companion for `wood`.
     pub wood_status: ReadStatus,
@@ -4477,11 +4586,11 @@ pub struct WarheadTypeInventorySnapshot {
     pub sparky: bool,
     /// Per-field read status companion for `sparky`.
     pub sparky_status: ReadStatus,
-    /// Auto-generated inventory field `fire`: unbound inventory field from extracted member `fire` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `fire`: typed wire family `WarheadField` field `fire` id 6 via bool_nonzero (executable, resolver type, route auto); extracted member `fire` (field).
     pub fire: bool,
     /// Per-field read status companion for `fire`.
     pub fire_status: ReadStatus,
-    /// Auto-generated inventory field `penetrates_bunker`: unbound inventory field from extracted member `penetrates_bunker` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `penetrates_bunker`: typed wire family `WarheadField` field `penetrates_bunker` id 10 via bool_nonzero (executable, resolver type, route auto); extracted member `penetrates_bunker` (field).
     pub penetrates_bunker: bool,
     /// Per-field read status companion for `penetrates_bunker`.
     pub penetrates_bunker_status: ReadStatus,
@@ -4501,7 +4610,7 @@ pub struct WarheadTypeInventorySnapshot {
     pub psychic_damage: bool,
     /// Per-field read status companion for `psychic_damage`.
     pub psychic_damage_status: ReadStatus,
-    /// Auto-generated inventory field `inf_death`: unbound inventory field from extracted member `inf_death` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `inf_death`: typed wire family `WarheadField` field `inf_death` id 3 via narrow_i32 (executable, resolver type, route auto); extracted member `inf_death` (field).
     pub inf_death: i32,
     /// Per-field read status companion for `inf_death`.
     pub inf_death_status: ReadStatus,
@@ -4545,15 +4654,15 @@ pub struct WarheadTypeInventorySnapshot {
     pub shake_y_hi: i32,
     /// Per-field read status companion for `shake_y_hi`.
     pub shake_y_hi_status: ReadStatus,
-    /// Auto-generated inventory field `conventional`: unbound inventory field from extracted member `conventional` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `conventional`: typed wire family `WarheadField` field `conventional` id 9 via bool_nonzero (executable, resolver type, route auto); extracted member `conventional` (field).
     pub conventional: bool,
     /// Per-field read status companion for `conventional`.
     pub conventional_status: ReadStatus,
-    /// Auto-generated inventory field `rocker`: unbound inventory field from extracted member `rocker` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `rocker`: typed wire family `WarheadField` field `rocker` id 7 via bool_nonzero (executable, resolver type, route auto); extracted member `rocker` (field).
     pub rocker: bool,
     /// Per-field read status companion for `rocker`.
     pub rocker_status: ReadStatus,
-    /// Auto-generated inventory field `direct_rocker`: unbound inventory field from extracted member `direct_rocker` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `direct_rocker`: typed wire family `WarheadField` field `direct_rocker` id 8 via bool_nonzero (executable, resolver type, route auto); extracted member `direct_rocker` (field).
     pub direct_rocker: bool,
     /// Per-field read status companion for `direct_rocker`.
     pub direct_rocker_status: ReadStatus,
@@ -4581,7 +4690,7 @@ pub struct WarheadTypeInventorySnapshot {
     pub combat_light_size_f64: f64,
     /// Per-field read status companion for `combat_light_size_f64`.
     pub combat_light_size_f64_status: ReadStatus,
-    /// Auto-generated inventory field `prone_damage_f64`: unbound inventory field from extracted member `prone_damage_f64` (field); no executable public read route in this wave.
+    /// Auto-generated inventory field `prone_damage_f64`: typed wire family `WarheadField` field `prone_damage_f64` id 11 via f64_bits (executable, resolver type, route auto); extracted member `prone_damage_f64` (field).
     pub prone_damage_f64: f64,
     /// Per-field read status companion for `prone_damage_f64`.
     pub prone_damage_f64_status: ReadStatus,
@@ -4683,22 +4792,22 @@ pub struct WarheadTypeInventorySnapshot {
 
 /// Source descriptors for every field of `WarheadTypeInventorySnapshot` in stable generated field order.
 pub static WARHEAD_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
-    FieldSource::new("WarheadTypeInventorySnapshot", "cell_spread_f64", 0, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "cell_spread_f64", 0, SourceSpec::warhead_field(WarheadField::CellSpreadF64, Conversion::F64Bits)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "cell_inset_f32", 1, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "percent_at_max_f64", 2, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "percent_at_max_f64", 2, SourceSpec::warhead_field(WarheadField::PercentAtMaxF64, Conversion::F64Bits)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "causes_delay_kill", 3, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "delay_kill_frames", 4, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "delay_kill_at_max_f64", 5, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "wall", 6, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "wood", 7, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "wall", 6, SourceSpec::warhead_field(WarheadField::Wall, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "wood", 7, SourceSpec::warhead_field(WarheadField::Wood, Conversion::BoolNonzero)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "sparky", 8, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "fire", 9, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "penetrates_bunker", 10, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "fire", 9, SourceSpec::warhead_field(WarheadField::Fire, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "penetrates_bunker", 10, SourceSpec::warhead_field(WarheadField::PenetratesBunker, Conversion::BoolNonzero)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "affects_allies", 11, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "affects_enemies", 12, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "affects_neutral", 13, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "psychic_damage", 14, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "inf_death", 15, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "inf_death", 15, SourceSpec::warhead_field(WarheadField::InfDeath, Conversion::NarrowI32)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "deform_f64", 16, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "deform_threshold", 17, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "deform_depth", 18, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
@@ -4709,16 +4818,16 @@ pub static WARHEAD_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
     FieldSource::new("WarheadTypeInventorySnapshot", "shake_x_hi", 23, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "shake_y_lo", 24, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "shake_y_hi", 25, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "conventional", 26, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "rocker", 27, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "direct_rocker", 28, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "conventional", 26, SourceSpec::warhead_field(WarheadField::Conventional, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "rocker", 27, SourceSpec::warhead_field(WarheadField::Rocker, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "direct_rocker", 28, SourceSpec::warhead_field(WarheadField::DirectRocker, Conversion::BoolNonzero)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "tiberium", 29, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "bright", 30, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "cl_disable_red", 31, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "cl_disable_green", 32, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "cl_disable_blue", 33, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "combat_light_size_f64", 34, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("WarheadTypeInventorySnapshot", "prone_damage_f64", 35, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("WarheadTypeInventorySnapshot", "prone_damage_f64", 35, SourceSpec::warhead_field(WarheadField::ProneDamageF64, Conversion::F64Bits)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "wall_absolute_destroyer", 36, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "temporal", 37, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
     FieldSource::new("WarheadTypeInventorySnapshot", "is_locomotor", 38, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
@@ -4748,28 +4857,58 @@ pub static WARHEAD_TYPE_INVENTORY_SOURCES: &[FieldSource] = &[
 pub fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> WarheadTypeInventorySnapshot {
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
-    let (cell_spread_f64, cell_spread_f64_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (cell_spread_f64, cell_spread_f64_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[0].source).to_f64() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0.0, status)
+        }
+    };
     let (cell_inset_f32, cell_inset_f32_status) = (0.0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (percent_at_max_f64, percent_at_max_f64_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (percent_at_max_f64, percent_at_max_f64_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[2].source).to_f64() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0.0, status)
+        }
+    };
     let (causes_delay_kill, causes_delay_kill_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (delay_kill_frames, delay_kill_frames_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (delay_kill_at_max_f64, delay_kill_at_max_f64_status) = (0.0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (wall, wall_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (wood, wood_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (wall, wall_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[6].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
+    let (wood, wood_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[7].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (sparky, sparky_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (fire, fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (penetrates_bunker, penetrates_bunker_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (fire, fire_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[9].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
+    let (penetrates_bunker, penetrates_bunker_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[10].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (affects_allies, affects_allies_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (affects_enemies, affects_enemies_status) = (false, ReadStatus::Unsupported);
@@ -4778,8 +4917,13 @@ pub fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) ->
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (psychic_damage, psychic_damage_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (inf_death, inf_death_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (inf_death, inf_death_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[15].source).to_i32() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0, status)
+        }
+    };
     let (deform_f64, deform_f64_status) = (0.0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deform_threshold, deform_threshold_status) = (0, ReadStatus::Unsupported);
@@ -4800,12 +4944,27 @@ pub fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) ->
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (shake_y_hi, shake_y_hi_status) = (0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (conventional, conventional_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (rocker, rocker_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (direct_rocker, direct_rocker_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (conventional, conventional_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[26].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
+    let (rocker, rocker_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[27].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
+    let (direct_rocker, direct_rocker_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[28].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (tiberium, tiberium_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bright, bright_status) = (false, ReadStatus::Unsupported);
@@ -4818,8 +4977,13 @@ pub fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) ->
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (combat_light_size_f64, combat_light_size_f64_status) = (0.0, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
-    let (prone_damage_f64, prone_damage_f64_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
+    let (prone_damage_f64, prone_damage_f64_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[35].source).to_f64() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (0.0, status)
+        }
+    };
     let (wall_absolute_destroyer, wall_absolute_destroyer_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (temporal, temporal_status) = (false, ReadStatus::Unsupported);
@@ -4998,6 +5162,14 @@ pub fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTarget) ->
 /// Fields without an executable public read route report `Unsupported` and default values.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ArtEntryInventorySnapshot {
+    /// Auto-generated inventory field `cameo`: typed wire family `ArtPresence` field `cameo` id 0 via bool_nonzero (executable, resolver type, route auto); extracted member `cameo` (field).
+    pub cameo: bool,
+    /// Per-field read status companion for `cameo`.
+    pub cameo_status: ReadStatus,
+    /// Auto-generated inventory field `alt_cameo`: typed wire family `ArtPresence` field `alt_cameo` id 1 via bool_nonzero (executable, resolver type, route auto); extracted member `alt_cameo` (field).
+    pub alt_cameo: bool,
+    /// Per-field read status companion for `alt_cameo`.
+    pub alt_cameo_status: ReadStatus,
     /// Auto-generated inventory field `new_theater`: unbound inventory field from extracted member `new_theater` (field); no executable public read route in this wave.
     pub new_theater: bool,
     /// Per-field read status companion for `new_theater`.
@@ -5112,39 +5284,55 @@ pub struct ArtEntryInventorySnapshot {
 
 /// Source descriptors for every field of `ArtEntryInventorySnapshot` in stable generated field order.
 pub static ART_ENTRY_INVENTORY_SOURCES: &[FieldSource] = &[
-    FieldSource::new("ArtEntryInventorySnapshot", "new_theater", 0, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "theater", 1, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "scorch", 2, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "crater", 3, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "force_big_craters", 4, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "frame_width", 5, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "frame_height", 6, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "voxel", 7, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "turret_offset", 8, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "y_draw_offset", 9, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "x_draw_offset", 10, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "building_gate_stages", 11, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "primary_fire_dual_offset", 12, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "is_anim_delayed_fire", 13, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "silo_damage", 14, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "refinery_use_normal_active_anim", 15, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "delayed_fire_delay", 16, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "shp_facings", 17, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "extra_light", 18, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "terrain_palette", 19, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "use_buffer", 20, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "disable_voxel_cache", 21, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "disable_shadow_cache", 22, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "can_be_hidden", 23, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "height", 24, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "normal_z_adjust", 25, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
-    FieldSource::new("ArtEntryInventorySnapshot", "building_double_thick", 26, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "cameo", 0, SourceSpec::art_presence(ArtField::Cameo, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "alt_cameo", 1, SourceSpec::art_presence(ArtField::AltCameo, Conversion::BoolNonzero)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "new_theater", 2, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "theater", 3, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "scorch", 4, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "crater", 5, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "force_big_craters", 6, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "frame_width", 7, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "frame_height", 8, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "voxel", 9, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "turret_offset", 10, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "y_draw_offset", 11, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "x_draw_offset", 12, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "building_gate_stages", 13, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "primary_fire_dual_offset", 14, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "is_anim_delayed_fire", 15, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "silo_damage", 16, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "refinery_use_normal_active_anim", 17, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "delayed_fire_delay", 18, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "shp_facings", 19, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "extra_light", 20, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "terrain_palette", 21, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "use_buffer", 22, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "disable_voxel_cache", 23, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "disable_shadow_cache", 24, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "can_be_hidden", 25, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "height", 26, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "normal_z_adjust", 27, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
+    FieldSource::new("ArtEntryInventorySnapshot", "building_double_thick", 28, SourceSpec::deferred("unbound: no executable public inventory read route in this wave", Conversion::Identity)).optional(),
 ];
 
 /// Fills one `ArtEntryInventorySnapshot` through the generic adapter; failed fields keep defaults and their status.
 pub fn fill_art_entry_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> ArtEntryInventorySnapshot {
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
+    let (cameo, cameo_status) = match adapter.read_slot(&target, &ART_ENTRY_INVENTORY_SOURCES[0].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
+    let (alt_cameo, alt_cameo_status) = match adapter.read_slot(&target, &ART_ENTRY_INVENTORY_SOURCES[1].source).to_bool() {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => {
+            if aggregate_status == ReadStatus::Present { aggregate_status = status; }
+            (false, status)
+        }
+    };
     let (new_theater, new_theater_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (theater, theater_status) = (false, ReadStatus::Unsupported);
@@ -5200,6 +5388,10 @@ pub fn fill_art_entry_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> Ar
     let (building_double_thick, building_double_thick_status) = (false, ReadStatus::Unsupported);
     if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     ArtEntryInventorySnapshot {
+        cameo,
+        cameo_status,
+        alt_cameo,
+        alt_cameo_status,
         new_theater,
         new_theater_status,
         theater,
