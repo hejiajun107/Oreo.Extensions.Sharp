@@ -899,3 +899,24 @@ Rules:
   broader auto coverage and eventual replacement of frozen handwritten domain
   models are pending. No Wave5/hooks/C1/sample/feature expansion while R29/G15
   is the sole mainline; platform usability under G2–G15 not claimed.
+
+### R29/G15 Wave2 (03:48, `b1b6a4e` + `a3df4ca`; Oreo `a6b4367`) — G15 still open
+
+- Structural contracts now auto-generated for **all extracted public types**:
+  42/42 structs with 700 optional typed fields/getters (+per-field statuses,
+  structural-only/unbound), 12/13 fieldless enums (57 variants), 812 explicit
+  member deferrals; coverage raw2386=auto823+overlay2+deferred1561; runtime
+  layer unchanged (5 models/557 fields,7 executable Reader routes/550 unbound).
+  Python62/gen62/Rust20/Bindings0warn; additive fixture getter proof and E2E
+  Reader id15 proof pass; handwritten models/legacy outputs untouched.
+- One-time generic engine read export `ext_native::read_registered_property`
+  + OreoPort generic fallback covers all **161** host_get IDs (new130:
+  DoorOpen36, house Money82, roster300–427) with honest host status mapping;
+  readmodel-oreo20/20 + core targeted helper test1/1. Wasm-readable∩host_get29
+  only; other129 readable ids+named getters/methods remain deferred/unbound.
+  Current generated executable routes still7 (not inflated). Not yet rebuilt
+  exes/full natural gate for W2; earlier muted evidence remains pinned.
+- G15 remains open: most structural fields unbound, complex types/methods/
+  typed actions/hooks not executable, eventual replacement of frozen hand
+  models pending. No Wave5/hooks/C1/sample/feature expansion; no platform
+  usability claim.

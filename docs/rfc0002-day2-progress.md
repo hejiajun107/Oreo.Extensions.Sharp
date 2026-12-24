@@ -528,3 +528,73 @@ OperationModel outputs byte-identical.
   replace legacy handwritten domain models after parity. Until then **G15 is
   not complete and the platform is not claimed usable under G2–G15**; no
   further hand-written model expansion.
+
+## 03:48 R29/G15 Wave2 — all extracted structs/enums structurally generated + generic engine Reader export (G15 still open)
+
+Committed public **`b1b6a4e`** (structural generator), **`a3df4ca`** (generic
+OreoPort fallback + generator allowlist); Oreo **`a6b4367`** (generic read
+export). Only R29/G15 work; no Wave5/hooks/C1/sample/feature expansion; hand-
+written domain models and legacy generated outputs still untouched.
+
+- **Generator 1.1 structural layer (all extracted public types, overlay never
+  consulted):** **42/42 extracted structs** get optional typed contracts with
+  per-field statuses; **12/13 enums /57 variants** generated; 1 generic
+  lifetime enum (`SoundReferenceSource<'a>`) deferred
+  `generic-enum-deferred`; **700 optional typed properties** (566 fields +134
+  getters; 694 primitive incl. 6 `usize` widened structurally to u64/ulong,6
+  extracted-enum refs), **812 struct-member deferrals** with explicit reasons
+  (complex named/reference/array/tuple/generic wrappers, methods, mutating/
+  unsafe/cfg-conditional). New C# namespace
+  `Oreo.Extensions.Bindings.Inventory.Extracted` (`InventoryExtracted.g.cs`);
+  Rust `...::inventory_model::extracted`; collision allocator deterministic,
+  0 current collisions.
+  - **These 700 are structural contracts only: 0 runtime routes, unbound.**
+    Coverage report separates structural vs executable. Arithmetic now
+    **raw 2,386 = auto 823 + overlay 2 + deferred 1,561** (runtime-only auto
+    587 unchanged; structural auto adds236); explicit `scope.complete=false`.
+  - Overlay-selected layer unchanged:5 records/557 fields,7 executable Reader
+    routes/550 unbound,4 overlay enums,4 raw ID enums/236 members,759 raw rows.
+    Legacy 49 outputs byte-identical; old 9 inventory C# files and Rust prefix
+    hash preserved. `inventory_gen 1.1.0`; `readmodel_gen --check` **62 files**;
+    Python **62/62**; Rust readmodel **20/20**; Bindings/SDK **0 warnings**.
+  - Fixture proof: adding only public `widget_count: i32` getter to unscoped
+    `Widget` yields generated `int? WidgetCount`/`WidgetCountStatus` and Rust
+    `pub widget_count: Option<i32>` + status with unchanged overlay layer and
+    tools.
+- **Generic engine read export (one-time primitive, not per-field logic):**
+  Oreo `ext_native::read_registered_property(sim,rules,subject,property)
+  -> (status,raw)` installs read-only world/rules/depth guard (same WorldGuard,
+  now borrows `&Simulation`), invokes existing `host_get` unchanged, restores
+  previous state on all returns; no `&mut Simulation`, no unsafe added to
+  extension crate. `OreoPort::read_reader_property` retains 31 explicit fast
+  paths and routes every other non-negative id through this export with honest
+  status mapping (0 Present i64;1 invalid;2 unavailable;3 gone;4 unsupported;
+  5 missing;7 AccessRefused; others fail closed unavailable).
+  - **OreoPort now covers all161 host_get accepted IDs** = `0..=9,12..=20,
+    23..=29,36,37,82,251..=254,300..=427`: newly generically served **130**
+    (`36` DoorOpen where door-capable, house-only `82` Money, `300..=427`
+    roster slots). Byte-for-byte semantics of the 31 fast paths kept.
+  - Wasm-readable ∩ host_get = **29 IDs** (incl.36/82); other129 wasm-readable
+    names (Layer/Team/…/rules fields) have no native host_get arm and remain
+    `Unsupported` for live subjects. Generator `EXECUTABLE_READER_IDS` updated
+    to all161 with house-only82 excluded for entity-subject inventory targets;
+    current generated routes still7 because no current overlay/auto member
+    maps to36/82/300+, so executable coverage is not inflated.
+  - Verification: `cargo test -p oreo-ext-readmodel-oreo --offline` **20/20**;
+    core targeted `read_registered_property` test **1 passed/0 failed**
+    (Health3,Strength4,HealthPercent5,X/Y/Z,TypeNameHash26,Owner1,roster
+    300–302/absent slots,Money82,statuses/restore). Real port tests exercise
+    new generic IDs36/82/roster; **not yet re-run through rebuilt native
+    exes/full natural gate** (those remain pinned to pre-W2 exes
+    `4997683a…`/`95fa0f72…` and Oreo production source before `a6b4367`).
+  - E2E zero-hand-edit fixture proof updated to executable Reader id15
+    (`shield_regen` getter on synthetic GameEntity + registered property/atomic
+    action): baseline rows10→aug16, new generated `long ShieldRegen`/status,
+    `ReadSourceFamily.Reader,15u,RawI64` descriptor+batch route, Rust filler;
+    **E2E PASS**.
+- **G15 still open:** large majority of structural contracts unbound; complex
+  named/reference/tuple/generic returns and all methods deferred; enums
+  structural only; typed actions/hooks still0 (raw registry/ID enums only);
+  generated public-getter runtime accessors and broader wire routes not yet;
+  handwritten domain models still frozen/present. Do not claim G15 complete or
+  platform usability under G2–G15.
