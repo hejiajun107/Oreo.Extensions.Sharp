@@ -211,8 +211,8 @@ FIELD_SOURCE_TABLES = {
     "map_cell_field": MAP_CELL_FIELDS,
 }
 CONSTANT_FIELDS = {"roster_slot_first", "roster_slot_count"}
-# S0 additive batch foundation (RFC 0002 R25/G11). These are GENERATOR-owned
-# numeric wire codes for the future S1 host callback. They are emitted into
+# S0/S3 batch foundation (RFC 0002 R25/G26). These are GENERATOR-owned
+# numeric wire codes for the live S1/S2 OreoHostApi.ReadModel callback. They are emitted into
 # generated Bindings descriptors/batch code and must match the Rust provider
 # enums in extensions/readmodel/src/provider.rs. Source families only grow by
 # appending a new reviewed general primitive; fields never add codes.
@@ -2610,7 +2610,7 @@ def emit_canonical(model: Model, full: ReadModel, schema: dict) -> str:
         "/// <remarks>",
         "/// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>",
         f"/// <para>Use <see cref=\"ReadState\"/> or <see cref=\"ToRecord\"/> for an explicit point-in-time <see cref=\"{record}\"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>",
-        "/// <para>Reads go through the internal generic <c>IReadModelPort</c> / generated source-routed fillers (RFC 0002 R25); there are no per-field provider methods. Until an engine adapter port is bound to the internal runtime, live reads return a record whose status is <see cref=\"ReadStatus.HostUnavailable\"/>.</para>",
+        "/// <para>Reads go through the single internal generic <c>IBatchReadModelPort</c> / generated batch fillers (RFC 0002 R25/R26): a single-record batch over the native <c>ReadModel</c> callback. There are no per-field provider methods and no legacy per-field host routing on this handle. When no provider is bound or the host lacks the appended callback (old host), live reads return a record whose status is <see cref=\"ReadStatus.HostUnavailable\"/>.</para>",
         "/// </remarks>",
         f"public readonly struct {canonical} : IEquatable<{canonical}>",
         "{",
@@ -2909,7 +2909,7 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
     lines += [
         "}",
         "",
-        "/// <summary>Internal generic read port for engine adapter wiring (RFC 0002 R25/G11). Generated fillers route closed source descriptors through this port; there are no per-model or per-field provider methods. Engine/SDK host wiring is a separate integration step; until a port is bound, live reads return HostUnavailable.</summary>",
+        "/// <summary>Legacy per-field port contract retained ONLY as internal test scaffolding for old fake-port/filler tests. No SDK host bridge installs or implements it and generated canonical handles never read through it; the one live provider is <c>IBatchReadModelPort</c> over the native ReadModel callback.</summary>",
         "internal interface IReadModelPort",
         "{",
         "    /// <summary>Reads a generic Reader Host numeric property.</summary>",
@@ -2992,12 +2992,12 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         "    public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) => OnCustom is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnCustom(target, customId, arg);",
         "}",
         "",
-        "/// <summary>Internal port registry and unavailable-record factories used by generated canonical live handles (not public SDK surface).</summary>",
+        "/// <summary>Unavailable-record factories plus the legacy test-only per-field port slot. Canonical live handles route through the single batch provider (<c>ReadModelBatchRuntime.BatchPort</c>); <c>Port</c> below is never installed by the SDK and exists only for legacy fake-port tests.</summary>",
         "internal static class ReadModelRuntime",
         "{",
         "    private static IReadModelPort? _port;",
         "",
-        "    /// <summary>Bound generic engine read port, or null when no adapter is installed.</summary>",
+        "    /// <summary>Legacy test-only per-field port slot (never installed by the live SDK; canonical handles do not read it).</summary>",
         "    internal static IReadModelPort? Port { get => _port; set => _port = value; }",
         "",
     ]
@@ -3005,8 +3005,8 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         canonical = canonical_type_name(model.name)
         record = record_type_name(model.name)
         lines += [
-            f"    /// <summary>Reads the current {_xml(canonical)} record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>",
-            f"    internal static {record} Read{canonical}({_handle_params(model)}) => _port is null ? Unavailable{canonical}({_handle_args(model)}) : ReadModelFillers.Fill{canonical}(_port, {_read_target_expr(model)});",
+            f"    /// <summary>Reads the current {_xml(canonical)} record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>",
+            f"    internal static {record} Read{canonical}({_handle_params(model)}) => ReadModelBatchRuntime.Read{canonical}s(new[] {{ {_read_target_expr(model)} }})[0];",
             "",
         ]
     for model in full.models:
@@ -3014,75 +3014,46 @@ def emit_readmodel_provider(full: ReadModel, schema: dict) -> str:
         if not list_fields:
             continue
         list_field = list_fields[0]
-        count_field = next(f for f in model.fields if f.name == "passenger_count")
         canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
         capacity = list_field.array_len
-        count_desc = f"ReadModelDescriptors.{model.name}FieldDescriptors[{count_field.id}]"
-        slot_desc = f"ReadModelDescriptors.{model.name}FieldDescriptors[{list_field.id}]"
-        # Generated canonical roster helpers: lazy count-then-slot reads over
-        # the same closed generic port family and descriptors as the snapshot
-        # filler. They preserve the legacy per-call read pattern and failure
-        # propagation without any handwritten slot id arithmetic in the SDK.
+        # Generated canonical roster helpers derive from the SAME one-target
+        # batch record as ReadState(): no per-field legacy port calls and no
+        # handwritten field ids or slot arithmetic.
         lines += [
-            f"    // Generated bounded-roster helpers for {canonical}: count then one slot per lookup,",
-            "    // routed through the generic port/descriptor family, never a handwritten field map.",
+            f"    // Generated bounded-roster helpers for {canonical}: one batch record and its",
+            "    // per-slot statuses; never a handwritten field map or legacy per-field port call.",
             f"    internal static bool TryGet{canonical}Passenger(ulong subject, int index, out ObjectId passenger)",
             "    {",
             "        passenger = default;",
             "        if (index < 0) return false;",
-            "        var target = new ReadTarget(subject: subject);",
-            f"        uint count = Read{canonical}CountOrThrow(target);",
-            "        if ((long)index >= (long)count) return false;",
+            f"        {record} record = Read{canonical}(new ObjectId(subject));",
+            f'        if (record.Status != ReadStatus.Present) throw RosterReadRejected("{canonical}.PassengerCount");',
+            "        if ((long)index >= (long)record.PassengerCount) return false;",
             f'        if (index >= {capacity}) throw new InvalidOperationException($"{canonical}.Passenger[{{index}}] exceeds the {capacity}-slot host roster window.");',
-            f"        ulong value = Read{canonical}SlotOrThrow(target, (uint)index);",
-            "        if (value == 0UL) { passenger = default; return false; }",
-            "        passenger = new ObjectId(value);",
+            f'        string operation = "{canonical}.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";',
+            "        if (record.PassengerSubjectStatuses[index] != ReadStatus.Present) throw RosterReadRejected(operation);",
+            "        ObjectId value = record.PassengerSubjects[index];",
+            "        if (value.Value == 0UL) return false;",
+            "        passenger = value;",
             "        return true;",
             "    }",
             "",
             f"    internal static IReadOnlyList<ObjectId> Get{canonical}Passengers(ulong subject)",
             "    {",
-            "        var target = new ReadTarget(subject: subject);",
-            f"        uint count = Read{canonical}CountOrThrow(target);",
-            "        if (count == 0U) return Array.Empty<ObjectId>();",
-            f"        int slots = count < {capacity}U ? (int)count : {capacity};",
+            f"        {record} record = Read{canonical}(new ObjectId(subject));",
+            f'        if (record.Status != ReadStatus.Present) throw RosterReadRejected("{canonical}.PassengerCount");',
+            "        if (record.PassengerCount == 0U) return Array.Empty<ObjectId>();",
+            f"        int slots = record.PassengerCount < {capacity}U ? (int)record.PassengerCount : {capacity};",
             "        var passengers = new List<ObjectId>(slots);",
             "        for (int index = 0; index < slots; index++)",
             "        {",
-            f"            uint currentCount = Read{canonical}CountOrThrow(target);",
-            "            if ((long)index >= (long)currentCount) continue;",
-            f"            ulong value = Read{canonical}SlotOrThrow(target, (uint)index);",
-            "            if (value != 0UL) passengers.Add(new ObjectId(value));",
+            f'            string operation = "{canonical}.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";',
+            "            if (record.PassengerSubjectStatuses[index] != ReadStatus.Present) throw RosterReadRejected(operation);",
+            "            ObjectId value = record.PassengerSubjects[index];",
+            "            if (value.Value != 0UL) passengers.Add(value);",
             "        }",
             "        return passengers.AsReadOnly();",
-            "    }",
-            "",
-            f"    private static uint Read{canonical}CountOrThrow(ReadTarget target)",
-            "    {",
-            f'        const string operation = "{canonical}.PassengerCount";',
-            "        if (_port is null) throw RosterReadRejected(operation);",
-            "        try",
-            "        {",
-            f"            return ReadSlotReader.ReadU32(ReadModelPortRouter.Read(_port, target, {count_desc}));",
-            "        }",
-            "        catch (ReadSlotException)",
-            "        {",
-            "            throw RosterReadRejected(operation);",
-            "        }",
-            "    }",
-            "",
-            f"    private static ulong Read{canonical}SlotOrThrow(ReadTarget target, uint index)",
-            "    {",
-            f'        string operation = "{canonical}.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";',
-            "        if (_port is null) throw RosterReadRejected(operation);",
-            "        try",
-            "        {",
-            f"            return ReadSlotReader.ReadU64(ReadModelPortRouter.ReadRosterSlot(_port, target, {slot_desc}, index));",
-            "        }",
-            "        catch (ReadSlotException)",
-            "        {",
-            "            throw RosterReadRejected(operation);",
-            "        }",
             "    }",
             "",
             "    private static InvalidOperationException RosterReadRejected(string operation) =>",
@@ -3562,7 +3533,7 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         "    }",
         "}",
         "",
-        "/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist. Required field failures take the all-or-nothing fallback; optional field failures are recorded in the field's companion ReadStatus with a default value and do not fail the snapshot.</summary>",
+        "/// <summary>Legacy per-field generated fillers kept only as internal test scaffolding for old fake-port tests. Live canonical handles use <c>ReadModelBatchFillers</c> over the single batch port; the SDK never installs or routes through the legacy <c>IReadModelPort</c>. Required/optional fallback semantics are mirrored by the batch decoders.</summary>",
         "internal static class ReadModelFillers",
         "{",
         "    /// <summary>Builds a fixed-size per-slot status array filled with one outcome; used by unavailable records and failed required-field fallbacks.</summary>",
@@ -3810,20 +3781,21 @@ def _batch_public_signature(model: Model) -> tuple[str, str]:
 
 
 def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
-    """Additive S0 batch foundation over generated Bindings.
+    """Single live batch provider carrier over generated Bindings (S0/S3).
 
-    This file is intentionally separate from ReadModelProvider/Fillers and
-    leaves IReadModelPort, ReadModelRuntime.Port, HostReadModelPort and all
-    existing canonical handle/fake-port/lifecycle behavior byte-for-byte
-    untouched. It emits closed numeric wire enums, numeric field routes, the
-    optional IBatchReadModelPort/ReadBatch carrier, a fake batch port and the
-    public point-in-time ReadModelBatch API. No native ABI or SDK change.
+    Emits closed numeric wire enums, numeric field routes, IBatchReadModelPort /
+    ReadBatchResult (with final wire decode), a fake batch port, generated
+    request builders and per-target decoders, the ReadModelBatchRuntime slot
+    bound by the SDK router, and the public point-in-time ReadModelBatch API.
+    Canonical live handles route their single-record reads through this same
+    batch provider. The legacy per-field IReadModelPort/fillers remain only as
+    internal test scaffolding and are never installed by the SDK.
     """
     lines = [
         _header("ReadModelBatch"), "#nullable enable", "",
         "using System;", "using Oreo.Extensions.Bindings;", "",
         "namespace Oreo.Extensions.Bindings.Generated", "{",
-        "    /// <summary>Closed numeric wire family for provider-backed read sources (S1 ABI vocabulary; not yet a host callback). Target/deferred/computed are never sent.</summary>",
+        "    /// <summary>Closed numeric wire family for provider-backed read sources (matches OreoHostApi.ReadModel wire codes). Target/deferred/computed are never sent.</summary>",
         "    internal enum ReadSourceFamily : uint",
         "    {",
         "        /// <summary>Not a provider request (target/computed/deferred descriptor).</summary>",
@@ -3964,6 +3936,22 @@ def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
         "        public static ReadBatchResult PresentBool(bool value) => new ReadBatchResult(ReadStatus.Present, ReadValueKind.Bool, value ? 1UL : 0UL);",
         "        /// <summary>Creates a failed result with no payload.</summary>",
         "        public static ReadBatchResult FromStatus(ReadStatus status) => new ReadBatchResult(status, ReadValueKind.None, 0UL);",
+        "        /// <summary>Decodes one final native wire result (ReadStatus, ReadValueKind, raw payload bits) fail-closed: unknown status becomes HostUnavailable and malformed Present payloads become InvalidArgument.</summary>",
+        "        public static ReadBatchResult FromWire(int status, uint kind, ulong payload)",
+        "        {",
+        "            if (status < (int)ReadStatus.Present || status > (int)ReadStatus.HostUnavailable)",
+        "                return FromStatus(ReadStatus.HostUnavailable);",
+        "            ReadStatus readStatus = (ReadStatus)status;",
+        "            if (readStatus != ReadStatus.Present) return FromStatus(readStatus);",
+        "            switch ((ReadValueKind)kind)",
+        "            {",
+        "                case ReadValueKind.I64: return PresentI64(unchecked((long)payload));",
+        "                case ReadValueKind.U64: return PresentU64(payload);",
+        "                case ReadValueKind.F64: return new ReadBatchResult(ReadStatus.Present, ReadValueKind.F64, payload);",
+        "                case ReadValueKind.Bool when payload <= 1UL: return new ReadBatchResult(ReadStatus.Present, ReadValueKind.Bool, payload);",
+        "                default: return FromStatus(ReadStatus.InvalidArgument);",
+        "            }",
+        "        }",
         "",
         "        /// <summary>Adapts a final result to the internal typed slot decoder; malformed Present payloads become InvalidArgument.</summary>",
         "        internal ValueSlot AsValueSlot()",
@@ -3990,7 +3978,7 @@ def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
         "    /// <summary>Handler shape for <see cref=\"FakeBatchReadModelPort\"/>; takes final results, not raw wire values.</summary>",
         "    internal delegate void ReadBatchHandler(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results);",
         "",
-        "    /// <summary>Additive optional generic batch port alongside the existing per-field port (which remains unchanged). One call receives a contiguous request vector and writes final typed results in order; the port applies conversion exactly once.</summary>",
+        "    /// <summary>Single live generic batch port: the SDK router implements this over the native ReadModel callback and installs it once; both canonical live handles and ReadModelBatch route through it. One call receives a contiguous request vector and writes final typed results in order; the Rust provider applies conversion exactly once.</summary>",
         "    internal interface IBatchReadModelPort",
         "    {",
         "        /// <summary>Reads every request synchronously into the same-index result; lengths must match. A resolved port writes every entry (failed entries use FromStatus).</summary>",
@@ -4044,7 +4032,7 @@ def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
     lines += [
         "    }",
         "",
-        "    /// <summary>Generated batch request builders and final-result decoders. This is additive S0 machinery; existing per-field filler paths are untouched.</summary>",
+        "    /// <summary>Generated batch request builders and final-result decoders shared by canonical live handles and ReadModelBatch. Legacy per-field filler paths are test-only and never used here.</summary>",
         "    internal static class ReadModelBatchFillers",
         "    {",
     ]
@@ -4227,12 +4215,12 @@ def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
     lines += [
         "    }",
         "",
-        "    /// <summary>Additive optional batch-port slot. Separate from the existing per-field runtime slot so existing per-field lifecycles and host bridge are untouched; SDK wiring sets BatchPort in S3.</summary>",
+        "    /// <summary>Single live batch-provider slot bound once by the SDK router; canonical live handles and ReadModelBatch both route here.</summary>",
         "    internal static class ReadModelBatchRuntime",
         "    {",
         "        private static IBatchReadModelPort? _batchPort;",
         "",
-        "        /// <summary>Bound optional batch port; null means generated ReadModelBatch calls return HostUnavailable records without calling anything.</summary>",
+        "        /// <summary>Bound live batch port; null means generated canonical handle and ReadModelBatch calls return HostUnavailable records without calling anything.</summary>",
         "        internal static IBatchReadModelPort? BatchPort { get => _batchPort; set => _batchPort = value; }",
         "",
     ]
@@ -4248,7 +4236,7 @@ def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
         "{",
         "    using Oreo.Extensions.Bindings.Generated;",
         "",
-        "    /// <summary>Generated point-in-time batch snapshot API over the additive optional batch port (RFC 0002 R25/G11 S0). Each method performs one logical generic batch call; records are frozen copies and preserve input order. When no batch port is bound, records report HostUnavailable with handle identity preserved and no provider is called.</summary>",
+        "    /// <summary>Generated point-in-time batch snapshot API over the single live batch port (RFC 0002 R25/R26). Each method performs one logical generic batch call over the native ReadModel callback; records are frozen copies and preserve input order. When no provider is bound or an old host lacks the appended callback, records report HostUnavailable with handle identity preserved and no legacy callback is called.</summary>",
         "    public static class ReadModelBatch",
         "    {",
     ]

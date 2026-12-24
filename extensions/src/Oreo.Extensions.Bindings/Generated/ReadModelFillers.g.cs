@@ -432,7 +432,7 @@ internal static class ReadModelPortRouter
     }
 }
 
-/// <summary>Internal generated per-model snapshot fillers. Each filler calls the generic router for every declared non-status field and decodes typed slots; no per-field provider methods exist. Required field failures take the all-or-nothing fallback; optional field failures are recorded in the field's companion ReadStatus with a default value and do not fail the snapshot.</summary>
+/// <summary>Legacy per-field generated fillers kept only as internal test scaffolding for old fake-port tests. Live canonical handles use <c>ReadModelBatchFillers</c> over the single batch port; the SDK never installs or routes through the legacy <c>IReadModelPort</c>. Required/optional fallback semantics are mirrored by the batch decoders.</summary>
 internal static class ReadModelFillers
 {
     /// <summary>Builds a fixed-size per-slot status array filled with one outcome; used by unavailable records and failed required-field fallbacks.</summary>

@@ -109,10 +109,11 @@ internal sealed class ScopeFrame
 }
 
 /// <summary>
-/// The single process-wide read-model provider installed into the generated
-/// <c>ReadModelRuntime.Port</c>. It owns runtime entries keyed by host pointer
-/// identity; each entry owns one immutable <see cref="HostReadModelPort"/>
-/// shared by all contexts bound to that runtime.
+/// The single process-wide read-model provider installed once into the generated
+/// <c>ReadModelBatchRuntime.BatchPort</c>. It implements the generated batch
+/// port over the canonical <c>OreoHostApi.ReadModel</c> callback and owns runtime
+/// entries keyed by host pointer identity; each entry owns one immutable
+/// <see cref="HostBatchReadModelPort"/> shared by all contexts bound to that runtime.
 /// </summary>
 /// <remarks>
 /// Resolution order for every generated read family:
@@ -130,7 +131,7 @@ internal sealed class ScopeFrame
 /// creates a fresh entry/generation; stale leases point at the old inactive
 /// entry and can never revive or overwrite the new one.
 /// </remarks>
-internal sealed class HostReadModelRouter : IReadModelPort
+internal sealed class HostReadModelRouter : IBatchReadModelPort
 {
     internal static readonly HostReadModelRouter Instance = new HostReadModelRouter();
 
@@ -154,7 +155,7 @@ internal sealed class HostReadModelRouter : IReadModelPort
                 entry = new HostRuntimeEntry(
                     context.HostIdentity,
                     ++_nextGeneration,
-                    new HostReadModelPort(context));
+                    new HostBatchReadModelPort(context));
                 _entries.Add(entry.HostIdentity, entry);
                 entry.AddLease();
                 context.AttachReadModelLease(new HostReadModelLease(entry));
@@ -207,13 +208,13 @@ internal sealed class HostReadModelRouter : IReadModelPort
     /// without invoking any host callback) for invalid/closed scopes, zero
     /// active runtimes, or ambiguous multiple active runtimes.
     /// </summary>
-    private HostReadModelPort? Resolve()
+    private HostBatchReadModelPort? Resolve()
     {
         ScopeFrame? frame = ReadModelBridgeScope.CurrentFrame;
         if (frame is not null)
         {
             HostReadModelLease? lease = frame.Lease;
-            if (lease is not null && lease.TryGetPort(out HostReadModelPort? scopedPort))
+            if (lease is not null && lease.TryGetPort(out HostBatchReadModelPort? scopedPort))
                 return scopedPort;
             return null;
         }
@@ -223,90 +224,16 @@ internal sealed class HostReadModelRouter : IReadModelPort
         return null;
     }
 
-    private static ValueSlot Unavailable() => ValueSlot.FromStatus(ReadStatus.HostUnavailable);
-
     /// <inheritdoc />
-    public ValueSlot ReadReaderProperty(ReadTarget target, int propertyId)
+    public void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results)
     {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadReaderProperty(target, propertyId);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadTypeField(ReadTarget target, ReadTypeField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadTypeField(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadWeaponField(ReadTarget target, ReadWeaponField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadWeaponField(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadWarheadField(ReadTarget target, ReadWarheadField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadWarheadField(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadProjectileField(ReadTarget target, ReadProjectileField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadProjectileField(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadAnimField(ReadTarget target, ReadAnimField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadAnimField(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadMapCellField(ReadTarget target, ReadMapCellField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadMapCellField(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadArtPresence(ReadTarget target, ReadArtField field)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadArtPresence(target, field);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadHouseCredits(ReadTarget target)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadHouseCredits(target);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadConstant(ReadTarget target, ReadConstantName name)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadConstant(target, name);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadRosterSlot(ReadTarget target, uint index)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadRosterSlot(target, index);
-    }
-
-    /// <inheritdoc />
-    public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg)
-    {
-        HostReadModelPort? port = Resolve();
-        return port is null ? Unavailable() : port.ReadCustom(target, customId, arg);
+        HostBatchReadModelPort? port = Resolve();
+        if (port is null)
+        {
+            results.Fill(ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            return;
+        }
+        port.ReadBatch(requests, results);
     }
 }
 
@@ -316,7 +243,7 @@ internal sealed class HostRuntimeEntry
     private int _leaseCount;
     internal int Active = 1;
 
-    internal HostRuntimeEntry(nint hostIdentity, long generation, HostReadModelPort port)
+    internal HostRuntimeEntry(nint hostIdentity, long generation, HostBatchReadModelPort port)
     {
         HostIdentity = hostIdentity;
         Generation = generation;
@@ -325,7 +252,7 @@ internal sealed class HostRuntimeEntry
 
     internal nint HostIdentity { get; }
     internal long Generation { get; }
-    internal HostReadModelPort Port { get; }
+    internal HostBatchReadModelPort Port { get; }
 
     /// <summary>Adds a lease while the registry lock is held.</summary>
     internal void AddLease() => _leaseCount++;
@@ -360,7 +287,7 @@ internal sealed class HostReadModelLease
     /// Lock-free snapshot check used by scopes: the lease and its runtime entry
     /// must both still be active. The port reference is immutable once active.
     /// </summary>
-    internal bool TryGetPort(out HostReadModelPort? port)
+    internal bool TryGetPort(out HostBatchReadModelPort? port)
     {
         port = null;
         if (Volatile.Read(ref _active) == 0) return false;

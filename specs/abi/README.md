@@ -252,10 +252,18 @@ callback signature changed.
   installed from the top-level `vera20k` executable startup. The generated
   CoreCLR bridge and `ext-native` layouts are regenerated; no semantic bridge
   edit is required.
-- **Not yet live-cut-over:** the managed SDK (`HostReadModelBridge`) still
-  installs only the existing per-field `IReadModelPort`; canonical handles do
-  not call `ReadModel` yet. S3 wires the batch port and removes legacy maps
-  after this append merges.
+- **S3 live cutover:** the managed SDK (`HostReadModelBridge`) now installs
+  `HostReadModelRouter` once into `ReadModelBatchRuntime.BatchPort` and never
+  installs the legacy per-field `IReadModelPort`. `HostBatchReadModelPort`
+  guards `StructSize >= 152`/major/capability/slot and encodes the generated
+  numeric `ReadSlotRequest` span into `OreoReadModelRequest`/`Result` calls to
+  `ReadModel`; `ReadBatchResult.FromWire` decodes final results fail-closed.
+  Canonical live handles (`ReadModelRuntime.Read*`) issue a one-target batch
+  and public `ReadModelBatch` uses the same port, so legacy `Get`/`IniValue`
+  maps are no longer live-routed. Old 144-byte/null-callback hosts fail closed
+  `HostUnavailable` without legacy fallback; the router/scope/lease lifecycle
+  is preserved. Legacy generated per-field `IReadModelPort`/fillers remain only
+  as internal test scaffolding.
 
 ## Raw isolation (review #12)
 

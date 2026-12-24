@@ -201,11 +201,14 @@ structs and hook ids are unchanged. `build-and-test.ps1` now asserts
   extension-layer provider was installed before building the table. With no
   provider installed bit 1 stays clear. No per-field dispatcher was added to
   `host_get` or the engine.
-- **Consumer guard (S3 cutover):** a managed consumer reads offset 144 only
+- **Consumer guard (S3 implemented):** a managed consumer reads offset 144 only
   after non-null host, `StructSize >= 152`, `(AbiVersion >> 16) == 1`,
   `(Capabilities & ReadModelV1) != 0`, and non-null `ReadModel`. Failure
   returns/fills `HostUnavailable` without calling or reading the appended
-  region. There is no fallback to `Get`/`IniValue` in the canonical path.
+  region. There is no fallback to `Get`/`IniValue` in the canonical path. The
+  live SDK `HostReadModelRouter` is installed only into
+  `ReadModelBatchRuntime.BatchPort`; canonical handles and `ReadModelBatch`
+  leave through `HostBatchReadModelPort` → `OreoHostApi.ReadModel`.
 - **Compatibility direction:**
 
   | Pack / consumer | 144-byte old host | 152-byte new host |
@@ -214,9 +217,12 @@ structs and hook ids are unchanged. `build-and-test.ps1` now asserts
   | S3 new managed SDK | guard fails before offset 144 → `HostUnavailable` (no legacy fallback) | full canonical provider/batch path when provider installed and bit 1 set |
   | S2 new host without provider installed | — | bit 1 clear; S3 guard fails closed `HostUnavailable`; legacy packs unaffected |
 
-- **Evidence required at S1/S2:** `abi_gen --check`, lock append-only diff,
+- **Evidence at S1/S2:** `abi_gen --check`, lock append-only diff,
   generated size/offset assertions (152/72/16; `ReadModel@144`), focused Rust
   seam/provider tests, ext-native/coreclr-bridge layout builds, debug compile
-  of the top-level `vera20k` host. A managed 144-byte `PAGE_NOACCESS` canary
-  for the S3 consumer guard remains required in the cutover slice; S1/S2 do
-  not claim that managed guard is implemented.
+  of the top-level `vera20k` host. S3 adds the managed cutover: generated
+  canonical one-target reads share the batch port, legacy `IReadModelPort` is
+  never installed/routed live, and the S3 managed harness runs a 144-byte fake
+  host ending at a `PAGE_NOACCESS` page guard, proving `HostUnavailable` with
+  zero `ReadModel`/legacy `Get` calls and no read past offset 143. Real
+  executable rebuild and muted probes remain lead verification steps.

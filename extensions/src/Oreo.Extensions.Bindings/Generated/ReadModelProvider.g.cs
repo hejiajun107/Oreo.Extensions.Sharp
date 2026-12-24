@@ -318,7 +318,7 @@ internal enum ReadConstantName
     RosterSlotCount = 1,
 }
 
-/// <summary>Internal generic read port for engine adapter wiring (RFC 0002 R25/G11). Generated fillers route closed source descriptors through this port; there are no per-model or per-field provider methods. Engine/SDK host wiring is a separate integration step; until a port is bound, live reads return HostUnavailable.</summary>
+/// <summary>Legacy per-field port contract retained ONLY as internal test scaffolding for old fake-port/filler tests. No SDK host bridge installs or implements it and generated canonical handles never read through it; the one live provider is <c>IBatchReadModelPort</c> over the native ReadModel callback.</summary>
 internal interface IReadModelPort
 {
     /// <summary>Reads a generic Reader Host numeric property.</summary>
@@ -401,112 +401,86 @@ internal sealed class FakeReadModelPort : IReadModelPort
     public ValueSlot ReadCustom(ReadTarget target, uint customId, string arg) => OnCustom is null ? ValueSlot.FromStatus(ReadStatus.HostUnavailable) : OnCustom(target, customId, arg);
 }
 
-/// <summary>Internal port registry and unavailable-record factories used by generated canonical live handles (not public SDK surface).</summary>
+/// <summary>Unavailable-record factories plus the legacy test-only per-field port slot. Canonical live handles route through the single batch provider (<c>ReadModelBatchRuntime.BatchPort</c>); <c>Port</c> below is never installed by the SDK and exists only for legacy fake-port tests.</summary>
 internal static class ReadModelRuntime
 {
     private static IReadModelPort? _port;
 
-    /// <summary>Bound generic engine read port, or null when no adapter is installed.</summary>
+    /// <summary>Legacy test-only per-field port slot (never installed by the live SDK; canonical handles do not read it).</summary>
     internal static IReadModelPort? Port { get => _port; set => _port = value; }
 
-    /// <summary>Reads the current Techno record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static TechnoRecord ReadTechno(ObjectId subject) => _port is null ? UnavailableTechno(subject) : ReadModelFillers.FillTechno(_port, new ReadTarget(subject: subject.Value));
+    /// <summary>Reads the current Techno record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static TechnoRecord ReadTechno(ObjectId subject) => ReadModelBatchRuntime.ReadTechnos(new[] { new ReadTarget(subject: subject.Value) })[0];
 
-    /// <summary>Reads the current Transport record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static TransportRecord ReadTransport(ObjectId subject) => _port is null ? UnavailableTransport(subject) : ReadModelFillers.FillTransport(_port, new ReadTarget(subject: subject.Value));
+    /// <summary>Reads the current Transport record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static TransportRecord ReadTransport(ObjectId subject) => ReadModelBatchRuntime.ReadTransports(new[] { new ReadTarget(subject: subject.Value) })[0];
 
-    /// <summary>Reads the current PassengerRoster record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static PassengerRosterRecord ReadPassengerRoster(ObjectId subject) => _port is null ? UnavailablePassengerRoster(subject) : ReadModelFillers.FillPassengerRoster(_port, new ReadTarget(subject: subject.Value));
+    /// <summary>Reads the current PassengerRoster record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static PassengerRosterRecord ReadPassengerRoster(ObjectId subject) => ReadModelBatchRuntime.ReadPassengerRosters(new[] { new ReadTarget(subject: subject.Value) })[0];
 
-    /// <summary>Reads the current ObjectType record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static ObjectTypeRecord ReadObjectType(ulong typeNameHash) => _port is null ? UnavailableObjectType(typeNameHash) : ReadModelFillers.FillObjectType(_port, new ReadTarget(typeNameHash: typeNameHash));
+    /// <summary>Reads the current ObjectType record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static ObjectTypeRecord ReadObjectType(ulong typeNameHash) => ReadModelBatchRuntime.ReadObjectTypes(new[] { new ReadTarget(typeNameHash: typeNameHash) })[0];
 
-    /// <summary>Reads the current Art record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static ArtRecord ReadArt(ulong typeNameHash) => _port is null ? UnavailableArt(typeNameHash) : ReadModelFillers.FillArt(_port, new ReadTarget(typeNameHash: typeNameHash));
+    /// <summary>Reads the current Art record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static ArtRecord ReadArt(ulong typeNameHash) => ReadModelBatchRuntime.ReadArts(new[] { new ReadTarget(typeNameHash: typeNameHash) })[0];
 
-    /// <summary>Reads the current House record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static HouseRecord ReadHouse(HouseId houseId) => _port is null ? UnavailableHouse(houseId) : ReadModelFillers.FillHouse(_port, new ReadTarget(houseId: houseId.Value));
+    /// <summary>Reads the current House record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static HouseRecord ReadHouse(HouseId houseId) => ReadModelBatchRuntime.ReadHouses(new[] { new ReadTarget(houseId: houseId.Value) })[0];
 
-    /// <summary>Reads the current Weapon record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static WeaponRecord ReadWeapon(ulong typeNameHash) => _port is null ? UnavailableWeapon(typeNameHash) : ReadModelFillers.FillWeapon(_port, new ReadTarget(typeNameHash: typeNameHash));
+    /// <summary>Reads the current Weapon record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static WeaponRecord ReadWeapon(ulong typeNameHash) => ReadModelBatchRuntime.ReadWeapons(new[] { new ReadTarget(typeNameHash: typeNameHash) })[0];
 
-    /// <summary>Reads the current Warhead record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static WarheadRecord ReadWarhead(ulong typeNameHash) => _port is null ? UnavailableWarhead(typeNameHash) : ReadModelFillers.FillWarhead(_port, new ReadTarget(typeNameHash: typeNameHash));
+    /// <summary>Reads the current Warhead record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static WarheadRecord ReadWarhead(ulong typeNameHash) => ReadModelBatchRuntime.ReadWarheads(new[] { new ReadTarget(typeNameHash: typeNameHash) })[0];
 
-    /// <summary>Reads the current Projectile record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static ProjectileRecord ReadProjectile(ObjectId subject) => _port is null ? UnavailableProjectile(subject) : ReadModelFillers.FillProjectile(_port, new ReadTarget(subject: subject.Value));
+    /// <summary>Reads the current Projectile record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static ProjectileRecord ReadProjectile(ObjectId subject) => ReadModelBatchRuntime.ReadProjectiles(new[] { new ReadTarget(subject: subject.Value) })[0];
 
-    /// <summary>Reads the current Anim record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static AnimRecord ReadAnim(ObjectId subject) => _port is null ? UnavailableAnim(subject) : ReadModelFillers.FillAnim(_port, new ReadTarget(subject: subject.Value));
+    /// <summary>Reads the current Anim record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static AnimRecord ReadAnim(ObjectId subject) => ReadModelBatchRuntime.ReadAnims(new[] { new ReadTarget(subject: subject.Value) })[0];
 
-    /// <summary>Reads the current SuperWeapon record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static SuperWeaponRecord ReadSuperWeapon(ObjectId subject) => _port is null ? UnavailableSuperWeapon(subject) : ReadModelFillers.FillSuperWeapon(_port, new ReadTarget(subject: subject.Value));
+    /// <summary>Reads the current SuperWeapon record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static SuperWeaponRecord ReadSuperWeapon(ObjectId subject) => ReadModelBatchRuntime.ReadSuperWeapons(new[] { new ReadTarget(subject: subject.Value) })[0];
 
-    /// <summary>Reads the current MapCell record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static MapCellRecord ReadMapCell(ushort cellX, ushort cellY) => _port is null ? UnavailableMapCell(cellX, cellY) : ReadModelFillers.FillMapCell(_port, new ReadTarget(cellX: cellX, cellY: cellY));
+    /// <summary>Reads the current MapCell record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static MapCellRecord ReadMapCell(ushort cellX, ushort cellY) => ReadModelBatchRuntime.ReadMapCells(new[] { new ReadTarget(cellX: cellX, cellY: cellY) })[0];
 
-    /// <summary>Reads the current ConfigSection record through the bound generic port and generated filler, or returns a HostUnavailable record when no port is bound.</summary>
-    internal static ConfigSectionRecord ReadConfigSection(ulong sectionNameHash) => _port is null ? UnavailableConfigSection(sectionNameHash) : ReadModelFillers.FillConfigSection(_port, new ReadTarget(sectionNameHash: sectionNameHash));
+    /// <summary>Reads the current ConfigSection record through the single generic batch provider (one-target generated batch) or returns a HostUnavailable record when no provider is available.</summary>
+    internal static ConfigSectionRecord ReadConfigSection(ulong sectionNameHash) => ReadModelBatchRuntime.ReadConfigSections(new[] { new ReadTarget(sectionNameHash: sectionNameHash) })[0];
 
-    // Generated bounded-roster helpers for PassengerRoster: count then one slot per lookup,
-    // routed through the generic port/descriptor family, never a handwritten field map.
+    // Generated bounded-roster helpers for PassengerRoster: one batch record and its
+    // per-slot statuses; never a handwritten field map or legacy per-field port call.
     internal static bool TryGetPassengerRosterPassenger(ulong subject, int index, out ObjectId passenger)
     {
         passenger = default;
         if (index < 0) return false;
-        var target = new ReadTarget(subject: subject);
-        uint count = ReadPassengerRosterCountOrThrow(target);
-        if ((long)index >= (long)count) return false;
+        PassengerRosterRecord record = ReadPassengerRoster(new ObjectId(subject));
+        if (record.Status != ReadStatus.Present) throw RosterReadRejected("PassengerRoster.PassengerCount");
+        if ((long)index >= (long)record.PassengerCount) return false;
         if (index >= 128) throw new InvalidOperationException($"PassengerRoster.Passenger[{index}] exceeds the 128-slot host roster window.");
-        ulong value = ReadPassengerRosterSlotOrThrow(target, (uint)index);
-        if (value == 0UL) { passenger = default; return false; }
-        passenger = new ObjectId(value);
+        string operation = "PassengerRoster.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+        if (record.PassengerSubjectStatuses[index] != ReadStatus.Present) throw RosterReadRejected(operation);
+        ObjectId value = record.PassengerSubjects[index];
+        if (value.Value == 0UL) return false;
+        passenger = value;
         return true;
     }
 
     internal static IReadOnlyList<ObjectId> GetPassengerRosterPassengers(ulong subject)
     {
-        var target = new ReadTarget(subject: subject);
-        uint count = ReadPassengerRosterCountOrThrow(target);
-        if (count == 0U) return Array.Empty<ObjectId>();
-        int slots = count < 128U ? (int)count : 128;
+        PassengerRosterRecord record = ReadPassengerRoster(new ObjectId(subject));
+        if (record.Status != ReadStatus.Present) throw RosterReadRejected("PassengerRoster.PassengerCount");
+        if (record.PassengerCount == 0U) return Array.Empty<ObjectId>();
+        int slots = record.PassengerCount < 128U ? (int)record.PassengerCount : 128;
         var passengers = new List<ObjectId>(slots);
         for (int index = 0; index < slots; index++)
         {
-            uint currentCount = ReadPassengerRosterCountOrThrow(target);
-            if ((long)index >= (long)currentCount) continue;
-            ulong value = ReadPassengerRosterSlotOrThrow(target, (uint)index);
-            if (value != 0UL) passengers.Add(new ObjectId(value));
+            string operation = "PassengerRoster.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
+            if (record.PassengerSubjectStatuses[index] != ReadStatus.Present) throw RosterReadRejected(operation);
+            ObjectId value = record.PassengerSubjects[index];
+            if (value.Value != 0UL) passengers.Add(value);
         }
         return passengers.AsReadOnly();
-    }
-
-    private static uint ReadPassengerRosterCountOrThrow(ReadTarget target)
-    {
-        const string operation = "PassengerRoster.PassengerCount";
-        if (_port is null) throw RosterReadRejected(operation);
-        try
-        {
-            return ReadSlotReader.ReadU32(ReadModelPortRouter.Read(_port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[3]));
-        }
-        catch (ReadSlotException)
-        {
-            throw RosterReadRejected(operation);
-        }
-    }
-
-    private static ulong ReadPassengerRosterSlotOrThrow(ReadTarget target, uint index)
-    {
-        string operation = "PassengerRoster.Passenger[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "]";
-        if (_port is null) throw RosterReadRejected(operation);
-        try
-        {
-            return ReadSlotReader.ReadU64(ReadModelPortRouter.ReadRosterSlot(_port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[4], index));
-        }
-        catch (ReadSlotException)
-        {
-            throw RosterReadRejected(operation);
-        }
     }
 
     private static InvalidOperationException RosterReadRejected(string operation) =>

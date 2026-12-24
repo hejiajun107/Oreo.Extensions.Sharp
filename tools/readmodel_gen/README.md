@@ -91,9 +91,9 @@ stubs used to prove that boundary.
 | `.../Generated/Status.g.cs` | `ReadStatus` enum |
 | `.../Generated/<domain>/<Canonical>.g.cs` | Public canonical live handle (`Techno`, `House`, `ObjectType`, `MapCell`, ...): stable handle + generated read-only live properties + `ReadState()` / `ToRecord()` |
 | `.../Generated/<domain>/<Canonical>Record.g.cs` | Public explicit point-in-time DTO (`TechnoRecord`, ...) + `internal` `<Record>Fields` id table |
-| `.../Generated/ReadModelProvider.g.cs` | `internal` generic port `IReadModelPort`, closed `ReadTarget`/`ValueSlot` types, runtime registry `ReadModelRuntime`, `FakeReadModelPort`, `HostUnavailable` record factories |
-| `.../Generated/ReadModelFillers.g.cs` | `internal` generic source router `ReadModelPortRouter`, typed slot decoders and generated per-model snapshot fillers |
-| `.../Generated/ReadModelBatch.g.cs` | S0 additive batch foundation: closed numeric `ReadSourceFamily` / `ReadConversion` / `ReadValueKind` / target/field route descriptors, optional `IBatchReadModelPort.ReadBatch`, `FakeBatchReadModelPort`, generated `ReadModelBatch` point-in-time API and chunked request builders/decoders. Existing `IReadModelPort` paths stay untouched; no host ABI/SDK wiring yet. |
+| `.../Generated/ReadModelProvider.g.cs` | `internal` canonical handle runtime `ReadModelRuntime` (one-target reads via `ReadModelBatchRuntime`), unavailable-record factories, plus legacy test-only `IReadModelPort`/`FakeReadModelPort` scaffolding never installed or read by live handles |
+| `.../Generated/ReadModelFillers.g.cs` | `internal` legacy test-only per-field router `ReadModelPortRouter`/fillers, retained for old mock tests; live SDK/handles do not route through it |
+| `.../Generated/ReadModelBatch.g.cs` | S3 single live batch provider: closed numeric `ReadSourceFamily` / `ReadConversion` / `ReadValueKind` / target/field routes, `IBatchReadModelPort.ReadBatch`, `ReadBatchResult.FromWire`, `ReadModelBatchRuntime.BatchPort` installed once by the SDK router, `FakeBatchReadModelPort`, generated canonical one-target + multi-target batch builders/decoders, and public `ReadModelBatch` API. Both canonical live handles and `ReadModelBatch` use this one provider; the SDK maps requests to `OreoHostApi.ReadModel` and old hosts fail closed `HostUnavailable`. |
 | `.../Generated/ModelDescriptors.g.cs` | `internal` `FieldDescriptor` / `ModelDescriptor` tables for every field |
 | `.../Generated/ReadModelContractStubs.g.cs` | `internal` ReadModel + Operation contract checks, fake read/operation hosts |
 | `.../Generated/Operations/Common.g.cs` | Shared operation enums, descriptors, argument guards |
@@ -129,12 +129,17 @@ deleted, and `--check` ignores them.
   point-in-time copy, which does **not** auto-update. Engine state changes
   continuously; read-only means no C# write authority, not immutable engine
   state. Writes go through generated operations/commands or hook decisions.
-* Engine host/port wiring is a separate integration step. The generated
-  generic `IReadModelPort` / `ReadModelRuntime` / `FakeReadModelPort` boundary
-  and the generated router/fillers are `internal`; until an engine adapter
-  port is bound, live reads return a record with `ReadStatus.HostUnavailable`
-  and default non-handle values. There is no per-model `IReadModelProvider`
-  and no handwritten per-field provider boilerplate.
+* Live reads and `ReadModelBatch` route through the one internal generic batch
+  boundary `IBatchReadModelPort` / `ReadModelBatchRuntime.BatchPort` bound once
+  by the SDK `HostReadModelRouter`; `HostBatchReadModelPort` forwards generic
+  numeric requests to the appended `OreoHostApi.ReadModel` callback. A
+  missing/old host (or no bound provider) returns `ReadStatus.HostUnavailable`
+  with defaults and never falls back to legacy `Get`/`IniValue`. The legacy
+  per-field `IReadModelPort`, `FakeReadModelPort`, `ReadModelPortRouter` and
+  `ReadModelFillers` remain only as internal test scaffolding, are never
+  installed by the SDK and are not referenced by canonical live reads. There
+  is no per-model `IReadModelProvider` and no handwritten per-field provider
+  boilerplate.
 * All generator/test scaffolding is `internal`: `<Record>Fields`,
   `ModelDescriptor`, `FieldDescriptor`, `ReadModelDescriptors`,
   `ReadModelContract`, `ReadModelFillers`, `ReadModelPortRouter`,

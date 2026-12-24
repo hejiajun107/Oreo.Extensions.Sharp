@@ -2152,8 +2152,10 @@ class BoundedRosterGeneratorTests(unittest.TestCase):
         self.assertIn("public Func<ReadTarget, uint, ValueSlot>? OnRosterSlot { get; set; }", provider)
         self.assertIn("internal static bool TryGetPassengerRosterPassenger(ulong subject, int index, out ObjectId passenger)", provider)
         self.assertIn("internal static IReadOnlyList<ObjectId> GetPassengerRosterPassengers(ulong subject)", provider)
-        self.assertIn("ReadModelPortRouter.ReadRosterSlot(_port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[4], index)", provider)
-        self.assertIn('const string operation = "PassengerRoster.PassengerCount";', provider)
+        self.assertIn("PassengerRosterRecord record = ReadPassengerRoster(new ObjectId(subject));", provider)
+        self.assertIn("if (record.PassengerSubjectStatuses[index] != ReadStatus.Present) throw RosterReadRejected(operation);", provider)
+        self.assertNotIn("ReadModelPortRouter.ReadRosterSlot(_port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[4], index)", provider)
+        self.assertIn('"PassengerRoster.PassengerCount"', provider)
         self.assertIn("PassengerRoster.Passenger[\" + index.ToString", provider)
         fillers = outputs[f"{GENERATED}/ReadModelFillers.g.cs"]
         self.assertIn("ReadModelPortRouter.ReadRosterSlot(port, target, ReadModelDescriptors.PassengerRosterSnapshotFieldDescriptors[4], rosterIndex)", fillers)
@@ -2210,10 +2212,15 @@ class BoundedRosterGeneratorTests(unittest.TestCase):
 
     def test_roster_generated_bridge_and_source_family_are_wired(self) -> None:
         bridge = (ROOT / "extensions/src/Oreo.Extensions.Sdk/HostReadModelBridge.cs").read_text(encoding="utf-8")
-        self.assertIn("public ValueSlot ReadRosterSlot(ReadTarget target, uint index)", bridge)
-        self.assertIn("if (index >= (uint)RosterSlotCountConstant)", bridge)
-        self.assertIn("RosterSlotFirstConstant + (int)index", bridge)
-        self.assertIn("HostGetRawProperty(", bridge)
+        live_port = (ROOT / "extensions/src/Oreo.Extensions.Sdk/HostReadModelBatchPort.cs").read_text(encoding="utf-8")
+        router = (ROOT / "extensions/src/Oreo.Extensions.Sdk/HostReadModelRouter.cs").read_text(encoding="utf-8")
+        all_sdk = bridge + live_port + router
+        self.assertIn("ReadModelBatchRuntime.BatchPort = HostReadModelRouter.Instance;", bridge)
+        self.assertNotIn("HostReadModelPort", all_sdk)
+        self.assertNotIn("HostGetRawProperty", all_sdk)
+        self.assertNotIn("RosterSlotFirstConstant", all_sdk)
+        self.assertIn("host->ReadModel(host->Ctx, requestPtr, (uint)count, resultPtr, (uint)count)", live_port)
+        self.assertIn("public void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results)", router)
         provider = (ROOT / "extensions/readmodel/src/provider.rs").read_text(encoding="utf-8")
         self.assertIn("fn read_roster_slot(&self, target: ReadTarget, index: u32) -> ValueSlot", provider)
         self.assertIn("pub fn read_roster_slot(&self, target: &ReadTarget, source: &SourceSpec, index: u32) -> ValueSlot", provider)
@@ -2670,37 +2677,52 @@ class ReadModelProviderLifecycleGuardTests(unittest.TestCase):
             for path in self.SDK_DIR.glob("*.cs")
         }
 
-    def test_sdk_installs_one_router_once_and_never_a_port_per_context(self) -> None:
+    def test_sdk_installs_one_batch_router_once_and_never_routes_legacy_port(self) -> None:
         texts = self._sdk_texts()
         all_sdk = "\n".join(texts.values())
-        # No per-context port replacement anywhere in the handwritten SDK.
-        self.assertNotIn("ReadModelRuntime.Port = new HostReadModelPort", all_sdk)
-        self.assertNotIn("ReadModelRuntime.Port = new HostReadModelPort", texts["HostReadModelBridge.cs"])
-        # Exactly one assignment to the generated static slot: the router install.
-        assignments = re.findall(r"ReadModelRuntime\.Port\s*=\s*([^;]+);", all_sdk)
-        self.assertEqual(assignments, ["HostReadModelRouter.Instance"])
-        self.assertEqual(len(re.findall(r"ReadModelRuntime\.Port\s*=", texts["HostReadModelBridge.cs"])), 1)
-        self.assertIn("static HostReadModelBridge()", texts["HostReadModelBridge.cs"])
-        self.assertIn("ReadModelRuntime.Port = HostReadModelRouter.Instance;", texts["HostReadModelBridge.cs"])
-        # One shared HostReadModelPort per runtime entry, constructed only by the router.
-        self.assertEqual(len(re.findall(r"new\s+HostReadModelPort\s*\(", all_sdk)), 1)
+        bridge = texts["HostReadModelBridge.cs"]
         router = texts["HostReadModelRouter.cs"]
-        self.assertIn("new HostReadModelPort(context)", router)
-        self.assertIn("internal sealed class HostReadModelRouter : IReadModelPort", router)
-        self.assertNotIn("new HostReadModelPort", texts["HostReadModelBridge.cs"])
+        live_port = texts["HostReadModelBatchPort.cs"]
+        # No legacy per-field host provider or raw Get route remains in the SDK.
+        self.assertNotIn("HostReadModelPort", all_sdk)
+        self.assertNotIn("HostGetRawProperty", all_sdk)
+        self.assertNotIn("ReadModelRuntime.Port", all_sdk)
+        self.assertNotIn("IReadModelPort", all_sdk)
+        # Exactly one assignment to the generated live slot: the batch router install.
+        assignments = re.findall(r"ReadModelBatchRuntime\.BatchPort\s*=\s*([^;]+);", all_sdk)
+        self.assertEqual(assignments, ["HostReadModelRouter.Instance"])
+        self.assertEqual(len(re.findall(r"ReadModelBatchRuntime\.BatchPort\s*=", bridge)), 1)
+        self.assertIn("static HostReadModelBridge()", texts["HostReadModelBridge.cs"])
+        self.assertIn("ReadModelBatchRuntime.BatchPort = HostReadModelRouter.Instance;", bridge)
+        # One shared live batch port per runtime entry, constructed only by the router.
+        self.assertEqual(len(re.findall(r"new\s+HostBatchReadModelPort\s*\(", all_sdk)), 1)
+        self.assertIn("new HostBatchReadModelPort(context)", router)
+        self.assertIn("internal sealed class HostReadModelRouter : IBatchReadModelPort", router)
+        self.assertNotIn("new HostBatchReadModelPort", bridge)
         # Binding registers with the installed router rather than writing the port.
         self.assertIn("HostReadModelRouter.Instance.Register(context);", texts["HostReadModelBridge.cs"])
         self.assertIn("HostReadModelRouter.Instance.Release(context);", texts["HostReadModelBridge.cs"])
         # Ambient scope is a thread-static stack and the router resolves scope before the snapshot.
         self.assertIn("[ThreadStatic]", router)
-        self.assertIn("private HostReadModelPort? Resolve()", router)
-        resolve = _cs_block(router, "private HostReadModelPort? Resolve()")
+        self.assertIn("private HostBatchReadModelPort? Resolve()", router)
+        resolve = _cs_block(router, "private HostBatchReadModelPort? Resolve()")
         self.assertLess(resolve.index("ReadModelBridgeScope.CurrentFrame"), resolve.index("_activeSnapshot"))
-        self.assertIn("ReadStatus.HostUnavailable", router)
+        self.assertIn("ReadBatchResult.FromStatus(ReadStatus.HostUnavailable)", router)
         self.assertIn("snapshot.Length == 1", resolve)
-        # Router is the only class that calls into a port; the family routing stays in HostReadModelPort.
-        self.assertIn("internal sealed class HostReadModelPort : IReadModelPort", texts["HostReadModelBridge.cs"])
-        self.assertIn("public ValueSlot ReadRosterSlot(ReadTarget target, uint index)", texts["HostReadModelBridge.cs"])
+        # Router is the only class that calls the live port; the port is pure wire
+        # forwarding/guard logic with generic numeric descriptors only.
+        self.assertIn("internal sealed class HostBatchReadModelPort : IBatchReadModelPort", live_port)
+        self.assertIn("public void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results)", live_port)
+        self.assertIn("_context.TryReadModelBatch(requests, results);", live_port)
+        self.assertIn("OreoHostApi* host = _host;", live_port)
+        self.assertIn("host->StructSize < (uint)sizeof(OreoHostApi)", live_port)
+        self.assertIn("(host->Capabilities & OreoHostCapabilities.ReadModelV1) == 0", live_port)
+        self.assertIn("host->ReadModel == null", live_port)
+        self.assertIn("host->ReadModel(host->Ctx, requestPtr, (uint)count, resultPtr, (uint)count)", live_port)
+        self.assertIn("ReadBatchResult.FromWire(raw.Status, raw.Kind, raw.Payload)", live_port)
+        self.assertIn("Fill(results, ReadStatus.HostUnavailable)", live_port)
+        for forbidden in ("ReadRosterSlot", "ReadReaderProperty", "ReadTypeField", "OreoProperty.", "HostGetRawProperty", "TryReadIniValue"):
+            self.assertNotIn(forbidden, live_port)
 
     def test_generated_runtime_scopes_dispatch_lifecycle_and_releases_before_nulling(self) -> None:
         source = self.GENERATOR.read_text(encoding="utf-8")
@@ -2947,30 +2969,43 @@ class ReadModelBatchFoundationTests(unittest.TestCase):
             "Subject", "TypeNameHash", "HouseId", "CellX", "CellY", "SectionNameHash",
         ])
 
-    def test_batch_foundation_is_additive_and_options_are_separate(self) -> None:
+    def test_batch_is_single_live_provider_and_legacy_port_is_never_routed(self) -> None:
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
         batch = outputs[READ_BATCH]
         provider = outputs[READ_PROVIDER]
-        # New optional generic carrier exists, with a generated fake and a separate runtime slot.
+        # One live generic carrier exists with final wire decode and a separate fake.
         self.assertIn("internal interface IBatchReadModelPort", batch)
         self.assertIn("void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results);", batch)
+        self.assertIn("public static ReadBatchResult FromWire(int status, uint kind, ulong payload)", batch)
         self.assertIn("internal sealed class FakeBatchReadModelPort : IBatchReadModelPort", batch)
         self.assertIn("internal static class ReadModelBatchRuntime", batch)
         self.assertIn("internal static IBatchReadModelPort? BatchPort", batch)
         self.assertIn("internal delegate void ReadBatchHandler(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results);", batch)
         self.assertIn("ReadBatchResult.FromStatus(ReadStatus.HostUnavailable)", batch)
-        # The new file never touches the existing provider/router/host wiring.
+        # The batch file never touches the legacy per-field route or host Get/IniValue callbacks.
         sanitized = batch.replace("IBatchReadModelPort", "").replace("ReadModelBatchRuntime", "")
         for forbidden in (
             "IReadModelPort", "ReadModelRuntime.Port", "ReadModelPortRouter", "HostGetRawProperty",
-            "TryReadIniValue", "ReadReaderProperty", "ReadTypeField", "OreoHostApi",
+            "TryReadIniValue", "ReadReaderProperty", "ReadTypeField",
         ):
             self.assertNotIn(forbidden, sanitized)
-        # Existing generated port/fillers/runtime remain present with the same shapes.
+        # Canonical live handles route their one-target snapshot through the same batch runtime.
+        self.assertIn(
+            "internal static TechnoRecord ReadTechno(ObjectId subject) => ReadModelBatchRuntime.ReadTechnos(new[] { new ReadTarget(subject: subject.Value) })[0];",
+            provider,
+        )
+        self.assertIn(
+            "internal static ObjectTypeRecord ReadObjectType(ulong typeNameHash) => ReadModelBatchRuntime.ReadObjectTypes(new[] { new ReadTarget(typeNameHash: typeNameHash) })[0];",
+            provider,
+        )
+        self.assertNotRegex(provider, r"ReadModelFillers\.Fill\w+\(_port")
+        self.assertNotIn("_port is null ? Unavailable", provider)
+        # Legacy per-field port/fillers remain ONLY as unreferenced internal test scaffolding.
         self.assertIn("internal interface IReadModelPort", provider)
         self.assertIn("internal sealed class FakeReadModelPort : IReadModelPort", provider)
         self.assertIn("internal static class ReadModelRuntime", provider)
         self.assertIn("internal static IReadModelPort? Port { get => _port; set => _port = value; }", provider)
+        self.assertIn("Legacy test-only per-field port slot", provider)
         self.assertIn("internal static class ReadModelFillers", outputs[READ_FILLERS])
         self.assertIn("internal static class ReadModelPortRouter", outputs[READ_FILLERS])
         # No manual host callback/field map is added by the batch foundation.

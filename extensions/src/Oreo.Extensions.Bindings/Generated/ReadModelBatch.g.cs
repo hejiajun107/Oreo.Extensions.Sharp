@@ -6,7 +6,7 @@ using Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions.Bindings.Generated
 {
-    /// <summary>Closed numeric wire family for provider-backed read sources (S1 ABI vocabulary; not yet a host callback). Target/deferred/computed are never sent.</summary>
+    /// <summary>Closed numeric wire family for provider-backed read sources (matches OreoHostApi.ReadModel wire codes). Target/deferred/computed are never sent.</summary>
     internal enum ReadSourceFamily : uint
     {
         /// <summary>Not a provider request (target/computed/deferred descriptor).</summary>
@@ -193,6 +193,22 @@ namespace Oreo.Extensions.Bindings.Generated
         public static ReadBatchResult PresentBool(bool value) => new ReadBatchResult(ReadStatus.Present, ReadValueKind.Bool, value ? 1UL : 0UL);
         /// <summary>Creates a failed result with no payload.</summary>
         public static ReadBatchResult FromStatus(ReadStatus status) => new ReadBatchResult(status, ReadValueKind.None, 0UL);
+        /// <summary>Decodes one final native wire result (ReadStatus, ReadValueKind, raw payload bits) fail-closed: unknown status becomes HostUnavailable and malformed Present payloads become InvalidArgument.</summary>
+        public static ReadBatchResult FromWire(int status, uint kind, ulong payload)
+        {
+            if (status < (int)ReadStatus.Present || status > (int)ReadStatus.HostUnavailable)
+                return FromStatus(ReadStatus.HostUnavailable);
+            ReadStatus readStatus = (ReadStatus)status;
+            if (readStatus != ReadStatus.Present) return FromStatus(readStatus);
+            switch ((ReadValueKind)kind)
+            {
+                case ReadValueKind.I64: return PresentI64(unchecked((long)payload));
+                case ReadValueKind.U64: return PresentU64(payload);
+                case ReadValueKind.F64: return new ReadBatchResult(ReadStatus.Present, ReadValueKind.F64, payload);
+                case ReadValueKind.Bool when payload <= 1UL: return new ReadBatchResult(ReadStatus.Present, ReadValueKind.Bool, payload);
+                default: return FromStatus(ReadStatus.InvalidArgument);
+            }
+        }
 
         /// <summary>Adapts a final result to the internal typed slot decoder; malformed Present payloads become InvalidArgument.</summary>
         internal ValueSlot AsValueSlot()
@@ -219,7 +235,7 @@ namespace Oreo.Extensions.Bindings.Generated
     /// <summary>Handler shape for <see cref="FakeBatchReadModelPort"/>; takes final results, not raw wire values.</summary>
     internal delegate void ReadBatchHandler(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results);
 
-    /// <summary>Additive optional generic batch port alongside the existing per-field port (which remains unchanged). One call receives a contiguous request vector and writes final typed results in order; the port applies conversion exactly once.</summary>
+    /// <summary>Single live generic batch port: the SDK router implements this over the native ReadModel callback and installs it once; both canonical live handles and ReadModelBatch route through it. One call receives a contiguous request vector and writes final typed results in order; the Rust provider applies conversion exactly once.</summary>
     internal interface IBatchReadModelPort
     {
         /// <summary>Reads every request synchronously into the same-index result; lengths must match. A resolved port writes every entry (failed entries use FromStatus).</summary>
@@ -490,7 +506,7 @@ namespace Oreo.Extensions.Bindings.Generated
 
     }
 
-    /// <summary>Generated batch request builders and final-result decoders. This is additive S0 machinery; existing per-field filler paths are untouched.</summary>
+    /// <summary>Generated batch request builders and final-result decoders shared by canonical live handles and ReadModelBatch. Legacy per-field filler paths are test-only and never used here.</summary>
     internal static class ReadModelBatchFillers
     {
         /// <summary>Provider-backed request count for one Techno target.</summary>
@@ -1620,12 +1636,12 @@ namespace Oreo.Extensions.Bindings.Generated
 
     }
 
-    /// <summary>Additive optional batch-port slot. Separate from the existing per-field runtime slot so existing per-field lifecycles and host bridge are untouched; SDK wiring sets BatchPort in S3.</summary>
+    /// <summary>Single live batch-provider slot bound once by the SDK router; canonical live handles and ReadModelBatch both route here.</summary>
     internal static class ReadModelBatchRuntime
     {
         private static IBatchReadModelPort? _batchPort;
 
-        /// <summary>Bound optional batch port; null means generated ReadModelBatch calls return HostUnavailable records without calling anything.</summary>
+        /// <summary>Bound live batch port; null means generated canonical handle and ReadModelBatch calls return HostUnavailable records without calling anything.</summary>
         internal static IBatchReadModelPort? BatchPort { get => _batchPort; set => _batchPort = value; }
 
         internal static TechnoRecord[] ReadTechnos(ReadOnlySpan<ReadTarget> targets) => ReadModelBatchFillers.ReadTechnos(_batchPort, targets);
@@ -1648,7 +1664,7 @@ namespace Oreo.Extensions.Bindings
 {
     using Oreo.Extensions.Bindings.Generated;
 
-    /// <summary>Generated point-in-time batch snapshot API over the additive optional batch port (RFC 0002 R25/G11 S0). Each method performs one logical generic batch call; records are frozen copies and preserve input order. When no batch port is bound, records report HostUnavailable with handle identity preserved and no provider is called.</summary>
+    /// <summary>Generated point-in-time batch snapshot API over the single live batch port (RFC 0002 R25/R26). Each method performs one logical generic batch call over the native ReadModel callback; records are frozen copies and preserve input order. When no provider is bound or an old host lacks the appended callback, records report HostUnavailable with handle identity preserved and no legacy callback is called.</summary>
     public static class ReadModelBatch
     {
         /// <summary>Reads point-in-time <see cref="TechnoRecord"/> values in input order through one logical generic batch call. Empty input returns an empty array without a provider call; absent batch port yields HostUnavailable records.</summary>
