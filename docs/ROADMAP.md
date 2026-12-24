@@ -48,8 +48,10 @@ engine core, native/CoreCLR bridge, SDK, Bindings, generators or public
 ABI/ID tables. The measurable flows are:
 
 - new feature composed from supported primitives → extension pack C#/INI only;
-- new read field backed by an existing exported source → extension-layer
-  adapter model/source declaration + regenerate;
+- new read field backed by an existing public/registered source → extracted
+  automatically from Oreo source/API/registry; rerun extractor+generator.
+  Do NOT hand-copy it into `readmodel/src/techno.rs`/`anim.rs`/etc. Only true
+  semantic differences/new non-public data go into a thin overlay/provider.
 - new operation using an existing effect/queue/network mechanism →
   OperationModel declaration + existing generic handler/registration +
   regenerate (no C# wrapper/ID/packing edits);
@@ -74,6 +76,13 @@ ABI/ID tables. The measurable flows are:
   `ModifierOp`/`ObjectId`/`HouseId`/`MapCell`/`AnimTypeId`), never raw wire
   bytes/ints/longs; normal API/docs show `MissionType.AreaGuard`, not `11`
   (R28/G14). Raw integers belong only in generated Raw ABI/wire codecs.
+- **no hand-enumerated model (R29/G15)**: source extractor + bulk generation
+  must populate all automatically discoverable public classes/fields/getters/
+  methods/enums/actions/hooks in one run; hand-written annotated domain `.rs`
+  files (the current 13 models/166 fields) are frozen legacy transition debt
+  and must be deleted/replaced after extractor parity. Handwriting is allowed
+  only for a thin non-replicating overlay, genuinely new non-public
+  providers/effects, complex handlers and tests.
 
 Review tracks `platform_changes_per_feature = 0` inside covered surface and
 checks that missing gaps are general primitives. Scoped AttachEffect/Mars
@@ -518,7 +527,7 @@ open for full sample feature parity or preview packaging.
       variants/UI or cutting a preview.3 is follow-up release/product work,
       not a stop condition for this P0.
 
-**Acceptance gates (RFC 0002 §8, G1–G14):** no new manual read fields or manual
+**Acceptance gates (RFC 0002 §8, G1–G15):** no new manual read fields or manual
 public operation wrappers since freeze; generator diff-check + dedicated
 binding assembly; 0 parity regression for all legacy read bindings, typed
 verbs and hook/decision signatures; adding a simple fixture field or fixture
@@ -558,6 +567,15 @@ fields and operation parameters/results use semantic types (`MissionType`,
 not raw wire integers; docs/examples compile with
 `tank.SetMission(MissionType.AreaGuard)` and never `SetMission(11)`; unknown/
 None values are typed-rejected; Raw wire codecs are the only raw layer.
+G15 source-extracted bulk coverage passes: extractor reads Oreo public
+source/API/registry metadata and generates all auto-discoverable public
+types/fields/getters/methods/enums/actions/hooks in one run; coverage report
+quantifies discovered/generated/overlay/deferred; adding an existing public
+field/action requires only rerun (no hand edit in domain `.rs`, C#, provider
+field maps, test tables, docs); handwritten domain model `.rs` reduces to zero
+or a tiny overlay after parity; private/unsafe internals stay excluded. Until
+G15 passes, new fields must not be added to the legacy handwritten model files;
+they go to extractor/overlay/backlog instead.
 
 ## Now — public foundation
 

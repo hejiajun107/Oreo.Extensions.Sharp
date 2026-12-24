@@ -46,6 +46,13 @@
 > generated instance operations returning typed receipts/results; generated
 > `Bindings.Techno` handles and static proxies taking a host/port argument are
 > internal/hidden plumbing, not normal mod-author API.
+> Per R29/G15, engine-existing public fields/methods must be extracted from
+> Oreo source/public APIs and existing registries into a generated bulk
+> model; hand-enumerating them in `readmodel/src/*.rs` (the current domain
+> files are legacy transition debt) is forbidden as the target architecture.
+> Handwriting is limited to a thin semantic overlay, genuinely new providers/
+> complex effects and tests; one extractor+generator run fills all
+> automatically discoverable public classes/members.
 > Per R28/G14, enum/flag/handle-backed public fields and operations use
 > semantic C# types (e.g. `MissionType`/`VeterancyRank`/`ModifierStat`/
 > `ModifierOp`/handles), never raw wire integers; the corrected call is

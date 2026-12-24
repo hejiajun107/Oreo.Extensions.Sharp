@@ -55,6 +55,15 @@ packs.
 > `Bindings.Techno`/`House` handles and static proxy classes taking host/port
 > arguments are internal/hidden runtime plumbing, not normal mod-author API;
 > mod code imports `Oreo.Extensions` and writes `tank.Heal(50)` etc directly.
+> **No hand-enumerated model (R29/G15):** automatically discoverable public
+> engine types/fields/getters/methods/enums/actions/hooks are extracted from
+> Oreo source/public APIs and existing registries into a generated bulk
+> model; they must not be hand-copied into `readmodel/src/techno.rs`/
+> `anim.rs`/etc. The current handwritten domain `.rs` files are frozen legacy
+> transition debt to be replaced after extractor parity; handwriting is only
+> a thin semantic overlay, genuinely new non-public providers/effects/complex
+> handlers and tests. Source extraction must exclude private/unsafe internals
+> and report unsupported gaps honestly.
 > Enum/flag/handle-backed fields and methods use semantic C# types
 > (`MissionType`, `VeterancyRank`, `ModifierStat`, `ModifierOp`, `ObjectId`,
 > `HouseId`, `MapCell`, `AnimTypeId`, ...), never raw wire integers; write
