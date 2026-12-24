@@ -19,7 +19,57 @@ use crate::generated::source_table::{
     CONFIG_SECTION_FIELD_SOURCES,
 };
 use crate::provider::{Adapter, ReadTarget};
-use crate::{HouseId, ObjectId, TechnoSnapshot, TransportSnapshot, PassengerRosterSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, WarheadSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
+use crate::{HouseId, MissionType, ObjectId, VeterancyRank, TechnoSnapshot, TransportSnapshot, PassengerRosterSnapshot, ObjectTypeSnapshot, ArtSnapshot, HouseSnapshot, WeaponSnapshot, WarheadSnapshot, ProjectileSnapshot, AnimSnapshot, SuperWeaponSnapshot, MapCellSnapshot, ConfigSectionSnapshot, ReadStatus};
+
+/// Validates a raw engine integer as a defined `MissionType` member; unknown raw values report `InvalidArgument` and are never cast.
+fn decode_semantic_mission_type(raw: i64) -> Result<MissionType, ReadStatus> {
+    match raw {
+        0 => Ok(MissionType::Sleep),
+        1 => Ok(MissionType::Attack),
+        2 => Ok(MissionType::Move),
+        3 => Ok(MissionType::QMove),
+        4 => Ok(MissionType::Retreat),
+        5 => Ok(MissionType::Guard),
+        6 => Ok(MissionType::Sticky),
+        7 => Ok(MissionType::Enter),
+        8 => Ok(MissionType::Capture),
+        9 => Ok(MissionType::Eaten),
+        10 => Ok(MissionType::Harvest),
+        11 => Ok(MissionType::AreaGuard),
+        12 => Ok(MissionType::Return),
+        13 => Ok(MissionType::Stop),
+        14 => Ok(MissionType::Ambush),
+        15 => Ok(MissionType::Hunt),
+        16 => Ok(MissionType::Unload),
+        17 => Ok(MissionType::Sabotage),
+        18 => Ok(MissionType::Construction),
+        19 => Ok(MissionType::Selling),
+        20 => Ok(MissionType::Repair),
+        21 => Ok(MissionType::Rescue),
+        22 => Ok(MissionType::Missile),
+        23 => Ok(MissionType::Harmless),
+        24 => Ok(MissionType::Open),
+        25 => Ok(MissionType::Patrol),
+        26 => Ok(MissionType::ParadropApproach),
+        27 => Ok(MissionType::ParadropOverfly),
+        28 => Ok(MissionType::Deliberate),
+        29 => Ok(MissionType::AttackMove),
+        30 => Ok(MissionType::SpyplaneApproach),
+        31 => Ok(MissionType::SpyplaneOverfly),
+        255 => Ok(MissionType::None),
+        _ => Err(ReadStatus::InvalidArgument),
+    }
+}
+
+/// Validates a raw engine integer as a defined `VeterancyRank` member; unknown raw values report `InvalidArgument` and are never cast.
+fn decode_semantic_veterancy_rank(raw: i64) -> Result<VeterancyRank, ReadStatus> {
+    match raw {
+        0 => Ok(VeterancyRank::Rookie),
+        100 => Ok(VeterancyRank::Veteran),
+        200 => Ok(VeterancyRank::Elite),
+        _ => Err(ReadStatus::InvalidArgument),
+    }
+}
 
 /// Fills one `TechnoSnapshot` from the generic source router. A failed required field keeps handle
 /// identity, defaults the remaining values and reports that failure as the aggregate status.
@@ -75,8 +125,14 @@ fn decode_techno(adapter: &Adapter<'_>, target: ReadTarget) -> Result<TechnoSnap
     let y = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[27].source).to_i64()?;
     let z = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[28].source).to_i64()?;
     let target_reference = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[29].source).to_i64()?;
-    let mission = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[30].source).to_i64()?;
-    let rank = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[31].source).to_i64()?;
+    let (mission, mission_status) = match decode_semantic_mission_type(adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[30].source).to_i64()?) {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (MissionType::Sleep, status),
+    };
+    let (rank, rank_status) = match decode_semantic_veterancy_rank(adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[31].source).to_i64()?) {
+        Ok(value) => (value, ReadStatus::Present),
+        Err(status) => (VeterancyRank::Rookie, status),
+    };
     let ammo = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[32].source).to_i64()?;
     let type_reference = adapter.read_slot(&target, &TECHNO_FIELD_SOURCES[33].source).to_i64()?;
     Ok(TechnoSnapshot {
@@ -115,7 +171,9 @@ fn decode_techno(adapter: &Adapter<'_>, target: ReadTarget) -> Result<TechnoSnap
         z,
         target_reference,
         mission,
+        mission_status,
         rank,
+        rank_status,
         ammo,
         type_reference,
     })
@@ -157,8 +215,10 @@ fn fallback_techno(target: ReadTarget, status: ReadStatus) -> TechnoSnapshot {
         y: 0,
         z: 0,
         target_reference: 0,
-        mission: 0,
-        rank: 0,
+        mission: MissionType::Sleep,
+        mission_status: status,
+        rank: VeterancyRank::Rookie,
+        rank_status: status,
         ammo: 0,
         type_reference: 0,
     }

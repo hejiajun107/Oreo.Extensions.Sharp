@@ -2,7 +2,7 @@
   "schema": "oreo.operation-model.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "fb53eb721f6c9955e1d410dd1f0173aa8d5f8f5425495c94025d41ab73d4fe5d",
+  "schema_hash": "371294acce1a121c6d2c983664990d576bfc52cf5aa4273d10a66bde24758327",
   "ids": {
     "HOOK_BULLET_DETONATE": 19,
     "HOOK_FRAME_END": 1,
@@ -68,6 +68,27 @@
       "rust_type": "u8",
       "csharp_type": "byte",
       "doc": "Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast."
+    },
+    {
+      "name": "VeterancyRank",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally."
+    },
+    {
+      "name": "ModifierStat",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary."
+    },
+    {
+      "name": "ModifierOp",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "doc": "Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary."
     },
     {
       "name": "ExecutionClass",
@@ -297,6 +318,90 @@
           "name": "None",
           "value": 255,
           "doc": "Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`."
+        }
+      ]
+    },
+    {
+      "name": "VeterancyRank",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally.",
+      "values": [
+        {
+          "name": "Rookie",
+          "value": 0,
+          "doc": "Rookie rank (0)."
+        },
+        {
+          "name": "Veteran",
+          "value": 100,
+          "doc": "Veteran rank threshold (100)."
+        },
+        {
+          "name": "Elite",
+          "value": 200,
+          "doc": "Elite rank threshold (200)."
+        }
+      ]
+    },
+    {
+      "name": "ModifierStat",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary.",
+      "values": [
+        {
+          "name": "ArmorMultiplier",
+          "value": 38,
+          "doc": "Armor multiplier stat (OreoProperty.ArmorMultiplier = 38)."
+        },
+        {
+          "name": "FirepowerMultiplier",
+          "value": 39,
+          "doc": "Firepower multiplier stat (OreoProperty.FirepowerMultiplier = 39)."
+        },
+        {
+          "name": "SpeedMultiplier",
+          "value": 40,
+          "doc": "Speed multiplier stat (OreoProperty.SpeedMultiplier = 40)."
+        },
+        {
+          "name": "ROFMultiplier",
+          "value": 41,
+          "doc": "Rate-of-fire multiplier stat (OreoProperty.ROFMultiplier = 41)."
+        },
+        {
+          "name": "WeaponRangeMultiplier",
+          "value": 42,
+          "doc": "Weapon range multiplier stat (OreoProperty.WeaponRangeMultiplier = 42)."
+        },
+        {
+          "name": "WeaponRangeExtra",
+          "value": 43,
+          "doc": "Weapon range additive extra stat (OreoProperty.WeaponRangeExtra = 43)."
+        }
+      ]
+    },
+    {
+      "name": "ModifierOp",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary.",
+      "values": [
+        {
+          "name": "Add",
+          "value": 0,
+          "doc": "Add the operand to the stat (0)."
+        },
+        {
+          "name": "Multiply",
+          "value": 1,
+          "doc": "Multiply the stat by the operand (1)."
+        },
+        {
+          "name": "Override",
+          "value": 2,
+          "doc": "Override the stat with the operand (2)."
         }
       ]
     },
@@ -954,22 +1059,22 @@
         {
           "name": "stat",
           "field": "Stat",
-          "type": "i32",
-          "csharp_type": "int",
-          "range": "0..=2147483647",
+          "type": "ModifierStat",
+          "csharp_type": "ModifierStat",
+          "range": "38..=43",
           "required": true,
           "default": null,
-          "doc": "Modifier stat identifier (ModifierStat value)."
+          "doc": "Semantic modifier stat from the `ModifierStat` table (ArmorMultiplier=38, FirepowerMultiplier=39, SpeedMultiplier=40, ROFMultiplier=41, WeaponRangeMultiplier=42, WeaponRangeExtra=43). Undefined casts are rejected mechanically before the handwritten bridge maps the member to the legacy stat id."
         },
         {
           "name": "op",
           "field": "Op",
-          "type": "i32",
-          "csharp_type": "int",
+          "type": "ModifierOp",
+          "csharp_type": "ModifierOp",
           "range": "0..=2",
           "required": true,
           "default": null,
-          "doc": "Modifier operation: 0 = Add, 1 = Multiply, 2 = Override."
+          "doc": "Semantic modifier operation from the `ModifierOp` table (Add=0, Multiply=1, Override=2). Undefined casts are rejected mechanically before the handwritten bridge maps the member to the legacy operation code."
         },
         {
           "name": "value",

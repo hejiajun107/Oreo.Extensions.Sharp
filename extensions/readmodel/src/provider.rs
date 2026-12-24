@@ -1583,13 +1583,54 @@ mod tests {
         assert_eq!(snapshot.y, 34 * 256 + 64);
         assert_eq!(snapshot.z, -256, "signed exact Z preserved");
         assert_eq!(snapshot.target_reference, 0x200);
-        assert_eq!(snapshot.mission, -1, "raw no-mission selector is not normalized");
-        assert_eq!(snapshot.rank, 100);
+        assert_eq!(
+            snapshot.mission,
+            crate::MissionType::Sleep,
+            "unknown raw no-mission selector -1 is never cast; the optional field keeps its default"
+        );
+        assert_eq!(snapshot.mission_status, ReadStatus::InvalidArgument);
+        assert_eq!(snapshot.rank, crate::VeterancyRank::Veteran);
+        assert_eq!(snapshot.rank_status, ReadStatus::Present);
         assert_eq!(snapshot.ammo, 20);
         assert_eq!(snapshot.type_reference, 0x0001_0000_0000_0011_i64);
         let calls = port.take_calls();
         assert_eq!(calls.len(), 32);
         assert!(calls.iter().all(|call| matches!(call, PortCall::Reader { subject: 0x100, property, .. } if matches!(*property, 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 36 | 37 | 251 | 252 | 253 | 254))));
+    }
+
+    #[test]
+    fn techno_mission_and_rank_decode_semantic_enums_and_reject_unknown_raw_values() {
+        for (raw, expected, expected_status) in [
+            (0_i64, crate::MissionType::Sleep, ReadStatus::Present),
+            (11, crate::MissionType::AreaGuard, ReadStatus::Present),
+            (31, crate::MissionType::SpyplaneOverfly, ReadStatus::Present),
+            (255, crate::MissionType::None, ReadStatus::Present),
+            (-1, crate::MissionType::Sleep, ReadStatus::InvalidArgument),
+            (32, crate::MissionType::Sleep, ReadStatus::InvalidArgument),
+            (100, crate::MissionType::Sleep, ReadStatus::InvalidArgument),
+            (254, crate::MissionType::Sleep, ReadStatus::InvalidArgument),
+        ] {
+            let port = present_techno_port().reader(12, ValueSlot::i64(raw));
+            let snapshot = collect_techno(&Adapter::new(&port), ObjectId(0x100));
+            assert_eq!(snapshot.mission, expected, "raw mission {raw}");
+            assert_eq!(snapshot.mission_status, expected_status, "raw mission {raw}");
+            assert_eq!(snapshot.status, ReadStatus::Present, "mission is optional; required fields stay Present");
+        }
+        for (raw, expected, expected_status) in [
+            (0_i64, crate::VeterancyRank::Rookie, ReadStatus::Present),
+            (100, crate::VeterancyRank::Veteran, ReadStatus::Present),
+            (200, crate::VeterancyRank::Elite, ReadStatus::Present),
+            (-100, crate::VeterancyRank::Rookie, ReadStatus::InvalidArgument),
+            (50, crate::VeterancyRank::Rookie, ReadStatus::InvalidArgument),
+            (150, crate::VeterancyRank::Rookie, ReadStatus::InvalidArgument),
+            (300, crate::VeterancyRank::Rookie, ReadStatus::InvalidArgument),
+        ] {
+            let port = present_techno_port().reader(14, ValueSlot::i64(raw));
+            let snapshot = collect_techno(&Adapter::new(&port), ObjectId(0x100));
+            assert_eq!(snapshot.rank, expected, "raw rank {raw}");
+            assert_eq!(snapshot.rank_status, expected_status, "raw rank {raw}");
+            assert_eq!(snapshot.status, ReadStatus::Present, "rank is optional; required fields stay Present");
+        }
     }
 
     #[test]
@@ -2323,9 +2364,11 @@ mod tests {
                 ("TechnoSnapshot", "door_open"),
                 ("TechnoSnapshot", "animating"),
                 ("TechnoSnapshot", "disguise_type_reference"),
+                ("TechnoSnapshot", "mission"),
+                ("TechnoSnapshot", "rank"),
                 ("ProjectileSnapshot", "owner"),
             ],
-            "the four real-port-optional Techno fields plus the explicitly deferred projectile owner are optional"
+            "the optional Techno fields (including semantic mission/rank with checked enum decoding) plus the explicitly deferred projectile owner are optional"
         );
         assert_eq!(counts.get(&SourceKind::Deferred).copied(), Some(4));
         assert_eq!(counts.get(&SourceKind::Reader).copied(), Some(36));

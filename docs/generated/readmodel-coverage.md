@@ -10,13 +10,13 @@ C# bindings generated from them. This table is generated; do not edit it by hand
 | Property | Value |
 | --- | --- |
 | ReadModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `90b8f041a9cd7110a34d575fae7a2aa54120c12d7623f9bbc9d8419c1b1f5181` |
+| Schema SHA-256 | `df8960345413d31b4eac102a694a3760d318020186d3bc3f6689a069944af211` |
 | Domains | 12 |
 | Models | 13 |
 | Fields | 166 |
-| Optional fields | 5 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
+| Optional fields | 7 (per-field companion status; aggregate `status` stays `Present` when required fields succeed) |
 | Value newtypes | 7 |
-| Enums | 1 (8 values) |
+| Enums | 5 (53 values) |
 | Rust generated outputs | `extensions/readmodel/src/generated/` (`mod.rs`, `source_table.rs`, `snapshots.rs`) |
 | Source mapping | one `@source` per field; closed families + explicit conversion semantics; route via generic `EngineReadPort`/`IReadModelPort` (R25/G11) |
 | Generated C# project | `extensions/src/Oreo.Extensions.Bindings/Oreo.Extensions.Bindings.csproj` |
@@ -70,8 +70,8 @@ Semantic snapshot for one Techno.
 | 27 | `y` | `i64` | `long` | `Y` | no | `reader(7) raw_i64` | reader | `raw_i64` | World Y coordinate in leptons as Host `Y` (7): `position.ry() * 256 + position.sub_y()` in signed 64-bit arithmetic. Not a cell index and not a screen pixel coordinate. |
 | 28 | `z` | `i64` | `long` | `Z` | no | `reader(8) raw_i64` | reader | `raw_i64` | Exact stored Z coordinate in leptons as Host `Z` (8): `position.exact_z_leptons()` or 0 when the position retains no exact Z. It is not recomputed from terrain, bridge or ground height. |
 | 29 | `target_reference` | `i64` | `long` | `TargetReference` | no | `reader(13) raw_i64` | reader | `raw_i64` | Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 << 48) \| (x << 16) \| y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle. |
-| 30 | `mission` | `i64` | `long` | `Mission` | no | `reader(12) raw_i64` | reader | `raw_i64` | Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids. |
-| 31 | `rank` | `i64` | `long` | `Rank` | no | `reader(14) raw_i64` | reader | `raw_i64` | Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. |
+| 30 | `mission` | `MissionType` | `MissionType` | `Mission` | yes | `reader(12) raw_i64` | reader | `raw_i64` | Semantic mission assignment from Host `Mission` (12): `mission.current().raw()` validated against the `MissionType` table (Sleep=0..SpyplaneOverfly=31, None=255 sentinel). Present only when the raw selector is a defined `MissionType` member; an unknown raw selector (for example -1 or 32) yields `MissionStatus = InvalidArgument` with the default value and is never cast. When `MissionStatus` is not Present this value is the default `MissionType.Sleep`, never a successful read. |
+| 31 | `rank` | `VeterancyRank` | `VeterancyRank` | `Rank` | yes | `reader(14) raw_i64` | reader | `raw_i64` | Semantic veterancy rank from Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Present only when the raw value is a defined `VeterancyRank` member (0/100/200); an unknown raw rank yields `RankStatus = InvalidArgument` with the default value and is never cast. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. When `RankStatus` is not Present this value is the default `VeterancyRank.Rookie`, never a successful read. |
 | 32 | `ammo` | `i64` | `long` | `Ammo` | no | `reader(16) raw_i64` | reader | `raw_i64` | Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion. |
 | 33 | `type_reference` | `i64` | `long` | `TypeReference` | no | `reader(0) raw_i64` | reader | `raw_i64` | Packed TechnoType reference as Host `Type` (0): `(1 << 48) \| (kind << 32) \| type_id` with kind 0 (TechnoType), or 0 when no type handle resolves for the subject. Separate from type_name_hash (id 1, FNV-1a name hash); raw i64 in the same reference family as disguise_type_reference. |
 
@@ -387,3 +387,76 @@ Uniform outcome of reading a semantic snapshot or field.
 | `Overflow` | 5 | The value exists but does not fit the declared fixed-size representation. |
 | `AccessRefused` | 6 | The host refused access to the requested state under current policy. |
 | `HostUnavailable` | 7 | The engine host or provider is not available in the current runtime. |
+
+### `MissionType`
+
+Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast.
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `Sleep` | 0 | Sleep / idle mission (0). |
+| `Attack` | 1 | Attack the current target (1). |
+| `Move` | 2 | Move to the current destination (2). |
+| `QMove` | 3 | Queued move (3). |
+| `Retreat` | 4 | Retreat from the current target (4). |
+| `Guard` | 5 | Guard the current position (5). |
+| `Sticky` | 6 | Sticky guard (6). |
+| `Enter` | 7 | Enter a transport or building (7). |
+| `Capture` | 8 | Capture the target (8). |
+| `Eaten` | 9 | Being eaten by a mind-control style effect (9). |
+| `Harvest` | 10 | Harvest resources (10). |
+| `AreaGuard` | 11 | Area guard a region (11). |
+| `Return` | 12 | Return to the refinery or rally point (12). |
+| `Stop` | 13 | Stop and hold (13). |
+| `Ambush` | 14 | Ambush from cover (14). |
+| `Hunt` | 15 | Hunt enemy targets (15). |
+| `Unload` | 16 | Unload passengers (16). |
+| `Sabotage` | 17 | Sabotage the target (17). |
+| `Construction` | 18 | Construction yard build mission (18). |
+| `Selling` | 19 | Selling the building (19). |
+| `Repair` | 20 | Repair the target (20). |
+| `Rescue` | 21 | Rescue a friendly target (21). |
+| `Missile` | 22 | Missile flight mission (22). |
+| `Harmless` | 23 | Harmless idle mission (23). |
+| `Open` | 24 | Open the structure (24). |
+| `Patrol` | 25 | Patrol between waypoints (25). |
+| `ParadropApproach` | 26 | Paradrop approach (26). |
+| `ParadropOverfly` | 27 | Paradrop overfly (27). |
+| `Deliberate` | 28 | Deliberate attack move (28). |
+| `AttackMove` | 29 | Attack-move (29). |
+| `SpyplaneApproach` | 30 | Spyplane approach (30). |
+| `SpyplaneOverfly` | 31 | Spyplane overfly (31). |
+| `None` | 255 | Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`. |
+
+### `VeterancyRank`
+
+Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally.
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `Rookie` | 0 | Rookie rank (0). |
+| `Veteran` | 100 | Veteran rank threshold (100). |
+| `Elite` | 200 | Elite rank threshold (200). |
+
+### `ModifierStat`
+
+Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary.
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `ArmorMultiplier` | 38 | Armor multiplier stat (OreoProperty.ArmorMultiplier = 38). |
+| `FirepowerMultiplier` | 39 | Firepower multiplier stat (OreoProperty.FirepowerMultiplier = 39). |
+| `SpeedMultiplier` | 40 | Speed multiplier stat (OreoProperty.SpeedMultiplier = 40). |
+| `ROFMultiplier` | 41 | Rate-of-fire multiplier stat (OreoProperty.ROFMultiplier = 41). |
+| `WeaponRangeMultiplier` | 42 | Weapon range multiplier stat (OreoProperty.WeaponRangeMultiplier = 42). |
+| `WeaponRangeExtra` | 43 | Weapon range additive extra stat (OreoProperty.WeaponRangeExtra = 43). |
+
+### `ModifierOp`
+
+Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary.
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `Add` | 0 | Add the operand to the stat (0). |
+| `Multiply` | 1 | Multiply the stat by the operand (1). |
+| `Override` | 2 | Override the stat with the operand (2). |

@@ -32,7 +32,7 @@ public static class TechnoOperationExtensions
             return Operations.SetMissionOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
         if (!techno.IsBoundTo(context))
             return Operations.SetMissionOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
-        return Operations.LocalActionProxy.SetMission(context.DirectHostActionHost, new Bindings.ObjectId(techno.Subject), (Operations.MissionType)mission);
+        return Operations.LocalActionProxy.SetMission(context.DirectHostActionHost, new Bindings.ObjectId(techno.Subject), (global::Oreo.Extensions.MissionType)mission);
     }
 
     /// <summary>Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain.</summary>

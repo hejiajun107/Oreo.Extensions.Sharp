@@ -487,7 +487,7 @@ internal static class ReadModelRuntime
         new InvalidOperationException(operation + " failed: the host rejected the read (subject unavailable or property unsupported).");
 
     /// <summary>Builds a TechnoRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
-    internal static TechnoRecord UnavailableTechno(ObjectId subject) => new TechnoRecord(subject, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable, default, default, default, default, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, default, default, default);
+    internal static TechnoRecord UnavailableTechno(ObjectId subject) => new TechnoRecord(subject, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, ReadStatus.HostUnavailable, default, default, default, default, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, default, default, default, default, default, default, default, ReadStatus.HostUnavailable, default, ReadStatus.HostUnavailable, default, default);
 
     /// <summary>Builds a TransportRecord whose non-handle fields are default and whose status is HostUnavailable.</summary>
     internal static TransportRecord UnavailableTransport(ObjectId subject) => new TransportRecord(subject, default, default, default, default, default, ReadStatus.HostUnavailable);

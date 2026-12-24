@@ -2,7 +2,7 @@
   "schema": "oreo.readmodel.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "90b8f041a9cd7110a34d575fae7a2aa54120c12d7623f9bbc9d8419c1b1f5181",
+  "schema_hash": "df8960345413d31b4eac102a694a3760d318020186d3bc3f6689a069944af211",
   "domains": [
     {
       "name": "techno",
@@ -538,10 +538,10 @@
           "id": 30,
           "name": "mission",
           "field": "Mission",
-          "type": "i64",
-          "csharp_type": "long",
-          "optional": false,
-          "doc": "Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.",
+          "type": "MissionType",
+          "csharp_type": "MissionType",
+          "optional": true,
+          "doc": "Semantic mission assignment from Host `Mission` (12): `mission.current().raw()` validated against the `MissionType` table (Sleep=0..SpyplaneOverfly=31, None=255 sentinel). Present only when the raw selector is a defined `MissionType` member; an unknown raw selector (for example -1 or 32) yields `MissionStatus = InvalidArgument` with the default value and is never cast. When `MissionStatus` is not Present this value is the default `MissionType.Sleep`, never a successful read.",
           "source": "reader(12) raw_i64",
           "source_kind": "reader",
           "source_arg": "12",
@@ -552,10 +552,10 @@
           "id": 31,
           "name": "rank",
           "field": "Rank",
-          "type": "i64",
-          "csharp_type": "long",
-          "optional": false,
-          "doc": "Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.",
+          "type": "VeterancyRank",
+          "csharp_type": "VeterancyRank",
+          "optional": true,
+          "doc": "Semantic veterancy rank from Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Present only when the raw value is a defined `VeterancyRank` member (0/100/200); an unknown raw rank yields `RankStatus = InvalidArgument` with the default value and is never cast. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. When `RankStatus` is not Present this value is the default `VeterancyRank.Rookie`, never a successful read.",
           "source": "reader(14) raw_i64",
           "source_kind": "reader",
           "source_arg": "14",
@@ -3086,10 +3086,10 @@
       "id": 30,
       "name": "mission",
       "field": "Mission",
-      "type": "i64",
-      "csharp_type": "long",
-      "optional": false,
-      "doc": "Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.",
+      "type": "MissionType",
+      "csharp_type": "MissionType",
+      "optional": true,
+      "doc": "Semantic mission assignment from Host `Mission` (12): `mission.current().raw()` validated against the `MissionType` table (Sleep=0..SpyplaneOverfly=31, None=255 sentinel). Present only when the raw selector is a defined `MissionType` member; an unknown raw selector (for example -1 or 32) yields `MissionStatus = InvalidArgument` with the default value and is never cast. When `MissionStatus` is not Present this value is the default `MissionType.Sleep`, never a successful read.",
       "source": "reader(12) raw_i64",
       "source_kind": "reader",
       "source_arg": "12",
@@ -3102,10 +3102,10 @@
       "id": 31,
       "name": "rank",
       "field": "Rank",
-      "type": "i64",
-      "csharp_type": "long",
-      "optional": false,
-      "doc": "Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.",
+      "type": "VeterancyRank",
+      "csharp_type": "VeterancyRank",
+      "optional": true,
+      "doc": "Semantic veterancy rank from Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Present only when the raw value is a defined `VeterancyRank` member (0/100/200); an unknown raw rank yields `RankStatus = InvalidArgument` with the default value and is never cast. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. When `RankStatus` is not Present this value is the default `VeterancyRank.Rookie`, never a successful read.",
       "source": "reader(14) raw_i64",
       "source_kind": "reader",
       "source_arg": "14",
@@ -5322,6 +5322,38 @@
       "csharp_type": "int",
       "module": "status",
       "doc": "Uniform outcome of reading a semantic snapshot or field."
+    },
+    {
+      "name": "MissionType",
+      "kind": "enum",
+      "rust_type": "u8",
+      "csharp_type": "byte",
+      "module": "common",
+      "doc": "Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast."
+    },
+    {
+      "name": "VeterancyRank",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "module": "common",
+      "doc": "Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally."
+    },
+    {
+      "name": "ModifierStat",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "module": "common",
+      "doc": "Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary."
+    },
+    {
+      "name": "ModifierOp",
+      "kind": "enum",
+      "rust_type": "i32",
+      "csharp_type": "int",
+      "module": "common",
+      "doc": "Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary."
     }
   ],
   "enums": [
@@ -5372,6 +5404,263 @@
           "doc": "The engine host or provider is not available in the current runtime."
         }
       ]
+    },
+    {
+      "name": "MissionType",
+      "rust_repr": "u8",
+      "csharp_underlying": "byte",
+      "doc": "Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast.",
+      "values": [
+        {
+          "name": "Sleep",
+          "value": 0,
+          "doc": "Sleep / idle mission (0)."
+        },
+        {
+          "name": "Attack",
+          "value": 1,
+          "doc": "Attack the current target (1)."
+        },
+        {
+          "name": "Move",
+          "value": 2,
+          "doc": "Move to the current destination (2)."
+        },
+        {
+          "name": "QMove",
+          "value": 3,
+          "doc": "Queued move (3)."
+        },
+        {
+          "name": "Retreat",
+          "value": 4,
+          "doc": "Retreat from the current target (4)."
+        },
+        {
+          "name": "Guard",
+          "value": 5,
+          "doc": "Guard the current position (5)."
+        },
+        {
+          "name": "Sticky",
+          "value": 6,
+          "doc": "Sticky guard (6)."
+        },
+        {
+          "name": "Enter",
+          "value": 7,
+          "doc": "Enter a transport or building (7)."
+        },
+        {
+          "name": "Capture",
+          "value": 8,
+          "doc": "Capture the target (8)."
+        },
+        {
+          "name": "Eaten",
+          "value": 9,
+          "doc": "Being eaten by a mind-control style effect (9)."
+        },
+        {
+          "name": "Harvest",
+          "value": 10,
+          "doc": "Harvest resources (10)."
+        },
+        {
+          "name": "AreaGuard",
+          "value": 11,
+          "doc": "Area guard a region (11)."
+        },
+        {
+          "name": "Return",
+          "value": 12,
+          "doc": "Return to the refinery or rally point (12)."
+        },
+        {
+          "name": "Stop",
+          "value": 13,
+          "doc": "Stop and hold (13)."
+        },
+        {
+          "name": "Ambush",
+          "value": 14,
+          "doc": "Ambush from cover (14)."
+        },
+        {
+          "name": "Hunt",
+          "value": 15,
+          "doc": "Hunt enemy targets (15)."
+        },
+        {
+          "name": "Unload",
+          "value": 16,
+          "doc": "Unload passengers (16)."
+        },
+        {
+          "name": "Sabotage",
+          "value": 17,
+          "doc": "Sabotage the target (17)."
+        },
+        {
+          "name": "Construction",
+          "value": 18,
+          "doc": "Construction yard build mission (18)."
+        },
+        {
+          "name": "Selling",
+          "value": 19,
+          "doc": "Selling the building (19)."
+        },
+        {
+          "name": "Repair",
+          "value": 20,
+          "doc": "Repair the target (20)."
+        },
+        {
+          "name": "Rescue",
+          "value": 21,
+          "doc": "Rescue a friendly target (21)."
+        },
+        {
+          "name": "Missile",
+          "value": 22,
+          "doc": "Missile flight mission (22)."
+        },
+        {
+          "name": "Harmless",
+          "value": 23,
+          "doc": "Harmless idle mission (23)."
+        },
+        {
+          "name": "Open",
+          "value": 24,
+          "doc": "Open the structure (24)."
+        },
+        {
+          "name": "Patrol",
+          "value": 25,
+          "doc": "Patrol between waypoints (25)."
+        },
+        {
+          "name": "ParadropApproach",
+          "value": 26,
+          "doc": "Paradrop approach (26)."
+        },
+        {
+          "name": "ParadropOverfly",
+          "value": 27,
+          "doc": "Paradrop overfly (27)."
+        },
+        {
+          "name": "Deliberate",
+          "value": 28,
+          "doc": "Deliberate attack move (28)."
+        },
+        {
+          "name": "AttackMove",
+          "value": 29,
+          "doc": "Attack-move (29)."
+        },
+        {
+          "name": "SpyplaneApproach",
+          "value": 30,
+          "doc": "Spyplane approach (30)."
+        },
+        {
+          "name": "SpyplaneOverfly",
+          "value": 31,
+          "doc": "Spyplane overfly (31)."
+        },
+        {
+          "name": "None",
+          "value": 255,
+          "doc": "Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`."
+        }
+      ]
+    },
+    {
+      "name": "VeterancyRank",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally.",
+      "values": [
+        {
+          "name": "Rookie",
+          "value": 0,
+          "doc": "Rookie rank (0)."
+        },
+        {
+          "name": "Veteran",
+          "value": 100,
+          "doc": "Veteran rank threshold (100)."
+        },
+        {
+          "name": "Elite",
+          "value": 200,
+          "doc": "Elite rank threshold (200)."
+        }
+      ]
+    },
+    {
+      "name": "ModifierStat",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary.",
+      "values": [
+        {
+          "name": "ArmorMultiplier",
+          "value": 38,
+          "doc": "Armor multiplier stat (OreoProperty.ArmorMultiplier = 38)."
+        },
+        {
+          "name": "FirepowerMultiplier",
+          "value": 39,
+          "doc": "Firepower multiplier stat (OreoProperty.FirepowerMultiplier = 39)."
+        },
+        {
+          "name": "SpeedMultiplier",
+          "value": 40,
+          "doc": "Speed multiplier stat (OreoProperty.SpeedMultiplier = 40)."
+        },
+        {
+          "name": "ROFMultiplier",
+          "value": 41,
+          "doc": "Rate-of-fire multiplier stat (OreoProperty.ROFMultiplier = 41)."
+        },
+        {
+          "name": "WeaponRangeMultiplier",
+          "value": 42,
+          "doc": "Weapon range multiplier stat (OreoProperty.WeaponRangeMultiplier = 42)."
+        },
+        {
+          "name": "WeaponRangeExtra",
+          "value": 43,
+          "doc": "Weapon range additive extra stat (OreoProperty.WeaponRangeExtra = 43)."
+        }
+      ]
+    },
+    {
+      "name": "ModifierOp",
+      "rust_repr": "i32",
+      "csharp_underlying": "int",
+      "doc": "Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary.",
+      "values": [
+        {
+          "name": "Add",
+          "value": 0,
+          "doc": "Add the operand to the stat (0)."
+        },
+        {
+          "name": "Multiply",
+          "value": 1,
+          "doc": "Multiply the stat by the operand (1)."
+        },
+        {
+          "name": "Override",
+          "value": 2,
+          "doc": "Override the stat with the operand (2)."
+        }
+      ]
     }
   ],
   "docs": {
@@ -5404,6 +5693,6 @@
     "model_count": 13,
     "field_count": 166,
     "value_type_count": 7,
-    "enum_count": 1
+    "enum_count": 5
   }
 }

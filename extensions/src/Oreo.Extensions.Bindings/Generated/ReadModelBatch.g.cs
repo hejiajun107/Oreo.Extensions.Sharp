@@ -665,15 +665,37 @@ namespace Oreo.Extensions.Bindings.Generated
                 var y = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
                 var z = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
                 var targetReference = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
-                var mission = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
-                var rank = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
+                MissionType mission = default;
+                ReadStatus missionStatus;
+                try
+                {
+                    mission = ReadSlotReader.ReadEnum<MissionType>(results[resultIndex++].AsValueSlot());
+                    missionStatus = ReadStatus.Present;
+                }
+                catch (ReadSlotException optionalFailure)
+                {
+                    mission = default;
+                    missionStatus = optionalFailure.Status;
+                }
+                VeterancyRank rank = default;
+                ReadStatus rankStatus;
+                try
+                {
+                    rank = ReadSlotReader.ReadEnum<VeterancyRank>(results[resultIndex++].AsValueSlot());
+                    rankStatus = ReadStatus.Present;
+                }
+                catch (ReadSlotException optionalFailure)
+                {
+                    rank = default;
+                    rankStatus = optionalFailure.Status;
+                }
                 var ammo = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
                 var typeReference = ReadSlotReader.ReadI64(results[resultIndex++].AsValueSlot());
-                return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present, disguiseTypeReference, disguiseTypeReferenceStatus, disguiseOwner, cellReference, x, y, z, targetReference, mission, rank, ammo, typeReference);
+                return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present, disguiseTypeReference, disguiseTypeReferenceStatus, disguiseOwner, cellReference, x, y, z, targetReference, mission, missionStatus, rank, rankStatus, ammo, typeReference);
             }
             catch (ReadSlotException failure)
             {
-                return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status, default, failure.Status, default, default, default, default, default, default, default, default, default, default);
+                return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status, default, failure.Status, default, default, default, default, default, default, default, failure.Status, default, failure.Status, default, default);
             }
         }
 

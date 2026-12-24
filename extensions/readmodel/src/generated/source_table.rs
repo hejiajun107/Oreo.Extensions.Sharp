@@ -40,8 +40,8 @@ pub static TECHNO_FIELD_SOURCES: &[FieldSource] = &[
     FieldSource::new("TechnoSnapshot", "y", 27, SourceSpec::reader(7, Conversion::RawI64)),
     FieldSource::new("TechnoSnapshot", "z", 28, SourceSpec::reader(8, Conversion::RawI64)),
     FieldSource::new("TechnoSnapshot", "target_reference", 29, SourceSpec::reader(13, Conversion::RawI64)),
-    FieldSource::new("TechnoSnapshot", "mission", 30, SourceSpec::reader(12, Conversion::RawI64)),
-    FieldSource::new("TechnoSnapshot", "rank", 31, SourceSpec::reader(14, Conversion::RawI64)),
+    FieldSource::new("TechnoSnapshot", "mission", 30, SourceSpec::reader(12, Conversion::RawI64)).optional(),
+    FieldSource::new("TechnoSnapshot", "rank", 31, SourceSpec::reader(14, Conversion::RawI64)).optional(),
     FieldSource::new("TechnoSnapshot", "ammo", 32, SourceSpec::reader(16, Conversion::RawI64)),
     FieldSource::new("TechnoSnapshot", "type_reference", 33, SourceSpec::reader(0, Conversion::RawI64)),
 ];

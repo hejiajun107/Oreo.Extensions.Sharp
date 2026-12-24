@@ -13,7 +13,7 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 | Property | Value |
 | --- | --- |
 | OperationModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `fb53eb721f6c9955e1d410dd1f0173aa8d5f8f5425495c94025d41ab73d4fe5d` |
+| Schema SHA-256 | `371294acce1a121c6d2c983664990d576bfc52cf5aa4273d10a66bde24758327` |
 | Operations | 20 |
 | LocalDeferredAction | 18 |
 | ReplicatedPlayerCommand | 1 |
@@ -50,21 +50,36 @@ compatibility in this slice) and are not yet regenerated as primary-handle metho
 
 ### Remaining semantic-type audit (RFC 0002 R28/G14)
 
-`SetMission` is fully semantic: the mod-facing extension, the low-level generated
-proxy and the request record take the generated `MissionType` enum (mirroring the
-SDK `MissionType`), and `None`/undefined/out-of-range casts are rejected before the
-internal `Unsigned8` wire codec. The following already-modeled surfaces are not yet
-migrated and remain documented debt for the next semantic-type slice:
+The shared mod-facing semantic enums (`MissionType`, `VeterancyRank`,
+`ModifierStat`, `ModifierOp`) are declared once in the ReadModel contract and
+emitted once into the generated Bindings assembly under `Oreo.Extensions`
+(`Generated/Types/SemanticEnums.g.cs`). Generated Bindings records/operations
+and the SDK therefore use the same CLR enum types; there is no duplicate
+`Bindings.Operations.MissionType` or handwritten `TypedApi` enum.
+
+Migrated semantic surfaces:
+
+| Surface | Semantic type | Rejection / unknown-value behavior |
+| --- | --- | --- |
+| `Techno.SetMission(...)` primary extension | `Oreo.Extensions.MissionType` | `None`=255, undefined casts (32/100/254) and out-of-range values return typed `Refused/InvalidArgument` before any host callback |
+| `LocalActionProxy.SetMission`, `SetMissionOpRequest.Mission` | `Oreo.Extensions.MissionType` | generated `RequireAssignableEnum(mission, 0..=31)` throws `ArgumentOutOfRangeException`; only the internal `Unsigned8` codec casts to byte |
+| `Techno.Modify(...)` primary handwritten method | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | undefined enum casts throw `ArgumentOutOfRangeException` before the host bridge |
+| `LocalActionProxy.Modify`, `ModifyOpRequest.Stat/Op` | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | generated guards require defined members in `38..=43` / `0..=2`; the handwritten bridge re-checks and maps to raw stat/op ids only at the host boundary |
+| `Techno.Mission` / `TechnoRecord.Mission` / generated `Bindings.Techno.Mission` | `Oreo.Extensions.MissionType` | raw Host selector is validated against defined members; unknown raw (e.g. -1/32/254) yields `MissionStatus = InvalidArgument` with default `Sleep`, never a cast; SDK getter throws `InvalidOperationException` |
+| `Techno.Rank` / `TechnoRecord.Rank` / generated `Bindings.Techno.Rank` | `Oreo.Extensions.VeterancyRank` | raw Host rank is validated against 0/100/200; unknown raw yields `RankStatus = InvalidArgument` with default `Rookie`, never a cast; SDK getter throws `InvalidOperationException` |
+
+The following already-modeled surfaces are not yet migrated and remain
+documented debt for a later semantic-type slice:
 
 | Surface | Current generated/handwritten type | Semantic type available |
 | --- | --- | --- |
-| `Modify.stat` | `int` in OperationModel proxy/request and `TypedApi.Techno.Modify` | SDK `ModifierStat` enum |
-| `Modify.op` | `int` in OperationModel proxy/request and `TypedApi.Techno.Modify` | SDK `ModifierOp` enum |
 | `FireWeapon.weapon_slot` | `int` selector 0 primary / 1 secondary | no enum (documented slot selector) |
 | `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.Techno` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |
 | `House.AddMoney`/`LaunchSuperWeapon`/`AllowType` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.House` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |
 | `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten wrappers on `ExtensionContext` taking SDK `MapCell`/`ObjectType`/`House` handles | generated `CellRef`/`TypeId`/`HouseId` handles mapped in generated extensions |
-| ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `Mission`, `Rank`, ...) | raw `byte`/`long` in low-level generated `Bindings.*` handles; legacy SDK getters validate/cast (`MissionType`, `VeterancyRank`) | semantic SDK enums/generated canonical enums (future read-model slice) |
+| Remaining ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `MapCell.LandType`, `ZoneType`, ...) | raw `byte`/`int` in generated `Bindings.*` handles/records and SDK getters | not yet modeled as shared semantic enums; listed here honestly as remaining debt |
+| Remaining numeric read fields (`Techno.Health`, `Ammo`, coordinates, percentages, ...) | numeric primitives (`int`/`long`/`uint`) | numeric by contract; not enum-backed |
+| Remaining operation numeric parameters (`Damage.amount`, `Heal.amount`, `SetVar.variable_id`, ...) | numeric primitives (`int`/`long`) | numeric by contract; not enum-backed |
 
 ## Operations
 
@@ -374,8 +389,8 @@ Queues a timed stat modifier for the target Techno (existing OreoAction.Modify =
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `target` | `target` | `ObjectId` | `ObjectId` | `nonzero` | yes |  | Implicit target: stable handle of the target Techno; zero is not a valid subject. |
-| `stat` | `stat` | `i32` | `int` | `0..=2147483647` | yes |  | Modifier stat identifier (ModifierStat value). |
-| `op` | `op` | `i32` | `int` | `0..=2` | yes |  | Modifier operation: 0 = Add, 1 = Multiply, 2 = Override. |
+| `stat` | `stat` | `ModifierStat` | `ModifierStat` | `38..=43` | yes |  | Semantic modifier stat from the `ModifierStat` table (ArmorMultiplier=38, FirepowerMultiplier=39, SpeedMultiplier=40, ROFMultiplier=41, WeaponRangeMultiplier=42, WeaponRangeExtra=43). Undefined casts are rejected mechanically before the handwritten bridge maps the member to the legacy stat id. |
+| `op` | `op` | `ModifierOp` | `ModifierOp` | `0..=2` | yes |  | Semantic modifier operation from the `ModifierOp` table (Add=0, Multiply=1, Override=2). Undefined casts are rejected mechanically before the handwritten bridge maps the member to the legacy operation code. |
 | `value` | `value` | `i64` | `long` | `any` | yes |  | Modifier operand value; interpretation depends on the stat and operation. |
 | `frames` | `frames` | `i32` | `int` | `any` | no | `-1` | Duration in frames; -1 is the documented unlimited default and the legacy host accepts any negative i32 as unlimited (the handwritten bridge forwards it unchanged). Defaults to -1. |
 | `group` | `group` | `i32` | `int` | `any` | no | `0` | Modifier exclusion group; 0 is the documented ungrouped default and the legacy host accepts any i32 group key (the handwritten bridge forwards it unchanged). Defaults to 0. |
@@ -760,6 +775,9 @@ Dispatch: generated `@dispatch generic` event runtime (raw wire struct `BulletDe
 | `CellRef` | value newtype | `u64` | `ulong` | Stable reference to one map cell in the operation wire vocabulary. Zero is not a valid cell. |
 | `WarheadRef` | value newtype | `u64` | `ulong` | Opaque warhead reference supplied by an engine hook callsite. Zero means no warhead reference. |
 | `MissionType` | enum | `u8` | `byte` | Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast. |
+| `VeterancyRank` | enum | `i32` | `int` | Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally. |
+| `ModifierStat` | enum | `i32` | `int` | Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary. |
+| `ModifierOp` | enum | `i32` | `int` | Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary. |
 | `ExecutionClass` | enum | `i32` | `int` | Execution and network class of a public operation (RFC 0002 R14). |
 | `ReceiptSemantics` | enum | `i32` | `int` | What a generated call returns and when execution becomes authoritative (RFC 0002 R17). |
 | `AuthorityKind` | enum | `i32` | `int` | Authority/ownership boundary that decides whether an operation may run (RFC 0002 R14). |
@@ -808,6 +826,33 @@ Dispatch: generated `@dispatch generic` event runtime (raw wire struct `BulletDe
 | `SpyplaneApproach` | 30 | Spyplane approach (30). |
 | `SpyplaneOverfly` | 31 | Spyplane overfly (31). |
 | `None` | 255 | Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`. |
+
+#### `VeterancyRank`
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `Rookie` | 0 | Rookie rank (0). |
+| `Veteran` | 100 | Veteran rank threshold (100). |
+| `Elite` | 200 | Elite rank threshold (200). |
+
+#### `ModifierStat`
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `ArmorMultiplier` | 38 | Armor multiplier stat (OreoProperty.ArmorMultiplier = 38). |
+| `FirepowerMultiplier` | 39 | Firepower multiplier stat (OreoProperty.FirepowerMultiplier = 39). |
+| `SpeedMultiplier` | 40 | Speed multiplier stat (OreoProperty.SpeedMultiplier = 40). |
+| `ROFMultiplier` | 41 | Rate-of-fire multiplier stat (OreoProperty.ROFMultiplier = 41). |
+| `WeaponRangeMultiplier` | 42 | Weapon range multiplier stat (OreoProperty.WeaponRangeMultiplier = 42). |
+| `WeaponRangeExtra` | 43 | Weapon range additive extra stat (OreoProperty.WeaponRangeExtra = 43). |
+
+#### `ModifierOp`
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `Add` | 0 | Add the operand to the stat (0). |
+| `Multiply` | 1 | Multiply the stat by the operand (1). |
+| `Override` | 2 | Override the stat with the operand (2). |
 
 #### `ExecutionClass`
 

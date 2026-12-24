@@ -14,6 +14,7 @@ use oreo_ext_readmodel::provider::{
     Adapter, AnimField, ArtField, ConstantName, EngineReadPort, MapCellField, ProjectileField,
     ReadTarget, TypeField, ValueSlot, WarheadField, WeaponField,
 };
+use oreo_ext_readmodel::{MissionType, VeterancyRank};
 use vera20k_core::map::entities::EntityCategory;
 use vera20k_core::map::resolved_terrain::{ResolvedTerrainCell, ResolvedTerrainGrid};
 use vera20k_core::rules::object_type::ObjectType;
@@ -1051,8 +1052,14 @@ SizeLimit=-2.25\n";
             "packed cell reference"
         );
         assert_eq!(techno.target_reference, 0, "no attack target");
-        assert_eq!(techno.mission, -1, "raw no-mission selector stays -1");
-        assert_eq!(techno.rank, 100, "veteran rank value");
+        assert_eq!(
+            techno.mission,
+            MissionType::Sleep,
+            "unknown raw no-mission selector -1 is never cast; the optional field keeps its default"
+        );
+        assert_eq!(techno.mission_status, ReadStatus::InvalidArgument);
+        assert_eq!(techno.rank, VeterancyRank::Veteran, "veteran rank value");
+        assert_eq!(techno.rank_status, ReadStatus::Present);
         assert_eq!(techno.ammo, 0, "no ammo store is a Present zero");
         assert_eq!(techno.disguise_type_reference, 0, "undisguised");
         assert_eq!(techno.disguise_type_reference_status, ReadStatus::Present);
@@ -1063,9 +1070,9 @@ SizeLimit=-2.25\n";
             (7, techno.y),
             (8, techno.z),
             (9, techno.cell_reference),
-            (12, techno.mission),
+            (12, -1_i64),
             (13, techno.target_reference),
-            (14, techno.rank),
+            (14, 100_i64),
             (16, techno.ammo),
         ] {
             assert_eq!(
@@ -1435,8 +1442,10 @@ SizeLimit=-2.25\n";
         assert_eq!(a.cell_reference, (2_i64 << 48) | (2 << 16) | 3);
         assert_eq!(a.target_reference, 501, "entity target is the subject id");
         assert_eq!(a.ammo, 20);
-        assert_eq!(a.mission, -1);
-        assert_eq!(a.rank, 0, "default rookie rank value");
+        assert_eq!(a.mission, MissionType::Sleep, "unknown raw selector falls back to the default value");
+        assert_eq!(a.mission_status, ReadStatus::InvalidArgument);
+        assert_eq!(a.rank, VeterancyRank::Rookie, "default rookie rank value");
+        assert_eq!(a.rank_status, ReadStatus::Present);
         assert_eq!(a.type_reference, mtnk_ref);
         assert_eq!(a.disguise_type_reference, 0);
         assert_eq!(a.disguise_type_reference_status, ReadStatus::Present);

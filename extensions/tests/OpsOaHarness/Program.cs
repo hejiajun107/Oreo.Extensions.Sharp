@@ -7,7 +7,9 @@ using System.Runtime.InteropServices;
 using Oreo.Extensions;
 using Oreo.Extensions.Bindings;
 using Oreo.Extensions.Bindings.Operations;
-using Mission = Oreo.Extensions.Bindings.Operations.MissionType;
+using Oreo.Extensions.Bindings.Generated;
+using Bindings = Oreo.Extensions.Bindings;
+using Mission = Oreo.Extensions.MissionType;
 
 namespace OpsOaHarness;
 
@@ -33,6 +35,34 @@ internal sealed class RecordingDirectActionHost : IDirectHostActionHost
         }
         return DirectHostActionReceipt.Accepted((ulong)EnqueueCalls);
     }
+}
+
+/// <summary>Pure managed fake of the legacy local-action host boundary; only Modify is exercised here.</summary>
+internal sealed class RecordingLocalActionHost : ILocalActionHost
+{
+    public readonly List<ModifyOpRequest> ModifyRequests = new();
+
+    public ModifyOpReceipt EnqueueModify(ModifyOpRequest request)
+    {
+        ModifyRequests.Add(request);
+        return ModifyOpReceipt.Accepted((ulong)ModifyRequests.Count);
+    }
+
+    public FireWeaponOpReceipt EnqueueFireWeapon(FireWeaponOpRequest request) => throw new NotSupportedException();
+    public LaunchSuperWeaponOpReceipt EnqueueLaunchSuperWeapon(LaunchSuperWeaponOpRequest request) => throw new NotSupportedException();
+    public PlayAnimationOpReceipt EnqueuePlayAnimation(PlayAnimationOpRequest request) => throw new NotSupportedException();
+    public AttachAnimationOpReceipt EnqueueAttachAnimation(AttachAnimationOpRequest request) => throw new NotSupportedException();
+    public RemoveOpReceipt EnqueueRemove(RemoveOpRequest request) => throw new NotSupportedException();
+    public KillOpReceipt EnqueueKill(KillOpRequest request) => throw new NotSupportedException();
+    public DamageOpReceipt EnqueueDamage(DamageOpRequest request) => throw new NotSupportedException();
+    public HealOpReceipt EnqueueHeal(HealOpRequest request) => throw new NotSupportedException();
+    public CreateObjectOpReceipt EnqueueCreateObject(CreateObjectOpRequest request) => throw new NotSupportedException();
+    public TeleportOpReceipt EnqueueTeleport(TeleportOpRequest request) => throw new NotSupportedException();
+    public AddMoneyOpReceipt EnqueueAddMoney(AddMoneyOpRequest request) => throw new NotSupportedException();
+    public AllowTypeOpReceipt EnqueueAllowType(AllowTypeOpRequest request) => throw new NotSupportedException();
+    public SetVarOpReceipt EnqueueSetVar(SetVarOpRequest request) => throw new NotSupportedException();
+    public DetonateWarheadOpReceipt EnqueueDetonateWarhead(DetonateWarheadOpRequest request) => throw new NotSupportedException();
+    public ConvertToOpReceipt EnqueueConvertTo(ConvertToOpRequest request) => throw new NotSupportedException();
 }
 
 internal static class Program
@@ -125,6 +155,8 @@ internal static class Program
         TestGeneratedContractsAndTypedEncoding();
         TestGuardsAndNullHost();
         TestTypedReceiptMapping();
+        TestModifySemanticEnumContracts();
+        TestSemanticEnumReadDecoding();
         TestRawHostActionParity();
 
         Console.WriteLine($"OPS-OA-HARNESS passed={_passed} failed={_failed} total={_passed + _failed}");
@@ -331,5 +363,165 @@ internal static class Program
             "legacy host without Action callback maps to typed Refused sequence 0");
         Check(typeof(ExtensionContext).GetProperty("DirectHostActionHost")!.GetMethod!.IsPublic,
             "generic transport is publicly reachable from ExtensionContext without a per-op SDK method");
+    }
+
+    private static void TestModifySemanticEnumContracts()
+    {
+        MethodInfo modify = typeof(LocalActionProxy).GetMethod("Modify", BindingFlags.Public | BindingFlags.Static)!;
+        ParameterInfo[] parameters = modify.GetParameters();
+        Check(parameters.Select(p => p.ParameterType).SequenceEqual(new[]
+                {
+                    typeof(ILocalActionHost), typeof(ObjectId), typeof(ModifierStat), typeof(ModifierOp),
+                    typeof(long), typeof(int), typeof(int), typeof(ObjectId),
+                }),
+            "LocalActionProxy.Modify signature uses semantic ModifierStat/ModifierOp, not raw int stat/op");
+        Check(parameters[2].ParameterType.IsEnum && parameters[3].ParameterType.IsEnum
+                && parameters[2].ParameterType != typeof(int) && parameters[3].ParameterType != typeof(int),
+            "Modify stat/op public parameters are enums rather than raw ints");
+        ConstructorInfo requestCtor = typeof(ModifyOpRequest).GetConstructors().Single();
+        Check(requestCtor.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[]
+                {
+                    typeof(ObjectId), typeof(ModifierStat), typeof(ModifierOp), typeof(long), typeof(int), typeof(int), typeof(ObjectId),
+                }),
+            "ModifyOpRequest.Stat/Op are semantic ModifierStat/ModifierOp");
+        Check(typeof(ModifierStat).Assembly == typeof(LocalActionProxy).Assembly
+                && typeof(ModifierOp).Assembly == typeof(LocalActionProxy).Assembly
+                && typeof(ModifierStat).Assembly == typeof(Mission).Assembly
+                && typeof(ModifierOp).Assembly == typeof(Mission).Assembly,
+            "ModifierStat/ModifierOp/MissionType are shared generated Bindings CLR enums");
+        Check(Enum.GetNames<ModifierStat>().SequenceEqual(new[]
+                {
+                    "ArmorMultiplier", "FirepowerMultiplier", "SpeedMultiplier", "ROFMultiplier",
+                    "WeaponRangeMultiplier", "WeaponRangeExtra",
+                })
+                && (int)ModifierStat.ArmorMultiplier == 38 && (int)ModifierStat.WeaponRangeExtra == 43
+                && (int)ModifierOp.Add == 0 && (int)ModifierOp.Multiply == 1 && (int)ModifierOp.Override == 2,
+            "ModifierStat 38..=43 and ModifierOp 0..=2 mirror the SDK enums");
+
+        var host = new RecordingLocalActionHost();
+        ModifyOpReceipt receipt = LocalActionProxy.Modify(
+            host, new ObjectId(TargetHandle), ModifierStat.FirepowerMultiplier, ModifierOp.Multiply, 2L, frames: 10, group: 3);
+        Check(receipt.Kind == ReceiptKind.Accepted && receipt.Status == OperationStatus.Ok && receipt.Sequence == 1UL,
+            "valid semantic Modify returns the typed Accepted queued-only receipt");
+        Check(host.ModifyRequests.Count == 1
+                && host.ModifyRequests[0].Target == new ObjectId(TargetHandle)
+                && host.ModifyRequests[0].Stat == ModifierStat.FirepowerMultiplier
+                && host.ModifyRequests[0].Op == ModifierOp.Multiply
+                && host.ModifyRequests[0].Value == 2L && host.ModifyRequests[0].Frames == 10 && host.ModifyRequests[0].Group == 3,
+            "Modify proxy forwards typed ModifierStat/ModifierOp members in the typed request");
+
+        int callsBeforeInvalid = host.ModifyRequests.Count;
+        foreach (ModifierStat invalid in new[] { (ModifierStat)0, (ModifierStat)37, (ModifierStat)44, (ModifierStat)(-1) })
+        {
+            Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.Modify(
+                    host, new ObjectId(TargetHandle), invalid, ModifierOp.Add, 1L),
+                $"low-level Modify rejects undefined ModifierStat cast {(int)invalid}");
+        }
+        foreach (ModifierOp invalid in new[] { (ModifierOp)(-1), (ModifierOp)3, (ModifierOp)255 })
+        {
+            Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.Modify(
+                    host, new ObjectId(TargetHandle), ModifierStat.FirepowerMultiplier, invalid, 1L),
+                $"low-level Modify rejects undefined ModifierOp cast {(int)invalid}");
+        }
+        Check(host.ModifyRequests.Count == callsBeforeInvalid,
+            "undefined Modify enum casts are rejected by generated low-level guards before the host boundary");
+    }
+
+    private static unsafe void TestSemanticEnumReadDecoding()
+    {
+        IBatchReadModelPort? original = ReadModelBatchRuntime.BatchPort;
+        long missionRaw = 11;
+        long rankRaw = 100;
+        var fake = new FakeBatchReadModelPort
+        {
+            OnReadBatch = (ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results) =>
+            {
+                for (int index = 0; index < requests.Length; index++)
+                {
+                    ReadSlotRequest request = requests[index];
+                    if (request.Family == ReadSourceFamily.Reader && request.FieldId == 12u)
+                    {
+                        results[index] = ReadBatchResult.PresentI64(missionRaw);
+                    }
+                    else if (request.Family == ReadSourceFamily.Reader && request.FieldId == 14u)
+                    {
+                        results[index] = ReadBatchResult.PresentI64(rankRaw);
+                    }
+                    else if (request.Conversion == ReadConversion.F64Bits)
+                    {
+                        results[index] = ReadBatchResult.PresentF64(0.0);
+                    }
+                    else if (request.Conversion == ReadConversion.BoolNonzero)
+                    {
+                        results[index] = ReadBatchResult.PresentBool(false);
+                    }
+                    else
+                    {
+                        results[index] = ReadBatchResult.PresentI64(0);
+                    }
+                }
+            },
+        };
+        ReadModelBatchRuntime.BatchPort = fake;
+        try
+        {
+            // Valid raw values decode to the semantic enum members with Present statuses.
+            TechnoRecord valid = new Bindings.Techno(new ObjectId(1UL)).ReadState();
+            Check(valid.Status == ReadStatus.Present
+                    && valid.Mission == Mission.AreaGuard && valid.MissionStatus == ReadStatus.Present
+                    && valid.Rank == VeterancyRank.Veteran && valid.RankStatus == ReadStatus.Present,
+                "fake batch port: raw mission 11/rank 100 decode to MissionType.AreaGuard/VeterancyRank.Veteran Present");
+
+            missionRaw = 255;
+            TechnoRecord sentinel = new Bindings.Techno(new ObjectId(1UL)).ReadState();
+            Check(sentinel.Mission == Mission.None && sentinel.MissionStatus == ReadStatus.Present,
+                "fake batch port: raw mission 255 is the defined MissionType.None sentinel, not an unknown cast");
+
+            // Unknown raw mission/rank values are never silently cast: default value plus
+            // a non-Present per-field status; aggregate required-field status stays Present.
+            foreach (long raw in new[] { -1L, 32L, 100L, 254L })
+            {
+                missionRaw = raw;
+                TechnoRecord unknown = new Bindings.Techno(new ObjectId(1UL)).ReadState();
+                Check(unknown.Status == ReadStatus.Present
+                        && unknown.Mission == Mission.Sleep && unknown.MissionStatus == ReadStatus.InvalidArgument,
+                    $"fake batch port: unknown raw mission {raw} yields MissionStatus=InvalidArgument with default Sleep (no cast)");
+            }
+            foreach (long raw in new[] { -100L, 50L, 150L, 300L })
+            {
+                missionRaw = 11;
+                rankRaw = raw;
+                TechnoRecord unknown = new Bindings.Techno(new ObjectId(1UL)).ReadState();
+                Check(unknown.Status == ReadStatus.Present
+                        && unknown.Rank == VeterancyRank.Rookie && unknown.RankStatus == ReadStatus.InvalidArgument,
+                    $"fake batch port: unknown raw rank {raw} yields RankStatus=InvalidArgument with default Rookie (no cast)");
+            }
+
+            // SDK primary getters surface the typed status as the frozen read-rejection exception.
+            OreoHostApi api = default;
+            api.AbiVersion = 0x00010000u;
+            api.StructSize = (uint)sizeof(OreoHostApi);
+            api.Ctx = Ctx;
+            var context = new ExtensionContext(&api);
+            // Context construction installs the live SDK router; re-install the
+            // pure fake batch port so the primary SDK getters are exercised too.
+            ReadModelBatchRuntime.BatchPort = fake;
+            Oreo.Extensions.Techno tank = context.Techno(1UL);
+            missionRaw = 11;
+            rankRaw = 100;
+            Check(tank.Mission == Mission.AreaGuard && tank.Rank == VeterancyRank.Veteran,
+                "SDK Techno.Mission/Rank getters return the semantic enum values from the fake batch port");
+            missionRaw = 32;
+            Throws<InvalidOperationException>(() => _ = tank.Mission,
+                "SDK Techno.Mission throws InvalidOperationException for unknown raw mission 32 (never silently casts)");
+            missionRaw = 11;
+            rankRaw = 150;
+            Throws<InvalidOperationException>(() => _ = tank.Rank,
+                "SDK Techno.Rank throws InvalidOperationException for unknown raw rank 150 (never silently casts)");
+        }
+        finally
+        {
+            ReadModelBatchRuntime.BatchPort = original;
+        }
     }
 }

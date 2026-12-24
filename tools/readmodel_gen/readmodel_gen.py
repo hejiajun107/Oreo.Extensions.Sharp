@@ -53,6 +53,15 @@ GENERATED_SCHEMA_PATTERNS = ("readmodel.v*.json", "operation-model.v*.json")
 
 SUPPORT_MODULES = ("ids", "status")
 
+# RFC 0002 R28/G14 shared mod-facing semantic enums. They are declared once in
+# operation_model/common.rs, participate in the ReadModel schema/type mapping
+# (Techno mission/rank), and are emitted once into the generated Bindings
+# assembly under namespace `Oreo.Extensions` so generated records, low-level
+# operations and the SDK all use the same CLR enum types. They are not emitted
+# into Bindings.Operations or Status.g.cs.
+SHARED_SEMANTIC_ENUM_NAMES = ("MissionType", "VeterancyRank", "ModifierStat", "ModifierOp")
+SEMANTIC_ENUMS_RELPATH = "extensions/src/Oreo.Extensions.Bindings/Generated/Types/SemanticEnums.g.cs"
+
 # Rust primitive -> C# primitive. Platform-sized integers are deliberately not
 # supported: the ReadModel is a stable cross-platform semantic contract.
 PRIMITIVES: dict[str, str] = {
@@ -1622,6 +1631,10 @@ def _parse_source(line: str, rust_type: str, where: str, array_len: int | None =
             f"(found {kind})"
         )
     expected = TYPE_CONVERSIONS.get(rust_type)
+    if expected is None and rust_type in SHARED_SEMANTIC_ENUM_NAMES:
+        # Shared semantic enums are read from the raw signed integer reader
+        # family and validated by the generated checked enum decoder.
+        expected = "raw_i64"
     if kind == "target":
         if arg not in TARGET_FIELD_TYPES:
             raise GeneratorError(f"{where}: target source must name one of {', '.join(TARGET_FIELD_TYPES)} (found {arg!r})")
@@ -2094,6 +2107,25 @@ def load_model(model_dir: Path | str) -> ReadModel:
             domains.append(Domain(domain_name, module, domain_doc, tuple(m.name for m in module_models)))
         models.extend(module_models)
 
+    # Shared semantic enums are declared once in operation_model/common.rs and
+    # are part of the ReadModel vocabulary too (for example Techno mission and
+    # rank fields). Fixture models that declare no shared semantic enums remain
+    # unchanged.
+    common_path = model_dir / OPERATION_MODEL_MODULE / "common.rs"
+    if common_path.is_file():
+        _op_newtypes, op_common_enums = _parse_common_types(
+            common_path.read_text(encoding="utf-8"), "operation_model/common.rs"
+        )
+        shared = [en for en in op_common_enums if en.name in SHARED_SEMANTIC_ENUM_NAMES]
+        if shared:
+            missing = [name for name in SHARED_SEMANTIC_ENUM_NAMES if name not in {en.name for en in shared}]
+            if missing:
+                raise GeneratorError(
+                    "operation_model/common.rs: shared semantic enum set is incomplete; missing "
+                    + ", ".join(missing)
+                )
+            enums.extend(shared)
+
     if not models:
         raise GeneratorError("ReadModel declares no models")
     if not domains:
@@ -2438,12 +2470,35 @@ def emit_ids(full: ReadModel, schema: dict) -> str:
 def emit_status(full: ReadModel, schema: dict) -> str:
     lines = [_header("status"), "#nullable enable", "", "namespace Oreo.Extensions.Bindings;", ""]
     for en in full.enums:
+        if en.name in SHARED_SEMANTIC_ENUM_NAMES:
+            continue
         lines += [f"/// <summary>{_xml(en.doc)}</summary>", f"public enum {en.name} : {en.csharp_underlying}", "{"]
         for index, value in enumerate(en.values):
             comma = "," if index + 1 < len(en.values) else ""
             lines.append(f"    /// <summary>{_xml(value.doc)}</summary>")
             lines.append(f"    {value.name} = {value.value}{comma}")
         lines += ["}", ""]
+    return _finish(lines)
+
+
+def emit_semantic_enums(full: ReadModel, schema: dict) -> str:
+    """Emits the shared mod-facing semantic enums once, in namespace `Oreo.Extensions`.
+
+    Both the generated Bindings assembly and the SDK consume these CLR types;
+    there is no duplicate enum in Bindings.Operations or handwritten TypedApi.
+    """
+    lines = [
+        _header("operation_model/common"), "#nullable enable", "",
+        "namespace Oreo.Extensions;", "",
+        "// Shared mod-facing semantic enums (RFC 0002 R28/G14). Declared once in",
+        "// extensions/readmodel/src/operation_model/common.rs and emitted into the",
+        "// generated Bindings assembly so records, operations and the SDK share one CLR type.",
+        "",
+    ]
+    for en in full.enums:
+        if en.name not in SHARED_SEMANTIC_ENUM_NAMES:
+            continue
+        lines += _emit_enum_lines(en)
     return _finish(lines)
 
 
@@ -3165,6 +3220,8 @@ def _cs_read_call(field: Field, full: ReadModel, model: Model) -> str:
     if field.type in newtypes:
         underlying = primitive_readers[newtypes[field.type].rust_type]
         return f"new {field.type}(ReadSlotReader.{underlying}({router}))"
+    if field.type in {en.name for en in full.enums}:
+        return f"ReadSlotReader.ReadEnum<{field.type}>({router})"
     raise GeneratorError(f"generated C# filler cannot decode field type '{field.type}' on {model.name}.{field.name}")
 
 
@@ -3313,6 +3370,35 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
         "        RequirePresent(slot);",
         "        if (slot.Kind == ReadSlotKind.Bool) { return slot.Bool; }",
         "        throw new ReadSlotException(ReadStatus.InvalidArgument);",
+        "    }",
+        "",
+        "    /// <summary>Reads a raw signed integer as a defined member of the semantic enum; an unknown raw value or out-of-range integer reports InvalidArgument and is never silently cast.</summary>",
+        "    public static TEnum ReadEnum<TEnum>(ValueSlot slot) where TEnum : struct, Enum",
+        "    {",
+        "        long raw = ReadI64(slot);",
+        "        TypeCode code = Type.GetTypeCode(Enum.GetUnderlyingType(typeof(TEnum)));",
+        "        object boxed;",
+        "        try",
+        "        {",
+        "            boxed = code switch",
+        "            {",
+        "                TypeCode.Byte => (object)checked((byte)raw),",
+        "                TypeCode.SByte => checked((sbyte)raw),",
+        "                TypeCode.Int16 => checked((short)raw),",
+        "                TypeCode.UInt16 => checked((ushort)raw),",
+        "                TypeCode.Int32 => checked((int)raw),",
+        "                TypeCode.UInt32 => checked((uint)raw),",
+        "                TypeCode.Int64 => raw,",
+        "                _ => throw new ReadSlotException(ReadStatus.InvalidArgument),",
+        "            };",
+        "        }",
+        "        catch (OverflowException)",
+        "        {",
+        "            throw new ReadSlotException(ReadStatus.InvalidArgument);",
+        "        }",
+        "        TEnum value = (TEnum)Enum.ToObject(typeof(TEnum), boxed);",
+        "        if (!Enum.IsDefined(value)) { throw new ReadSlotException(ReadStatus.InvalidArgument); }",
+        "        return value;",
         "    }",
         "}",
         "",
@@ -3772,6 +3858,8 @@ def _batch_decode_expr(field: Field, full: ReadModel, slot_expr: str) -> str:
     if field.type in newtypes:
         underlying = primitive_readers[newtypes[field.type].rust_type]
         return f"new {field.type}(ReadSlotReader.{underlying}({slot_expr}))"
+    if field.type in {en.name for en in full.enums}:
+        return f"ReadSlotReader.ReadEnum<{field.type}>({slot_expr})"
     raise GeneratorError(f"batch foundation cannot decode field type '{field.type}' on {field.name}")
 
 
@@ -4714,6 +4802,8 @@ def emit_operation_common(full: OperationModel, schema: dict) -> str:
     for nt in full.newtypes:
         lines += _emit_newtype_lines(nt)
     for en in full.enums:
+        if en.name in SHARED_SEMANTIC_ENUM_NAMES:
+            continue
         lines += _emit_enum_lines(en)
     lines += [
         "/// <summary>Descriptor for one operation parameter, including the implicit target parameter when the operation has one.</summary>",
@@ -5434,6 +5524,9 @@ PRIMARY_HANDLE_TARGETS: dict[str, tuple[str, str, str]] = {
 }
 SDK_SEMANTIC_ENUMS: dict[str, str] = {
     "MissionType": "global::Oreo.Extensions.MissionType",
+    "ModifierStat": "global::Oreo.Extensions.ModifierStat",
+    "ModifierOp": "global::Oreo.Extensions.ModifierOp",
+    "VeterancyRank": "global::Oreo.Extensions.VeterancyRank",
 }
 LEGACY_HANDWRITTEN_PRIMARY_METHODS: dict[str, set[str]] = {
     "Techno": {
@@ -5477,7 +5570,7 @@ def _sdk_param_default(p: OpParam) -> str:
 
 def _sdk_arg_expr(p: OpParam) -> str:
     if p.type in SDK_SEMANTIC_ENUMS:
-        return f"(Operations.{p.type}){p.param_name}"
+        return f"({SDK_SEMANTIC_ENUMS[p.type]}){p.param_name}"
     return p.param_name
 
 
@@ -6020,21 +6113,36 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
         "",
         "### Remaining semantic-type audit (RFC 0002 R28/G14)",
         "",
-        "`SetMission` is fully semantic: the mod-facing extension, the low-level generated",
-        "proxy and the request record take the generated `MissionType` enum (mirroring the",
-        "SDK `MissionType`), and `None`/undefined/out-of-range casts are rejected before the",
-        "internal `Unsigned8` wire codec. The following already-modeled surfaces are not yet",
-        "migrated and remain documented debt for the next semantic-type slice:",
+        "The shared mod-facing semantic enums (`MissionType`, `VeterancyRank`,",
+        "`ModifierStat`, `ModifierOp`) are declared once in the ReadModel contract and",
+        "emitted once into the generated Bindings assembly under `Oreo.Extensions`",
+        "(`Generated/Types/SemanticEnums.g.cs`). Generated Bindings records/operations",
+        "and the SDK therefore use the same CLR enum types; there is no duplicate",
+        "`Bindings.Operations.MissionType` or handwritten `TypedApi` enum.",
+        "",
+        "Migrated semantic surfaces:",
+        "",
+        "| Surface | Semantic type | Rejection / unknown-value behavior |",
+        "| --- | --- | --- |",
+        "| `Techno.SetMission(...)` primary extension | `Oreo.Extensions.MissionType` | `None`=255, undefined casts (32/100/254) and out-of-range values return typed `Refused/InvalidArgument` before any host callback |",
+        "| `LocalActionProxy.SetMission`, `SetMissionOpRequest.Mission` | `Oreo.Extensions.MissionType` | generated `RequireAssignableEnum(mission, 0..=31)` throws `ArgumentOutOfRangeException`; only the internal `Unsigned8` codec casts to byte |",
+        "| `Techno.Modify(...)` primary handwritten method | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | undefined enum casts throw `ArgumentOutOfRangeException` before the host bridge |",
+        "| `LocalActionProxy.Modify`, `ModifyOpRequest.Stat/Op` | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | generated guards require defined members in `38..=43` / `0..=2`; the handwritten bridge re-checks and maps to raw stat/op ids only at the host boundary |",
+        "| `Techno.Mission` / `TechnoRecord.Mission` / generated `Bindings.Techno.Mission` | `Oreo.Extensions.MissionType` | raw Host selector is validated against defined members; unknown raw (e.g. -1/32/254) yields `MissionStatus = InvalidArgument` with default `Sleep`, never a cast; SDK getter throws `InvalidOperationException` |",
+        "| `Techno.Rank` / `TechnoRecord.Rank` / generated `Bindings.Techno.Rank` | `Oreo.Extensions.VeterancyRank` | raw Host rank is validated against 0/100/200; unknown raw yields `RankStatus = InvalidArgument` with default `Rookie`, never a cast; SDK getter throws `InvalidOperationException` |",
+        "",
+        "The following already-modeled surfaces are not yet migrated and remain",
+        "documented debt for a later semantic-type slice:",
         "",
         "| Surface | Current generated/handwritten type | Semantic type available |",
         "| --- | --- | --- |",
-        "| `Modify.stat` | `int` in OperationModel proxy/request and `TypedApi.Techno.Modify` | SDK `ModifierStat` enum |",
-        "| `Modify.op` | `int` in OperationModel proxy/request and `TypedApi.Techno.Modify` | SDK `ModifierOp` enum |",
         "| `FireWeapon.weapon_slot` | `int` selector 0 primary / 1 secondary | no enum (documented slot selector) |",
         "| `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.Techno` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |",
         "| `House.AddMoney`/`LaunchSuperWeapon`/`AllowType` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.House` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |",
         "| `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten wrappers on `ExtensionContext` taking SDK `MapCell`/`ObjectType`/`House` handles | generated `CellRef`/`TypeId`/`HouseId` handles mapped in generated extensions |",
-        "| ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `Mission`, `Rank`, ...) | raw `byte`/`long` in low-level generated `Bindings.*` handles; legacy SDK getters validate/cast (`MissionType`, `VeterancyRank`) | semantic SDK enums/generated canonical enums (future read-model slice) |",
+        "| Remaining ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `MapCell.LandType`, `ZoneType`, ...) | raw `byte`/`int` in generated `Bindings.*` handles/records and SDK getters | not yet modeled as shared semantic enums; listed here honestly as remaining debt |",
+        "| Remaining numeric read fields (`Techno.Health`, `Ammo`, coordinates, percentages, ...) | numeric primitives (`int`/`long`/`uint`) | numeric by contract; not enum-backed |",
+        "| Remaining operation numeric parameters (`Damage.amount`, `Heal.amount`, `SetVar.variable_id`, ...) | numeric primitives (`int`/`long`) | numeric by contract; not enum-backed |",
         "",
         "## Operations",
         "",
@@ -6364,6 +6472,12 @@ def _rust_read_expr(field: Field, full: ReadModel, model: Model) -> str:
     }
     if field.type in readers:
         return f"{router}.{readers[field.type]}()?"
+    enums = {en.name: en for en in full.enums}
+    if field.type in enums:
+        # Semantic enum fields validate the raw integer against the declared
+        # members; unknown raw values become InvalidArgument, never a cast.
+        helper = "decode_semantic_" + _snake_from_pascal(field.type)
+        return f"{helper}({router}.to_i64()?)?"
     newtypes = {nt.name: nt for nt in full.newtypes}
     if field.type in newtypes:
         underlying = newtypes[field.type].rust_type
@@ -6378,6 +6492,11 @@ def _rust_default_expr(field: Field, full: ReadModel) -> str:
         return "false"
     if field.type in ("f32", "f64"):
         return "0.0"
+    enums = {en.name: en for en in full.enums}
+    if field.type in enums:
+        en = enums[field.type]
+        zero = next((value for value in en.values if value.value == 0), en.values[0])
+        return f"{field.type}::{zero.name}"
     newtypes = {nt.name: nt for nt in full.newtypes}
     if field.type in newtypes:
         return f"{field.type}(0)"
@@ -6447,6 +6566,27 @@ def emit_rust_snapshots(full: ReadModel, schema: dict) -> str:
         f"use crate::{{{', '.join(imports)}}};",
         "",
     ]
+    enum_names = {en.name for en in full.enums}
+    used_enums = sorted({
+        field.type for model in full.models for field in model.fields
+        if field.type in enum_names and field.type != "ReadStatus"
+    })
+    for enum_name in used_enums:
+        en = next(en for en in full.enums if en.name == enum_name)
+        helper = "decode_semantic_" + _snake_from_pascal(enum_name)
+        lines += [
+            f"/// Validates a raw engine integer as a defined `{enum_name}` member; unknown raw values report `InvalidArgument` and are never cast.",
+            f"fn {helper}(raw: i64) -> Result<{enum_name}, ReadStatus> {{",
+            "    match raw {",
+        ]
+        for value in en.values:
+            lines.append(f"        {value.value} => Ok({enum_name}::{value.name}),")
+        lines += [
+            "        _ => Err(ReadStatus::InvalidArgument),",
+            "    }",
+            "}",
+            "",
+        ]
     for model_index, model in enumerate(full.models):
         record = model.name
         stem = _rust_model_stem(model)
@@ -6604,6 +6744,8 @@ def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str
     outputs[OP_DOCS_RELPATH] = emit_operation_coverage(operations, operation_schema)
     outputs[f"{GENERATED_RELDIR}/Ids.g.cs"] = emit_ids(full, schema)
     outputs[f"{GENERATED_RELDIR}/Status.g.cs"] = emit_status(full, schema)
+    if any(en.name in SHARED_SEMANTIC_ENUM_NAMES for en in full.enums):
+        outputs[SEMANTIC_ENUMS_RELPATH] = emit_semantic_enums(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelProvider.g.cs"] = emit_readmodel_provider(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelFillers.g.cs"] = emit_csharp_fillers(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelBatch.g.cs"] = emit_csharp_batch(full, schema)

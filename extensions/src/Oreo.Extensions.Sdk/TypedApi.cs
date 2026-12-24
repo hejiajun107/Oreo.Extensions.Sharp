@@ -7,74 +7,11 @@ using Operations = Oreo.Extensions.Bindings.Operations;
 
 namespace Oreo.Extensions;
 
-/// <summary>Mission ids shared with the rules mission table.</summary>
-public enum MissionType : byte
-{
-    None = 255,
-    Sleep = 0,
-    Attack = 1,
-    Move = 2,
-    QMove = 3,
-    Retreat = 4,
-    Guard = 5,
-    Sticky = 6,
-    Enter = 7,
-    Capture = 8,
-    Eaten = 9,
-    Harvest = 10,
-    AreaGuard = 11,
-    Return = 12,
-    Stop = 13,
-    Ambush = 14,
-    Hunt = 15,
-    Unload = 16,
-    Sabotage = 17,
-    Construction = 18,
-    Selling = 19,
-    Repair = 20,
-    Rescue = 21,
-    Missile = 22,
-    Harmless = 23,
-    Open = 24,
-    Patrol = 25,
-    ParadropApproach = 26,
-    ParadropOverfly = 27,
-    Deliberate = 28,
-    AttackMove = 29,
-    SpyplaneApproach = 30,
-    SpyplaneOverfly = 31,
-}
-
-/// <summary>
-/// Veterancy rank values reported by <see cref="Techno.Rank"/> (0/100/200,
-/// matching the game's veteran/elite thresholds). Assignment maps these to the
-/// Host Set Rank codes 0/1/2 internally.
-/// </summary>
-public enum VeterancyRank : int
-{
-    Rookie = 0,
-    Veteran = 100,
-    Elite = 200,
-}
-
-/// <summary>Modifier operation used by <see cref="Techno.Modify"/>.</summary>
-public enum ModifierOp : int
-{
-    Add = 0,
-    Multiply = 1,
-    Override = 2,
-}
-
-/// <summary>Wired modifiable stats shared with <c>OreoProperty</c>.</summary>
-public enum ModifierStat : int
-{
-    ArmorMultiplier = OreoProperty.ArmorMultiplier,
-    FirepowerMultiplier = OreoProperty.FirepowerMultiplier,
-    SpeedMultiplier = OreoProperty.SpeedMultiplier,
-    ROFMultiplier = OreoProperty.ROFMultiplier,
-    WeaponRangeMultiplier = OreoProperty.WeaponRangeMultiplier,
-    WeaponRangeExtra = OreoProperty.WeaponRangeExtra,
-}
+// The mod-facing semantic enums `MissionType`, `VeterancyRank`, `ModifierStat`
+// and `ModifierOp` are generated once into the Bindings assembly under
+// namespace `Oreo.Extensions` (Generated/Types/SemanticEnums.g.cs). They are
+// intentionally not redeclared here: generated records/operations and this SDK
+// share the same CLR types, and `using Oreo.Extensions;` remains sufficient.
 
 /// <summary>A rule-table animation type index (not a filesystem/asset path).</summary>
 public readonly struct AnimType : IEquatable<AnimType>
@@ -719,14 +656,22 @@ public readonly struct Techno : IEquatable<Techno>
         }
     }
 
+    /// <summary>
+    /// Semantic current mission (<see cref="MissionType"/>). The getter reads the
+    /// generated canonical binding and returns the validated enum member; an
+    /// unknown raw engine mission id throws <see cref="InvalidOperationException"/>
+    /// instead of being cast. The setter rejects <see cref="MissionType.None"/>
+    /// and undefined members.
+    /// </summary>
     public MissionType Mission
     {
         get
         {
-            int raw = checked((int)ReadBindings("Techno.Mission").Mission);
-            if (raw < 0 || raw > 255 || !Enum.IsDefined(typeof(MissionType), (byte)raw))
-                throw new InvalidOperationException($"Engine returned unknown mission id {raw}.");
-            return (MissionType)raw;
+            Bindings.TechnoRecord state = ReadBindings("Techno.Mission");
+            if (state.MissionStatus != Bindings.ReadStatus.Present)
+                throw new InvalidOperationException(
+                    $"Engine returned an unknown mission id (read status {state.MissionStatus}).");
+            return state.Mission;
         }
         set
         {
@@ -736,14 +681,21 @@ public readonly struct Techno : IEquatable<Techno>
         }
     }
 
+    /// <summary>
+    /// Semantic veterancy rank (<see cref="VeterancyRank"/>: Rookie=0,
+    /// Veteran=100, Elite=200). The getter returns the validated enum member;
+    /// an unknown raw engine rank value throws <see cref="InvalidOperationException"/>
+    /// instead of being cast. Assignment maps to the Host Set Rank codes 0/1/2.
+    /// </summary>
     public VeterancyRank Rank
     {
         get
         {
-            int raw = checked((int)ReadBindings("Techno.Rank").Rank);
-            if (!Enum.IsDefined(typeof(VeterancyRank), raw))
-                throw new InvalidOperationException($"Engine returned unknown rank id {raw}.");
-            return (VeterancyRank)raw;
+            Bindings.TechnoRecord state = ReadBindings("Techno.Rank");
+            if (state.RankStatus != Bindings.ReadStatus.Present)
+                throw new InvalidOperationException(
+                    $"Engine returned an unknown rank id (read status {state.RankStatus}).");
+            return state.Rank;
         }
         set
         {
@@ -913,8 +865,8 @@ public readonly struct Techno : IEquatable<Techno>
         Operations.ModifyOpReceipt receipt = Operations.LocalActionProxy.Modify(
             Context.LocalActionHost,
             LocalActionHandles.Object(Subject),
-            (int)stat,
-            (int)op,
+            stat,
+            op,
             value,
             frames,
             group,

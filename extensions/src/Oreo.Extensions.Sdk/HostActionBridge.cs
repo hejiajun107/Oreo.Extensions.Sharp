@@ -176,10 +176,20 @@ internal sealed class HostLocalActionBridge : ILocalActionHost
     public ModifyOpReceipt EnqueueModify(ModifyOpRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);
+        // Semantic enum boundary: the generated proxy already guards these, and
+        // the handwritten host bridge re-checks so a directly constructed
+        // request can never smuggle an undefined cast onto the raw callback.
+        if (!OperationGuards.IsAssignableEnum(request.Stat, 38L, 43L)
+            || !OperationGuards.IsAssignableEnum(request.Op, 0L, 2L))
+        {
+            return ModifyOpReceipt.Refused(
+                OperationStatus.InvalidArgument,
+                "Modify stat/op must be defined ModifierStat/ModifierOp members; no host callback was invoked.");
+        }
         if (!_context.TryModify(
                 request.Target.Value,
-                request.Stat,
-                request.Op,
+                (int)request.Stat,
+                (int)request.Op,
                 request.Value,
                 request.Frames,
                 request.Source.Value,

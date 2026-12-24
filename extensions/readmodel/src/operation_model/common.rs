@@ -1,7 +1,11 @@
 //! Shared operation/event value types, execution classes and status vocabulary.
 //!
 //! These are semantic values only: no raw pointers, packing or engine layout.
-//! The generator emits them as C# enums/newtypes in `Generated/Operations/Common.g.cs`.
+//! Shared value newtypes and operation vocabulary enums are emitted in
+//! `Generated/Operations/Common.g.cs`; the shared mod-facing semantic enums
+//! (`MissionType`, `VeterancyRank`, `ModifierStat`, `ModifierOp`) are emitted
+//! once in `Generated/Types/SemanticEnums.g.cs` under namespace
+//! `Oreo.Extensions`, so generated Bindings and the SDK use the same CLR types.
 
 /// @value Stable reference to one map cell in the operation wire vocabulary. Zero is not a valid cell.
 #[repr(transparent)]
@@ -83,6 +87,48 @@ pub enum MissionType {
     SpyplaneOverfly = 31,
     /// Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`.
     None = 255,
+}
+
+/// @enum Veterancy rank value reported by the read model `Techno.Rank` (Host `Rank` reader 14), in percent thresholds: 0 rookie, 100 veteran, 200 elite. Values mirror the SDK `VeterancyRank`; assignment maps these to the Host Set Rank codes 0/1/2 internally.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum VeterancyRank {
+    /// Rookie rank (0).
+    Rookie = 0,
+    /// Veteran rank threshold (100).
+    Veteran = 100,
+    /// Elite rank threshold (200).
+    Elite = 200,
+}
+
+/// @enum Wired modifiable stat accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierStat` and the frozen `OreoProperty` stat ids; undefined casts are rejected before the host boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum ModifierStat {
+    /// Armor multiplier stat (OreoProperty.ArmorMultiplier = 38).
+    ArmorMultiplier = 38,
+    /// Firepower multiplier stat (OreoProperty.FirepowerMultiplier = 39).
+    FirepowerMultiplier = 39,
+    /// Speed multiplier stat (OreoProperty.SpeedMultiplier = 40).
+    SpeedMultiplier = 40,
+    /// Rate-of-fire multiplier stat (OreoProperty.ROFMultiplier = 41).
+    ROFMultiplier = 41,
+    /// Weapon range multiplier stat (OreoProperty.WeaponRangeMultiplier = 42).
+    WeaponRangeMultiplier = 42,
+    /// Weapon range additive extra stat (OreoProperty.WeaponRangeExtra = 43).
+    WeaponRangeExtra = 43,
+}
+
+/// @enum Modifier operation accepted by `Modify` (RFC 0002 R28/G14). Values mirror the SDK `ModifierOp`; undefined casts are rejected before the host boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(i32)]
+pub enum ModifierOp {
+    /// Add the operand to the stat (0).
+    Add = 0,
+    /// Multiply the stat by the operand (1).
+    Multiply = 1,
+    /// Override the stat with the operand (2).
+    Override = 2,
 }
 
 /// @enum Execution and network class of a public operation (RFC 0002 R14).

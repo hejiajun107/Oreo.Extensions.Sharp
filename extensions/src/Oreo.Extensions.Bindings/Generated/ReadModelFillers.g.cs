@@ -128,6 +128,35 @@ internal static class ReadSlotReader
         if (slot.Kind == ReadSlotKind.Bool) { return slot.Bool; }
         throw new ReadSlotException(ReadStatus.InvalidArgument);
     }
+
+    /// <summary>Reads a raw signed integer as a defined member of the semantic enum; an unknown raw value or out-of-range integer reports InvalidArgument and is never silently cast.</summary>
+    public static TEnum ReadEnum<TEnum>(ValueSlot slot) where TEnum : struct, Enum
+    {
+        long raw = ReadI64(slot);
+        TypeCode code = Type.GetTypeCode(Enum.GetUnderlyingType(typeof(TEnum)));
+        object boxed;
+        try
+        {
+            boxed = code switch
+            {
+                TypeCode.Byte => (object)checked((byte)raw),
+                TypeCode.SByte => checked((sbyte)raw),
+                TypeCode.Int16 => checked((short)raw),
+                TypeCode.UInt16 => checked((ushort)raw),
+                TypeCode.Int32 => checked((int)raw),
+                TypeCode.UInt32 => checked((uint)raw),
+                TypeCode.Int64 => raw,
+                _ => throw new ReadSlotException(ReadStatus.InvalidArgument),
+            };
+        }
+        catch (OverflowException)
+        {
+            throw new ReadSlotException(ReadStatus.InvalidArgument);
+        }
+        TEnum value = (TEnum)Enum.ToObject(typeof(TEnum), boxed);
+        if (!Enum.IsDefined(value)) { throw new ReadSlotException(ReadStatus.InvalidArgument); }
+        return value;
+    }
 }
 
 /// <summary>Internal generic source router shared by generated fillers. It maps a closed FieldDescriptor source family to the generic port and applies its conversion/narrowing rules; it contains no per-model provider logic.</summary>
@@ -521,15 +550,37 @@ internal static class ReadModelFillers
             var y = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[27]));
             var z = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[28]));
             var targetReference = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[29]));
-            var mission = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[30]));
-            var rank = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[31]));
+            MissionType mission = default;
+            ReadStatus missionStatus;
+            try
+            {
+                mission = ReadSlotReader.ReadEnum<MissionType>(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[30]));
+                missionStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                mission = default;
+                missionStatus = optionalFailure.Status;
+            }
+            VeterancyRank rank = default;
+            ReadStatus rankStatus;
+            try
+            {
+                rank = ReadSlotReader.ReadEnum<VeterancyRank>(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[31]));
+                rankStatus = ReadStatus.Present;
+            }
+            catch (ReadSlotException optionalFailure)
+            {
+                rank = default;
+                rankStatus = optionalFailure.Status;
+            }
             var ammo = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[32]));
             var typeReference = ReadSlotReader.ReadI64(ReadModelPortRouter.Read(port, target, ReadModelDescriptors.TechnoSnapshotFieldDescriptors[33]));
-            return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present, disguiseTypeReference, disguiseTypeReferenceStatus, disguiseOwner, cellReference, x, y, z, targetReference, mission, rank, ammo, typeReference);
+            return new TechnoRecord(subject, typeNameHash, owner, category, health, strength, healthPercent, experiencePercent, storage, transportSubject, passengerCount, transportSpaceLeft, passengerCapacity, sizeLimit, armorType, facing, turretFacing, turretFacingStatus, insignificant, dontScore, cloaked, doorOpen, doorOpenStatus, animating, animatingStatus, ReadStatus.Present, disguiseTypeReference, disguiseTypeReferenceStatus, disguiseOwner, cellReference, x, y, z, targetReference, mission, missionStatus, rank, rankStatus, ammo, typeReference);
         }
         catch (ReadSlotException failure)
         {
-            return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status, default, failure.Status, default, default, default, default, default, default, default, default, default, default);
+            return new TechnoRecord(new ObjectId(target.Subject), default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, default, failure.Status, default, default, default, default, failure.Status, default, failure.Status, failure.Status, default, failure.Status, default, default, default, default, default, default, default, failure.Status, default, failure.Status, default, default);
         }
     }
 

@@ -25,5 +25,22 @@ internal static class ConsumerCompileProbe
         _ = Oreo.Extensions.Bindings.Operations.SetMissionOpReceipt.IsQueuedOnly;
         _ = owner.Kind;
         _ = Oreo.Extensions.Bindings.Operations.GrantCreditsOpReceipt.IsTentative;
+
+        // R28/G14 semantic enums on the primary handle with only `using Oreo.Extensions;`:
+        // no raw byte/int/long in these mod-facing members.
+        MissionType currentMission = tank.Mission;
+        tank.Mission = MissionType.Guard;
+        VeterancyRank rank = tank.Rank;
+        tank.Rank = VeterancyRank.Elite;
+        tank.Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Multiply, 2, frames: 10, group: 0);
+
+        // Generated point-in-time records expose the same shared semantic enums.
+        Oreo.Extensions.Bindings.TechnoRecord record = default;
+        MissionType recordMission = record.Mission;
+        VeterancyRank recordRank = record.Rank;
+        _ = currentMission;
+        _ = rank;
+        _ = recordMission;
+        _ = recordRank;
     }
 }

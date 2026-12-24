@@ -8,7 +8,7 @@
 //! returned synchronously; observe authoritative state through ReadModel
 //! snapshots in a later callback.
 
-use super::common::MissionType;
+use super::common::{MissionType, ModifierOp, ModifierStat};
 use super::CellRef;
 use crate::{AnimTypeId, HouseId, ObjectId, TypeId};
 
@@ -184,12 +184,12 @@ pub struct AllowTypeOp {
 /// @capability local-action.Modify
 /// Queues a timed stat modifier for the target Techno (existing OreoAction.Modify = 1022; formerly the Modify action/TryModify path). Queued-only: the real modifier handle is bound at the safe-point drain and is not returned to callers; manage modifiers through frames and group. No synchronous result or readback.
 pub struct ModifyOp {
-    /// @param 0..=2147483647 required
-    /// Modifier stat identifier (ModifierStat value).
-    pub stat: i32,
+    /// @param 38..=43 required
+    /// Semantic modifier stat from the `ModifierStat` table (ArmorMultiplier=38, FirepowerMultiplier=39, SpeedMultiplier=40, ROFMultiplier=41, WeaponRangeMultiplier=42, WeaponRangeExtra=43). Undefined casts are rejected mechanically before the handwritten bridge maps the member to the legacy stat id.
+    pub stat: ModifierStat,
     /// @param 0..=2 required
-    /// Modifier operation: 0 = Add, 1 = Multiply, 2 = Override.
-    pub op: i32,
+    /// Semantic modifier operation from the `ModifierOp` table (Add=0, Multiply=1, Override=2). Undefined casts are rejected mechanically before the handwritten bridge maps the member to the legacy operation code.
+    pub op: ModifierOp,
     /// @param any required
     /// Modifier operand value; interpretation depends on the stat and operation.
     pub value: i64,

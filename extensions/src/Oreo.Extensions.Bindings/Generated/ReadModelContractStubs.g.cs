@@ -409,17 +409,17 @@ internal sealed class FakeTechnoRecordHost
         set => Set(TechnoRecordFields.TargetReference, value);
     }
 
-    /// <summary>Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.</summary>
-    public long Mission
+    /// <summary>Semantic mission assignment from Host `Mission` (12): `mission.current().raw()` validated against the `MissionType` table (Sleep=0..SpyplaneOverfly=31, None=255 sentinel). Present only when the raw selector is a defined `MissionType` member; an unknown raw selector (for example -1 or 32) yields `MissionStatus = InvalidArgument` with the default value and is never cast. When `MissionStatus` is not Present this value is the default `MissionType.Sleep`, never a successful read.</summary>
+    public MissionType Mission
     {
-        get => Get<long>(TechnoRecordFields.Mission);
+        get => Get<MissionType>(TechnoRecordFields.Mission);
         set => Set(TechnoRecordFields.Mission, value);
     }
 
-    /// <summary>Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.</summary>
-    public long Rank
+    /// <summary>Semantic veterancy rank from Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Present only when the raw value is a defined `VeterancyRank` member (0/100/200); an unknown raw rank yields `RankStatus = InvalidArgument` with the default value and is never cast. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. When `RankStatus` is not Present this value is the default `VeterancyRank.Rookie`, never a successful read.</summary>
+    public VeterancyRank Rank
     {
-        get => Get<long>(TechnoRecordFields.Rank);
+        get => Get<VeterancyRank>(TechnoRecordFields.Rank);
         set => Set(TechnoRecordFields.Rank, value);
     }
 
@@ -449,6 +449,12 @@ internal sealed class FakeTechnoRecordHost
     /// <summary>Per-field read outcome of optional field 'disguise_type_reference'. The value is authoritative only when this status is Present; when it is not Present, DisguiseTypeReference holds the default value and is never a successful read.</summary>
     public ReadStatus DisguiseTypeReferenceStatus { get; set; } = ReadStatus.Present;
 
+    /// <summary>Per-field read outcome of optional field 'mission'. The value is authoritative only when this status is Present; when it is not Present, Mission holds the default value and is never a successful read.</summary>
+    public ReadStatus MissionStatus { get; set; } = ReadStatus.Present;
+
+    /// <summary>Per-field read outcome of optional field 'rank'. The value is authoritative only when this status is Present; when it is not Present, Rank holds the default value and is never a successful read.</summary>
+    public ReadStatus RankStatus { get; set; } = ReadStatus.Present;
+
     /// <summary>Clears every declared field slot and restores every companion status (optional scalar or bounded-list per-slot) to its empty default.</summary>
     public void Reset()
     {
@@ -457,6 +463,8 @@ internal sealed class FakeTechnoRecordHost
         DoorOpenStatus = ReadStatus.Present;
         AnimatingStatus = ReadStatus.Present;
         DisguiseTypeReferenceStatus = ReadStatus.Present;
+        MissionStatus = ReadStatus.Present;
+        RankStatus = ReadStatus.Present;
     }
 
     /// <summary>True when the field slot with this id has been explicitly assigned since the last Reset.</summary>
@@ -499,7 +507,9 @@ internal sealed class FakeTechnoRecordHost
         Z,
         TargetReference,
         Mission,
+        MissionStatus,
         Rank,
+        RankStatus,
         Ammo,
         TypeReference);
 
@@ -1893,7 +1903,7 @@ internal static class OperationContract
     /// <summary>Breaking-change major of the Operation/EventModel contract.</summary>
     public const int ModelMajor = 1;
     /// <summary>SHA-256 of the canonical normalized Operation/EventModel schema.</summary>
-    public const string SchemaHash = "fb53eb721f6c9955e1d410dd1f0173aa8d5f8f5425495c94025d41ab73d4fe5d";
+    public const string SchemaHash = "371294acce1a121c6d2c983664990d576bfc52cf5aa4273d10a66bde24758327";
     /// <summary>Total number of declared operations.</summary>
     public const int OperationCount = 20;
     /// <summary>Number of declared LocalDeferredAction operations.</summary>

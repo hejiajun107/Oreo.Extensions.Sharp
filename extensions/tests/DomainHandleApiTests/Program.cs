@@ -23,10 +23,14 @@ internal static class Program
     private static readonly List<string> Failures = new();
 
     private readonly record struct RawCall(nint Ctx, int Action, ulong Target, long Value);
+    private readonly record struct RawModifyCall(nint Ctx, ulong Subject, int Property, int Op, long Value, int Frames, ulong Source, int Group);
 
     private static readonly List<RawCall> RawCalls = new();
+    private static readonly List<RawModifyCall> ModifyCalls = new();
     private static int _rawStatus;
     private static long _rawReceipt = 1;
+    private static int _rawModifyStatus;
+    private static long _rawModifyReceipt = 1;
     private static readonly nint CtxA = new(0x1111);
     private static readonly nint CtxB = new(0x2222);
 
@@ -48,8 +52,11 @@ internal static class Program
     private static void ResetRaw()
     {
         RawCalls.Clear();
+        ModifyCalls.Clear();
         _rawStatus = 0;
         _rawReceipt = 1;
+        _rawModifyStatus = 0;
+        _rawModifyReceipt = 1;
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -63,6 +70,17 @@ internal static class Program
         return _rawStatus;
     }
 
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static unsafe int RawModify(nint ctx, ulong subject, int property, int op, long value, int frames, ulong source, int group, long* result)
+    {
+        ModifyCalls.Add(new RawModifyCall(ctx, subject, property, op, value, frames, source, group));
+        if (_rawModifyStatus == 0 && result is not null)
+        {
+            *result = _rawModifyReceipt;
+        }
+        return _rawModifyStatus;
+    }
+
     private static unsafe OreoHostApi MakeApi(nint ctx)
     {
         OreoHostApi api = default;
@@ -70,7 +88,25 @@ internal static class Program
         api.StructSize = (uint)sizeof(OreoHostApi);
         api.Ctx = ctx;
         api.Action = &RawAction;
+        api.Modify = &RawModify;
         return api;
+    }
+
+    private static void Throws<T>(Action action, string name) where T : Exception
+    {
+        try
+        {
+            action();
+            Check(false, name + " (no exception)");
+        }
+        catch (T ex)
+        {
+            Check(ex.GetType() == typeof(T), name);
+        }
+        catch (Exception ex)
+        {
+            Check(false, name + $" (got {ex.GetType().Name})");
+        }
     }
 
     private static bool IsNever(Type type) =>
@@ -154,16 +190,81 @@ internal static class Program
         Check(lowParams.Length == 3
                 && lowParams[0].ParameterType == typeof(Operations.IDirectHostActionHost)
                 && lowParams[1].ParameterType == typeof(Bindings.ObjectId)
-                && lowParams[2].ParameterType == typeof(Operations.MissionType)
+                && lowParams[2].ParameterType == typeof(MissionType)
                 && lowParams[2].ParameterType != typeof(byte)
                 && lowParams[2].ParameterType.IsEnum,
             "low-level LocalActionProxy.SetMission also takes the generated semantic enum, not raw byte");
-        Check(typeof(Operations.MissionType).GetEnumNames().Contains("AreaGuard")
-                && typeof(Operations.MissionType).GetEnumNames().Contains("None")
-                && (byte)Operations.MissionType.AreaGuard == 11
+        Check(typeof(MissionType).Assembly.GetName().Name == "Oreo.Extensions.Bindings"
+                && sdk.GetType("Oreo.Extensions.MissionType", throwOnError: false) is null
+                && sdk.GetType("Oreo.Extensions.Bindings.Operations.MissionType", throwOnError: false) is null
+                && lowParams[2].ParameterType == missionParams[1].ParameterType,
+            "MissionType is one shared CLR enum in the generated Bindings assembly (no SDK/Bindings.Operations duplicate)");
+        Check(typeof(MissionType).GetEnumNames().Contains("AreaGuard")
+                && typeof(MissionType).GetEnumNames().Contains("None")
                 && (byte)MissionType.AreaGuard == 11
                 && (byte)MissionType.None == 255,
             "SDK and generated MissionType enums agree on AreaGuard=11/None=255");
+
+        // R28/G14: shared semantic enums are generated once in the Bindings assembly;
+        // the SDK assembly declares no duplicate enum types.
+        Assembly bindings = typeof(Bindings.TechnoRecord).Assembly;
+        foreach (string enumName in new[] { "MissionType", "VeterancyRank", "ModifierStat", "ModifierOp" })
+        {
+            Type? inBindings = bindings.GetType("Oreo.Extensions." + enumName, throwOnError: false);
+            Check(inBindings is not null && inBindings.IsEnum && inBindings.IsPublic
+                    && sdk.GetType("Oreo.Extensions." + enumName, throwOnError: false) is null
+                    && bindings.GetType("Oreo.Extensions.Bindings.Operations." + enumName, throwOnError: false) is null,
+                $"{enumName} is one public shared CLR enum in generated Oreo.Extensions.Bindings (no SDK/Bindings.Operations duplicate)");
+        }
+        Check(typeof(MissionType).Assembly == bindings && typeof(VeterancyRank).Assembly == bindings
+                && typeof(ModifierStat).Assembly == bindings && typeof(ModifierOp).Assembly == bindings,
+            "MissionType/VeterancyRank/ModifierStat/ModifierOp all come from the same generated Bindings assembly");
+        Check((int)VeterancyRank.Rookie == 0 && (int)VeterancyRank.Veteran == 100 && (int)VeterancyRank.Elite == 200
+                && Enum.GetNames<VeterancyRank>().SequenceEqual(new[] { "Rookie", "Veteran", "Elite" }),
+            "VeterancyRank mirrors the SDK values Rookie=0/Veteran=100/Elite=200");
+        Check((int)ModifierStat.ArmorMultiplier == 38 && (int)ModifierStat.FirepowerMultiplier == 39
+                && (int)ModifierStat.SpeedMultiplier == 40 && (int)ModifierStat.ROFMultiplier == 41
+                && (int)ModifierStat.WeaponRangeMultiplier == 42 && (int)ModifierStat.WeaponRangeExtra == 43
+                && Enum.GetNames<ModifierStat>().Length == 6,
+            "ModifierStat mirrors the SDK values ArmorMultiplier=38..WeaponRangeExtra=43");
+        Check((int)ModifierOp.Add == 0 && (int)ModifierOp.Multiply == 1 && (int)ModifierOp.Override == 2
+                && Enum.GetNames<ModifierOp>().SequenceEqual(new[] { "Add", "Multiply", "Override" }),
+            "ModifierOp mirrors the SDK values Add=0/Multiply=1/Override=2");
+
+        // Generated point-in-time records and live handles expose semantic enum types.
+        Check(typeof(Bindings.TechnoRecord).GetProperty("Mission")!.PropertyType == typeof(MissionType)
+                && typeof(Bindings.TechnoRecord).GetProperty("MissionStatus")!.PropertyType == typeof(Bindings.ReadStatus)
+                && typeof(Bindings.TechnoRecord).GetProperty("Rank")!.PropertyType == typeof(VeterancyRank)
+                && typeof(Bindings.TechnoRecord).GetProperty("RankStatus")!.PropertyType == typeof(Bindings.ReadStatus)
+                && typeof(Bindings.Techno).GetProperty("Mission")!.PropertyType == typeof(MissionType)
+                && typeof(Bindings.Techno).GetProperty("Rank")!.PropertyType == typeof(VeterancyRank),
+            "TechnoRecord/Techno Mission is MissionType and Rank is VeterancyRank with per-field ReadStatus companions");
+
+        // Modify primary and generated low-level request/proxy use the shared enums.
+        MethodInfo modify = typeof(Techno).GetMethod("Modify", BindingFlags.Public | BindingFlags.Instance)!;
+        ParameterInfo[] modifyParams = modify.GetParameters();
+        Check(modifyParams.Length == 6
+                && modifyParams[0].ParameterType == typeof(ModifierStat)
+                && modifyParams[1].ParameterType == typeof(ModifierOp)
+                && modifyParams[2].ParameterType == typeof(long)
+                && modifyParams[3].ParameterType == typeof(int)
+                && modifyParams[4].ParameterType == typeof(int)
+                && modifyParams[5].ParameterType == typeof(Techno?),
+            "primary Techno.Modify takes semantic ModifierStat/ModifierOp with no raw int stat/op parameter");
+        MethodInfo lowModify = typeof(Operations.LocalActionProxy).GetMethod("Modify", BindingFlags.Public | BindingFlags.Static)!;
+        ParameterInfo[] lowModifyParams = lowModify.GetParameters();
+        Check(lowModifyParams.Select(p => p.ParameterType).SequenceEqual(new[]
+                {
+                    typeof(Operations.ILocalActionHost), typeof(Bindings.ObjectId), typeof(ModifierStat), typeof(ModifierOp),
+                    typeof(long), typeof(int), typeof(int), typeof(Bindings.ObjectId),
+                }),
+            "low-level LocalActionProxy.Modify takes semantic ModifierStat/ModifierOp (no raw int stat/op)");
+        ConstructorInfo modifyRequestCtor = typeof(Operations.ModifyOpRequest).GetConstructors().Single();
+        Check(modifyRequestCtor.GetParameters().Select(p => p.ParameterType).SequenceEqual(new[]
+                {
+                    typeof(Bindings.ObjectId), typeof(ModifierStat), typeof(ModifierOp), typeof(long), typeof(int), typeof(int), typeof(Bindings.ObjectId),
+                }),
+            "generated ModifyOpRequest.Stat/Op are semantic ModifierStat/ModifierOp");
     }
 
     private static unsafe void TestAmbientResolutionAndLifecycle(OreoHostApi* apiA, OreoHostApi* apiB)
@@ -322,6 +423,32 @@ internal static class Program
                     $"tank.SetMission((MissionType){(byte)invalid}) returns typed Refused/InvalidArgument");
             }
             Check(RawCalls.Count == 0, "invalid semantic missions invoke no host callback (no silent cast or wire encode)");
+
+            // R28/G14 Modify semantic enum guards: undefined/out-of-range casts throw
+            // ArgumentOutOfRangeException before any raw Modify callback is invoked.
+            int modifyBefore = ModifyCalls.Count;
+            int rawBeforeModify = RawCalls.Count;
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify((ModifierStat)0, ModifierOp.Add, 1),
+                "tank.Modify((ModifierStat)0, ...) rejects undefined stat cast before host callback");
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify((ModifierStat)37, ModifierOp.Add, 1),
+                "tank.Modify((ModifierStat)37, ...) rejects undefined stat cast before host callback");
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify((ModifierStat)44, ModifierOp.Add, 1),
+                "tank.Modify((ModifierStat)44, ...) rejects undefined stat cast before host callback");
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify(ModifierStat.FirepowerMultiplier, (ModifierOp)(-1), 1),
+                "tank.Modify(..., (ModifierOp)-1, ...) rejects undefined op cast before host callback");
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify(ModifierStat.FirepowerMultiplier, (ModifierOp)3, 1),
+                "tank.Modify(..., (ModifierOp)3, ...) rejects undefined op cast before host callback");
+            Check(ModifyCalls.Count == modifyBefore && RawCalls.Count == rawBeforeModify,
+                "invalid Modify enum casts invoke no host callback (no raw stat/op encoding)");
+
+            // Valid semantic Modify maps to the legacy raw callback only at the bridge.
+            _rawModifyReceipt = 23;
+            tank.Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Multiply, 2, frames: 10, group: 3);
+            Check(ModifyCalls.Count == modifyBefore + 1
+                    && ModifyCalls[^1] == new RawModifyCall(CtxA, TargetHandle, 39, 1, 2, 10, 0UL, 3)
+                    && RawCalls.Count == rawBeforeModify,
+                "tank.Modify(FirepowerMultiplier, Multiply, 2, frames:10, group:3) reaches only Host.Modify with raw stat 39/op 1");
+            _rawModifyReceipt = 1;
 
             Operations.SetMissionOpReceipt sleep = tank.SetMission(MissionType.Sleep);
             Operations.SetMissionOpReceipt spy = tank.SetMission(MissionType.SpyplaneOverfly);

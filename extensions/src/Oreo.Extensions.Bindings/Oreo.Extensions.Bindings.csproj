@@ -25,5 +25,9 @@
          generated source or runtime semantics are changed, and this assembly
          still references no SDK project. -->
     <InternalsVisibleTo Include="Oreo.Extensions.Sdk" />
+    <!-- Pure managed contract harnesses exercise the generated internal batch
+         port with fakes for semantic enum read validation (R28/G14). -->
+    <InternalsVisibleTo Include="OpsOaHarness" />
+    <InternalsVisibleTo Include="DomainHandleApiTests" />
   </ItemGroup>
 </Project>

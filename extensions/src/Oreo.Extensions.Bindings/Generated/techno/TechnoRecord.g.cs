@@ -44,8 +44,10 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         long y,
         long z,
         long targetReference,
-        long mission,
-        long rank,
+        MissionType mission,
+        ReadStatus missionStatus,
+        VeterancyRank rank,
+        ReadStatus rankStatus,
         long ammo,
         long typeReference)
     {
@@ -84,7 +86,9 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         Z = z;
         TargetReference = targetReference;
         Mission = mission;
+        MissionStatus = missionStatus;
         Rank = rank;
+        RankStatus = rankStatus;
         Ammo = ammo;
         TypeReference = typeReference;
     }
@@ -191,11 +195,17 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
     /// <summary>Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle.</summary>
     public long TargetReference { get; }
 
-    /// <summary>Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.</summary>
-    public long Mission { get; }
+    /// <summary>Semantic mission assignment from Host `Mission` (12): `mission.current().raw()` validated against the `MissionType` table (Sleep=0..SpyplaneOverfly=31, None=255 sentinel). Present only when the raw selector is a defined `MissionType` member; an unknown raw selector (for example -1 or 32) yields `MissionStatus = InvalidArgument` with the default value and is never cast. When `MissionStatus` is not Present this value is the default `MissionType.Sleep`, never a successful read.</summary>
+    public MissionType Mission { get; }
 
-    /// <summary>Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.</summary>
-    public long Rank { get; }
+    /// <summary>Per-field read outcome of optional field 'mission'. The value is authoritative only when this status is Present; when it is not Present, Mission holds the default value and is never a successful read.</summary>
+    public ReadStatus MissionStatus { get; }
+
+    /// <summary>Semantic veterancy rank from Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Present only when the raw value is a defined `VeterancyRank` member (0/100/200); an unknown raw rank yields `RankStatus = InvalidArgument` with the default value and is never cast. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. When `RankStatus` is not Present this value is the default `VeterancyRank.Rookie`, never a successful read.</summary>
+    public VeterancyRank Rank { get; }
+
+    /// <summary>Per-field read outcome of optional field 'rank'. The value is authoritative only when this status is Present; when it is not Present, Rank holds the default value and is never a successful read.</summary>
+    public ReadStatus RankStatus { get; }
 
     /// <summary>Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion.</summary>
     public long Ammo { get; }
@@ -240,7 +250,9 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         && Z == other.Z
         && TargetReference == other.TargetReference
         && Mission == other.Mission
+        && MissionStatus == other.MissionStatus
         && Rank == other.Rank
+        && RankStatus == other.RankStatus
         && Ammo == other.Ammo
         && TypeReference == other.TypeReference;
 
@@ -286,7 +298,9 @@ public readonly struct TechnoRecord : IEquatable<TechnoRecord>
         hash.Add(Z);
         hash.Add(TargetReference);
         hash.Add(Mission);
+        hash.Add(MissionStatus);
         hash.Add(Rank);
+        hash.Add(RankStatus);
         hash.Add(Ammo);
         hash.Add(TypeReference);
         return hash.ToHashCode();
@@ -365,9 +379,9 @@ internal static class TechnoRecordFields
     public const int Z = 28;
     /// <summary>Field id 29: Attack target reference as Host `Target` (13): 0 when there is no attack target, the raw subject id for an entity target, or the packed cell reference `(2 &lt;&lt; 48) | (x &lt;&lt; 16) | y` for a cell target. A single raw i64 because the target kind is encoded by the reference itself; not a bound subject handle.</summary>
     public const int TargetReference = 29;
-    /// <summary>Field id 30: Raw signed current mission selector as Host `Mission` (12): `mission.current().raw()`, preserving -1 for no mission and any unknown native dword. It is not normalized to 255 and not narrowed to the MissionType enum; the SDK validates the raw value and rejects unknown mission ids.</summary>
+    /// <summary>Field id 30: Semantic mission assignment from Host `Mission` (12): `mission.current().raw()` validated against the `MissionType` table (Sleep=0..SpyplaneOverfly=31, None=255 sentinel). Present only when the raw selector is a defined `MissionType` member; an unknown raw selector (for example -1 or 32) yields `MissionStatus = InvalidArgument` with the default value and is never cast. When `MissionStatus` is not Present this value is the default `MissionType.Sleep`, never a successful read.</summary>
     public const int Mission = 30;
-    /// <summary>Field id 31: Veterancy rank value as Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Raw i64; the SDK validates the enum member and rejects unknown rank ids. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress.</summary>
+    /// <summary>Field id 31: Semantic veterancy rank from Host `Rank` (14), in percent thresholds: 0 rookie, 100 veteran, 200 elite (`Veterancy::rank()`). Present only when the raw value is a defined `VeterancyRank` member (0/100/200); an unknown raw rank yields `RankStatus = InvalidArgument` with the default value and is never cast. Distinct from experience_percent (id 7), which scales the raw accumulator and can hold partial progress. When `RankStatus` is not Present this value is the default `VeterancyRank.Rookie`, never a successful read.</summary>
     public const int Rank = 31;
     /// <summary>Field id 32: Current ammo as Host `Ammo` (16): the signed current ammo count, or 0 for an object without an ammo store. Host semantics report 0 as a successful Present read for no-ammo objects (Reader 16 itself would say Unsupported); raw i64 so the SDK can keep its checked Int32 conversion.</summary>
     public const int Ammo = 32;
