@@ -6074,3 +6074,3368 @@ pub static READMODEL_HOOKS: &[InventoryRegistryEntry] = &[
     InventoryRegistryEntry { surface: "readmodel", namespace: "specs/readmodel/operation-model.v1.json#hooks", id: 20, name: "LogicUpdate" },
     InventoryRegistryEntry { surface: "readmodel", namespace: "specs/readmodel/operation-model.v1.json#hooks", id: 21, name: "LogicLateUpdate" },
 ];
+
+// ---------------------------------------------------------------------------
+// Extracted structural contracts: every extracted public type, scalar-safe members only.
+// Compile-time structural declarations with NO executable runtime routes: bindings,
+// provider requests and conversions are deferred (status `Unsupported`).
+// ---------------------------------------------------------------------------
+
+/// Structural contract layer auto-generated from extracted public inventory facts.
+/// Every property is optional (`Option<T>`) with a per-field `ReadStatus`; nothing here is runtime-bound.
+pub mod extracted {
+    //! Structural contract layer auto-generated from extracted inventory facts only.
+    //! Properties are optional (`Option<T>`) and have no executable runtime route in this wave;
+    //! complex named types, references, tuples, arrays, methods and mutating/unsafe/cfg items are deferred.
+
+    use crate::ReadStatus;
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::art_data::AnimDrawPalette`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedAnimDrawPalette {
+        /// Extracted variant `Anim`: The global ANIM.PAL conversion — the default for animation draws.
+        Anim = 0,
+        /// Extracted variant `Unit`: The first colour scheme's converted unit palette, selected by `AltPalette=yes`.
+        Unit = 1,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::art_data::AnimLayer`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedAnimLayer {
+        /// Extracted variant `Ground`.
+        Ground = 0,
+        /// Extracted variant `Top`.
+        Top = 1,
+        /// Extracted variant `Other`.
+        Other = 2,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::art_data::BuildingAnimKind`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedBuildingAnimKind {
+        /// Extracted variant `Active`.
+        Active = 0,
+        /// Extracted variant `Idle`.
+        Idle = 1,
+        /// Extracted variant `Super`.
+        Super = 2,
+        /// Extracted variant `Special`.
+        Special = 3,
+        /// Extracted variant `Production`.
+        Production = 4,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::art_data::EffectImageKind`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedEffectImageKind {
+        /// Extracted variant `Animation`.
+        Animation = 0,
+        /// Extracted variant `Particle`.
+        Particle = 1,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::Ability`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedAbility {
+        /// Extracted variant `Faster`.
+        Faster = 0,
+        /// Extracted variant `Stronger`.
+        Stronger = 1,
+        /// Extracted variant `Firepower`.
+        Firepower = 2,
+        /// Extracted variant `Scatter`.
+        Scatter = 3,
+        /// Extracted variant `Rof`.
+        Rof = 4,
+        /// Extracted variant `Sight`.
+        Sight = 5,
+        /// Extracted variant `Cloak`.
+        Cloak = 6,
+        /// Extracted variant `TiberiumProof`.
+        TiberiumProof = 7,
+        /// Extracted variant `VeinProof`.
+        VeinProof = 8,
+        /// Extracted variant `SelfHeal`.
+        SelfHeal = 9,
+        /// Extracted variant `Explodes`.
+        Explodes = 10,
+        /// Extracted variant `RadarInvisible`.
+        RadarInvisible = 11,
+        /// Extracted variant `Sensors`.
+        Sensors = 12,
+        /// Extracted variant `Fearless`.
+        Fearless = 13,
+        /// Extracted variant `C4`.
+        C4 = 14,
+        /// Extracted variant `TiberiumHeal`.
+        TiberiumHeal = 15,
+        /// Extracted variant `GuardArea`.
+        GuardArea = 16,
+        /// Extracted variant `Crusher`.
+        Crusher = 17,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::BuildCategory`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedBuildCategory {
+        /// Extracted variant `Tech`.
+        Tech = 0,
+        /// Extracted variant `Resource`.
+        Resource = 1,
+        /// Extracted variant `Power`.
+        Power = 2,
+        /// Extracted variant `Infrastructure`.
+        Infrastructure = 3,
+        /// Extracted variant `Combat`.
+        Combat = 4,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::FactoryType`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedFactoryType {
+        /// Extracted variant `BuildingType`: Produces buildings (ConYards: GACNST, NACNST, YACNST).
+        BuildingType = 0,
+        /// Extracted variant `InfantryType`: Produces infantry (Barracks: GAPILE, NAHAND, YABRCK).
+        InfantryType = 1,
+        /// Extracted variant `UnitType`: Produces vehicles (War Factories: GAWEAP, NAWEAP, YAWEAP).
+        UnitType = 2,
+        /// Extracted variant `AircraftType`: Produces aircraft (Airfields: GAAIRC, AMRADR).
+        AircraftType = 3,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::ObjectCategory`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedObjectCategory {
+        /// Extracted variant `Infantry`.
+        Infantry = 0,
+        /// Extracted variant `Vehicle`.
+        Vehicle = 1,
+        /// Extracted variant `Aircraft`.
+        Aircraft = 2,
+        /// Extracted variant `Building`.
+        Building = 3,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::PipScale`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedPipScale {
+        /// Extracted variant `None`.
+        None = 0,
+        /// Extracted variant `Ammo`.
+        Ammo = 1,
+        /// Extracted variant `Tiberium`.
+        Tiberium = 2,
+        /// Extracted variant `Passengers`.
+        Passengers = 3,
+        /// Extracted variant `Power`.
+        Power = 4,
+        /// Extracted variant `MindControl`.
+        MindControl = 5,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::TargetZoneScanType`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedTargetZoneScanType {
+        /// Extracted variant `Same`: Refuse it.
+        Same = 0,
+        /// Extracted variant `Any`: Keep it.
+        Any = 1,
+        /// Extracted variant `InRange`: Keep it when the selected weapon reaches it from the passable cell found nearest it.
+        InRange = 2,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::object_type::VhpScan`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedVhpScan {
+        /// Extracted variant `None`.
+        None = 0,
+        /// Extracted variant `Normal`.
+        Normal = 1,
+        /// Extracted variant `Strong`.
+        Strong = 2,
+    }
+
+    /// Generated structural enum mirrored from extracted public enum `vera20k_core::rules::ruleset::ScoreTheme`.
+    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;
+    /// wire/runtime binding is deferred and this enum has no executable route.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[repr(i32)]
+    pub enum ExtractedScoreTheme {
+        /// Extracted variant `Campaign`.
+        Campaign = 0,
+        /// Extracted variant `Multiplayer`.
+        Multiplayer = 1,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::AnimConfigHandle`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AnimConfigHandleExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::AnimTypeRuntimeConfig`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AnimTypeRuntimeConfigExtracted {
+        /// Auto-generated structural field `art_body_read` from extracted member `art_body_read` (field) returning `bool`: optional and unbound (structural contract only).
+        pub art_body_read: Option<bool>,
+        /// Per-field status companion for `art_body_read`; no runtime binding is generated.
+        pub art_body_read_status: ReadStatus,
+        /// Auto-generated structural field `start` from extracted member `start` (field) returning `i32`: optional and unbound (structural contract only).
+        pub start: Option<i32>,
+        /// Per-field status companion for `start`; no runtime binding is generated.
+        pub start_status: ReadStatus,
+        /// Auto-generated structural field `loop_start` from extracted member `loop_start` (field) returning `i32`: optional and unbound (structural contract only).
+        pub loop_start: Option<i32>,
+        /// Per-field status companion for `loop_start`; no runtime binding is generated.
+        pub loop_start_status: ReadStatus,
+        /// Auto-generated structural field `loop_end` from extracted member `loop_end` (field) returning `i32`: optional and unbound (structural contract only).
+        pub loop_end: Option<i32>,
+        /// Per-field status companion for `loop_end`; no runtime binding is generated.
+        pub loop_end_status: ReadStatus,
+        /// Auto-generated structural field `end` from extracted member `end` (field) returning `i32`: optional and unbound (structural contract only).
+        pub end: Option<i32>,
+        /// Per-field status companion for `end`; no runtime binding is generated.
+        pub end_status: ReadStatus,
+        /// Auto-generated structural field `loop_count` from extracted member `loop_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub loop_count: Option<i32>,
+        /// Per-field status companion for `loop_count`; no runtime binding is generated.
+        pub loop_count_status: ReadStatus,
+        /// Auto-generated structural field `rate_logic_frames` from extracted member `rate_logic_frames` (field) returning `u16`: optional and unbound (structural contract only).
+        pub rate_logic_frames: Option<u16>,
+        /// Per-field status companion for `rate_logic_frames`; no runtime binding is generated.
+        pub rate_logic_frames_status: ReadStatus,
+        /// Auto-generated structural field `normalized` from extracted member `normalized` (field) returning `bool`: optional and unbound (structural contract only).
+        pub normalized: Option<bool>,
+        /// Per-field status companion for `normalized`; no runtime binding is generated.
+        pub normalized_status: ReadStatus,
+        /// Auto-generated structural field `tiberium_chain_reaction` from extracted member `tiberium_chain_reaction` (field) returning `bool`: optional and unbound (structural contract only).
+        pub tiberium_chain_reaction: Option<bool>,
+        /// Per-field status companion for `tiberium_chain_reaction`; no runtime binding is generated.
+        pub tiberium_chain_reaction_status: ReadStatus,
+        /// Auto-generated structural field `is_tiberium` from extracted member `is_tiberium` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_tiberium: Option<bool>,
+        /// Per-field status companion for `is_tiberium`; no runtime binding is generated.
+        pub is_tiberium_status: ReadStatus,
+        /// Auto-generated structural field `hide_if_no_ore` from extracted member `hide_if_no_ore` (field) returning `bool`: optional and unbound (structural contract only).
+        pub hide_if_no_ore: Option<bool>,
+        /// Per-field status companion for `hide_if_no_ore`; no runtime binding is generated.
+        pub hide_if_no_ore_status: ReadStatus,
+        /// Auto-generated structural field `is_animated_tiberium` from extracted member `is_animated_tiberium` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_animated_tiberium: Option<bool>,
+        /// Per-field status companion for `is_animated_tiberium`; no runtime binding is generated.
+        pub is_animated_tiberium_status: ReadStatus,
+        /// Auto-generated structural field `tiberium_spread_radius` from extracted member `tiberium_spread_radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub tiberium_spread_radius: Option<i32>,
+        /// Per-field status companion for `tiberium_spread_radius`; no runtime binding is generated.
+        pub tiberium_spread_radius_status: ReadStatus,
+        /// Auto-generated structural field `make_infantry` from extracted member `make_infantry` (field) returning `i32`: optional and unbound (structural contract only).
+        pub make_infantry: Option<i32>,
+        /// Per-field status companion for `make_infantry`; no runtime binding is generated.
+        pub make_infantry_status: ReadStatus,
+        /// Auto-generated structural field `phobos_create_unit_inherit_facings` from extracted member `phobos_create_unit_inherit_facings` (field) returning `bool`: optional and unbound (structural contract only).
+        pub phobos_create_unit_inherit_facings: Option<bool>,
+        /// Per-field status companion for `phobos_create_unit_inherit_facings`; no runtime binding is generated.
+        pub phobos_create_unit_inherit_facings_status: ReadStatus,
+        /// Auto-generated structural field `phobos_create_unit_inherit_turret_facings` from extracted member `phobos_create_unit_inherit_turret_facings` (field) returning `bool`: optional and unbound (structural contract only).
+        pub phobos_create_unit_inherit_turret_facings: Option<bool>,
+        /// Per-field status companion for `phobos_create_unit_inherit_turret_facings`; no runtime binding is generated.
+        pub phobos_create_unit_inherit_turret_facings_status: ReadStatus,
+        /// Auto-generated structural field `bouncer` from extracted member `bouncer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bouncer: Option<bool>,
+        /// Per-field status companion for `bouncer`; no runtime binding is generated.
+        pub bouncer_status: ReadStatus,
+        /// Auto-generated structural field `spawn_count` from extracted member `spawn_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub spawn_count: Option<i32>,
+        /// Per-field status companion for `spawn_count`; no runtime binding is generated.
+        pub spawn_count_status: ReadStatus,
+        /// Auto-generated structural field `running_frames` from extracted member `running_frames` (field) returning `i32`: optional and unbound (structural contract only).
+        pub running_frames: Option<i32>,
+        /// Per-field status companion for `running_frames`; no runtime binding is generated.
+        pub running_frames_status: ReadStatus,
+        /// Auto-generated structural field `damage_radius` from extracted member `damage_radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub damage_radius: Option<i32>,
+        /// Per-field status companion for `damage_radius`; no runtime binding is generated.
+        pub damage_radius_status: ReadStatus,
+        /// Auto-generated structural field `is_meteor` from extracted member `is_meteor` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_meteor: Option<bool>,
+        /// Per-field status companion for `is_meteor`; no runtime binding is generated.
+        pub is_meteor_status: ReadStatus,
+        /// Auto-generated structural field `is_veins` from extracted member `is_veins` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_veins: Option<bool>,
+        /// Per-field status companion for `is_veins`; no runtime binding is generated.
+        pub is_veins_status: ReadStatus,
+        /// Auto-generated structural field `is_flaming_guy` from extracted member `is_flaming_guy` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_flaming_guy: Option<bool>,
+        /// Per-field status companion for `is_flaming_guy`; no runtime binding is generated.
+        pub is_flaming_guy_status: ReadStatus,
+        /// Auto-generated structural field `scorch` from extracted member `scorch` (field) returning `bool`: optional and unbound (structural contract only).
+        pub scorch: Option<bool>,
+        /// Per-field status companion for `scorch`; no runtime binding is generated.
+        pub scorch_status: ReadStatus,
+        /// Auto-generated structural field `crater` from extracted member `crater` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crater: Option<bool>,
+        /// Per-field status companion for `crater`; no runtime binding is generated.
+        pub crater_status: ReadStatus,
+        /// Auto-generated structural field `force_big_craters` from extracted member `force_big_craters` (field) returning `bool`: optional and unbound (structural contract only).
+        pub force_big_craters: Option<bool>,
+        /// Per-field status companion for `force_big_craters`; no runtime binding is generated.
+        pub force_big_craters_status: ReadStatus,
+        /// Auto-generated structural field `sticky` from extracted member `sticky` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sticky: Option<bool>,
+        /// Per-field status companion for `sticky`; no runtime binding is generated.
+        pub sticky_status: ReadStatus,
+        /// Auto-generated structural field `psi_warning` from extracted member `psi_warning` (field) returning `bool`: optional and unbound (structural contract only).
+        pub psi_warning: Option<bool>,
+        /// Per-field status companion for `psi_warning`; no runtime binding is generated.
+        pub psi_warning_status: ReadStatus,
+        /// Auto-generated structural field `double_thick` from extracted member `double_thick` (field) returning `bool`: optional and unbound (structural contract only).
+        pub double_thick: Option<bool>,
+        /// Per-field status companion for `double_thick`; no runtime binding is generated.
+        pub double_thick_status: ReadStatus,
+        /// Auto-generated structural field `flamer` from extracted member `flamer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub flamer: Option<bool>,
+        /// Per-field status companion for `flamer`; no runtime binding is generated.
+        pub flamer_status: ReadStatus,
+        /// Auto-generated structural field `num_particles` from extracted member `num_particles` (field) returning `i32`: optional and unbound (structural contract only).
+        pub num_particles: Option<i32>,
+        /// Per-field status companion for `num_particles`; no runtime binding is generated.
+        pub num_particles_status: ReadStatus,
+        /// Auto-generated structural field `should_fog_remove` from extracted member `should_fog_remove` (field) returning `bool`: optional and unbound (structural contract only).
+        pub should_fog_remove: Option<bool>,
+        /// Per-field status companion for `should_fog_remove`; no runtime binding is generated.
+        pub should_fog_remove_status: ReadStatus,
+        /// Auto-generated structural field `should_use_cell_drawer` from extracted member `should_use_cell_drawer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub should_use_cell_drawer: Option<bool>,
+        /// Per-field status companion for `should_use_cell_drawer`; no runtime binding is generated.
+        pub should_use_cell_drawer_status: ReadStatus,
+        /// Auto-generated structural field `detail_level` from extracted member `detail_level` (field) returning `i32`: optional and unbound (structural contract only).
+        pub detail_level: Option<i32>,
+        /// Per-field status companion for `detail_level`; no runtime binding is generated.
+        pub detail_level_status: ReadStatus,
+        /// Auto-generated structural field `trailer_seperation` from extracted member `trailer_seperation` (field) returning `i32`: optional and unbound (structural contract only).
+        pub trailer_seperation: Option<i32>,
+        /// Per-field status companion for `trailer_seperation`; no runtime binding is generated.
+        pub trailer_seperation_status: ReadStatus,
+        /// Auto-generated structural field `y_draw_offset` from extracted member `y_draw_offset` (field) returning `i32`: optional and unbound (structural contract only).
+        pub y_draw_offset: Option<i32>,
+        /// Per-field status companion for `y_draw_offset`; no runtime binding is generated.
+        pub y_draw_offset_status: ReadStatus,
+        /// Auto-generated structural field `z_adjust` from extracted member `z_adjust` (field) returning `i32`: optional and unbound (structural contract only).
+        pub z_adjust: Option<i32>,
+        /// Per-field status companion for `z_adjust`; no runtime binding is generated.
+        pub z_adjust_status: ReadStatus,
+        /// Auto-generated structural field `y_sort_adjust` from extracted member `y_sort_adjust` (field) returning `i32`: optional and unbound (structural contract only).
+        pub y_sort_adjust: Option<i32>,
+        /// Per-field status companion for `y_sort_adjust`; no runtime binding is generated.
+        pub y_sort_adjust_status: ReadStatus,
+        /// Auto-generated structural field `layer` from extracted member `layer` (field) returning `AnimLayer`: optional and unbound (structural contract only).
+        pub layer: Option<ExtractedAnimLayer>,
+        /// Per-field status companion for `layer`; no runtime binding is generated.
+        pub layer_status: ReadStatus,
+        /// Auto-generated structural field `flat` from extracted member `flat` (field) returning `bool`: optional and unbound (structural contract only).
+        pub flat: Option<bool>,
+        /// Per-field status companion for `flat`; no runtime binding is generated.
+        pub flat_status: ReadStatus,
+        /// Auto-generated structural field `tiled` from extracted member `tiled` (field) returning `bool`: optional and unbound (structural contract only).
+        pub tiled: Option<bool>,
+        /// Per-field status companion for `tiled`; no runtime binding is generated.
+        pub tiled_status: ReadStatus,
+        /// Auto-generated structural field `translucency` from extracted member `translucency` (field) returning `i32`: optional and unbound (structural contract only).
+        pub translucency: Option<i32>,
+        /// Per-field status companion for `translucency`; no runtime binding is generated.
+        pub translucency_status: ReadStatus,
+        /// Auto-generated structural field `translucency_detail_level` from extracted member `translucency_detail_level` (field) returning `i32`: optional and unbound (structural contract only).
+        pub translucency_detail_level: Option<i32>,
+        /// Per-field status companion for `translucency_detail_level`; no runtime binding is generated.
+        pub translucency_detail_level_status: ReadStatus,
+        /// Auto-generated structural field `translucent` from extracted member `translucent` (field) returning `bool`: optional and unbound (structural contract only).
+        pub translucent: Option<bool>,
+        /// Per-field status companion for `translucent`; no runtime binding is generated.
+        pub translucent_status: ReadStatus,
+        /// Auto-generated structural field `alt_palette` from extracted member `alt_palette` (field) returning `bool`: optional and unbound (structural contract only).
+        pub alt_palette: Option<bool>,
+        /// Per-field status companion for `alt_palette`; no runtime binding is generated.
+        pub alt_palette_status: ReadStatus,
+        /// Auto-generated structural field `use_normal_light` from extracted member `use_normal_light` (field) returning `bool`: optional and unbound (structural contract only).
+        pub use_normal_light: Option<bool>,
+        /// Per-field status companion for `use_normal_light`; no runtime binding is generated.
+        pub use_normal_light_status: ReadStatus,
+        /// Auto-generated structural field `shadow` from extracted member `shadow` (field) returning `bool`: optional and unbound (structural contract only).
+        pub shadow: Option<bool>,
+        /// Per-field status companion for `shadow`; no runtime binding is generated.
+        pub shadow_status: ReadStatus,
+        /// Auto-generated structural field `ping_pong` from extracted member `ping_pong` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ping_pong: Option<bool>,
+        /// Per-field status companion for `ping_pong`; no runtime binding is generated.
+        pub ping_pong_status: ReadStatus,
+        /// Auto-generated structural field `reverse` from extracted member `reverse` (field) returning `bool`: optional and unbound (structural contract only).
+        pub reverse: Option<bool>,
+        /// Per-field status companion for `reverse`; no runtime binding is generated.
+        pub reverse_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::ArtEntry`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ArtEntryExtracted {
+        /// Auto-generated structural field `new_theater` from extracted member `new_theater` (field) returning `bool`: optional and unbound (structural contract only).
+        pub new_theater: Option<bool>,
+        /// Per-field status companion for `new_theater`; no runtime binding is generated.
+        pub new_theater_status: ReadStatus,
+        /// Auto-generated structural field `theater` from extracted member `theater` (field) returning `bool`: optional and unbound (structural contract only).
+        pub theater: Option<bool>,
+        /// Per-field status companion for `theater`; no runtime binding is generated.
+        pub theater_status: ReadStatus,
+        /// Auto-generated structural field `scorch` from extracted member `scorch` (field) returning `bool`: optional and unbound (structural contract only).
+        pub scorch: Option<bool>,
+        /// Per-field status companion for `scorch`; no runtime binding is generated.
+        pub scorch_status: ReadStatus,
+        /// Auto-generated structural field `crater` from extracted member `crater` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crater: Option<bool>,
+        /// Per-field status companion for `crater`; no runtime binding is generated.
+        pub crater_status: ReadStatus,
+        /// Auto-generated structural field `force_big_craters` from extracted member `force_big_craters` (field) returning `bool`: optional and unbound (structural contract only).
+        pub force_big_craters: Option<bool>,
+        /// Per-field status companion for `force_big_craters`; no runtime binding is generated.
+        pub force_big_craters_status: ReadStatus,
+        /// Auto-generated structural field `frame_width` from extracted member `frame_width` (field) returning `u16`: optional and unbound (structural contract only).
+        pub frame_width: Option<u16>,
+        /// Per-field status companion for `frame_width`; no runtime binding is generated.
+        pub frame_width_status: ReadStatus,
+        /// Auto-generated structural field `frame_height` from extracted member `frame_height` (field) returning `u16`: optional and unbound (structural contract only).
+        pub frame_height: Option<u16>,
+        /// Per-field status companion for `frame_height`; no runtime binding is generated.
+        pub frame_height_status: ReadStatus,
+        /// Auto-generated structural field `voxel` from extracted member `voxel` (field) returning `bool`: optional and unbound (structural contract only).
+        pub voxel: Option<bool>,
+        /// Per-field status companion for `voxel`; no runtime binding is generated.
+        pub voxel_status: ReadStatus,
+        /// Auto-generated structural field `turret_offset` from extracted member `turret_offset` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_offset: Option<i32>,
+        /// Per-field status companion for `turret_offset`; no runtime binding is generated.
+        pub turret_offset_status: ReadStatus,
+        /// Auto-generated structural field `y_draw_offset` from extracted member `y_draw_offset` (field) returning `i32`: optional and unbound (structural contract only).
+        pub y_draw_offset: Option<i32>,
+        /// Per-field status companion for `y_draw_offset`; no runtime binding is generated.
+        pub y_draw_offset_status: ReadStatus,
+        /// Auto-generated structural field `x_draw_offset` from extracted member `x_draw_offset` (field) returning `i32`: optional and unbound (structural contract only).
+        pub x_draw_offset: Option<i32>,
+        /// Per-field status companion for `x_draw_offset`; no runtime binding is generated.
+        pub x_draw_offset_status: ReadStatus,
+        /// Auto-generated structural field `building_gate_stages` from extracted member `building_gate_stages` (field) returning `i32`: optional and unbound (structural contract only).
+        pub building_gate_stages: Option<i32>,
+        /// Per-field status companion for `building_gate_stages`; no runtime binding is generated.
+        pub building_gate_stages_status: ReadStatus,
+        /// Auto-generated structural field `primary_fire_dual_offset` from extracted member `primary_fire_dual_offset` (field) returning `bool`: optional and unbound (structural contract only).
+        pub primary_fire_dual_offset: Option<bool>,
+        /// Per-field status companion for `primary_fire_dual_offset`; no runtime binding is generated.
+        pub primary_fire_dual_offset_status: ReadStatus,
+        /// Auto-generated structural field `is_anim_delayed_fire` from extracted member `is_anim_delayed_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_anim_delayed_fire: Option<bool>,
+        /// Per-field status companion for `is_anim_delayed_fire`; no runtime binding is generated.
+        pub is_anim_delayed_fire_status: ReadStatus,
+        /// Auto-generated structural field `silo_damage` from extracted member `silo_damage` (field) returning `bool`: optional and unbound (structural contract only).
+        pub silo_damage: Option<bool>,
+        /// Per-field status companion for `silo_damage`; no runtime binding is generated.
+        pub silo_damage_status: ReadStatus,
+        /// Auto-generated structural field `refinery_use_normal_active_anim` from extracted member `refinery_use_normal_active_anim` (field) returning `bool`: optional and unbound (structural contract only).
+        pub refinery_use_normal_active_anim: Option<bool>,
+        /// Per-field status companion for `refinery_use_normal_active_anim`; no runtime binding is generated.
+        pub refinery_use_normal_active_anim_status: ReadStatus,
+        /// Auto-generated structural field `delayed_fire_delay` from extracted member `delayed_fire_delay` (field) returning `i32`: optional and unbound (structural contract only).
+        pub delayed_fire_delay: Option<i32>,
+        /// Per-field status companion for `delayed_fire_delay`; no runtime binding is generated.
+        pub delayed_fire_delay_status: ReadStatus,
+        /// Auto-generated structural field `shp_facings` from extracted member `shp_facings` (field) returning `u8`: optional and unbound (structural contract only).
+        pub shp_facings: Option<u8>,
+        /// Per-field status companion for `shp_facings`; no runtime binding is generated.
+        pub shp_facings_status: ReadStatus,
+        /// Auto-generated structural field `extra_light` from extracted member `extra_light` (field) returning `i32`: optional and unbound (structural contract only).
+        pub extra_light: Option<i32>,
+        /// Per-field status companion for `extra_light`; no runtime binding is generated.
+        pub extra_light_status: ReadStatus,
+        /// Auto-generated structural field `terrain_palette` from extracted member `terrain_palette` (field) returning `bool`: optional and unbound (structural contract only).
+        pub terrain_palette: Option<bool>,
+        /// Per-field status companion for `terrain_palette`; no runtime binding is generated.
+        pub terrain_palette_status: ReadStatus,
+        /// Auto-generated structural field `use_buffer` from extracted member `use_buffer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub use_buffer: Option<bool>,
+        /// Per-field status companion for `use_buffer`; no runtime binding is generated.
+        pub use_buffer_status: ReadStatus,
+        /// Auto-generated structural field `disable_voxel_cache` from extracted member `disable_voxel_cache` (field) returning `bool`: optional and unbound (structural contract only).
+        pub disable_voxel_cache: Option<bool>,
+        /// Per-field status companion for `disable_voxel_cache`; no runtime binding is generated.
+        pub disable_voxel_cache_status: ReadStatus,
+        /// Auto-generated structural field `disable_shadow_cache` from extracted member `disable_shadow_cache` (field) returning `bool`: optional and unbound (structural contract only).
+        pub disable_shadow_cache: Option<bool>,
+        /// Per-field status companion for `disable_shadow_cache`; no runtime binding is generated.
+        pub disable_shadow_cache_status: ReadStatus,
+        /// Auto-generated structural field `can_be_hidden` from extracted member `can_be_hidden` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_be_hidden: Option<bool>,
+        /// Per-field status companion for `can_be_hidden`; no runtime binding is generated.
+        pub can_be_hidden_status: ReadStatus,
+        /// Auto-generated structural field `height` from extracted member `height` (field) returning `i32`: optional and unbound (structural contract only).
+        pub height: Option<i32>,
+        /// Per-field status companion for `height`; no runtime binding is generated.
+        pub height_status: ReadStatus,
+        /// Auto-generated structural field `normal_z_adjust` from extracted member `normal_z_adjust` (field) returning `i32`: optional and unbound (structural contract only).
+        pub normal_z_adjust: Option<i32>,
+        /// Per-field status companion for `normal_z_adjust`; no runtime binding is generated.
+        pub normal_z_adjust_status: ReadStatus,
+        /// Auto-generated structural field `building_double_thick` from extracted member `building_double_thick` (field) returning `bool`: optional and unbound (structural contract only).
+        pub building_double_thick: Option<bool>,
+        /// Per-field status companion for `building_double_thick`; no runtime binding is generated.
+        pub building_double_thick_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::ArtRegistry`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ArtRegistryExtracted {
+        /// Auto-generated structural field `anim_configs_serial` from extracted member `anim_configs_serial` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub anim_configs_serial: Option<u64>,
+        /// Per-field status companion for `anim_configs_serial`; no runtime binding is generated.
+        pub anim_configs_serial_status: ReadStatus,
+        /// Auto-generated structural field `declares_any_picture` from extracted member `declares_any_picture` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub declares_any_picture: Option<bool>,
+        /// Per-field status companion for `declares_any_picture`; no runtime binding is generated.
+        pub declares_any_picture_status: ReadStatus,
+        /// Auto-generated structural field `len` from extracted member `len` (getter) returning `usize`: optional and unbound (structural contract only).
+        pub len: Option<u64>,
+        /// Per-field status companion for `len`; no runtime binding is generated.
+        pub len_status: ReadStatus,
+        /// Auto-generated structural field `is_empty` from extracted member `is_empty` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_empty: Option<bool>,
+        /// Per-field status companion for `is_empty`; no runtime binding is generated.
+        pub is_empty_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::BuildingAnimConfig`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BuildingAnimConfigExtracted {
+        /// Auto-generated structural field `native_slot` from extracted member `native_slot` (field) returning `u8`: optional and unbound (structural contract only).
+        pub native_slot: Option<u8>,
+        /// Per-field status companion for `native_slot`; no runtime binding is generated.
+        pub native_slot_status: ReadStatus,
+        /// Auto-generated structural field `kind` from extracted member `kind` (field) returning `BuildingAnimKind`: optional and unbound (structural contract only).
+        pub kind: Option<ExtractedBuildingAnimKind>,
+        /// Per-field status companion for `kind`; no runtime binding is generated.
+        pub kind_status: ReadStatus,
+        /// Auto-generated structural field `is_primary` from extracted member `is_primary` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_primary: Option<bool>,
+        /// Per-field status companion for `is_primary`; no runtime binding is generated.
+        pub is_primary_status: ReadStatus,
+        /// Auto-generated structural field `x` from extracted member `x` (field) returning `i32`: optional and unbound (structural contract only).
+        pub x: Option<i32>,
+        /// Per-field status companion for `x`; no runtime binding is generated.
+        pub x_status: ReadStatus,
+        /// Auto-generated structural field `y` from extracted member `y` (field) returning `i32`: optional and unbound (structural contract only).
+        pub y: Option<i32>,
+        /// Per-field status companion for `y`; no runtime binding is generated.
+        pub y_status: ReadStatus,
+        /// Auto-generated structural field `y_sort` from extracted member `y_sort` (field) returning `i32`: optional and unbound (structural contract only).
+        pub y_sort: Option<i32>,
+        /// Per-field status companion for `y_sort`; no runtime binding is generated.
+        pub y_sort_status: ReadStatus,
+        /// Auto-generated structural field `z_adjust` from extracted member `z_adjust` (field) returning `i32`: optional and unbound (structural contract only).
+        pub z_adjust: Option<i32>,
+        /// Per-field status companion for `z_adjust`; no runtime binding is generated.
+        pub z_adjust_status: ReadStatus,
+        /// Auto-generated structural field `loop_start` from extracted member `loop_start` (field) returning `u16`: optional and unbound (structural contract only).
+        pub loop_start: Option<u16>,
+        /// Per-field status companion for `loop_start`; no runtime binding is generated.
+        pub loop_start_status: ReadStatus,
+        /// Auto-generated structural field `loop_end` from extracted member `loop_end` (field) returning `u16`: optional and unbound (structural contract only).
+        pub loop_end: Option<u16>,
+        /// Per-field status companion for `loop_end`; no runtime binding is generated.
+        pub loop_end_status: ReadStatus,
+        /// Auto-generated structural field `loop_count` from extracted member `loop_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub loop_count: Option<i32>,
+        /// Per-field status companion for `loop_count`; no runtime binding is generated.
+        pub loop_count_status: ReadStatus,
+        /// Auto-generated structural field `rate` from extracted member `rate` (field) returning `u16`: optional and unbound (structural contract only).
+        pub rate: Option<u16>,
+        /// Per-field status companion for `rate`; no runtime binding is generated.
+        pub rate_status: ReadStatus,
+        /// Auto-generated structural field `start_frame` from extracted member `start_frame` (field) returning `u16`: optional and unbound (structural contract only).
+        pub start_frame: Option<u16>,
+        /// Per-field status companion for `start_frame`; no runtime binding is generated.
+        pub start_frame_status: ReadStatus,
+        /// Auto-generated structural field `ping_pong` from extracted member `ping_pong` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ping_pong: Option<bool>,
+        /// Per-field status companion for `ping_pong`; no runtime binding is generated.
+        pub ping_pong_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::BuildingAnimPowerFlags`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BuildingAnimPowerFlagsExtracted {
+        /// Auto-generated structural field `powered` from extracted member `powered` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered: Option<bool>,
+        /// Per-field status companion for `powered`; no runtime binding is generated.
+        pub powered_status: ReadStatus,
+        /// Auto-generated structural field `powered_light` from extracted member `powered_light` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered_light: Option<bool>,
+        /// Per-field status companion for `powered_light`; no runtime binding is generated.
+        pub powered_light_status: ReadStatus,
+        /// Auto-generated structural field `powered_effect` from extracted member `powered_effect` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered_effect: Option<bool>,
+        /// Per-field status companion for `powered_effect`; no runtime binding is generated.
+        pub powered_effect_status: ReadStatus,
+        /// Auto-generated structural field `powered_special` from extracted member `powered_special` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered_special: Option<bool>,
+        /// Per-field status companion for `powered_special`; no runtime binding is generated.
+        pub powered_special_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::BuildingAnimVariantConfig`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BuildingAnimVariantConfigExtracted {
+        /// Auto-generated structural field `loop_start` from extracted member `loop_start` (field) returning `u16`: optional and unbound (structural contract only).
+        pub loop_start: Option<u16>,
+        /// Per-field status companion for `loop_start`; no runtime binding is generated.
+        pub loop_start_status: ReadStatus,
+        /// Auto-generated structural field `loop_end` from extracted member `loop_end` (field) returning `u16`: optional and unbound (structural contract only).
+        pub loop_end: Option<u16>,
+        /// Per-field status companion for `loop_end`; no runtime binding is generated.
+        pub loop_end_status: ReadStatus,
+        /// Auto-generated structural field `loop_count` from extracted member `loop_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub loop_count: Option<i32>,
+        /// Per-field status companion for `loop_count`; no runtime binding is generated.
+        pub loop_count_status: ReadStatus,
+        /// Auto-generated structural field `rate` from extracted member `rate` (field) returning `u16`: optional and unbound (structural contract only).
+        pub rate: Option<u16>,
+        /// Per-field status companion for `rate`; no runtime binding is generated.
+        pub rate_status: ReadStatus,
+        /// Auto-generated structural field `start_frame` from extracted member `start_frame` (field) returning `u16`: optional and unbound (structural contract only).
+        pub start_frame: Option<u16>,
+        /// Per-field status companion for `start_frame`; no runtime binding is generated.
+        pub start_frame_status: ReadStatus,
+        /// Auto-generated structural field `ping_pong` from extracted member `ping_pong` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ping_pong: Option<bool>,
+        /// Per-field status companion for `ping_pong`; no runtime binding is generated.
+        pub ping_pong_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::DamageFireOffset`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct DamageFireOffsetExtracted {
+        /// Auto-generated structural field `pixel_x` from extracted member `pixel_x` (field) returning `i32`: optional and unbound (structural contract only).
+        pub pixel_x: Option<i32>,
+        /// Per-field status companion for `pixel_x`; no runtime binding is generated.
+        pub pixel_x_status: ReadStatus,
+        /// Auto-generated structural field `pixel_y` from extracted member `pixel_y` (field) returning `i32`: optional and unbound (structural contract only).
+        pub pixel_y: Option<i32>,
+        /// Per-field status companion for `pixel_y`; no runtime binding is generated.
+        pub pixel_y_status: ReadStatus,
+        /// Auto-generated structural field `world_dx` from extracted member `world_dx` (field) returning `i32`: optional and unbound (structural contract only).
+        pub world_dx: Option<i32>,
+        /// Per-field status companion for `world_dx`; no runtime binding is generated.
+        pub world_dx_status: ReadStatus,
+        /// Auto-generated structural field `world_dy` from extracted member `world_dy` (field) returning `i32`: optional and unbound (structural contract only).
+        pub world_dy: Option<i32>,
+        /// Per-field status companion for `world_dy`; no runtime binding is generated.
+        pub world_dy_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::FactoryDoorArt`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct FactoryDoorArtExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::ModelDecl`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ModelDeclExtracted {
+        /// Auto-generated structural field `size` from extracted member `size` (field) returning `i32`: optional and unbound (structural contract only).
+        pub size: Option<i32>,
+        /// Per-field status companion for `size`; no runtime binding is generated.
+        pub size_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::PictureDecl`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct PictureDeclExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::PictureFacts`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct PictureFactsExtracted {
+        /// Auto-generated structural field `frames` from extracted member `frames` (field) returning `i32`: optional and unbound (structural contract only).
+        pub frames: Option<i32>,
+        /// Per-field status companion for `frames`; no runtime binding is generated.
+        pub frames_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::art_data::ResolvedObjectArt`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ResolvedObjectArtExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::object_type::AbilityFlags`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AbilityFlagsExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::object_type::BarrelVoxelOffsets`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BarrelVoxelOffsetsExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::object_type::BuildingHiddenOccupancyProfile`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BuildingHiddenOccupancyProfileExtracted {
+        /// Auto-generated structural field `can_hide_things` from extracted member `can_hide_things` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_hide_things: Option<bool>,
+        /// Per-field status companion for `can_hide_things`; no runtime binding is generated.
+        pub can_hide_things_status: ReadStatus,
+        /// Auto-generated structural field `occupy_height` from extracted member `occupy_height` (field) returning `i32`: optional and unbound (structural contract only).
+        pub occupy_height: Option<i32>,
+        /// Per-field status companion for `occupy_height`; no runtime binding is generated.
+        pub occupy_height_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::object_type::DockPad`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct DockPadExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::object_type::ObjectType`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ObjectTypeExtracted {
+        /// Auto-generated structural field `category` from extracted member `category` (field) returning `ObjectCategory`: optional and unbound (structural contract only).
+        pub category: Option<ExtractedObjectCategory>,
+        /// Per-field status companion for `category`; no runtime binding is generated.
+        pub category_status: ReadStatus,
+        /// Auto-generated structural field `cost` from extracted member `cost` (field) returning `i32`: optional and unbound (structural contract only).
+        pub cost: Option<i32>,
+        /// Per-field status companion for `cost`; no runtime binding is generated.
+        pub cost_status: ReadStatus,
+        /// Auto-generated structural field `soylent` from extracted member `soylent` (field) returning `i32`: optional and unbound (structural contract only).
+        pub soylent: Option<i32>,
+        /// Per-field status companion for `soylent`; no runtime binding is generated.
+        pub soylent_status: ReadStatus,
+        /// Auto-generated structural field `points` from extracted member `points` (field) returning `i32`: optional and unbound (structural contract only).
+        pub points: Option<i32>,
+        /// Per-field status companion for `points`; no runtime binding is generated.
+        pub points_status: ReadStatus,
+        /// Auto-generated structural field `factory_plant` from extracted member `factory_plant` (field) returning `bool`: optional and unbound (structural contract only).
+        pub factory_plant: Option<bool>,
+        /// Per-field status companion for `factory_plant`; no runtime binding is generated.
+        pub factory_plant_status: ReadStatus,
+        /// Auto-generated structural field `trainable` from extracted member `trainable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub trainable: Option<bool>,
+        /// Per-field status companion for `trainable`; no runtime binding is generated.
+        pub trainable_status: ReadStatus,
+        /// Auto-generated structural field `not_human` from extracted member `not_human` (field) returning `bool`: optional and unbound (structural contract only).
+        pub not_human: Option<bool>,
+        /// Per-field status companion for `not_human`; no runtime binding is generated.
+        pub not_human_status: ReadStatus,
+        /// Auto-generated structural field `strength` from extracted member `strength` (field) returning `i32`: optional and unbound (structural contract only).
+        pub strength: Option<i32>,
+        /// Per-field status companion for `strength`; no runtime binding is generated.
+        pub strength_status: ReadStatus,
+        /// Auto-generated structural field `dont_score` from extracted member `dont_score` (field) returning `bool`: optional and unbound (structural contract only).
+        pub dont_score: Option<bool>,
+        /// Per-field status companion for `dont_score`; no runtime binding is generated.
+        pub dont_score_status: ReadStatus,
+        /// Auto-generated structural field `special_threat_value` from extracted member `special_threat_value` (field) returning `f64`: optional and unbound (structural contract only).
+        pub special_threat_value: Option<f64>,
+        /// Per-field status companion for `special_threat_value`; no runtime binding is generated.
+        pub special_threat_value_status: ReadStatus,
+        /// Auto-generated structural field `threat_posed` from extracted member `threat_posed` (field) returning `i32`: optional and unbound (structural contract only).
+        pub threat_posed: Option<i32>,
+        /// Per-field status companion for `threat_posed`; no runtime binding is generated.
+        pub threat_posed_status: ReadStatus,
+        /// Auto-generated structural field `leadership_rating` from extracted member `leadership_rating` (field) returning `i32`: optional and unbound (structural contract only).
+        pub leadership_rating: Option<i32>,
+        /// Per-field status companion for `leadership_rating`; no runtime binding is generated.
+        pub leadership_rating_status: ReadStatus,
+        /// Auto-generated structural field `speed` from extracted member `speed` (field) returning `i32`: optional and unbound (structural contract only).
+        pub speed: Option<i32>,
+        /// Per-field status companion for `speed`; no runtime binding is generated.
+        pub speed_status: ReadStatus,
+        /// Auto-generated structural field `walk_rate` from extracted member `walk_rate` (field) returning `i32`: optional and unbound (structural contract only).
+        pub walk_rate: Option<i32>,
+        /// Per-field status companion for `walk_rate`; no runtime binding is generated.
+        pub walk_rate_status: ReadStatus,
+        /// Auto-generated structural field `idle_rate` from extracted member `idle_rate` (field) returning `i32`: optional and unbound (structural contract only).
+        pub idle_rate: Option<i32>,
+        /// Per-field status companion for `idle_rate`; no runtime binding is generated.
+        pub idle_rate_status: ReadStatus,
+        /// Auto-generated structural field `accelerates` from extracted member `accelerates` (field) returning `bool`: optional and unbound (structural contract only).
+        pub accelerates: Option<bool>,
+        /// Per-field status companion for `accelerates`; no runtime binding is generated.
+        pub accelerates_status: ReadStatus,
+        /// Auto-generated structural field `passive` from extracted member `passive` (field) returning `bool`: optional and unbound (structural contract only).
+        pub passive: Option<bool>,
+        /// Per-field status companion for `passive`; no runtime binding is generated.
+        pub passive_status: ReadStatus,
+        /// Auto-generated structural field `is_train` from extracted member `is_train` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_train: Option<bool>,
+        /// Per-field status companion for `is_train`; no runtime binding is generated.
+        pub is_train_status: ReadStatus,
+        /// Auto-generated structural field `slowdown_distance` from extracted member `slowdown_distance` (field) returning `i32`: optional and unbound (structural contract only).
+        pub slowdown_distance: Option<i32>,
+        /// Per-field status companion for `slowdown_distance`; no runtime binding is generated.
+        pub slowdown_distance_status: ReadStatus,
+        /// Auto-generated structural field `sight` from extracted member `sight` (field) returning `i32`: optional and unbound (structural contract only).
+        pub sight: Option<i32>,
+        /// Per-field status companion for `sight`; no runtime binding is generated.
+        pub sight_status: ReadStatus,
+        /// Auto-generated structural field `tech_level` from extracted member `tech_level` (field) returning `i32`: optional and unbound (structural contract only).
+        pub tech_level: Option<i32>,
+        /// Per-field status companion for `tech_level`; no runtime binding is generated.
+        pub tech_level_status: ReadStatus,
+        /// Auto-generated structural field `double_owned` from extracted member `double_owned` (field) returning `bool`: optional and unbound (structural contract only).
+        pub double_owned: Option<bool>,
+        /// Per-field status companion for `double_owned`; no runtime binding is generated.
+        pub double_owned_status: ReadStatus,
+        /// Auto-generated structural field `ai_base_planning_side` from extracted member `ai_base_planning_side` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ai_base_planning_side: Option<i32>,
+        /// Per-field status companion for `ai_base_planning_side`; no runtime binding is generated.
+        pub ai_base_planning_side_status: ReadStatus,
+        /// Auto-generated structural field `ai_build_this` from extracted member `ai_build_this` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ai_build_this: Option<bool>,
+        /// Per-field status companion for `ai_build_this`; no runtime binding is generated.
+        pub ai_build_this_status: ReadStatus,
+        /// Auto-generated structural field `allowed_to_start_in_multiplayer` from extracted member `allowed_to_start_in_multiplayer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub allowed_to_start_in_multiplayer: Option<bool>,
+        /// Per-field status companion for `allowed_to_start_in_multiplayer`; no runtime binding is generated.
+        pub allowed_to_start_in_multiplayer_status: ReadStatus,
+        /// Auto-generated structural field `build_limit` from extracted member `build_limit` (field) returning `i32`: optional and unbound (structural contract only).
+        pub build_limit: Option<i32>,
+        /// Per-field status companion for `build_limit`; no runtime binding is generated.
+        pub build_limit_status: ReadStatus,
+        /// Auto-generated structural field `aibuild_limit` from extracted member `aibuild_limit` (field) returning `i32`: optional and unbound (structural contract only).
+        pub aibuild_limit: Option<i32>,
+        /// Per-field status companion for `aibuild_limit`; no runtime binding is generated.
+        pub aibuild_limit_status: ReadStatus,
+        /// Auto-generated structural field `forbid_parallel_ai_queues` from extracted member `forbid_parallel_ai_queues` (field) returning `bool`: optional and unbound (structural contract only).
+        pub forbid_parallel_ai_queues: Option<bool>,
+        /// Per-field status companion for `forbid_parallel_ai_queues`; no runtime binding is generated.
+        pub forbid_parallel_ai_queues_status: ReadStatus,
+        /// Auto-generated structural field `target_zone_scan_type` from extracted member `target_zone_scan_type` (field) returning `TargetZoneScanType`: optional and unbound (structural contract only).
+        pub target_zone_scan_type: Option<ExtractedTargetZoneScanType>,
+        /// Per-field status companion for `target_zone_scan_type`; no runtime binding is generated.
+        pub target_zone_scan_type_status: ReadStatus,
+        /// Auto-generated structural field `ai_planning_count` from extracted member `ai_planning_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ai_planning_count: Option<i32>,
+        /// Per-field status companion for `ai_planning_count`; no runtime binding is generated.
+        pub ai_planning_count_status: ReadStatus,
+        /// Auto-generated structural field `requires_stolen_allied_tech` from extracted member `requires_stolen_allied_tech` (field) returning `bool`: optional and unbound (structural contract only).
+        pub requires_stolen_allied_tech: Option<bool>,
+        /// Per-field status companion for `requires_stolen_allied_tech`; no runtime binding is generated.
+        pub requires_stolen_allied_tech_status: ReadStatus,
+        /// Auto-generated structural field `requires_stolen_soviet_tech` from extracted member `requires_stolen_soviet_tech` (field) returning `bool`: optional and unbound (structural contract only).
+        pub requires_stolen_soviet_tech: Option<bool>,
+        /// Per-field status companion for `requires_stolen_soviet_tech`; no runtime binding is generated.
+        pub requires_stolen_soviet_tech_status: ReadStatus,
+        /// Auto-generated structural field `requires_stolen_third_tech` from extracted member `requires_stolen_third_tech` (field) returning `bool`: optional and unbound (structural contract only).
+        pub requires_stolen_third_tech: Option<bool>,
+        /// Per-field status companion for `requires_stolen_third_tech`; no runtime binding is generated.
+        pub requires_stolen_third_tech_status: ReadStatus,
+        /// Auto-generated structural field `power` from extracted member `power` (field) returning `i32`: optional and unbound (structural contract only).
+        pub power: Option<i32>,
+        /// Per-field status companion for `power`; no runtime binding is generated.
+        pub power_status: ReadStatus,
+        /// Auto-generated structural field `pixel_selection_bracket_delta` from extracted member `pixel_selection_bracket_delta` (field) returning `i32`: optional and unbound (structural contract only).
+        pub pixel_selection_bracket_delta: Option<i32>,
+        /// Per-field status companion for `pixel_selection_bracket_delta`; no runtime binding is generated.
+        pub pixel_selection_bracket_delta_status: ReadStatus,
+        /// Auto-generated structural field `phobos_passengers_by_size` from extracted member `phobos_passengers_by_size` (field) returning `bool`: optional and unbound (structural contract only).
+        pub phobos_passengers_by_size: Option<bool>,
+        /// Per-field status companion for `phobos_passengers_by_size`; no runtime binding is generated.
+        pub phobos_passengers_by_size_status: ReadStatus,
+        /// Auto-generated structural field `lepton_mind_control_offset` from extracted member `lepton_mind_control_offset` (field) returning `i32`: optional and unbound (structural contract only).
+        pub lepton_mind_control_offset: Option<i32>,
+        /// Per-field status companion for `lepton_mind_control_offset`; no runtime binding is generated.
+        pub lepton_mind_control_offset_status: ReadStatus,
+        /// Auto-generated structural field `adjacent` from extracted member `adjacent` (field) returning `i32`: optional and unbound (structural contract only).
+        pub adjacent: Option<i32>,
+        /// Per-field status companion for `adjacent`; no runtime binding is generated.
+        pub adjacent_status: ReadStatus,
+        /// Auto-generated structural field `protect_with_wall` from extracted member `protect_with_wall` (field) returning `bool`: optional and unbound (structural contract only).
+        pub protect_with_wall: Option<bool>,
+        /// Per-field status companion for `protect_with_wall`; no runtime binding is generated.
+        pub protect_with_wall_status: ReadStatus,
+        /// Auto-generated structural field `wants_extra_space` from extracted member `wants_extra_space` (field) returning `bool`: optional and unbound (structural contract only).
+        pub wants_extra_space: Option<bool>,
+        /// Per-field status companion for `wants_extra_space`; no runtime binding is generated.
+        pub wants_extra_space_status: ReadStatus,
+        /// Auto-generated structural field `base_normal` from extracted member `base_normal` (field) returning `bool`: optional and unbound (structural contract only).
+        pub base_normal: Option<bool>,
+        /// Per-field status companion for `base_normal`; no runtime binding is generated.
+        pub base_normal_status: ReadStatus,
+        /// Auto-generated structural field `eligibile_for_ally_building` from extracted member `eligibile_for_ally_building` (field) returning `bool`: optional and unbound (structural contract only).
+        pub eligibile_for_ally_building: Option<bool>,
+        /// Per-field status companion for `eligibile_for_ally_building`; no runtime binding is generated.
+        pub eligibile_for_ally_building_status: ReadStatus,
+        /// Auto-generated structural field `crewed` from extracted member `crewed` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crewed: Option<bool>,
+        /// Per-field status companion for `crewed`; no runtime binding is generated.
+        pub crewed_status: ReadStatus,
+        /// Auto-generated structural field `prevent_attack_move` from extracted member `prevent_attack_move` (field) returning `bool`: optional and unbound (structural contract only).
+        pub prevent_attack_move: Option<bool>,
+        /// Per-field status companion for `prevent_attack_move`; no runtime binding is generated.
+        pub prevent_attack_move_status: ReadStatus,
+        /// Auto-generated structural field `has_turret` from extracted member `has_turret` (field) returning `bool`: optional and unbound (structural contract only).
+        pub has_turret: Option<bool>,
+        /// Per-field status companion for `has_turret`; no runtime binding is generated.
+        pub has_turret_status: ReadStatus,
+        /// Auto-generated structural field `turret_spins` from extracted member `turret_spins` (field) returning `bool`: optional and unbound (structural contract only).
+        pub turret_spins: Option<bool>,
+        /// Per-field status companion for `turret_spins`; no runtime binding is generated.
+        pub turret_spins_status: ReadStatus,
+        /// Auto-generated structural field `turret_rot` from extracted member `turret_rot` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_rot: Option<i32>,
+        /// Per-field status companion for `turret_rot`; no runtime binding is generated.
+        pub turret_rot_status: ReadStatus,
+        /// Auto-generated structural field `radial_fire_segments` from extracted member `radial_fire_segments` (field) returning `i32`: optional and unbound (structural contract only).
+        pub radial_fire_segments: Option<i32>,
+        /// Per-field status companion for `radial_fire_segments`; no runtime binding is generated.
+        pub radial_fire_segments_status: ReadStatus,
+        /// Auto-generated structural field `turret_anim_is_voxel` from extracted member `turret_anim_is_voxel` (field) returning `bool`: optional and unbound (structural contract only).
+        pub turret_anim_is_voxel: Option<bool>,
+        /// Per-field status companion for `turret_anim_is_voxel`; no runtime binding is generated.
+        pub turret_anim_is_voxel_status: ReadStatus,
+        /// Auto-generated structural field `turret_anim_x` from extracted member `turret_anim_x` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_anim_x: Option<i32>,
+        /// Per-field status companion for `turret_anim_x`; no runtime binding is generated.
+        pub turret_anim_x_status: ReadStatus,
+        /// Auto-generated structural field `turret_anim_y` from extracted member `turret_anim_y` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_anim_y: Option<i32>,
+        /// Per-field status companion for `turret_anim_y`; no runtime binding is generated.
+        pub turret_anim_y_status: ReadStatus,
+        /// Auto-generated structural field `turret_anim_y_sort` from extracted member `turret_anim_y_sort` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_anim_y_sort: Option<i32>,
+        /// Per-field status companion for `turret_anim_y_sort`; no runtime binding is generated.
+        pub turret_anim_y_sort_status: ReadStatus,
+        /// Auto-generated structural field `turret_anim_z_adjust` from extracted member `turret_anim_z_adjust` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_anim_z_adjust: Option<i32>,
+        /// Per-field status companion for `turret_anim_z_adjust`; no runtime binding is generated.
+        pub turret_anim_z_adjust_status: ReadStatus,
+        /// Auto-generated structural field `barrel_anim_is_voxel` from extracted member `barrel_anim_is_voxel` (field) returning `bool`: optional and unbound (structural contract only).
+        pub barrel_anim_is_voxel: Option<bool>,
+        /// Per-field status companion for `barrel_anim_is_voxel`; no runtime binding is generated.
+        pub barrel_anim_is_voxel_status: ReadStatus,
+        /// Auto-generated structural field `opportunity_fire` from extracted member `opportunity_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub opportunity_fire: Option<bool>,
+        /// Per-field status companion for `opportunity_fire`; no runtime binding is generated.
+        pub opportunity_fire_status: ReadStatus,
+        /// Auto-generated structural field `can_retaliate` from extracted member `can_retaliate` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_retaliate: Option<bool>,
+        /// Per-field status companion for `can_retaliate`; no runtime binding is generated.
+        pub can_retaliate_status: ReadStatus,
+        /// Auto-generated structural field `can_approach_target` from extracted member `can_approach_target` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_approach_target: Option<bool>,
+        /// Per-field status companion for `can_approach_target`; no runtime binding is generated.
+        pub can_approach_target_status: ReadStatus,
+        /// Auto-generated structural field `can_recalc_approach_target` from extracted member `can_recalc_approach_target` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_recalc_approach_target: Option<bool>,
+        /// Per-field status companion for `can_recalc_approach_target`; no runtime binding is generated.
+        pub can_recalc_approach_target_status: ReadStatus,
+        /// Auto-generated structural field `can_passive_acquire` from extracted member `can_passive_acquire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_passive_acquire: Option<bool>,
+        /// Per-field status companion for `can_passive_acquire`; no runtime binding is generated.
+        pub can_passive_acquire_status: ReadStatus,
+        /// Auto-generated structural field `spray_attack` from extracted member `spray_attack` (field) returning `bool`: optional and unbound (structural contract only).
+        pub spray_attack: Option<bool>,
+        /// Per-field status companion for `spray_attack`; no runtime binding is generated.
+        pub spray_attack_status: ReadStatus,
+        /// Auto-generated structural field `distributed_fire` from extracted member `distributed_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub distributed_fire: Option<bool>,
+        /// Per-field status companion for `distributed_fire`; no runtime binding is generated.
+        pub distributed_fire_status: ReadStatus,
+        /// Auto-generated structural field `vhp_scan` from extracted member `vhp_scan` (field) returning `VhpScan`: optional and unbound (structural contract only).
+        pub vhp_scan: Option<ExtractedVhpScan>,
+        /// Per-field status companion for `vhp_scan`; no runtime binding is generated.
+        pub vhp_scan_status: ReadStatus,
+        /// Auto-generated structural field `explodes` from extracted member `explodes` (field) returning `bool`: optional and unbound (structural contract only).
+        pub explodes: Option<bool>,
+        /// Per-field status companion for `explodes`; no runtime binding is generated.
+        pub explodes_status: ReadStatus,
+        /// Auto-generated structural field `self_healing` from extracted member `self_healing` (field) returning `bool`: optional and unbound (structural contract only).
+        pub self_healing: Option<bool>,
+        /// Per-field status companion for `self_healing`; no runtime binding is generated.
+        pub self_healing_status: ReadStatus,
+        /// Auto-generated structural field `death_weapon_damage_modifier` from extracted member `death_weapon_damage_modifier` (field) returning `f32`: optional and unbound (structural contract only).
+        pub death_weapon_damage_modifier: Option<f32>,
+        /// Per-field status companion for `death_weapon_damage_modifier`; no runtime binding is generated.
+        pub death_weapon_damage_modifier_status: ReadStatus,
+        /// Auto-generated structural field `super_weapon_per_building` from extracted member `super_weapon_per_building` (field) returning `bool`: optional and unbound (structural contract only).
+        pub super_weapon_per_building: Option<bool>,
+        /// Per-field status companion for `super_weapon_per_building`; no runtime binding is generated.
+        pub super_weapon_per_building_status: ReadStatus,
+        /// Auto-generated structural field `nuke_silo` from extracted member `nuke_silo` (field) returning `bool`: optional and unbound (structural contract only).
+        pub nuke_silo: Option<bool>,
+        /// Per-field status companion for `nuke_silo`; no runtime binding is generated.
+        pub nuke_silo_status: ReadStatus,
+        /// Auto-generated structural field `charged_anim_time` from extracted member `charged_anim_time` (field) returning `f32`: optional and unbound (structural contract only).
+        pub charged_anim_time: Option<f32>,
+        /// Per-field status companion for `charged_anim_time`; no runtime binding is generated.
+        pub charged_anim_time_status: ReadStatus,
+        /// Auto-generated structural field `spy_sat` from extracted member `spy_sat` (field) returning `bool`: optional and unbound (structural contract only).
+        pub spy_sat: Option<bool>,
+        /// Per-field status companion for `spy_sat`; no runtime binding is generated.
+        pub spy_sat_status: ReadStatus,
+        /// Auto-generated structural field `gap_generator` from extracted member `gap_generator` (field) returning `bool`: optional and unbound (structural contract only).
+        pub gap_generator: Option<bool>,
+        /// Per-field status companion for `gap_generator`; no runtime binding is generated.
+        pub gap_generator_status: ReadStatus,
+        /// Auto-generated structural field `radar` from extracted member `radar` (field) returning `bool`: optional and unbound (structural contract only).
+        pub radar: Option<bool>,
+        /// Per-field status companion for `radar`; no runtime binding is generated.
+        pub radar_status: ReadStatus,
+        /// Auto-generated structural field `radar_invisible` from extracted member `radar_invisible` (field) returning `bool`: optional and unbound (structural contract only).
+        pub radar_invisible: Option<bool>,
+        /// Per-field status companion for `radar_invisible`; no runtime binding is generated.
+        pub radar_invisible_status: ReadStatus,
+        /// Auto-generated structural field `radar_visible` from extracted member `radar_visible` (field) returning `bool`: optional and unbound (structural contract only).
+        pub radar_visible: Option<bool>,
+        /// Per-field status companion for `radar_visible`; no runtime binding is generated.
+        pub radar_visible_status: ReadStatus,
+        /// Auto-generated structural field `insignificant` from extracted member `insignificant` (field) returning `bool`: optional and unbound (structural contract only).
+        pub insignificant: Option<bool>,
+        /// Per-field status companion for `insignificant`; no runtime binding is generated.
+        pub insignificant_status: ReadStatus,
+        /// Auto-generated structural field `to_protect` from extracted member `to_protect` (field) returning `bool`: optional and unbound (structural contract only).
+        pub to_protect: Option<bool>,
+        /// Per-field status companion for `to_protect`; no runtime binding is generated.
+        pub to_protect_status: ReadStatus,
+        /// Auto-generated structural field `harvester` from extracted member `harvester` (field) returning `bool`: optional and unbound (structural contract only).
+        pub harvester: Option<bool>,
+        /// Per-field status companion for `harvester`; no runtime binding is generated.
+        pub harvester_status: ReadStatus,
+        /// Auto-generated structural field `crate_goodie` from extracted member `crate_goodie` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crate_goodie: Option<bool>,
+        /// Per-field status companion for `crate_goodie`; no runtime binding is generated.
+        pub crate_goodie_status: ReadStatus,
+        /// Auto-generated structural field `spawned` from extracted member `spawned` (field) returning `bool`: optional and unbound (structural contract only).
+        pub spawned: Option<bool>,
+        /// Per-field status companion for `spawned`; no runtime binding is generated.
+        pub spawned_status: ReadStatus,
+        /// Auto-generated structural field `refinery` from extracted member `refinery` (field) returning `bool`: optional and unbound (structural contract only).
+        pub refinery: Option<bool>,
+        /// Per-field status companion for `refinery`; no runtime binding is generated.
+        pub refinery_status: ReadStatus,
+        /// Auto-generated structural field `weeder` from extracted member `weeder` (field) returning `bool`: optional and unbound (structural contract only).
+        pub weeder: Option<bool>,
+        /// Per-field status companion for `weeder`; no runtime binding is generated.
+        pub weeder_status: ReadStatus,
+        /// Auto-generated structural field `dock_unload` from extracted member `dock_unload` (field) returning `bool`: optional and unbound (structural contract only).
+        pub dock_unload: Option<bool>,
+        /// Per-field status companion for `dock_unload`; no runtime binding is generated.
+        pub dock_unload_status: ReadStatus,
+        /// Auto-generated structural field `bib` from extracted member `bib` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bib: Option<bool>,
+        /// Per-field status companion for `bib`; no runtime binding is generated.
+        pub bib_status: ReadStatus,
+        /// Auto-generated structural field `gate` from extracted member `gate` (field) returning `bool`: optional and unbound (structural contract only).
+        pub gate: Option<bool>,
+        /// Per-field status companion for `gate`; no runtime binding is generated.
+        pub gate_status: ReadStatus,
+        /// Auto-generated structural field `deploy_time_ticks` from extracted member `deploy_time_ticks` (field) returning `u32`: optional and unbound (structural contract only).
+        pub deploy_time_ticks: Option<u32>,
+        /// Per-field status companion for `deploy_time_ticks`; no runtime binding is generated.
+        pub deploy_time_ticks_status: ReadStatus,
+        /// Auto-generated structural field `gate_close_delay_ticks` from extracted member `gate_close_delay_ticks` (field) returning `u32`: optional and unbound (structural contract only).
+        pub gate_close_delay_ticks: Option<u32>,
+        /// Per-field status companion for `gate_close_delay_ticks`; no runtime binding is generated.
+        pub gate_close_delay_ticks_status: ReadStatus,
+        /// Auto-generated structural field `storage` from extracted member `storage` (field) returning `i32`: optional and unbound (structural contract only).
+        pub storage: Option<i32>,
+        /// Per-field status companion for `storage`; no runtime binding is generated.
+        pub storage_status: ReadStatus,
+        /// Auto-generated structural field `deploying_anim_keep_unit_visible` from extracted member `deploying_anim_keep_unit_visible` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deploying_anim_keep_unit_visible: Option<bool>,
+        /// Per-field status companion for `deploying_anim_keep_unit_visible`; no runtime binding is generated.
+        pub deploying_anim_keep_unit_visible_status: ReadStatus,
+        /// Auto-generated structural field `deploying_anim_reverse_for_undeploy` from extracted member `deploying_anim_reverse_for_undeploy` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deploying_anim_reverse_for_undeploy: Option<bool>,
+        /// Per-field status companion for `deploying_anim_reverse_for_undeploy`; no runtime binding is generated.
+        pub deploying_anim_reverse_for_undeploy_status: ReadStatus,
+        /// Auto-generated structural field `deploying_anim_use_unit_drawer` from extracted member `deploying_anim_use_unit_drawer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deploying_anim_use_unit_drawer: Option<bool>,
+        /// Per-field status companion for `deploying_anim_use_unit_drawer`; no runtime binding is generated.
+        pub deploying_anim_use_unit_drawer_status: ReadStatus,
+        /// Auto-generated structural field `deploying_anim_allow_any_direction` from extracted member `deploying_anim_allow_any_direction` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deploying_anim_allow_any_direction: Option<bool>,
+        /// Per-field status companion for `deploying_anim_allow_any_direction`; no runtime binding is generated.
+        pub deploying_anim_allow_any_direction_status: ReadStatus,
+        /// Auto-generated structural field `is_simple_deployer_consider_pathfinding` from extracted member `is_simple_deployer_consider_pathfinding` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_simple_deployer_consider_pathfinding: Option<bool>,
+        /// Per-field status companion for `is_simple_deployer_consider_pathfinding`; no runtime binding is generated.
+        pub is_simple_deployer_consider_pathfinding_status: ReadStatus,
+        /// Auto-generated structural field `ammo` from extracted member `ammo` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ammo: Option<i32>,
+        /// Per-field status companion for `ammo`; no runtime binding is generated.
+        pub ammo_status: ReadStatus,
+        /// Auto-generated structural field `initial_ammo` from extracted member `initial_ammo` (field) returning `i32`: optional and unbound (structural contract only).
+        pub initial_ammo: Option<i32>,
+        /// Per-field status companion for `initial_ammo`; no runtime binding is generated.
+        pub initial_ammo_status: ReadStatus,
+        /// Auto-generated structural field `reload` from extracted member `reload` (field) returning `i32`: optional and unbound (structural contract only).
+        pub reload: Option<i32>,
+        /// Per-field status companion for `reload`; no runtime binding is generated.
+        pub reload_status: ReadStatus,
+        /// Auto-generated structural field `empty_reload` from extracted member `empty_reload` (field) returning `i32`: optional and unbound (structural contract only).
+        pub empty_reload: Option<i32>,
+        /// Per-field status companion for `empty_reload`; no runtime binding is generated.
+        pub empty_reload_status: ReadStatus,
+        /// Auto-generated structural field `reload_increment` from extracted member `reload_increment` (field) returning `i32`: optional and unbound (structural contract only).
+        pub reload_increment: Option<i32>,
+        /// Per-field status companion for `reload_increment`; no runtime binding is generated.
+        pub reload_increment_status: ReadStatus,
+        /// Auto-generated structural field `damage_reduces_readiness` from extracted member `damage_reduces_readiness` (field) returning `bool`: optional and unbound (structural contract only).
+        pub damage_reduces_readiness: Option<bool>,
+        /// Per-field status companion for `damage_reduces_readiness`; no runtime binding is generated.
+        pub damage_reduces_readiness_status: ReadStatus,
+        /// Auto-generated structural field `readiness_reduction_multiplier` from extracted member `readiness_reduction_multiplier` (field) returning `f32`: optional and unbound (structural contract only).
+        pub readiness_reduction_multiplier: Option<f32>,
+        /// Per-field status companion for `readiness_reduction_multiplier`; no runtime binding is generated.
+        pub readiness_reduction_multiplier_status: ReadStatus,
+        /// Auto-generated structural field `manual_reload` from extracted member `manual_reload` (field) returning `bool`: optional and unbound (structural contract only).
+        pub manual_reload: Option<bool>,
+        /// Per-field status companion for `manual_reload`; no runtime binding is generated.
+        pub manual_reload_status: ReadStatus,
+        /// Auto-generated structural field `spawns_number` from extracted member `spawns_number` (field) returning `i32`: optional and unbound (structural contract only).
+        pub spawns_number: Option<i32>,
+        /// Per-field status companion for `spawns_number`; no runtime binding is generated.
+        pub spawns_number_status: ReadStatus,
+        /// Auto-generated structural field `spawn_regen_rate` from extracted member `spawn_regen_rate` (field) returning `u32`: optional and unbound (structural contract only).
+        pub spawn_regen_rate: Option<u32>,
+        /// Per-field status companion for `spawn_regen_rate`; no runtime binding is generated.
+        pub spawn_regen_rate_status: ReadStatus,
+        /// Auto-generated structural field `spawn_reload_rate` from extracted member `spawn_reload_rate` (field) returning `u32`: optional and unbound (structural contract only).
+        pub spawn_reload_rate: Option<u32>,
+        /// Per-field status companion for `spawn_reload_rate`; no runtime binding is generated.
+        pub spawn_reload_rate_status: ReadStatus,
+        /// Auto-generated structural field `missile_spawn` from extracted member `missile_spawn` (field) returning `bool`: optional and unbound (structural contract only).
+        pub missile_spawn: Option<bool>,
+        /// Per-field status companion for `missile_spawn`; no runtime binding is generated.
+        pub missile_spawn_status: ReadStatus,
+        /// Auto-generated structural field `slaves_number` from extracted member `slaves_number` (field) returning `i32`: optional and unbound (structural contract only).
+        pub slaves_number: Option<i32>,
+        /// Per-field status companion for `slaves_number`; no runtime binding is generated.
+        pub slaves_number_status: ReadStatus,
+        /// Auto-generated structural field `slave_regen_rate` from extracted member `slave_regen_rate` (field) returning `i32`: optional and unbound (structural contract only).
+        pub slave_regen_rate: Option<i32>,
+        /// Per-field status companion for `slave_regen_rate`; no runtime binding is generated.
+        pub slave_regen_rate_status: ReadStatus,
+        /// Auto-generated structural field `slave_reload_rate` from extracted member `slave_reload_rate` (field) returning `i32`: optional and unbound (structural contract only).
+        pub slave_reload_rate: Option<i32>,
+        /// Per-field status companion for `slave_reload_rate`; no runtime binding is generated.
+        pub slave_reload_rate_status: ReadStatus,
+        /// Auto-generated structural field `slaved` from extracted member `slaved` (field) returning `bool`: optional and unbound (structural contract only).
+        pub slaved: Option<bool>,
+        /// Per-field status companion for `slaved`; no runtime binding is generated.
+        pub slaved_status: ReadStatus,
+        /// Auto-generated structural field `fearless` from extracted member `fearless` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fearless: Option<bool>,
+        /// Per-field status companion for `fearless`; no runtime binding is generated.
+        pub fearless_status: ReadStatus,
+        /// Auto-generated structural field `fraidycat` from extracted member `fraidycat` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fraidycat: Option<bool>,
+        /// Per-field status companion for `fraidycat`; no runtime binding is generated.
+        pub fraidycat_status: ReadStatus,
+        /// Auto-generated structural field `civilian` from extracted member `civilian` (field) returning `bool`: optional and unbound (structural contract only).
+        pub civilian: Option<bool>,
+        /// Per-field status companion for `civilian`; no runtime binding is generated.
+        pub civilian_status: ReadStatus,
+        /// Auto-generated structural field `crawls` from extracted member `crawls` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crawls: Option<bool>,
+        /// Per-field status companion for `crawls`; no runtime binding is generated.
+        pub crawls_status: ReadStatus,
+        /// Auto-generated structural field `fire_up_frame` from extracted member `fire_up_frame` (field) returning `i32`: optional and unbound (structural contract only).
+        pub fire_up_frame: Option<i32>,
+        /// Per-field status companion for `fire_up_frame`; no runtime binding is generated.
+        pub fire_up_frame_status: ReadStatus,
+        /// Auto-generated structural field `fire_prone_frame` from extracted member `fire_prone_frame` (field) returning `i32`: optional and unbound (structural contract only).
+        pub fire_prone_frame: Option<i32>,
+        /// Per-field status companion for `fire_prone_frame`; no runtime binding is generated.
+        pub fire_prone_frame_status: ReadStatus,
+        /// Auto-generated structural field `secondary_fire_frame` from extracted member `secondary_fire_frame` (field) returning `i32`: optional and unbound (structural contract only).
+        pub secondary_fire_frame: Option<i32>,
+        /// Per-field status companion for `secondary_fire_frame`; no runtime binding is generated.
+        pub secondary_fire_frame_status: ReadStatus,
+        /// Auto-generated structural field `secondary_prone_frame` from extracted member `secondary_prone_frame` (field) returning `i32`: optional and unbound (structural contract only).
+        pub secondary_prone_frame: Option<i32>,
+        /// Per-field status companion for `secondary_prone_frame`; no runtime binding is generated.
+        pub secondary_prone_frame_status: ReadStatus,
+        /// Auto-generated structural field `harvest_rate` from extracted member `harvest_rate` (field) returning `i32`: optional and unbound (structural contract only).
+        pub harvest_rate: Option<i32>,
+        /// Per-field status companion for `harvest_rate`; no runtime binding is generated.
+        pub harvest_rate_status: ReadStatus,
+        /// Auto-generated structural field `resource_gatherer` from extracted member `resource_gatherer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub resource_gatherer: Option<bool>,
+        /// Per-field status companion for `resource_gatherer`; no runtime binding is generated.
+        pub resource_gatherer_status: ReadStatus,
+        /// Auto-generated structural field `resource_destination` from extracted member `resource_destination` (field) returning `bool`: optional and unbound (structural contract only).
+        pub resource_destination: Option<bool>,
+        /// Per-field status companion for `resource_destination`; no runtime binding is generated.
+        pub resource_destination_status: ReadStatus,
+        /// Auto-generated structural field `ore_purifier` from extracted member `ore_purifier` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ore_purifier: Option<bool>,
+        /// Per-field status companion for `ore_purifier`; no runtime binding is generated.
+        pub ore_purifier_status: ReadStatus,
+        /// Auto-generated structural field `considered_aircraft` from extracted member `considered_aircraft` (field) returning `bool`: optional and unbound (structural contract only).
+        pub considered_aircraft: Option<bool>,
+        /// Per-field status companion for `considered_aircraft`; no runtime binding is generated.
+        pub considered_aircraft_status: ReadStatus,
+        /// Auto-generated structural field `zfudge_cliff` from extracted member `zfudge_cliff` (field) returning `i32`: optional and unbound (structural contract only).
+        pub zfudge_cliff: Option<i32>,
+        /// Per-field status companion for `zfudge_cliff`; no runtime binding is generated.
+        pub zfudge_cliff_status: ReadStatus,
+        /// Auto-generated structural field `zfudge_column` from extracted member `zfudge_column` (field) returning `i32`: optional and unbound (structural contract only).
+        pub zfudge_column: Option<i32>,
+        /// Per-field status companion for `zfudge_column`; no runtime binding is generated.
+        pub zfudge_column_status: ReadStatus,
+        /// Auto-generated structural field `zfudge_tunnel` from extracted member `zfudge_tunnel` (field) returning `i32`: optional and unbound (structural contract only).
+        pub zfudge_tunnel: Option<i32>,
+        /// Per-field status companion for `zfudge_tunnel`; no runtime binding is generated.
+        pub zfudge_tunnel_status: ReadStatus,
+        /// Auto-generated structural field `zfudge_bridge` from extracted member `zfudge_bridge` (field) returning `i32`: optional and unbound (structural contract only).
+        pub zfudge_bridge: Option<i32>,
+        /// Per-field status companion for `zfudge_bridge`; no runtime binding is generated.
+        pub zfudge_bridge_status: ReadStatus,
+        /// Auto-generated structural field `too_big_to_fit_under_bridge` from extracted member `too_big_to_fit_under_bridge` (field) returning `bool`: optional and unbound (structural contract only).
+        pub too_big_to_fit_under_bridge: Option<bool>,
+        /// Per-field status companion for `too_big_to_fit_under_bridge`; no runtime binding is generated.
+        pub too_big_to_fit_under_bridge_status: ReadStatus,
+        /// Auto-generated structural field `crashable` from extracted member `crashable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crashable: Option<bool>,
+        /// Per-field status companion for `crashable`; no runtime binding is generated.
+        pub crashable_status: ReadStatus,
+        /// Auto-generated structural field `tilt_crash_jumpjet` from extracted member `tilt_crash_jumpjet` (field) returning `bool`: optional and unbound (structural contract only).
+        pub tilt_crash_jumpjet: Option<bool>,
+        /// Per-field status companion for `tilt_crash_jumpjet`; no runtime binding is generated.
+        pub tilt_crash_jumpjet_status: ReadStatus,
+        /// Auto-generated structural field `teleporter` from extracted member `teleporter` (field) returning `bool`: optional and unbound (structural contract only).
+        pub teleporter: Option<bool>,
+        /// Per-field status companion for `teleporter`; no runtime binding is generated.
+        pub teleporter_status: ReadStatus,
+        /// Auto-generated structural field `move_to_shroud` from extracted member `move_to_shroud` (field) returning `bool`: optional and unbound (structural contract only).
+        pub move_to_shroud: Option<bool>,
+        /// Per-field status companion for `move_to_shroud`; no runtime binding is generated.
+        pub move_to_shroud_status: ReadStatus,
+        /// Auto-generated structural field `hover_attack` from extracted member `hover_attack` (field) returning `bool`: optional and unbound (structural contract only).
+        pub hover_attack: Option<bool>,
+        /// Per-field status companion for `hover_attack`; no runtime binding is generated.
+        pub hover_attack_status: ReadStatus,
+        /// Auto-generated structural field `balloon_hover` from extracted member `balloon_hover` (field) returning `bool`: optional and unbound (structural contract only).
+        pub balloon_hover: Option<bool>,
+        /// Per-field status companion for `balloon_hover`; no runtime binding is generated.
+        pub balloon_hover_status: ReadStatus,
+        /// Auto-generated structural field `target_laser` from extracted member `target_laser` (field) returning `bool`: optional and unbound (structural contract only).
+        pub target_laser: Option<bool>,
+        /// Per-field status companion for `target_laser`; no runtime binding is generated.
+        pub target_laser_status: ReadStatus,
+        /// Auto-generated structural field `is_simple_deployer` from extracted member `is_simple_deployer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_simple_deployer: Option<bool>,
+        /// Per-field status companion for `is_simple_deployer`; no runtime binding is generated.
+        pub is_simple_deployer_status: ReadStatus,
+        /// Auto-generated structural field `is_limpet_mine` from extracted member `is_limpet_mine` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_limpet_mine: Option<bool>,
+        /// Per-field status companion for `is_limpet_mine`; no runtime binding is generated.
+        pub is_limpet_mine_status: ReadStatus,
+        /// Auto-generated structural field `is_limpet_drone` from extracted member `is_limpet_drone` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_limpet_drone: Option<bool>,
+        /// Per-field status companion for `is_limpet_drone`; no runtime binding is generated.
+        pub is_limpet_drone_status: ReadStatus,
+        /// Auto-generated structural field `deploy_to_land` from extracted member `deploy_to_land` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deploy_to_land: Option<bool>,
+        /// Per-field status companion for `deploy_to_land`; no runtime binding is generated.
+        pub deploy_to_land_status: ReadStatus,
+        /// Auto-generated structural field `airport_bound` from extracted member `airport_bound` (field) returning `bool`: optional and unbound (structural contract only).
+        pub airport_bound: Option<bool>,
+        /// Per-field status companion for `airport_bound`; no runtime binding is generated.
+        pub airport_bound_status: ReadStatus,
+        /// Auto-generated structural field `fighter` from extracted member `fighter` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fighter: Option<bool>,
+        /// Per-field status companion for `fighter`; no runtime binding is generated.
+        pub fighter_status: ReadStatus,
+        /// Auto-generated structural field `fly_by` from extracted member `fly_by` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fly_by: Option<bool>,
+        /// Per-field status companion for `fly_by`; no runtime binding is generated.
+        pub fly_by_status: ReadStatus,
+        /// Auto-generated structural field `fly_back` from extracted member `fly_back` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fly_back: Option<bool>,
+        /// Per-field status companion for `fly_back`; no runtime binding is generated.
+        pub fly_back_status: ReadStatus,
+        /// Auto-generated structural field `landable` from extracted member `landable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub landable: Option<bool>,
+        /// Per-field status companion for `landable`; no runtime binding is generated.
+        pub landable_status: ReadStatus,
+        /// Auto-generated structural field `jumpjet` from extracted member `jumpjet` (field) returning `bool`: optional and unbound (structural contract only).
+        pub jumpjet: Option<bool>,
+        /// Per-field status companion for `jumpjet`; no runtime binding is generated.
+        pub jumpjet_status: ReadStatus,
+        /// Auto-generated structural field `powered_unit` from extracted member `powered_unit` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered_unit: Option<bool>,
+        /// Per-field status companion for `powered_unit`; no runtime binding is generated.
+        pub powered_unit_status: ReadStatus,
+        /// Auto-generated structural field `deploy_facing` from extracted member `deploy_facing` (field) returning `u8`: optional and unbound (structural contract only).
+        pub deploy_facing: Option<u8>,
+        /// Per-field status companion for `deploy_facing`; no runtime binding is generated.
+        pub deploy_facing_status: ReadStatus,
+        /// Auto-generated structural field `construction_yard` from extracted member `construction_yard` (field) returning `bool`: optional and unbound (structural contract only).
+        pub construction_yard: Option<bool>,
+        /// Per-field status companion for `construction_yard`; no runtime binding is generated.
+        pub construction_yard_status: ReadStatus,
+        /// Auto-generated structural field `base_plan_type_index` from extracted member `base_plan_type_index` (field) returning `i32`: optional and unbound (structural contract only).
+        pub base_plan_type_index: Option<i32>,
+        /// Per-field status companion for `base_plan_type_index`; no runtime binding is generated.
+        pub base_plan_type_index_status: ReadStatus,
+        /// Auto-generated structural field `is_base_defense` from extracted member `is_base_defense` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_base_defense: Option<bool>,
+        /// Per-field status companion for `is_base_defense`; no runtime binding is generated.
+        pub is_base_defense_status: ReadStatus,
+        /// Auto-generated structural field `hover_pad` from extracted member `hover_pad` (field) returning `bool`: optional and unbound (structural contract only).
+        pub hover_pad: Option<bool>,
+        /// Per-field status companion for `hover_pad`; no runtime binding is generated.
+        pub hover_pad_status: ReadStatus,
+        /// Auto-generated structural field `is_temple` from extracted member `is_temple` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_temple: Option<bool>,
+        /// Per-field status companion for `is_temple`; no runtime binding is generated.
+        pub is_temple_status: ReadStatus,
+        /// Auto-generated structural field `is_plug` from extracted member `is_plug` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_plug: Option<bool>,
+        /// Per-field status companion for `is_plug`; no runtime binding is generated.
+        pub is_plug_status: ReadStatus,
+        /// Auto-generated structural field `anti_air_value` from extracted member `anti_air_value` (field) returning `i32`: optional and unbound (structural contract only).
+        pub anti_air_value: Option<i32>,
+        /// Per-field status companion for `anti_air_value`; no runtime binding is generated.
+        pub anti_air_value_status: ReadStatus,
+        /// Auto-generated structural field `anti_armor_value` from extracted member `anti_armor_value` (field) returning `i32`: optional and unbound (structural contract only).
+        pub anti_armor_value: Option<i32>,
+        /// Per-field status companion for `anti_armor_value`; no runtime binding is generated.
+        pub anti_armor_value_status: ReadStatus,
+        /// Auto-generated structural field `anti_infantry_value` from extracted member `anti_infantry_value` (field) returning `i32`: optional and unbound (structural contract only).
+        pub anti_infantry_value: Option<i32>,
+        /// Per-field status companion for `anti_infantry_value`; no runtime binding is generated.
+        pub anti_infantry_value_status: ReadStatus,
+        /// Auto-generated structural field `crushable` from extracted member `crushable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crushable: Option<bool>,
+        /// Per-field status companion for `crushable`; no runtime binding is generated.
+        pub crushable_status: ReadStatus,
+        /// Auto-generated structural field `deployed_crushable` from extracted member `deployed_crushable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deployed_crushable: Option<bool>,
+        /// Per-field status companion for `deployed_crushable`; no runtime binding is generated.
+        pub deployed_crushable_status: ReadStatus,
+        /// Auto-generated structural field `crusher` from extracted member `crusher` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crusher: Option<bool>,
+        /// Per-field status companion for `crusher`; no runtime binding is generated.
+        pub crusher_status: ReadStatus,
+        /// Auto-generated structural field `tilts_when_crushes` from extracted member `tilts_when_crushes` (field) returning `bool`: optional and unbound (structural contract only).
+        pub tilts_when_crushes: Option<bool>,
+        /// Per-field status companion for `tilts_when_crushes`; no runtime binding is generated.
+        pub tilts_when_crushes_status: ReadStatus,
+        /// Auto-generated structural field `omni_crusher` from extracted member `omni_crusher` (field) returning `bool`: optional and unbound (structural contract only).
+        pub omni_crusher: Option<bool>,
+        /// Per-field status companion for `omni_crusher`; no runtime binding is generated.
+        pub omni_crusher_status: ReadStatus,
+        /// Auto-generated structural field `omni_crush_resistant` from extracted member `omni_crush_resistant` (field) returning `bool`: optional and unbound (structural contract only).
+        pub omni_crush_resistant: Option<bool>,
+        /// Per-field status companion for `omni_crush_resistant`; no runtime binding is generated.
+        pub omni_crush_resistant_status: ReadStatus,
+        /// Auto-generated structural field `immune_to_radiation` from extracted member `immune_to_radiation` (field) returning `bool`: optional and unbound (structural contract only).
+        pub immune_to_radiation: Option<bool>,
+        /// Per-field status companion for `immune_to_radiation`; no runtime binding is generated.
+        pub immune_to_radiation_status: ReadStatus,
+        /// Auto-generated structural field `damage_self` from extracted member `damage_self` (field) returning `bool`: optional and unbound (structural contract only).
+        pub damage_self: Option<bool>,
+        /// Per-field status companion for `damage_self`; no runtime binding is generated.
+        pub damage_self_status: ReadStatus,
+        /// Auto-generated structural field `immune` from extracted member `immune` (field) returning `bool`: optional and unbound (structural contract only).
+        pub immune: Option<bool>,
+        /// Per-field status companion for `immune`; no runtime binding is generated.
+        pub immune_status: ReadStatus,
+        /// Auto-generated structural field `type_immune` from extracted member `type_immune` (field) returning `bool`: optional and unbound (structural contract only).
+        pub type_immune: Option<bool>,
+        /// Per-field status companion for `type_immune`; no runtime binding is generated.
+        pub type_immune_status: ReadStatus,
+        /// Auto-generated structural field `immune_to_psionics` from extracted member `immune_to_psionics` (field) returning `bool`: optional and unbound (structural contract only).
+        pub immune_to_psionics: Option<bool>,
+        /// Per-field status companion for `immune_to_psionics`; no runtime binding is generated.
+        pub immune_to_psionics_status: ReadStatus,
+        /// Auto-generated structural field `warpable` from extracted member `warpable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub warpable: Option<bool>,
+        /// Per-field status companion for `warpable`; no runtime binding is generated.
+        pub warpable_status: ReadStatus,
+        /// Auto-generated structural field `bombable` from extracted member `bombable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bombable: Option<bool>,
+        /// Per-field status companion for `bombable`; no runtime binding is generated.
+        pub bombable_status: ReadStatus,
+        /// Auto-generated structural field `bomb_sight` from extracted member `bomb_sight` (field) returning `i32`: optional and unbound (structural contract only).
+        pub bomb_sight: Option<i32>,
+        /// Per-field status companion for `bomb_sight`; no runtime binding is generated.
+        pub bomb_sight_status: ReadStatus,
+        /// Auto-generated structural field `mind_control_ring_offset` from extracted member `mind_control_ring_offset` (field) returning `i32`: optional and unbound (structural contract only).
+        pub mind_control_ring_offset: Option<i32>,
+        /// Per-field status companion for `mind_control_ring_offset`; no runtime binding is generated.
+        pub mind_control_ring_offset_status: ReadStatus,
+        /// Auto-generated structural field `immune_to_psionic_weapons` from extracted member `immune_to_psionic_weapons` (field) returning `bool`: optional and unbound (structural contract only).
+        pub immune_to_psionic_weapons: Option<bool>,
+        /// Per-field status companion for `immune_to_psionic_weapons`; no runtime binding is generated.
+        pub immune_to_psionic_weapons_status: ReadStatus,
+        /// Auto-generated structural field `immune_to_poison` from extracted member `immune_to_poison` (field) returning `bool`: optional and unbound (structural contract only).
+        pub immune_to_poison: Option<bool>,
+        /// Per-field status companion for `immune_to_poison`; no runtime binding is generated.
+        pub immune_to_poison_status: ReadStatus,
+        /// Auto-generated structural field `weapons_factory` from extracted member `weapons_factory` (field) returning `bool`: optional and unbound (structural contract only).
+        pub weapons_factory: Option<bool>,
+        /// Per-field status companion for `weapons_factory`; no runtime binding is generated.
+        pub weapons_factory_status: ReadStatus,
+        /// Auto-generated structural field `cloning` from extracted member `cloning` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cloning: Option<bool>,
+        /// Per-field status companion for `cloning`; no runtime binding is generated.
+        pub cloning_status: ReadStatus,
+        /// Auto-generated structural field `engineer` from extracted member `engineer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub engineer: Option<bool>,
+        /// Per-field status companion for `engineer`; no runtime binding is generated.
+        pub engineer_status: ReadStatus,
+        /// Auto-generated structural field `ivan` from extracted member `ivan` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ivan: Option<bool>,
+        /// Per-field status companion for `ivan`; no runtime binding is generated.
+        pub ivan_status: ReadStatus,
+        /// Auto-generated structural field `infiltrate` from extracted member `infiltrate` (field) returning `bool`: optional and unbound (structural contract only).
+        pub infiltrate: Option<bool>,
+        /// Per-field status companion for `infiltrate`; no runtime binding is generated.
+        pub infiltrate_status: ReadStatus,
+        /// Auto-generated structural field `agent` from extracted member `agent` (field) returning `bool`: optional and unbound (structural contract only).
+        pub agent: Option<bool>,
+        /// Per-field status companion for `agent`; no runtime binding is generated.
+        pub agent_status: ReadStatus,
+        /// Auto-generated structural field `thief` from extracted member `thief` (field) returning `bool`: optional and unbound (structural contract only).
+        pub thief: Option<bool>,
+        /// Per-field status companion for `thief`; no runtime binding is generated.
+        pub thief_status: ReadStatus,
+        /// Auto-generated structural field `deployer` from extracted member `deployer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deployer: Option<bool>,
+        /// Per-field status companion for `deployer`; no runtime binding is generated.
+        pub deployer_status: ReadStatus,
+        /// Auto-generated structural field `capturable` from extracted member `capturable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub capturable: Option<bool>,
+        /// Per-field status companion for `capturable`; no runtime binding is generated.
+        pub capturable_status: ReadStatus,
+        /// Auto-generated structural field `spyable` from extracted member `spyable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub spyable: Option<bool>,
+        /// Per-field status companion for `spyable`; no runtime binding is generated.
+        pub spyable_status: ReadStatus,
+        /// Auto-generated structural field `needs_engineer` from extracted member `needs_engineer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub needs_engineer: Option<bool>,
+        /// Per-field status companion for `needs_engineer`; no runtime binding is generated.
+        pub needs_engineer_status: ReadStatus,
+        /// Auto-generated structural field `repairable` from extracted member `repairable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub repairable: Option<bool>,
+        /// Per-field status companion for `repairable`; no runtime binding is generated.
+        pub repairable_status: ReadStatus,
+        /// Auto-generated structural field `can_be_occupied` from extracted member `can_be_occupied` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_be_occupied: Option<bool>,
+        /// Per-field status companion for `can_be_occupied`; no runtime binding is generated.
+        pub can_be_occupied_status: ReadStatus,
+        /// Auto-generated structural field `leave_rubble` from extracted member `leave_rubble` (field) returning `bool`: optional and unbound (structural contract only).
+        pub leave_rubble: Option<bool>,
+        /// Per-field status companion for `leave_rubble`; no runtime binding is generated.
+        pub leave_rubble_status: ReadStatus,
+        /// Auto-generated structural field `crate_beneath` from extracted member `crate_beneath` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crate_beneath: Option<bool>,
+        /// Per-field status companion for `crate_beneath`; no runtime binding is generated.
+        pub crate_beneath_status: ReadStatus,
+        /// Auto-generated structural field `crate_beneath_is_money` from extracted member `crate_beneath_is_money` (field) returning `bool`: optional and unbound (structural contract only).
+        pub crate_beneath_is_money: Option<bool>,
+        /// Per-field status companion for `crate_beneath_is_money`; no runtime binding is generated.
+        pub crate_beneath_is_money_status: ReadStatus,
+        /// Auto-generated structural field `can_occupy_fire` from extracted member `can_occupy_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_occupy_fire: Option<bool>,
+        /// Per-field status companion for `can_occupy_fire`; no runtime binding is generated.
+        pub can_occupy_fire_status: ReadStatus,
+        /// Auto-generated structural field `show_occupant_pips` from extracted member `show_occupant_pips` (field) returning `bool`: optional and unbound (structural contract only).
+        pub show_occupant_pips: Option<bool>,
+        /// Per-field status companion for `show_occupant_pips`; no runtime binding is generated.
+        pub show_occupant_pips_status: ReadStatus,
+        /// Auto-generated structural field `bridge_repair_hut` from extracted member `bridge_repair_hut` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bridge_repair_hut: Option<bool>,
+        /// Per-field status companion for `bridge_repair_hut`; no runtime binding is generated.
+        pub bridge_repair_hut_status: ReadStatus,
+        /// Auto-generated structural field `laser_fence` from extracted member `laser_fence` (field) returning `bool`: optional and unbound (structural contract only).
+        pub laser_fence: Option<bool>,
+        /// Per-field status companion for `laser_fence`; no runtime binding is generated.
+        pub laser_fence_status: ReadStatus,
+        /// Auto-generated structural field `laser_fence_post` from extracted member `laser_fence_post` (field) returning `bool`: optional and unbound (structural contract only).
+        pub laser_fence_post: Option<bool>,
+        /// Per-field status companion for `laser_fence_post`; no runtime binding is generated.
+        pub laser_fence_post_status: ReadStatus,
+        /// Auto-generated structural field `firestorm_wall` from extracted member `firestorm_wall` (field) returning `bool`: optional and unbound (structural contract only).
+        pub firestorm_wall: Option<bool>,
+        /// Per-field status companion for `firestorm_wall`; no runtime binding is generated.
+        pub firestorm_wall_status: ReadStatus,
+        /// Auto-generated structural field `passengers` from extracted member `passengers` (field) returning `i32`: optional and unbound (structural contract only).
+        pub passengers: Option<i32>,
+        /// Per-field status companion for `passengers`; no runtime binding is generated.
+        pub passengers_status: ReadStatus,
+        /// Auto-generated structural field `size_limit` from extracted member `size_limit` (field) returning `f64`: optional and unbound (structural contract only).
+        pub size_limit: Option<f64>,
+        /// Per-field status companion for `size_limit`; no runtime binding is generated.
+        pub size_limit_status: ReadStatus,
+        /// Auto-generated structural field `size` from extracted member `size` (field) returning `f64`: optional and unbound (structural contract only).
+        pub size: Option<f64>,
+        /// Per-field status companion for `size`; no runtime binding is generated.
+        pub size_status: ReadStatus,
+        /// Auto-generated structural field `open_topped` from extracted member `open_topped` (field) returning `bool`: optional and unbound (structural contract only).
+        pub open_topped: Option<bool>,
+        /// Per-field status companion for `open_topped`; no runtime binding is generated.
+        pub open_topped_status: ReadStatus,
+        /// Auto-generated structural field `gunner` from extracted member `gunner` (field) returning `bool`: optional and unbound (structural contract only).
+        pub gunner: Option<bool>,
+        /// Per-field status companion for `gunner`; no runtime binding is generated.
+        pub gunner_status: ReadStatus,
+        /// Auto-generated structural field `ifv_mode` from extracted member `ifv_mode` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ifv_mode: Option<i32>,
+        /// Per-field status companion for `ifv_mode`; no runtime binding is generated.
+        pub ifv_mode_status: ReadStatus,
+        /// Auto-generated structural field `open_transport_weapon` from extracted member `open_transport_weapon` (field) returning `i32`: optional and unbound (structural contract only).
+        pub open_transport_weapon: Option<i32>,
+        /// Per-field status companion for `open_transport_weapon`; no runtime binding is generated.
+        pub open_transport_weapon_status: ReadStatus,
+        /// Auto-generated structural field `deploy_fire` from extracted member `deploy_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub deploy_fire: Option<bool>,
+        /// Per-field status companion for `deploy_fire`; no runtime binding is generated.
+        pub deploy_fire_status: ReadStatus,
+        /// Auto-generated structural field `undeploy_delay` from extracted member `undeploy_delay` (field) returning `i32`: optional and unbound (structural contract only).
+        pub undeploy_delay: Option<i32>,
+        /// Per-field status companion for `undeploy_delay`; no runtime binding is generated.
+        pub undeploy_delay_status: ReadStatus,
+        /// Auto-generated structural field `fire_angle` from extracted member `fire_angle` (field) returning `i32`: optional and unbound (structural contract only).
+        pub fire_angle: Option<i32>,
+        /// Per-field status companion for `fire_angle`; no runtime binding is generated.
+        pub fire_angle_status: ReadStatus,
+        /// Auto-generated structural field `deploy_fire_weapon` from extracted member `deploy_fire_weapon` (field) returning `i32`: optional and unbound (structural contract only).
+        pub deploy_fire_weapon: Option<i32>,
+        /// Per-field status companion for `deploy_fire_weapon`; no runtime binding is generated.
+        pub deploy_fire_weapon_status: ReadStatus,
+        /// Auto-generated structural field `max_number_occupants` from extracted member `max_number_occupants` (field) returning `u32`: optional and unbound (structural contract only).
+        pub max_number_occupants: Option<u32>,
+        /// Per-field status companion for `max_number_occupants`; no runtime binding is generated.
+        pub max_number_occupants_status: ReadStatus,
+        /// Auto-generated structural field `occupier` from extracted member `occupier` (field) returning `bool`: optional and unbound (structural contract only).
+        pub occupier: Option<bool>,
+        /// Per-field status companion for `occupier`; no runtime binding is generated.
+        pub occupier_status: ReadStatus,
+        /// Auto-generated structural field `assaulter` from extracted member `assaulter` (field) returning `bool`: optional and unbound (structural contract only).
+        pub assaulter: Option<bool>,
+        /// Per-field status companion for `assaulter`; no runtime binding is generated.
+        pub assaulter_status: ReadStatus,
+        /// Auto-generated structural field `vehicle_thief` from extracted member `vehicle_thief` (field) returning `bool`: optional and unbound (structural contract only).
+        pub vehicle_thief: Option<bool>,
+        /// Per-field status companion for `vehicle_thief`; no runtime binding is generated.
+        pub vehicle_thief_status: ReadStatus,
+        /// Auto-generated structural field `pip_scale` from extracted member `pip_scale` (field) returning `PipScale`: optional and unbound (structural contract only).
+        pub pip_scale: Option<ExtractedPipScale>,
+        /// Per-field status companion for `pip_scale`; no runtime binding is generated.
+        pub pip_scale_status: ReadStatus,
+        /// Auto-generated structural field `infantry_absorb` from extracted member `infantry_absorb` (field) returning `bool`: optional and unbound (structural contract only).
+        pub infantry_absorb: Option<bool>,
+        /// Per-field status companion for `infantry_absorb`; no runtime binding is generated.
+        pub infantry_absorb_status: ReadStatus,
+        /// Auto-generated structural field `unit_absorb` from extracted member `unit_absorb` (field) returning `bool`: optional and unbound (structural contract only).
+        pub unit_absorb: Option<bool>,
+        /// Per-field status companion for `unit_absorb`; no runtime binding is generated.
+        pub unit_absorb_status: ReadStatus,
+        /// Auto-generated structural field `grinding` from extracted member `grinding` (field) returning `bool`: optional and unbound (structural contract only).
+        pub grinding: Option<bool>,
+        /// Per-field status companion for `grinding`; no runtime binding is generated.
+        pub grinding_status: ReadStatus,
+        /// Auto-generated structural field `hospital` from extracted member `hospital` (field) returning `bool`: optional and unbound (structural contract only).
+        pub hospital: Option<bool>,
+        /// Per-field status companion for `hospital`; no runtime binding is generated.
+        pub hospital_status: ReadStatus,
+        /// Auto-generated structural field `bunkerable` from extracted member `bunkerable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bunkerable: Option<bool>,
+        /// Per-field status companion for `bunkerable`; no runtime binding is generated.
+        pub bunkerable_status: ReadStatus,
+        /// Auto-generated structural field `weapon_count` from extracted member `weapon_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub weapon_count: Option<i32>,
+        /// Per-field status companion for `weapon_count`; no runtime binding is generated.
+        pub weapon_count_status: ReadStatus,
+        /// Auto-generated structural field `naval_targeting` from extracted member `naval_targeting` (field) returning `i32`: optional and unbound (structural contract only).
+        pub naval_targeting: Option<i32>,
+        /// Per-field status companion for `naval_targeting`; no runtime binding is generated.
+        pub naval_targeting_status: ReadStatus,
+        /// Auto-generated structural field `land_targeting` from extracted member `land_targeting` (field) returning `i32`: optional and unbound (structural contract only).
+        pub land_targeting: Option<i32>,
+        /// Per-field status companion for `land_targeting`; no runtime binding is generated.
+        pub land_targeting_status: ReadStatus,
+        /// Auto-generated structural field `underwater` from extracted member `underwater` (field) returning `bool`: optional and unbound (structural contract only).
+        pub underwater: Option<bool>,
+        /// Per-field status companion for `underwater`; no runtime binding is generated.
+        pub underwater_status: ReadStatus,
+        /// Auto-generated structural field `organic` from extracted member `organic` (field) returning `bool`: optional and unbound (structural contract only).
+        pub organic: Option<bool>,
+        /// Per-field status companion for `organic`; no runtime binding is generated.
+        pub organic_status: ReadStatus,
+        /// Auto-generated structural field `parasiteable` from extracted member `parasiteable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub parasiteable: Option<bool>,
+        /// Per-field status companion for `parasiteable`; no runtime binding is generated.
+        pub parasiteable_status: ReadStatus,
+        /// Auto-generated structural field `suppression_threshold` from extracted member `suppression_threshold` (field) returning `i32`: optional and unbound (structural contract only).
+        pub suppression_threshold: Option<i32>,
+        /// Per-field status companion for `suppression_threshold`; no runtime binding is generated.
+        pub suppression_threshold_status: ReadStatus,
+        /// Auto-generated structural field `reselect_if_limboed` from extracted member `reselect_if_limboed` (field) returning `bool`: optional and unbound (structural contract only).
+        pub reselect_if_limboed: Option<bool>,
+        /// Per-field status companion for `reselect_if_limboed`; no runtime binding is generated.
+        pub reselect_if_limboed_status: ReadStatus,
+        /// Auto-generated structural field `rejoin_team_if_limboed` from extracted member `rejoin_team_if_limboed` (field) returning `bool`: optional and unbound (structural contract only).
+        pub rejoin_team_if_limboed: Option<bool>,
+        /// Per-field status companion for `rejoin_team_if_limboed`; no runtime binding is generated.
+        pub rejoin_team_if_limboed_status: ReadStatus,
+        /// Auto-generated structural field `unnatural` from extracted member `unnatural` (field) returning `bool`: optional and unbound (structural contract only).
+        pub unnatural: Option<bool>,
+        /// Per-field status companion for `unnatural`; no runtime binding is generated.
+        pub unnatural_status: ReadStatus,
+        /// Auto-generated structural field `natural` from extracted member `natural` (field) returning `bool`: optional and unbound (structural contract only).
+        pub natural: Option<bool>,
+        /// Per-field status companion for `natural`; no runtime binding is generated.
+        pub natural_status: ReadStatus,
+        /// Auto-generated structural field `pushy` from extracted member `pushy` (field) returning `bool`: optional and unbound (structural contract only).
+        pub pushy: Option<bool>,
+        /// Per-field status companion for `pushy`; no runtime binding is generated.
+        pub pushy_status: ReadStatus,
+        /// Auto-generated structural field `berserk_friendly` from extracted member `berserk_friendly` (field) returning `bool`: optional and unbound (structural contract only).
+        pub berserk_friendly: Option<bool>,
+        /// Per-field status companion for `berserk_friendly`; no runtime binding is generated.
+        pub berserk_friendly_status: ReadStatus,
+        /// Auto-generated structural field `mobile_fire` from extracted member `mobile_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub mobile_fire: Option<bool>,
+        /// Per-field status companion for `mobile_fire`; no runtime binding is generated.
+        pub mobile_fire_status: ReadStatus,
+        /// Auto-generated structural field `hunter_seeker` from extracted member `hunter_seeker` (field) returning `bool`: optional and unbound (structural contract only).
+        pub hunter_seeker: Option<bool>,
+        /// Per-field status companion for `hunter_seeker`; no runtime binding is generated.
+        pub hunter_seeker_status: ReadStatus,
+        /// Auto-generated structural field `non_vehicle` from extracted member `non_vehicle` (field) returning `bool`: optional and unbound (structural contract only).
+        pub non_vehicle: Option<bool>,
+        /// Per-field status companion for `non_vehicle`; no runtime binding is generated.
+        pub non_vehicle_status: ReadStatus,
+        /// Auto-generated structural field `jumpjet_turn` from extracted member `jumpjet_turn` (field) returning `bool`: optional and unbound (structural contract only).
+        pub jumpjet_turn: Option<bool>,
+        /// Per-field status companion for `jumpjet_turn`; no runtime binding is generated.
+        pub jumpjet_turn_status: ReadStatus,
+        /// Auto-generated structural field `emp_pulse_cannon` from extracted member `emp_pulse_cannon` (field) returning `bool`: optional and unbound (structural contract only).
+        pub emp_pulse_cannon: Option<bool>,
+        /// Per-field status companion for `emp_pulse_cannon`; no runtime binding is generated.
+        pub emp_pulse_cannon_status: ReadStatus,
+        /// Auto-generated structural field `has_stupid_guard_mode` from extracted member `has_stupid_guard_mode` (field) returning `bool`: optional and unbound (structural contract only).
+        pub has_stupid_guard_mode: Option<bool>,
+        /// Per-field status companion for `has_stupid_guard_mode`; no runtime binding is generated.
+        pub has_stupid_guard_mode_status: ReadStatus,
+        /// Auto-generated structural field `tick_tank` from extracted member `tick_tank` (field) returning `bool`: optional and unbound (structural contract only).
+        pub tick_tank: Option<bool>,
+        /// Per-field status companion for `tick_tank`; no runtime binding is generated.
+        pub tick_tank_status: ReadStatus,
+        /// Auto-generated structural field `is_gattling` from extracted member `is_gattling` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_gattling: Option<bool>,
+        /// Per-field status companion for `is_gattling`; no runtime binding is generated.
+        pub is_gattling_status: ReadStatus,
+        /// Auto-generated structural field `artillary` from extracted member `artillary` (field) returning `bool`: optional and unbound (structural contract only).
+        pub artillary: Option<bool>,
+        /// Per-field status companion for `artillary`; no runtime binding is generated.
+        pub artillary_status: ReadStatus,
+        /// Auto-generated structural field `turret_count` from extracted member `turret_count` (field) returning `i32`: optional and unbound (structural contract only).
+        pub turret_count: Option<i32>,
+        /// Per-field status companion for `turret_count`; no runtime binding is generated.
+        pub turret_count_status: ReadStatus,
+        /// Auto-generated structural field `has_turret_tooltips` from extracted member `has_turret_tooltips` (field) returning `bool`: optional and unbound (structural contract only).
+        pub has_turret_tooltips: Option<bool>,
+        /// Per-field status companion for `has_turret_tooltips`; no runtime binding is generated.
+        pub has_turret_tooltips_status: ReadStatus,
+        /// Auto-generated structural field `drainable` from extracted member `drainable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub drainable: Option<bool>,
+        /// Per-field status companion for `drainable`; no runtime binding is generated.
+        pub drainable_status: ReadStatus,
+        /// Auto-generated structural field `produce_cash_startup` from extracted member `produce_cash_startup` (field) returning `i32`: optional and unbound (structural contract only).
+        pub produce_cash_startup: Option<i32>,
+        /// Per-field status companion for `produce_cash_startup`; no runtime binding is generated.
+        pub produce_cash_startup_status: ReadStatus,
+        /// Auto-generated structural field `produce_cash_amount` from extracted member `produce_cash_amount` (field) returning `i32`: optional and unbound (structural contract only).
+        pub produce_cash_amount: Option<i32>,
+        /// Per-field status companion for `produce_cash_amount`; no runtime binding is generated.
+        pub produce_cash_amount_status: ReadStatus,
+        /// Auto-generated structural field `produce_cash_delay` from extracted member `produce_cash_delay` (field) returning `i32`: optional and unbound (structural contract only).
+        pub produce_cash_delay: Option<i32>,
+        /// Per-field status companion for `produce_cash_delay`; no runtime binding is generated.
+        pub produce_cash_delay_status: ReadStatus,
+        /// Auto-generated structural field `overpowerable` from extracted member `overpowerable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub overpowerable: Option<bool>,
+        /// Per-field status companion for `overpowerable`; no runtime binding is generated.
+        pub overpowerable_status: ReadStatus,
+        /// Auto-generated structural field `attack_cursor_on_friendlies` from extracted member `attack_cursor_on_friendlies` (field) returning `bool`: optional and unbound (structural contract only).
+        pub attack_cursor_on_friendlies: Option<bool>,
+        /// Per-field status companion for `attack_cursor_on_friendlies`; no runtime binding is generated.
+        pub attack_cursor_on_friendlies_status: ReadStatus,
+        /// Auto-generated structural field `sabotage_cursor` from extracted member `sabotage_cursor` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sabotage_cursor: Option<bool>,
+        /// Per-field status companion for `sabotage_cursor`; no runtime binding is generated.
+        pub sabotage_cursor_status: ReadStatus,
+        /// Auto-generated structural field `c4` from extracted member `c4` (field) returning `bool`: optional and unbound (structural contract only).
+        pub c4: Option<bool>,
+        /// Per-field status companion for `c4`; no runtime binding is generated.
+        pub c4_status: ReadStatus,
+        /// Auto-generated structural field `can_c4` from extracted member `can_c4` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_c4: Option<bool>,
+        /// Per-field status companion for `can_c4`; no runtime binding is generated.
+        pub can_c4_status: ReadStatus,
+        /// Auto-generated structural field `eligible_for_delay_kill` from extracted member `eligible_for_delay_kill` (field) returning `bool`: optional and unbound (structural contract only).
+        pub eligible_for_delay_kill: Option<bool>,
+        /// Per-field status companion for `eligible_for_delay_kill`; no runtime binding is generated.
+        pub eligible_for_delay_kill_status: ReadStatus,
+        /// Auto-generated structural field `invisible` from extracted member `invisible` (field) returning `bool`: optional and unbound (structural contract only).
+        pub invisible: Option<bool>,
+        /// Per-field status companion for `invisible`; no runtime binding is generated.
+        pub invisible_status: ReadStatus,
+        /// Auto-generated structural field `legal_target` from extracted member `legal_target` (field) returning `bool`: optional and unbound (structural contract only).
+        pub legal_target: Option<bool>,
+        /// Per-field status companion for `legal_target`; no runtime binding is generated.
+        pub legal_target_status: ReadStatus,
+        /// Auto-generated structural field `invisible_in_game` from extracted member `invisible_in_game` (field) returning `bool`: optional and unbound (structural contract only).
+        pub invisible_in_game: Option<bool>,
+        /// Per-field status companion for `invisible_in_game`; no runtime binding is generated.
+        pub invisible_in_game_status: ReadStatus,
+        /// Auto-generated structural field `place_anywhere` from extracted member `place_anywhere` (field) returning `bool`: optional and unbound (structural contract only).
+        pub place_anywhere: Option<bool>,
+        /// Per-field status companion for `place_anywhere`; no runtime binding is generated.
+        pub place_anywhere_status: ReadStatus,
+        /// Auto-generated structural field `unit_repair` from extracted member `unit_repair` (field) returning `bool`: optional and unbound (structural contract only).
+        pub unit_repair: Option<bool>,
+        /// Per-field status companion for `unit_repair`; no runtime binding is generated.
+        pub unit_repair_status: ReadStatus,
+        /// Auto-generated structural field `bunker` from extracted member `bunker` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bunker: Option<bool>,
+        /// Per-field status companion for `bunker`; no runtime binding is generated.
+        pub bunker_status: ReadStatus,
+        /// Auto-generated structural field `unit_reload` from extracted member `unit_reload` (field) returning `bool`: optional and unbound (structural contract only).
+        pub unit_reload: Option<bool>,
+        /// Per-field status companion for `unit_reload`; no runtime binding is generated.
+        pub unit_reload_status: ReadStatus,
+        /// Auto-generated structural field `helipad` from extracted member `helipad` (field) returning `bool`: optional and unbound (structural contract only).
+        pub helipad: Option<bool>,
+        /// Per-field status companion for `helipad`; no runtime binding is generated.
+        pub helipad_status: ReadStatus,
+        /// Auto-generated structural field `number_of_docks` from extracted member `number_of_docks` (field) returning `i32`: optional and unbound (structural contract only).
+        pub number_of_docks: Option<i32>,
+        /// Per-field status companion for `number_of_docks`; no runtime binding is generated.
+        pub number_of_docks_status: ReadStatus,
+        /// Auto-generated structural field `toggle_power` from extracted member `toggle_power` (field) returning `bool`: optional and unbound (structural contract only).
+        pub toggle_power: Option<bool>,
+        /// Per-field status companion for `toggle_power`; no runtime binding is generated.
+        pub toggle_power_status: ReadStatus,
+        /// Auto-generated structural field `infantry_gain_self_heal` from extracted member `infantry_gain_self_heal` (field) returning `i32`: optional and unbound (structural contract only).
+        pub infantry_gain_self_heal: Option<i32>,
+        /// Per-field status companion for `infantry_gain_self_heal`; no runtime binding is generated.
+        pub infantry_gain_self_heal_status: ReadStatus,
+        /// Auto-generated structural field `units_gain_self_heal` from extracted member `units_gain_self_heal` (field) returning `i32`: optional and unbound (structural contract only).
+        pub units_gain_self_heal: Option<i32>,
+        /// Per-field status companion for `units_gain_self_heal`; no runtime binding is generated.
+        pub units_gain_self_heal_status: ReadStatus,
+        /// Auto-generated structural field `powered` from extracted member `powered` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered: Option<bool>,
+        /// Per-field status companion for `powered`; no runtime binding is generated.
+        pub powered_status: ReadStatus,
+        /// Auto-generated structural field `powered_special` from extracted member `powered_special` (field) returning `bool`: optional and unbound (structural contract only).
+        pub powered_special: Option<bool>,
+        /// Per-field status companion for `powered_special`; no runtime binding is generated.
+        pub powered_special_status: ReadStatus,
+        /// Auto-generated structural field `can_disguise` from extracted member `can_disguise` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_disguise: Option<bool>,
+        /// Per-field status companion for `can_disguise`; no runtime binding is generated.
+        pub can_disguise_status: ReadStatus,
+        /// Auto-generated structural field `perma_disguise` from extracted member `perma_disguise` (field) returning `bool`: optional and unbound (structural contract only).
+        pub perma_disguise: Option<bool>,
+        /// Per-field status companion for `perma_disguise`; no runtime binding is generated.
+        pub perma_disguise_status: ReadStatus,
+        /// Auto-generated structural field `disguise_when_still` from extracted member `disguise_when_still` (field) returning `bool`: optional and unbound (structural contract only).
+        pub disguise_when_still: Option<bool>,
+        /// Per-field status companion for `disguise_when_still`; no runtime binding is generated.
+        pub disguise_when_still_status: ReadStatus,
+        /// Auto-generated structural field `wall` from extracted member `wall` (field) returning `bool`: optional and unbound (structural contract only).
+        pub wall: Option<bool>,
+        /// Per-field status companion for `wall`; no runtime binding is generated.
+        pub wall_status: ReadStatus,
+        /// Auto-generated structural field `unsellable` from extracted member `unsellable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub unsellable: Option<bool>,
+        /// Per-field status companion for `unsellable`; no runtime binding is generated.
+        pub unsellable_status: ReadStatus,
+        /// Auto-generated structural field `click_repairable` from extracted member `click_repairable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub click_repairable: Option<bool>,
+        /// Per-field status companion for `click_repairable`; no runtime binding is generated.
+        pub click_repairable_status: ReadStatus,
+        /// Auto-generated structural field `selectable` from extracted member `selectable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub selectable: Option<bool>,
+        /// Per-field status companion for `selectable`; no runtime binding is generated.
+        pub selectable_status: ReadStatus,
+        /// Auto-generated structural field `is_selectable_combatant` from extracted member `is_selectable_combatant` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_selectable_combatant: Option<bool>,
+        /// Per-field status companion for `is_selectable_combatant`; no runtime binding is generated.
+        pub is_selectable_combatant_status: ReadStatus,
+        /// Auto-generated structural field `can_be_hidden` from extracted member `can_be_hidden` (field) returning `bool`: optional and unbound (structural contract only).
+        pub can_be_hidden: Option<bool>,
+        /// Per-field status companion for `can_be_hidden`; no runtime binding is generated.
+        pub can_be_hidden_status: ReadStatus,
+        /// Auto-generated structural field `reveal_to_all` from extracted member `reveal_to_all` (field) returning `bool`: optional and unbound (structural contract only).
+        pub reveal_to_all: Option<bool>,
+        /// Per-field status companion for `reveal_to_all`; no runtime binding is generated.
+        pub reveal_to_all_status: ReadStatus,
+        /// Auto-generated structural field `water_bound` from extracted member `water_bound` (field) returning `bool`: optional and unbound (structural contract only).
+        pub water_bound: Option<bool>,
+        /// Per-field status companion for `water_bound`; no runtime binding is generated.
+        pub water_bound_status: ReadStatus,
+        /// Auto-generated structural field `naval` from extracted member `naval` (field) returning `bool`: optional and unbound (structural contract only).
+        pub naval: Option<bool>,
+        /// Per-field status companion for `naval`; no runtime binding is generated.
+        pub naval_status: ReadStatus,
+        /// Auto-generated structural field `number_impassable_rows` from extracted member `number_impassable_rows` (field) returning `i32`: optional and unbound (structural contract only).
+        pub number_impassable_rows: Option<i32>,
+        /// Per-field status companion for `number_impassable_rows`; no runtime binding is generated.
+        pub number_impassable_rows_status: ReadStatus,
+        /// Auto-generated structural field `has_spotlight` from extracted member `has_spotlight` (field) returning `bool`: optional and unbound (structural contract only).
+        pub has_spotlight: Option<bool>,
+        /// Per-field status companion for `has_spotlight`; no runtime binding is generated.
+        pub has_spotlight_status: ReadStatus,
+        /// Auto-generated structural field `max_debris` from extracted member `max_debris` (field) returning `i32`: optional and unbound (structural contract only).
+        pub max_debris: Option<i32>,
+        /// Per-field status companion for `max_debris`; no runtime binding is generated.
+        pub max_debris_status: ReadStatus,
+        /// Auto-generated structural field `min_debris` from extracted member `min_debris` (field) returning `i32`: optional and unbound (structural contract only).
+        pub min_debris: Option<i32>,
+        /// Per-field status companion for `min_debris`; no runtime binding is generated.
+        pub min_debris_status: ReadStatus,
+        /// Auto-generated structural field `close_range` from extracted member `close_range` (field) returning `bool`: optional and unbound (structural contract only).
+        pub close_range: Option<bool>,
+        /// Per-field status companion for `close_range`; no runtime binding is generated.
+        pub close_range_status: ReadStatus,
+        /// Auto-generated structural field `stupid_hunt` from extracted member `stupid_hunt` (field) returning `bool`: optional and unbound (structural contract only).
+        pub stupid_hunt: Option<bool>,
+        /// Per-field status companion for `stupid_hunt`; no runtime binding is generated.
+        pub stupid_hunt_status: ReadStatus,
+        /// Auto-generated structural field `default_to_guard_area` from extracted member `default_to_guard_area` (field) returning `bool`: optional and unbound (structural contract only).
+        pub default_to_guard_area: Option<bool>,
+        /// Per-field status companion for `default_to_guard_area`; no runtime binding is generated.
+        pub default_to_guard_area_status: ReadStatus,
+        /// Auto-generated structural field `cyborg` from extracted member `cyborg` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cyborg: Option<bool>,
+        /// Per-field status companion for `cyborg`; no runtime binding is generated.
+        pub cyborg_status: ReadStatus,
+        /// Auto-generated structural field `is_web_immune` from extracted member `is_web_immune` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_web_immune: Option<bool>,
+        /// Per-field status companion for `is_web_immune`; no runtime binding is generated.
+        pub is_web_immune_status: ReadStatus,
+        /// Auto-generated structural field `damage_sparks` from extracted member `damage_sparks` (field) returning `bool`: optional and unbound (structural contract only).
+        pub damage_sparks: Option<bool>,
+        /// Per-field status companion for `damage_sparks`; no runtime binding is generated.
+        pub damage_sparks_status: ReadStatus,
+        /// Auto-generated structural field `use_own_name` from extracted member `use_own_name` (field) returning `bool`: optional and unbound (structural contract only).
+        pub use_own_name: Option<bool>,
+        /// Per-field status companion for `use_own_name`; no runtime binding is generated.
+        pub use_own_name_status: ReadStatus,
+        /// Auto-generated structural field `dam_smk_off_scrn_rel` from extracted member `dam_smk_off_scrn_rel` (field) returning `bool`: optional and unbound (structural contract only).
+        pub dam_smk_off_scrn_rel: Option<bool>,
+        /// Per-field status companion for `dam_smk_off_scrn_rel`; no runtime binding is generated.
+        pub dam_smk_off_scrn_rel_status: ReadStatus,
+        /// Auto-generated structural field `refinery_smoke_frames` from extracted member `refinery_smoke_frames` (field) returning `i32`: optional and unbound (structural contract only).
+        pub refinery_smoke_frames: Option<i32>,
+        /// Per-field status companion for `refinery_smoke_frames`; no runtime binding is generated.
+        pub refinery_smoke_frames_status: ReadStatus,
+        /// Auto-generated structural field `gap_radius_in_cells` from extracted member `gap_radius_in_cells` (field) returning `i32`: optional and unbound (structural contract only).
+        pub gap_radius_in_cells: Option<i32>,
+        /// Per-field status companion for `gap_radius_in_cells`; no runtime binding is generated.
+        pub gap_radius_in_cells_status: ReadStatus,
+        /// Auto-generated structural field `super_gap_radius_in_cells` from extracted member `super_gap_radius_in_cells` (field) returning `i32`: optional and unbound (structural contract only).
+        pub super_gap_radius_in_cells: Option<i32>,
+        /// Per-field status companion for `super_gap_radius_in_cells`; no runtime binding is generated.
+        pub super_gap_radius_in_cells_status: ReadStatus,
+        /// Auto-generated structural field `psychic_detection_radius` from extracted member `psychic_detection_radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub psychic_detection_radius: Option<i32>,
+        /// Per-field status companion for `psychic_detection_radius`; no runtime binding is generated.
+        pub psychic_detection_radius_status: ReadStatus,
+        /// Auto-generated structural field `sensor_array` from extracted member `sensor_array` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sensor_array: Option<bool>,
+        /// Per-field status companion for `sensor_array`; no runtime binding is generated.
+        pub sensor_array_status: ReadStatus,
+        /// Auto-generated structural field `sensors` from extracted member `sensors` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sensors: Option<bool>,
+        /// Per-field status companion for `sensors`; no runtime binding is generated.
+        pub sensors_status: ReadStatus,
+        /// Auto-generated structural field `sensors_sight` from extracted member `sensors_sight` (field) returning `u8`: optional and unbound (structural contract only).
+        pub sensors_sight: Option<u8>,
+        /// Per-field status companion for `sensors_sight`; no runtime binding is generated.
+        pub sensors_sight_status: ReadStatus,
+        /// Auto-generated structural field `detect_disguise` from extracted member `detect_disguise` (field) returning `bool`: optional and unbound (structural contract only).
+        pub detect_disguise: Option<bool>,
+        /// Per-field status companion for `detect_disguise`; no runtime binding is generated.
+        pub detect_disguise_status: ReadStatus,
+        /// Auto-generated structural field `detect_disguise_range` from extracted member `detect_disguise_range` (field) returning `u8`: optional and unbound (structural contract only).
+        pub detect_disguise_range: Option<u8>,
+        /// Per-field status companion for `detect_disguise_range`; no runtime binding is generated.
+        pub detect_disguise_range_status: ReadStatus,
+        /// Auto-generated structural field `no_shadow` from extracted member `no_shadow` (field) returning `bool`: optional and unbound (structural contract only).
+        pub no_shadow: Option<bool>,
+        /// Per-field status companion for `no_shadow`; no runtime binding is generated.
+        pub no_shadow_status: ReadStatus,
+        /// Auto-generated structural field `cloakable` from extracted member `cloakable` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cloakable: Option<bool>,
+        /// Per-field status companion for `cloakable`; no runtime binding is generated.
+        pub cloakable_status: ReadStatus,
+        /// Auto-generated structural field `cloaking_speed` from extracted member `cloaking_speed` (field) returning `i32`: optional and unbound (structural contract only).
+        pub cloaking_speed: Option<i32>,
+        /// Per-field status companion for `cloaking_speed`; no runtime binding is generated.
+        pub cloaking_speed_status: ReadStatus,
+        /// Auto-generated structural field `cloak_stop` from extracted member `cloak_stop` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cloak_stop: Option<bool>,
+        /// Per-field status companion for `cloak_stop`; no runtime binding is generated.
+        pub cloak_stop_status: ReadStatus,
+        /// Auto-generated structural field `cloak_radius_in_cells` from extracted member `cloak_radius_in_cells` (field) returning `i8`: optional and unbound (structural contract only).
+        pub cloak_radius_in_cells: Option<i8>,
+        /// Per-field status companion for `cloak_radius_in_cells`; no runtime binding is generated.
+        pub cloak_radius_in_cells_status: ReadStatus,
+        /// Auto-generated structural field `cloak_generator` from extracted member `cloak_generator` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cloak_generator: Option<bool>,
+        /// Per-field status companion for `cloak_generator`; no runtime binding is generated.
+        pub cloak_generator_status: ReadStatus,
+        /// Auto-generated structural field `fly_pitch_speed` from extracted member `fly_pitch_speed` (getter) returning `f64`: optional and unbound (structural contract only).
+        pub fly_pitch_speed: Option<f64>,
+        /// Per-field status companion for `fly_pitch_speed`; no runtime binding is generated.
+        pub fly_pitch_speed_status: ReadStatus,
+        /// Auto-generated structural field `fly_roll_angle_radians` from extracted member `fly_roll_angle_radians` (getter) returning `f64`: optional and unbound (structural contract only).
+        pub fly_roll_angle_radians: Option<f64>,
+        /// Per-field status companion for `fly_roll_angle_radians`; no runtime binding is generated.
+        pub fly_roll_angle_radians_status: ReadStatus,
+        /// Auto-generated structural field `fly_roll_angle_f32` from extracted member `fly_roll_angle_f32` (getter) returning `f32`: optional and unbound (structural contract only).
+        pub fly_roll_angle_f32: Option<f32>,
+        /// Per-field status companion for `fly_roll_angle_f32`; no runtime binding is generated.
+        pub fly_roll_angle_f32_status: ReadStatus,
+        /// Auto-generated structural field `fly_pitch_angle_radians` from extracted member `fly_pitch_angle_radians` (getter) returning `f32`: optional and unbound (structural contract only).
+        pub fly_pitch_angle_radians: Option<f32>,
+        /// Per-field status companion for `fly_pitch_angle_radians`; no runtime binding is generated.
+        pub fly_pitch_angle_radians_status: ReadStatus,
+        /// Auto-generated structural field `refinery_use_storage` from extracted member `refinery_use_storage` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub refinery_use_storage: Option<bool>,
+        /// Per-field status companion for `refinery_use_storage`; no runtime binding is generated.
+        pub refinery_use_storage_status: ReadStatus,
+        /// Auto-generated structural field `sensor_array_warn` from extracted member `sensor_array_warn` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub sensor_array_warn: Option<bool>,
+        /// Per-field status companion for `sensor_array_warn`; no runtime binding is generated.
+        pub sensor_array_warn_status: ReadStatus,
+        /// Auto-generated structural field `no_spawn_alt` from extracted member `no_spawn_alt` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub no_spawn_alt: Option<bool>,
+        /// Per-field status companion for `no_spawn_alt`; no runtime binding is generated.
+        pub no_spawn_alt_status: ReadStatus,
+        /// Auto-generated structural field `visceroid` from extracted member `visceroid` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub visceroid: Option<bool>,
+        /// Per-field status companion for `visceroid`; no runtime binding is generated.
+        pub visceroid_status: ReadStatus,
+        /// Auto-generated structural field `nominal` from extracted member `nominal` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub nominal: Option<bool>,
+        /// Per-field status companion for `nominal`; no runtime binding is generated.
+        pub nominal_status: ReadStatus,
+        /// Auto-generated structural field `spy_reveals_production` from extracted member `spy_reveals_production` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub spy_reveals_production: Option<bool>,
+        /// Per-field status companion for `spy_reveals_production`; no runtime binding is generated.
+        pub spy_reveals_production_status: ReadStatus,
+        /// Auto-generated structural field `ares_fake` from extracted member `ares_fake` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_fake: Option<bool>,
+        /// Per-field status companion for `ares_fake`; no runtime binding is generated.
+        pub ares_fake_status: ReadStatus,
+        /// Auto-generated structural field `ares_firestorm_wall` from extracted member `ares_firestorm_wall` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_firestorm_wall: Option<bool>,
+        /// Per-field status companion for `ares_firestorm_wall`; no runtime binding is generated.
+        pub ares_firestorm_wall_status: ReadStatus,
+        /// Auto-generated structural field `wall_build_speed_applies` from extracted member `wall_build_speed_applies` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub wall_build_speed_applies: Option<bool>,
+        /// Per-field status companion for `wall_build_speed_applies`; no runtime binding is generated.
+        pub wall_build_speed_applies_status: ReadStatus,
+        /// Auto-generated structural field `no_manual_fire` from extracted member `no_manual_fire` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub no_manual_fire: Option<bool>,
+        /// Per-field status companion for `no_manual_fire`; no runtime binding is generated.
+        pub no_manual_fire_status: ReadStatus,
+        /// Auto-generated structural field `no_manual_unload` from extracted member `no_manual_unload` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub no_manual_unload: Option<bool>,
+        /// Per-field status companion for `no_manual_unload`; no runtime binding is generated.
+        pub no_manual_unload_status: ReadStatus,
+        /// Auto-generated structural field `factory_explicit_only` from extracted member `factory_explicit_only` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub factory_explicit_only: Option<bool>,
+        /// Per-field status companion for `factory_explicit_only`; no runtime binding is generated.
+        pub factory_explicit_only_status: ReadStatus,
+        /// Auto-generated structural field `factory_owners_permanent` from extracted member `factory_owners_permanent` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub factory_owners_permanent: Option<bool>,
+        /// Per-field status companion for `factory_owners_permanent`; no runtime binding is generated.
+        pub factory_owners_permanent_status: ReadStatus,
+        /// Auto-generated structural field `factory_has_all_plans` from extracted member `factory_has_all_plans` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub factory_has_all_plans: Option<bool>,
+        /// Per-field status companion for `factory_has_all_plans`; no runtime binding is generated.
+        pub factory_has_all_plans_status: ReadStatus,
+        /// Auto-generated structural field `health_bar_permanent` from extracted member `health_bar_permanent` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub health_bar_permanent: Option<bool>,
+        /// Per-field status companion for `health_bar_permanent`; no runtime binding is generated.
+        pub health_bar_permanent_status: ReadStatus,
+        /// Auto-generated structural field `health_bar_hide` from extracted member `health_bar_hide` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub health_bar_hide: Option<bool>,
+        /// Per-field status companion for `health_bar_hide`; no runtime binding is generated.
+        pub health_bar_hide_status: ReadStatus,
+        /// Auto-generated structural field `health_bar_hide_pips` from extracted member `health_bar_hide_pips` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub health_bar_hide_pips: Option<bool>,
+        /// Per-field status companion for `health_bar_hide_pips`; no runtime binding is generated.
+        pub health_bar_hide_pips_status: ReadStatus,
+        /// Auto-generated structural field `health_bar_permanent_pip_scale` from extracted member `health_bar_permanent_pip_scale` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub health_bar_permanent_pip_scale: Option<bool>,
+        /// Per-field status companion for `health_bar_permanent_pip_scale`; no runtime binding is generated.
+        pub health_bar_permanent_pip_scale_status: ReadStatus,
+        /// Auto-generated structural field `digital_display_disable` from extracted member `digital_display_disable` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub digital_display_disable: Option<bool>,
+        /// Per-field status companion for `digital_display_disable`; no runtime binding is generated.
+        pub digital_display_disable_status: ReadStatus,
+        /// Auto-generated structural field `placement_preview` from extracted member `placement_preview` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub placement_preview: Option<bool>,
+        /// Per-field status companion for `placement_preview`; no runtime binding is generated.
+        pub placement_preview_status: ReadStatus,
+        /// Auto-generated structural field `placement_preview_remap` from extracted member `placement_preview_remap` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub placement_preview_remap: Option<bool>,
+        /// Per-field status companion for `placement_preview_remap`; no runtime binding is generated.
+        pub placement_preview_remap_status: ReadStatus,
+        /// Auto-generated structural field `voxel_shadow_index` from extracted member `voxel_shadow_index` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub voxel_shadow_index: Option<i32>,
+        /// Per-field status companion for `voxel_shadow_index`; no runtime binding is generated.
+        pub voxel_shadow_index_status: ReadStatus,
+        /// Auto-generated structural field `is_dropship` from extracted member `is_dropship` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_dropship: Option<bool>,
+        /// Per-field status companion for `is_dropship`; no runtime binding is generated.
+        pub is_dropship_status: ReadStatus,
+        /// Auto-generated structural field `has_radial_indicator` from extracted member `has_radial_indicator` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub has_radial_indicator: Option<bool>,
+        /// Per-field status companion for `has_radial_indicator`; no runtime binding is generated.
+        pub has_radial_indicator_status: ReadStatus,
+        /// Auto-generated structural field `concentric_radial_indicator` from extracted member `concentric_radial_indicator` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub concentric_radial_indicator: Option<bool>,
+        /// Per-field status companion for `concentric_radial_indicator`; no runtime binding is generated.
+        pub concentric_radial_indicator_status: ReadStatus,
+        /// Auto-generated structural field `attacks_friendlies` from extracted member `attacks_friendlies` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub attacks_friendlies: Option<bool>,
+        /// Per-field status companion for `attacks_friendlies`; no runtime binding is generated.
+        pub attacks_friendlies_status: ReadStatus,
+        /// Auto-generated structural field `pip_wrap` from extracted member `pip_wrap` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub pip_wrap: Option<i32>,
+        /// Per-field status companion for `pip_wrap`; no runtime binding is generated.
+        pub pip_wrap_status: ReadStatus,
+        /// Auto-generated structural field `ammo_pip_frame` from extracted member `ammo_pip_frame` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub ammo_pip_frame: Option<i32>,
+        /// Per-field status companion for `ammo_pip_frame`; no runtime binding is generated.
+        pub ammo_pip_frame_status: ReadStatus,
+        /// Auto-generated structural field `empty_ammo_pip_frame` from extracted member `empty_ammo_pip_frame` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub empty_ammo_pip_frame: Option<i32>,
+        /// Per-field status companion for `empty_ammo_pip_frame`; no runtime binding is generated.
+        pub empty_ammo_pip_frame_status: ReadStatus,
+        /// Auto-generated structural field `ammo_pip_wrap_start_frame` from extracted member `ammo_pip_wrap_start_frame` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub ammo_pip_wrap_start_frame: Option<i32>,
+        /// Per-field status companion for `ammo_pip_wrap_start_frame`; no runtime binding is generated.
+        pub ammo_pip_wrap_start_frame_status: ReadStatus,
+        /// Auto-generated structural field `show_spawns_pips` from extracted member `show_spawns_pips` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub show_spawns_pips: Option<bool>,
+        /// Per-field status companion for `show_spawns_pips`; no runtime binding is generated.
+        pub show_spawns_pips_status: ReadStatus,
+        /// Auto-generated structural field `spawns_pip_frame` from extracted member `spawns_pip_frame` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub spawns_pip_frame: Option<i32>,
+        /// Per-field status companion for `spawns_pip_frame`; no runtime binding is generated.
+        pub spawns_pip_frame_status: ReadStatus,
+        /// Auto-generated structural field `empty_spawns_pip_frame` from extracted member `empty_spawns_pip_frame` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub empty_spawns_pip_frame: Option<i32>,
+        /// Per-field status companion for `empty_spawns_pip_frame`; no runtime binding is generated.
+        pub empty_spawns_pip_frame_status: ReadStatus,
+        /// Auto-generated structural field `absorbs_passengers` from extracted member `absorbs_passengers` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub absorbs_passengers: Option<bool>,
+        /// Per-field status companion for `absorbs_passengers`; no runtime binding is generated.
+        pub absorbs_passengers_status: ReadStatus,
+        /// Auto-generated structural field `ares_passengers_by_size` from extracted member `ares_passengers_by_size` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_passengers_by_size: Option<bool>,
+        /// Per-field status companion for `ares_passengers_by_size`; no runtime binding is generated.
+        pub ares_passengers_by_size_status: ReadStatus,
+        /// Auto-generated structural field `pips_draw_for_all` from extracted member `pips_draw_for_all` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub pips_draw_for_all: Option<bool>,
+        /// Per-field status companion for `pips_draw_for_all`; no runtime binding is generated.
+        pub pips_draw_for_all_status: ReadStatus,
+        /// Auto-generated structural field `pip` from extracted member `pip` (getter) returning `u32`: optional and unbound (structural contract only).
+        pub pip: Option<u32>,
+        /// Per-field status companion for `pip`; no runtime binding is generated.
+        pub pip_status: ReadStatus,
+        /// Auto-generated structural field `occupy_pip` from extracted member `occupy_pip` (getter) returning `u32`: optional and unbound (structural contract only).
+        pub occupy_pip: Option<u32>,
+        /// Per-field status companion for `occupy_pip`; no runtime binding is generated.
+        pub occupy_pip_status: ReadStatus,
+        /// Auto-generated structural field `factory_rtti` from extracted member `factory_rtti` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub factory_rtti: Option<i32>,
+        /// Per-field status companion for `factory_rtti`; no runtime binding is generated.
+        pub factory_rtti_status: ReadStatus,
+        /// Auto-generated structural field `has_factory` from extracted member `has_factory` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub has_factory: Option<bool>,
+        /// Per-field status companion for `has_factory`; no runtime binding is generated.
+        pub has_factory_status: ReadStatus,
+        /// Auto-generated structural field `weapon_record_count` from extracted member `weapon_record_count` (getter) returning `usize`: optional and unbound (structural contract only).
+        pub weapon_record_count: Option<u64>,
+        /// Per-field status companion for `weapon_record_count`; no runtime binding is generated.
+        pub weapon_record_count_status: ReadStatus,
+        /// Auto-generated structural field `can_attack_move` from extracted member `can_attack_move` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub can_attack_move: Option<bool>,
+        /// Per-field status companion for `can_attack_move`; no runtime binding is generated.
+        pub can_attack_move_status: ReadStatus,
+        /// Auto-generated structural field `gdi_barracks` from extracted member `gdi_barracks` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub gdi_barracks: Option<bool>,
+        /// Per-field status companion for `gdi_barracks`; no runtime binding is generated.
+        pub gdi_barracks_status: ReadStatus,
+        /// Auto-generated structural field `armory` from extracted member `armory` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub armory: Option<bool>,
+        /// Per-field status companion for `armory`; no runtime binding is generated.
+        pub armory_status: ReadStatus,
+        /// Auto-generated structural field `nod_barracks` from extracted member `nod_barracks` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub nod_barracks: Option<bool>,
+        /// Per-field status companion for `nod_barracks`; no runtime binding is generated.
+        pub nod_barracks_status: ReadStatus,
+        /// Auto-generated structural field `yuri_barracks` from extracted member `yuri_barracks` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub yuri_barracks: Option<bool>,
+        /// Per-field status companion for `yuri_barracks`; no runtime binding is generated.
+        pub yuri_barracks_status: ReadStatus,
+        /// Auto-generated structural field `dock_contact_capacity` from extracted member `dock_contact_capacity` (getter) returning `u32`: optional and unbound (structural contract only).
+        pub dock_contact_capacity: Option<u32>,
+        /// Per-field status companion for `dock_contact_capacity`; no runtime binding is generated.
+        pub dock_contact_capacity_status: ReadStatus,
+        /// Auto-generated structural field `is_1x1_with_undeploy` from extracted member `is_1x1_with_undeploy` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_1x1_with_undeploy: Option<bool>,
+        /// Per-field status companion for `is_1x1_with_undeploy`; no runtime binding is generated.
+        pub is_1x1_with_undeploy_status: ReadStatus,
+        /// Auto-generated structural field `can_toggle_power` from extracted member `can_toggle_power` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub can_toggle_power: Option<bool>,
+        /// Per-field status companion for `can_toggle_power`; no runtime binding is generated.
+        pub can_toggle_power_status: ReadStatus,
+        /// Auto-generated structural field `band_selectable` from extracted member `band_selectable` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub band_selectable: Option<bool>,
+        /// Per-field status companion for `band_selectable`; no runtime binding is generated.
+        pub band_selectable_status: ReadStatus,
+        /// Auto-generated structural field `factor_slot` from extracted member `factor_slot` (getter) returning `usize`: optional and unbound (structural contract only).
+        pub factor_slot: Option<u64>,
+        /// Per-field status companion for `factor_slot`; no runtime binding is generated.
+        pub factor_slot_status: ReadStatus,
+        /// Auto-generated structural field `build_const_eligible` from extracted member `build_const_eligible` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub build_const_eligible: Option<bool>,
+        /// Per-field status companion for `build_const_eligible`; no runtime binding is generated.
+        pub build_const_eligible_status: ReadStatus,
+        /// Auto-generated structural field `base_reservation_writer_eligible` from extracted member `base_reservation_writer_eligible` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub base_reservation_writer_eligible: Option<bool>,
+        /// Per-field status companion for `base_reservation_writer_eligible`; no runtime binding is generated.
+        pub base_reservation_writer_eligible_status: ReadStatus,
+        /// Auto-generated structural field `emits_damage_spark` from extracted member `emits_damage_spark` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub emits_damage_spark: Option<bool>,
+        /// Per-field status companion for `emits_damage_spark`; no runtime binding is generated.
+        pub emits_damage_spark_status: ReadStatus,
+        /// Auto-generated structural field `has_rally_line` from extracted member `has_rally_line` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub has_rally_line: Option<bool>,
+        /// Per-field status companion for `has_rally_line`; no runtime binding is generated.
+        pub has_rally_line_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::object_type::PhobosOreGathering`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct PhobosOreGatheringExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::AiIonCannonValues`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AiIonCannonValuesExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::AnimRef`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct AnimRefExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::CountryIdx`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct CountryIdxExtracted {
+        /// Auto-generated structural field `field_0` from extracted member `0` (field) returning `u16`: optional and unbound (structural contract only).
+        pub field_0: Option<u16>,
+        /// Per-field status companion for `field_0`; no runtime binding is generated.
+        pub field_0_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::CountryRules`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct CountryRulesExtracted {
+        /// Auto-generated structural field `multiplay_passive` from extracted member `multiplay_passive` (field) returning `bool`: optional and unbound (structural contract only).
+        pub multiplay_passive: Option<bool>,
+        /// Per-field status companion for `multiplay_passive`; no runtime binding is generated.
+        pub multiplay_passive_status: ReadStatus,
+        /// Auto-generated structural field `wall_owner` from extracted member `wall_owner` (field) returning `bool`: optional and unbound (structural contract only).
+        pub wall_owner: Option<bool>,
+        /// Per-field status companion for `wall_owner`; no runtime binding is generated.
+        pub wall_owner_status: ReadStatus,
+        /// Auto-generated structural field `armor_infantry_mult` from extracted member `armor_infantry_mult` (field) returning `f32`: optional and unbound (structural contract only).
+        pub armor_infantry_mult: Option<f32>,
+        /// Per-field status companion for `armor_infantry_mult`; no runtime binding is generated.
+        pub armor_infantry_mult_status: ReadStatus,
+        /// Auto-generated structural field `armor_units_mult` from extracted member `armor_units_mult` (field) returning `f32`: optional and unbound (structural contract only).
+        pub armor_units_mult: Option<f32>,
+        /// Per-field status companion for `armor_units_mult`; no runtime binding is generated.
+        pub armor_units_mult_status: ReadStatus,
+        /// Auto-generated structural field `armor_aircraft_mult` from extracted member `armor_aircraft_mult` (field) returning `f32`: optional and unbound (structural contract only).
+        pub armor_aircraft_mult: Option<f32>,
+        /// Per-field status companion for `armor_aircraft_mult`; no runtime binding is generated.
+        pub armor_aircraft_mult_status: ReadStatus,
+        /// Auto-generated structural field `armor_buildings_mult` from extracted member `armor_buildings_mult` (field) returning `f32`: optional and unbound (structural contract only).
+        pub armor_buildings_mult: Option<f32>,
+        /// Per-field status companion for `armor_buildings_mult`; no runtime binding is generated.
+        pub armor_buildings_mult_status: ReadStatus,
+        /// Auto-generated structural field `armor_defenses_mult` from extracted member `armor_defenses_mult` (field) returning `f32`: optional and unbound (structural contract only).
+        pub armor_defenses_mult: Option<f32>,
+        /// Per-field status companion for `armor_defenses_mult`; no runtime binding is generated.
+        pub armor_defenses_mult_status: ReadStatus,
+        /// Auto-generated structural field `rof` from extracted member `rof` (field) returning `f64`: optional and unbound (structural contract only).
+        pub rof: Option<f64>,
+        /// Per-field status companion for `rof`; no runtime binding is generated.
+        pub rof_status: ReadStatus,
+        /// Auto-generated structural field `firepower` from extracted member `firepower` (field) returning `f64`: optional and unbound (structural contract only).
+        pub firepower: Option<f64>,
+        /// Per-field status companion for `firepower`; no runtime binding is generated.
+        pub firepower_status: ReadStatus,
+        /// Auto-generated structural field `ground_speed` from extracted member `ground_speed` (field) returning `f64`: optional and unbound (structural contract only).
+        pub ground_speed: Option<f64>,
+        /// Per-field status companion for `ground_speed`; no runtime binding is generated.
+        pub ground_speed_status: ReadStatus,
+        /// Auto-generated structural field `air_speed` from extracted member `air_speed` (field) returning `f64`: optional and unbound (structural contract only).
+        pub air_speed: Option<f64>,
+        /// Per-field status companion for `air_speed`; no runtime binding is generated.
+        pub air_speed_status: ReadStatus,
+        /// Auto-generated structural field `armor` from extracted member `armor` (field) returning `f64`: optional and unbound (structural contract only).
+        pub armor: Option<f64>,
+        /// Per-field status companion for `armor`; no runtime binding is generated.
+        pub armor_status: ReadStatus,
+        /// Auto-generated structural field `cost` from extracted member `cost` (field) returning `f64`: optional and unbound (structural contract only).
+        pub cost: Option<f64>,
+        /// Per-field status companion for `cost`; no runtime binding is generated.
+        pub cost_status: ReadStatus,
+        /// Auto-generated structural field `build_time` from extracted member `build_time` (field) returning `f64`: optional and unbound (structural contract only).
+        pub build_time: Option<f64>,
+        /// Per-field status companion for `build_time`; no runtime binding is generated.
+        pub build_time_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::HouseCostFactors`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct HouseCostFactorsExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::ResolvedWeapon`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ResolvedWeaponExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::RuleSet`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct RuleSetExtracted {
+        /// Auto-generated structural field `ai_base_spacing` from extracted member `ai_base_spacing` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ai_base_spacing: Option<i32>,
+        /// Per-field status companion for `ai_base_spacing`; no runtime binding is generated.
+        pub ai_base_spacing_status: ReadStatus,
+        /// Auto-generated structural field `tiberium_near_scan` from extracted member `tiberium_near_scan` (field) returning `i32`: optional and unbound (structural contract only).
+        pub tiberium_near_scan: Option<i32>,
+        /// Per-field status companion for `tiberium_near_scan`; no runtime binding is generated.
+        pub tiberium_near_scan_status: ReadStatus,
+        /// Auto-generated structural field `tiberium_far_scan` from extracted member `tiberium_far_scan` (field) returning `i32`: optional and unbound (structural contract only).
+        pub tiberium_far_scan: Option<i32>,
+        /// Per-field status companion for `tiberium_far_scan`; no runtime binding is generated.
+        pub tiberium_far_scan_status: ReadStatus,
+        /// Auto-generated structural field `ra2_harvesters_per_refinery` from extracted member `ra2_harvesters_per_refinery` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ra2_harvesters_per_refinery: Option<i32>,
+        /// Per-field status companion for `ra2_harvesters_per_refinery`; no runtime binding is generated.
+        pub ra2_harvesters_per_refinery_status: ReadStatus,
+        /// Auto-generated structural field `ai_naval_yard_adjacency` from extracted member `ai_naval_yard_adjacency` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ai_naval_yard_adjacency: Option<i32>,
+        /// Per-field status companion for `ai_naval_yard_adjacency`; no runtime binding is generated.
+        pub ai_naval_yard_adjacency_status: ReadStatus,
+        /// Auto-generated structural field `initial_veteran` from extracted member `initial_veteran` (field) returning `bool`: optional and unbound (structural contract only).
+        pub initial_veteran: Option<bool>,
+        /// Per-field status companion for `initial_veteran`; no runtime binding is generated.
+        pub initial_veteran_status: ReadStatus,
+        /// Auto-generated structural field `allied_wall_transparency` from extracted member `allied_wall_transparency` (field) returning `bool`: optional and unbound (structural contract only).
+        pub allied_wall_transparency: Option<bool>,
+        /// Per-field status companion for `allied_wall_transparency`; no runtime binding is generated.
+        pub allied_wall_transparency_status: ReadStatus,
+        /// Auto-generated structural field `c4_delay` from extracted member `c4_delay` (field) returning `f64`: optional and unbound (structural contract only).
+        pub c4_delay: Option<f64>,
+        /// Per-field status companion for `c4_delay`; no runtime binding is generated.
+        pub c4_delay_status: ReadStatus,
+        /// Auto-generated structural field `declares_models` from extracted member `declares_models` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub declares_models: Option<bool>,
+        /// Per-field status companion for `declares_models`; no runtime binding is generated.
+        pub declares_models_status: ReadStatus,
+        /// Auto-generated structural field `simulation_config_hash` from extracted member `simulation_config_hash` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub simulation_config_hash: Option<u64>,
+        /// Per-field status companion for `simulation_config_hash`; no runtime binding is generated.
+        pub simulation_config_hash_status: ReadStatus,
+        /// Auto-generated structural field `file_inputs_hash` from extracted member `file_inputs_hash` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub file_inputs_hash: Option<u64>,
+        /// Per-field status companion for `file_inputs_hash`; no runtime binding is generated.
+        pub file_inputs_hash_status: ReadStatus,
+        /// Auto-generated structural field `type_select_uses_deploy` from extracted member `type_select_uses_deploy` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub type_select_uses_deploy: Option<bool>,
+        /// Per-field status companion for `type_select_uses_deploy`; no runtime binding is generated.
+        pub type_select_uses_deploy_status: ReadStatus,
+        /// Auto-generated structural field `prism_support_modifier` from extracted member `prism_support_modifier` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub prism_support_modifier: Option<i32>,
+        /// Per-field status companion for `prism_support_modifier`; no runtime binding is generated.
+        pub prism_support_modifier_status: ReadStatus,
+        /// Auto-generated structural field `ares_enemy_wrench` from extracted member `ares_enemy_wrench` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_enemy_wrench: Option<bool>,
+        /// Per-field status companion for `ares_enemy_wrench`; no runtime binding is generated.
+        pub ares_enemy_wrench_status: ReadStatus,
+        /// Auto-generated structural field `ares_enemy_insignia` from extracted member `ares_enemy_insignia` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_enemy_insignia: Option<bool>,
+        /// Per-field status companion for `ares_enemy_insignia`; no runtime binding is generated.
+        pub ares_enemy_insignia_status: ReadStatus,
+        /// Auto-generated structural field `ares_toggle_power_allowed` from extracted member `ares_toggle_power_allowed` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_toggle_power_allowed: Option<bool>,
+        /// Per-field status companion for `ares_toggle_power_allowed`; no runtime binding is generated.
+        pub ares_toggle_power_allowed_status: ReadStatus,
+        /// Auto-generated structural field `c4_delay_frames` from extracted member `c4_delay_frames` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub c4_delay_frames: Option<i32>,
+        /// Per-field status companion for `c4_delay_frames`; no runtime binding is generated.
+        pub c4_delay_frames_status: ReadStatus,
+        /// Auto-generated structural field `c4_flash_frames` from extracted member `c4_flash_frames` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub c4_flash_frames: Option<i32>,
+        /// Per-field status companion for `c4_flash_frames`; no runtime binding is generated.
+        pub c4_flash_frames_status: ReadStatus,
+        /// Auto-generated structural field `serial` from extracted member `serial` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub serial: Option<u64>,
+        /// Per-field status companion for `serial`; no runtime binding is generated.
+        pub serial_status: ReadStatus,
+        /// Auto-generated structural field `weapon_array_len` from extracted member `weapon_array_len` (getter) returning `usize`: optional and unbound (structural contract only).
+        pub weapon_array_len: Option<u64>,
+        /// Per-field status companion for `weapon_array_len`; no runtime binding is generated.
+        pub weapon_array_len_status: ReadStatus,
+        /// Auto-generated structural field `source_ini_hash` from extracted member `source_ini_hash` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub source_ini_hash: Option<u64>,
+        /// Per-field status companion for `source_ini_hash`; no runtime binding is generated.
+        pub source_ini_hash_status: ReadStatus,
+        /// Auto-generated structural field `ares` from extracted member `ares` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares: Option<bool>,
+        /// Per-field status companion for `ares`; no runtime binding is generated.
+        pub ares_status: ReadStatus,
+        /// Auto-generated structural field `ares_kept_off` from extracted member `ares_kept_off` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_kept_off: Option<bool>,
+        /// Per-field status companion for `ares_kept_off`; no runtime binding is generated.
+        pub ares_kept_off_status: ReadStatus,
+        /// Auto-generated structural field `phobos` from extracted member `phobos` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub phobos: Option<bool>,
+        /// Per-field status companion for `phobos`; no runtime binding is generated.
+        pub phobos_status: ReadStatus,
+        /// Auto-generated structural field `kratos` from extracted member `kratos` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub kratos: Option<bool>,
+        /// Per-field status companion for `kratos`; no runtime binding is generated.
+        pub kratos_status: ReadStatus,
+        /// Auto-generated structural field `npatch` from extracted member `npatch` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub npatch: Option<bool>,
+        /// Per-field status companion for `npatch`; no runtime binding is generated.
+        pub npatch_status: ReadStatus,
+        /// Auto-generated structural field `npatch_fixes` from extracted member `npatch_fixes` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub npatch_fixes: Option<bool>,
+        /// Per-field status companion for `npatch_fixes`; no runtime binding is generated.
+        pub npatch_fixes_status: ReadStatus,
+        /// Auto-generated structural field `tiberium_short_scan` from extracted member `tiberium_short_scan` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub tiberium_short_scan: Option<i32>,
+        /// Per-field status companion for `tiberium_short_scan`; no runtime binding is generated.
+        pub tiberium_short_scan_status: ReadStatus,
+        /// Auto-generated structural field `tiberium_long_scan` from extracted member `tiberium_long_scan` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub tiberium_long_scan: Option<i32>,
+        /// Per-field status companion for `tiberium_long_scan`; no runtime binding is generated.
+        pub tiberium_long_scan_status: ReadStatus,
+        /// Auto-generated structural field `reads_ares_way` from extracted member `reads_ares_way` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub reads_ares_way: Option<bool>,
+        /// Per-field status companion for `reads_ares_way`; no runtime binding is generated.
+        pub reads_ares_way_status: ReadStatus,
+        /// Auto-generated structural field `ares_form` from extracted member `ares_form` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_form: Option<bool>,
+        /// Per-field status companion for `ares_form`; no runtime binding is generated.
+        pub ares_form_status: ReadStatus,
+        /// Auto-generated structural field `parallel_ai_queues_act` from extracted member `parallel_ai_queues_act` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub parallel_ai_queues_act: Option<bool>,
+        /// Per-field status companion for `parallel_ai_queues_act`; no runtime binding is generated.
+        pub parallel_ai_queues_act_status: ReadStatus,
+        /// Auto-generated structural field `serial_ai_queues_act` from extracted member `serial_ai_queues_act` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub serial_ai_queues_act: Option<bool>,
+        /// Per-field status companion for `serial_ai_queues_act`; no runtime binding is generated.
+        pub serial_ai_queues_act_status: ReadStatus,
+        /// Auto-generated structural field `voxel_anim_type_count` from extracted member `voxel_anim_type_count` (getter) returning `usize`: optional and unbound (structural contract only).
+        pub voxel_anim_type_count: Option<u64>,
+        /// Per-field status companion for `voxel_anim_type_count`; no runtime binding is generated.
+        pub voxel_anim_type_count_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::SideIdx`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct SideIdxExtracted {
+        /// Auto-generated structural field `field_0` from extracted member `0` (field) returning `u8`: optional and unbound (structural contract only).
+        pub field_0: Option<u8>,
+        /// Per-field status companion for `field_0`; no runtime binding is generated.
+        pub field_0_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::SideScoreArt`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct SideScoreArtExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::SpotlightRules`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct SpotlightRulesExtracted {
+        /// Auto-generated structural field `movement_radius` from extracted member `movement_radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub movement_radius: Option<i32>,
+        /// Per-field status companion for `movement_radius`; no runtime binding is generated.
+        pub movement_radius_status: ReadStatus,
+        /// Auto-generated structural field `location_radius` from extracted member `location_radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub location_radius: Option<i32>,
+        /// Per-field status companion for `location_radius`; no runtime binding is generated.
+        pub location_radius_status: ReadStatus,
+        /// Auto-generated structural field `radius` from extracted member `radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub radius: Option<i32>,
+        /// Per-field status companion for `radius`; no runtime binding is generated.
+        pub radius_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::TypeHandle`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct TypeHandleExtracted {
+        /// Auto-generated structural field `field_0` from extracted member `0` (field) returning `u32`: optional and unbound (structural contract only).
+        pub field_0: Option<u32>,
+        /// Per-field status companion for `field_0`; no runtime binding is generated.
+        pub field_0_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::TypeWeapons`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct TypeWeaponsExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::ruleset::WeaponHandle`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct WeaponHandleExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::warhead_type::WarheadAttachEffectRules`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    /// Extracted declaration is cfg-conditional (`feature = "phobos"`); its members stay deferred while the structural record is emitted.
+    /// The record carries no populated contract fields for that conditional declaration.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct WarheadAttachEffectRulesExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::warhead_type::WarheadType`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct WarheadTypeExtracted {
+        /// Auto-generated structural field `cell_spread_f64` from extracted member `cell_spread_f64` (field) returning `f64`: optional and unbound (structural contract only).
+        pub cell_spread_f64: Option<f64>,
+        /// Per-field status companion for `cell_spread_f64`; no runtime binding is generated.
+        pub cell_spread_f64_status: ReadStatus,
+        /// Auto-generated structural field `cell_inset_f32` from extracted member `cell_inset_f32` (field) returning `f32`: optional and unbound (structural contract only).
+        pub cell_inset_f32: Option<f32>,
+        /// Per-field status companion for `cell_inset_f32`; no runtime binding is generated.
+        pub cell_inset_f32_status: ReadStatus,
+        /// Auto-generated structural field `percent_at_max_f64` from extracted member `percent_at_max_f64` (field) returning `f64`: optional and unbound (structural contract only).
+        pub percent_at_max_f64: Option<f64>,
+        /// Per-field status companion for `percent_at_max_f64`; no runtime binding is generated.
+        pub percent_at_max_f64_status: ReadStatus,
+        /// Auto-generated structural field `causes_delay_kill` from extracted member `causes_delay_kill` (field) returning `bool`: optional and unbound (structural contract only).
+        pub causes_delay_kill: Option<bool>,
+        /// Per-field status companion for `causes_delay_kill`; no runtime binding is generated.
+        pub causes_delay_kill_status: ReadStatus,
+        /// Auto-generated structural field `delay_kill_frames` from extracted member `delay_kill_frames` (field) returning `i32`: optional and unbound (structural contract only).
+        pub delay_kill_frames: Option<i32>,
+        /// Per-field status companion for `delay_kill_frames`; no runtime binding is generated.
+        pub delay_kill_frames_status: ReadStatus,
+        /// Auto-generated structural field `delay_kill_at_max_f64` from extracted member `delay_kill_at_max_f64` (field) returning `f64`: optional and unbound (structural contract only).
+        pub delay_kill_at_max_f64: Option<f64>,
+        /// Per-field status companion for `delay_kill_at_max_f64`; no runtime binding is generated.
+        pub delay_kill_at_max_f64_status: ReadStatus,
+        /// Auto-generated structural field `wall` from extracted member `wall` (field) returning `bool`: optional and unbound (structural contract only).
+        pub wall: Option<bool>,
+        /// Per-field status companion for `wall`; no runtime binding is generated.
+        pub wall_status: ReadStatus,
+        /// Auto-generated structural field `wood` from extracted member `wood` (field) returning `bool`: optional and unbound (structural contract only).
+        pub wood: Option<bool>,
+        /// Per-field status companion for `wood`; no runtime binding is generated.
+        pub wood_status: ReadStatus,
+        /// Auto-generated structural field `sparky` from extracted member `sparky` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sparky: Option<bool>,
+        /// Per-field status companion for `sparky`; no runtime binding is generated.
+        pub sparky_status: ReadStatus,
+        /// Auto-generated structural field `fire` from extracted member `fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fire: Option<bool>,
+        /// Per-field status companion for `fire`; no runtime binding is generated.
+        pub fire_status: ReadStatus,
+        /// Auto-generated structural field `penetrates_bunker` from extracted member `penetrates_bunker` (field) returning `bool`: optional and unbound (structural contract only).
+        pub penetrates_bunker: Option<bool>,
+        /// Per-field status companion for `penetrates_bunker`; no runtime binding is generated.
+        pub penetrates_bunker_status: ReadStatus,
+        /// Auto-generated structural field `affects_allies` from extracted member `affects_allies` (field) returning `bool`: optional and unbound (structural contract only).
+        pub affects_allies: Option<bool>,
+        /// Per-field status companion for `affects_allies`; no runtime binding is generated.
+        pub affects_allies_status: ReadStatus,
+        /// Auto-generated structural field `affects_enemies` from extracted member `affects_enemies` (field) returning `bool`: optional and unbound (structural contract only).
+        pub affects_enemies: Option<bool>,
+        /// Per-field status companion for `affects_enemies`; no runtime binding is generated.
+        pub affects_enemies_status: ReadStatus,
+        /// Auto-generated structural field `affects_neutral` from extracted member `affects_neutral` (field) returning `bool`: optional and unbound (structural contract only).
+        pub affects_neutral: Option<bool>,
+        /// Per-field status companion for `affects_neutral`; no runtime binding is generated.
+        pub affects_neutral_status: ReadStatus,
+        /// Auto-generated structural field `psychic_damage` from extracted member `psychic_damage` (field) returning `bool`: optional and unbound (structural contract only).
+        pub psychic_damage: Option<bool>,
+        /// Per-field status companion for `psychic_damage`; no runtime binding is generated.
+        pub psychic_damage_status: ReadStatus,
+        /// Auto-generated structural field `inf_death` from extracted member `inf_death` (field) returning `i32`: optional and unbound (structural contract only).
+        pub inf_death: Option<i32>,
+        /// Per-field status companion for `inf_death`; no runtime binding is generated.
+        pub inf_death_status: ReadStatus,
+        /// Auto-generated structural field `deform_f64` from extracted member `deform_f64` (field) returning `f64`: optional and unbound (structural contract only).
+        pub deform_f64: Option<f64>,
+        /// Per-field status companion for `deform_f64`; no runtime binding is generated.
+        pub deform_f64_status: ReadStatus,
+        /// Auto-generated structural field `deform_threshold` from extracted member `deform_threshold` (field) returning `i32`: optional and unbound (structural contract only).
+        pub deform_threshold: Option<i32>,
+        /// Per-field status companion for `deform_threshold`; no runtime binding is generated.
+        pub deform_threshold_status: ReadStatus,
+        /// Auto-generated structural field `deform_depth` from extracted member `deform_depth` (field) returning `i32`: optional and unbound (structural contract only).
+        pub deform_depth: Option<i32>,
+        /// Per-field status companion for `deform_depth`; no runtime binding is generated.
+        pub deform_depth_status: ReadStatus,
+        /// Auto-generated structural field `deform_radius` from extracted member `deform_radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub deform_radius: Option<i32>,
+        /// Per-field status companion for `deform_radius`; no runtime binding is generated.
+        pub deform_radius_status: ReadStatus,
+        /// Auto-generated structural field `bullets` from extracted member `bullets` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bullets: Option<bool>,
+        /// Per-field status companion for `bullets`; no runtime binding is generated.
+        pub bullets_status: ReadStatus,
+        /// Auto-generated structural field `veinhole` from extracted member `veinhole` (field) returning `bool`: optional and unbound (structural contract only).
+        pub veinhole: Option<bool>,
+        /// Per-field status companion for `veinhole`; no runtime binding is generated.
+        pub veinhole_status: ReadStatus,
+        /// Auto-generated structural field `shake_x_lo` from extracted member `shake_x_lo` (field) returning `i32`: optional and unbound (structural contract only).
+        pub shake_x_lo: Option<i32>,
+        /// Per-field status companion for `shake_x_lo`; no runtime binding is generated.
+        pub shake_x_lo_status: ReadStatus,
+        /// Auto-generated structural field `shake_x_hi` from extracted member `shake_x_hi` (field) returning `i32`: optional and unbound (structural contract only).
+        pub shake_x_hi: Option<i32>,
+        /// Per-field status companion for `shake_x_hi`; no runtime binding is generated.
+        pub shake_x_hi_status: ReadStatus,
+        /// Auto-generated structural field `shake_y_lo` from extracted member `shake_y_lo` (field) returning `i32`: optional and unbound (structural contract only).
+        pub shake_y_lo: Option<i32>,
+        /// Per-field status companion for `shake_y_lo`; no runtime binding is generated.
+        pub shake_y_lo_status: ReadStatus,
+        /// Auto-generated structural field `shake_y_hi` from extracted member `shake_y_hi` (field) returning `i32`: optional and unbound (structural contract only).
+        pub shake_y_hi: Option<i32>,
+        /// Per-field status companion for `shake_y_hi`; no runtime binding is generated.
+        pub shake_y_hi_status: ReadStatus,
+        /// Auto-generated structural field `conventional` from extracted member `conventional` (field) returning `bool`: optional and unbound (structural contract only).
+        pub conventional: Option<bool>,
+        /// Per-field status companion for `conventional`; no runtime binding is generated.
+        pub conventional_status: ReadStatus,
+        /// Auto-generated structural field `rocker` from extracted member `rocker` (field) returning `bool`: optional and unbound (structural contract only).
+        pub rocker: Option<bool>,
+        /// Per-field status companion for `rocker`; no runtime binding is generated.
+        pub rocker_status: ReadStatus,
+        /// Auto-generated structural field `direct_rocker` from extracted member `direct_rocker` (field) returning `bool`: optional and unbound (structural contract only).
+        pub direct_rocker: Option<bool>,
+        /// Per-field status companion for `direct_rocker`; no runtime binding is generated.
+        pub direct_rocker_status: ReadStatus,
+        /// Auto-generated structural field `tiberium` from extracted member `tiberium` (field) returning `bool`: optional and unbound (structural contract only).
+        pub tiberium: Option<bool>,
+        /// Per-field status companion for `tiberium`; no runtime binding is generated.
+        pub tiberium_status: ReadStatus,
+        /// Auto-generated structural field `bright` from extracted member `bright` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bright: Option<bool>,
+        /// Per-field status companion for `bright`; no runtime binding is generated.
+        pub bright_status: ReadStatus,
+        /// Auto-generated structural field `cl_disable_red` from extracted member `cl_disable_red` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cl_disable_red: Option<bool>,
+        /// Per-field status companion for `cl_disable_red`; no runtime binding is generated.
+        pub cl_disable_red_status: ReadStatus,
+        /// Auto-generated structural field `cl_disable_green` from extracted member `cl_disable_green` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cl_disable_green: Option<bool>,
+        /// Per-field status companion for `cl_disable_green`; no runtime binding is generated.
+        pub cl_disable_green_status: ReadStatus,
+        /// Auto-generated structural field `cl_disable_blue` from extracted member `cl_disable_blue` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cl_disable_blue: Option<bool>,
+        /// Per-field status companion for `cl_disable_blue`; no runtime binding is generated.
+        pub cl_disable_blue_status: ReadStatus,
+        /// Auto-generated structural field `combat_light_size_f64` from extracted member `combat_light_size_f64` (field) returning `f64`: optional and unbound (structural contract only).
+        pub combat_light_size_f64: Option<f64>,
+        /// Per-field status companion for `combat_light_size_f64`; no runtime binding is generated.
+        pub combat_light_size_f64_status: ReadStatus,
+        /// Auto-generated structural field `prone_damage_f64` from extracted member `prone_damage_f64` (field) returning `f64`: optional and unbound (structural contract only).
+        pub prone_damage_f64: Option<f64>,
+        /// Per-field status companion for `prone_damage_f64`; no runtime binding is generated.
+        pub prone_damage_f64_status: ReadStatus,
+        /// Auto-generated structural field `wall_absolute_destroyer` from extracted member `wall_absolute_destroyer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub wall_absolute_destroyer: Option<bool>,
+        /// Per-field status companion for `wall_absolute_destroyer`; no runtime binding is generated.
+        pub wall_absolute_destroyer_status: ReadStatus,
+        /// Auto-generated structural field `temporal` from extracted member `temporal` (field) returning `bool`: optional and unbound (structural contract only).
+        pub temporal: Option<bool>,
+        /// Per-field status companion for `temporal`; no runtime binding is generated.
+        pub temporal_status: ReadStatus,
+        /// Auto-generated structural field `is_locomotor` from extracted member `is_locomotor` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_locomotor: Option<bool>,
+        /// Per-field status companion for `is_locomotor`; no runtime binding is generated.
+        pub is_locomotor_status: ReadStatus,
+        /// Auto-generated structural field `parasite` from extracted member `parasite` (field) returning `bool`: optional and unbound (structural contract only).
+        pub parasite: Option<bool>,
+        /// Per-field status companion for `parasite`; no runtime binding is generated.
+        pub parasite_status: ReadStatus,
+        /// Auto-generated structural field `psychedelic` from extracted member `psychedelic` (field) returning `bool`: optional and unbound (structural contract only).
+        pub psychedelic: Option<bool>,
+        /// Per-field status companion for `psychedelic`; no runtime binding is generated.
+        pub psychedelic_status: ReadStatus,
+        /// Auto-generated structural field `ivan_bomb` from extracted member `ivan_bomb` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ivan_bomb: Option<bool>,
+        /// Per-field status companion for `ivan_bomb`; no runtime binding is generated.
+        pub ivan_bomb_status: ReadStatus,
+        /// Auto-generated structural field `mind_control` from extracted member `mind_control` (field) returning `bool`: optional and unbound (structural contract only).
+        pub mind_control: Option<bool>,
+        /// Per-field status companion for `mind_control`; no runtime binding is generated.
+        pub mind_control_status: ReadStatus,
+        /// Auto-generated structural field `poison` from extracted member `poison` (field) returning `bool`: optional and unbound (structural contract only).
+        pub poison: Option<bool>,
+        /// Per-field status companion for `poison`; no runtime binding is generated.
+        pub poison_status: ReadStatus,
+        /// Auto-generated structural field `airstrike` from extracted member `airstrike` (field) returning `bool`: optional and unbound (structural contract only).
+        pub airstrike: Option<bool>,
+        /// Per-field status companion for `airstrike`; no runtime binding is generated.
+        pub airstrike_status: ReadStatus,
+        /// Auto-generated structural field `radiation` from extracted member `radiation` (field) returning `bool`: optional and unbound (structural contract only).
+        pub radiation: Option<bool>,
+        /// Per-field status companion for `radiation`; no runtime binding is generated.
+        pub radiation_status: ReadStatus,
+        /// Auto-generated structural field `culling` from extracted member `culling` (field) returning `bool`: optional and unbound (structural contract only).
+        pub culling: Option<bool>,
+        /// Per-field status companion for `culling`; no runtime binding is generated.
+        pub culling_status: ReadStatus,
+        /// Auto-generated structural field `paralyzes` from extracted member `paralyzes` (field) returning `i32`: optional and unbound (structural contract only).
+        pub paralyzes: Option<i32>,
+        /// Per-field status companion for `paralyzes`; no runtime binding is generated.
+        pub paralyzes_status: ReadStatus,
+        /// Auto-generated structural field `sonic` from extracted member `sonic` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sonic: Option<bool>,
+        /// Per-field status companion for `sonic`; no runtime binding is generated.
+        pub sonic_status: ReadStatus,
+        /// Auto-generated structural field `makes_disguise` from extracted member `makes_disguise` (field) returning `bool`: optional and unbound (structural contract only).
+        pub makes_disguise: Option<bool>,
+        /// Per-field status companion for `makes_disguise`; no runtime binding is generated.
+        pub makes_disguise_status: ReadStatus,
+        /// Auto-generated structural field `electric_assault` from extracted member `electric_assault` (field) returning `bool`: optional and unbound (structural contract only).
+        pub electric_assault: Option<bool>,
+        /// Per-field status companion for `electric_assault`; no runtime binding is generated.
+        pub electric_assault_status: ReadStatus,
+        /// Auto-generated structural field `bomb_disarm` from extracted member `bomb_disarm` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bomb_disarm: Option<bool>,
+        /// Per-field status companion for `bomb_disarm`; no runtime binding is generated.
+        pub bomb_disarm_status: ReadStatus,
+        /// Auto-generated structural field `nuke_maker` from extracted member `nuke_maker` (field) returning `bool`: optional and unbound (structural contract only).
+        pub nuke_maker: Option<bool>,
+        /// Per-field status companion for `nuke_maker`; no runtime binding is generated.
+        pub nuke_maker_status: ReadStatus,
+        /// Auto-generated structural field `em_effect` from extracted member `em_effect` (field) returning `bool`: optional and unbound (structural contract only).
+        pub em_effect: Option<bool>,
+        /// Per-field status companion for `em_effect`; no runtime binding is generated.
+        pub em_effect_status: ReadStatus,
+        /// Auto-generated structural field `limpet_factor` from extracted member `limpet_factor` (field) returning `i32`: optional and unbound (structural contract only).
+        pub limpet_factor: Option<i32>,
+        /// Per-field status companion for `limpet_factor`; no runtime binding is generated.
+        pub limpet_factor_status: ReadStatus,
+        /// Auto-generated structural field `min_debris` from extracted member `min_debris` (field) returning `i32`: optional and unbound (structural contract only).
+        pub min_debris: Option<i32>,
+        /// Per-field status companion for `min_debris`; no runtime binding is generated.
+        pub min_debris_status: ReadStatus,
+        /// Auto-generated structural field `max_debris` from extracted member `max_debris` (field) returning `i32`: optional and unbound (structural contract only).
+        pub max_debris: Option<i32>,
+        /// Per-field status companion for `max_debris`; no runtime binding is generated.
+        pub max_debris_status: ReadStatus,
+        /// Auto-generated structural field `show_me_the_money` from extracted member `show_me_the_money` (field) returning `i32`: optional and unbound (structural contract only).
+        pub show_me_the_money: Option<i32>,
+        /// Per-field status companion for `show_me_the_money`; no runtime binding is generated.
+        pub show_me_the_money_status: ReadStatus,
+        /// Auto-generated structural field `uses_medium_wood_target_mask` from extracted member `uses_medium_wood_target_mask` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub uses_medium_wood_target_mask: Option<bool>,
+        /// Per-field status companion for `uses_medium_wood_target_mask`; no runtime binding is generated.
+        pub uses_medium_wood_target_mask_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::warhead_type::WarheadWeb`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct WarheadWebExtracted {
+        /// Auto-generated structural field `webby` from extracted member `webby` (field) returning `bool`: optional and unbound (structural contract only).
+        pub webby: Option<bool>,
+        /// Per-field status companion for `webby`; no runtime binding is generated.
+        pub webby_status: ReadStatus,
+        /// Auto-generated structural field `duration` from extracted member `duration` (field) returning `i32`: optional and unbound (structural contract only).
+        pub duration: Option<i32>,
+        /// Per-field status companion for `duration`; no runtime binding is generated.
+        pub duration_status: ReadStatus,
+        /// Auto-generated structural field `duration_variation` from extracted member `duration_variation` (field) returning `i32`: optional and unbound (structural contract only).
+        pub duration_variation: Option<i32>,
+        /// Per-field status companion for `duration_variation`; no runtime binding is generated.
+        pub duration_variation_status: ReadStatus,
+        /// Auto-generated structural field `radius` from extracted member `radius` (field) returning `i32`: optional and unbound (structural contract only).
+        pub radius: Option<i32>,
+        /// Per-field status companion for `radius`; no runtime binding is generated.
+        pub radius_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::weapon_type::BeamLight`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BeamLightExtracted {
+        /// Auto-generated structural field `radius` from extracted member `radius` (field) returning `u16`: optional and unbound (structural contract only).
+        pub radius: Option<u16>,
+        /// Per-field status companion for `radius`; no runtime binding is generated.
+        pub radius_status: ReadStatus,
+        /// Auto-generated structural field `intensity` from extracted member `intensity` (field) returning `u16`: optional and unbound (structural contract only).
+        pub intensity: Option<u16>,
+        /// Per-field status companion for `intensity`; no runtime binding is generated.
+        pub intensity_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::rules::weapon_type::WeaponType`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct WeaponTypeExtracted {
+        /// Auto-generated structural field `damage` from extracted member `damage` (field) returning `i32`: optional and unbound (structural contract only).
+        pub damage: Option<i32>,
+        /// Per-field status companion for `damage`; no runtime binding is generated.
+        pub damage_status: ReadStatus,
+        /// Auto-generated structural field `range_leptons` from extracted member `range_leptons` (field) returning `i32`: optional and unbound (structural contract only).
+        pub range_leptons: Option<i32>,
+        /// Per-field status companion for `range_leptons`; no runtime binding is generated.
+        pub range_leptons_status: ReadStatus,
+        /// Auto-generated structural field `rof` from extracted member `rof` (field) returning `i32`: optional and unbound (structural contract only).
+        pub rof: Option<i32>,
+        /// Per-field status companion for `rof`; no runtime binding is generated.
+        pub rof_status: ReadStatus,
+        /// Auto-generated structural field `speed` from extracted member `speed` (field) returning `i32`: optional and unbound (structural contract only).
+        pub speed: Option<i32>,
+        /// Per-field status companion for `speed`; no runtime binding is generated.
+        pub speed_status: ReadStatus,
+        /// Auto-generated structural field `burst` from extracted member `burst` (field) returning `i32`: optional and unbound (structural contract only).
+        pub burst: Option<i32>,
+        /// Per-field status companion for `burst`; no runtime binding is generated.
+        pub burst_status: ReadStatus,
+        /// Auto-generated structural field `ares_projectile_range` from extracted member `ares_projectile_range` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ares_projectile_range: Option<i32>,
+        /// Per-field status companion for `ares_projectile_range`; no runtime binding is generated.
+        pub ares_projectile_range_status: ReadStatus,
+        /// Auto-generated structural field `reveal_on_fire` from extracted member `reveal_on_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub reveal_on_fire: Option<bool>,
+        /// Per-field status companion for `reveal_on_fire`; no runtime binding is generated.
+        pub reveal_on_fire_status: ReadStatus,
+        /// Auto-generated structural field `terrain_fire` from extracted member `terrain_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub terrain_fire: Option<bool>,
+        /// Per-field status companion for `terrain_fire`; no runtime binding is generated.
+        pub terrain_fire_status: ReadStatus,
+        /// Auto-generated structural field `disguise_fire_only` from extracted member `disguise_fire_only` (field) returning `bool`: optional and unbound (structural contract only).
+        pub disguise_fire_only: Option<bool>,
+        /// Per-field status companion for `disguise_fire_only`; no runtime binding is generated.
+        pub disguise_fire_only_status: ReadStatus,
+        /// Auto-generated structural field `sabotage_cursor` from extracted member `sabotage_cursor` (field) returning `bool`: optional and unbound (structural contract only).
+        pub sabotage_cursor: Option<bool>,
+        /// Per-field status companion for `sabotage_cursor`; no runtime binding is generated.
+        pub sabotage_cursor_status: ReadStatus,
+        /// Auto-generated structural field `mig_attack_cursor` from extracted member `mig_attack_cursor` (field) returning `bool`: optional and unbound (structural contract only).
+        pub mig_attack_cursor: Option<bool>,
+        /// Per-field status companion for `mig_attack_cursor`; no runtime binding is generated.
+        pub mig_attack_cursor_status: ReadStatus,
+        /// Auto-generated structural field `ambient_damage` from extracted member `ambient_damage` (field) returning `i32`: optional and unbound (structural contract only).
+        pub ambient_damage: Option<i32>,
+        /// Per-field status companion for `ambient_damage`; no runtime binding is generated.
+        pub ambient_damage_status: ReadStatus,
+        /// Auto-generated structural field `disguise_fake_blink_time` from extracted member `disguise_fake_blink_time` (field) returning `i32`: optional and unbound (structural contract only).
+        pub disguise_fake_blink_time: Option<i32>,
+        /// Per-field status companion for `disguise_fake_blink_time`; no runtime binding is generated.
+        pub disguise_fake_blink_time_status: ReadStatus,
+        /// Auto-generated structural field `minimum_range_leptons` from extracted member `minimum_range_leptons` (field) returning `i32`: optional and unbound (structural contract only).
+        pub minimum_range_leptons: Option<i32>,
+        /// Per-field status companion for `minimum_range_leptons`; no runtime binding is generated.
+        pub minimum_range_leptons_status: ReadStatus,
+        /// Auto-generated structural field `laser_duration` from extracted member `laser_duration` (field) returning `i32`: optional and unbound (structural contract only).
+        pub laser_duration: Option<i32>,
+        /// Per-field status companion for `laser_duration`; no runtime binding is generated.
+        pub laser_duration_status: ReadStatus,
+        /// Auto-generated structural field `laser_tracking` from extracted member `laser_tracking` (field) returning `bool`: optional and unbound (structural contract only).
+        pub laser_tracking: Option<bool>,
+        /// Per-field status companion for `laser_tracking`; no runtime binding is generated.
+        pub laser_tracking_status: ReadStatus,
+        /// Auto-generated structural field `rad_level` from extracted member `rad_level` (field) returning `i32`: optional and unbound (structural contract only).
+        pub rad_level: Option<i32>,
+        /// Per-field status companion for `rad_level`; no runtime binding is generated.
+        pub rad_level_status: ReadStatus,
+        /// Auto-generated structural field `use_fire_particles` from extracted member `use_fire_particles` (field) returning `bool`: optional and unbound (structural contract only).
+        pub use_fire_particles: Option<bool>,
+        /// Per-field status companion for `use_fire_particles`; no runtime binding is generated.
+        pub use_fire_particles_status: ReadStatus,
+        /// Auto-generated structural field `use_spark_particles` from extracted member `use_spark_particles` (field) returning `bool`: optional and unbound (structural contract only).
+        pub use_spark_particles: Option<bool>,
+        /// Per-field status companion for `use_spark_particles`; no runtime binding is generated.
+        pub use_spark_particles_status: ReadStatus,
+        /// Auto-generated structural field `omni_fire` from extracted member `omni_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub omni_fire: Option<bool>,
+        /// Per-field status companion for `omni_fire`; no runtime binding is generated.
+        pub omni_fire_status: ReadStatus,
+        /// Auto-generated structural field `distributed_weapon_fire` from extracted member `distributed_weapon_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub distributed_weapon_fire: Option<bool>,
+        /// Per-field status companion for `distributed_weapon_fire`; no runtime binding is generated.
+        pub distributed_weapon_fire_status: ReadStatus,
+        /// Auto-generated structural field `is_railgun` from extracted member `is_railgun` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_railgun: Option<bool>,
+        /// Per-field status companion for `is_railgun`; no runtime binding is generated.
+        pub is_railgun_status: ReadStatus,
+        /// Auto-generated structural field `lobber` from extracted member `lobber` (field) returning `bool`: optional and unbound (structural contract only).
+        pub lobber: Option<bool>,
+        /// Per-field status companion for `lobber`; no runtime binding is generated.
+        pub lobber_status: ReadStatus,
+        /// Auto-generated structural field `bright` from extracted member `bright` (field) returning `bool`: optional and unbound (structural contract only).
+        pub bright: Option<bool>,
+        /// Per-field status companion for `bright`; no runtime binding is generated.
+        pub bright_status: ReadStatus,
+        /// Auto-generated structural field `is_sonic` from extracted member `is_sonic` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_sonic: Option<bool>,
+        /// Per-field status companion for `is_sonic`; no runtime binding is generated.
+        pub is_sonic_status: ReadStatus,
+        /// Auto-generated structural field `spawner` from extracted member `spawner` (field) returning `bool`: optional and unbound (structural contract only).
+        pub spawner: Option<bool>,
+        /// Per-field status companion for `spawner`; no runtime binding is generated.
+        pub spawner_status: ReadStatus,
+        /// Auto-generated structural field `limbo_launch` from extracted member `limbo_launch` (field) returning `bool`: optional and unbound (structural contract only).
+        pub limbo_launch: Option<bool>,
+        /// Per-field status companion for `limbo_launch`; no runtime binding is generated.
+        pub limbo_launch_status: ReadStatus,
+        /// Auto-generated structural field `decloak_to_fire` from extracted member `decloak_to_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub decloak_to_fire: Option<bool>,
+        /// Per-field status companion for `decloak_to_fire`; no runtime binding is generated.
+        pub decloak_to_fire_status: ReadStatus,
+        /// Auto-generated structural field `cell_rangefinding` from extracted member `cell_rangefinding` (field) returning `bool`: optional and unbound (structural contract only).
+        pub cell_rangefinding: Option<bool>,
+        /// Per-field status companion for `cell_rangefinding`; no runtime binding is generated.
+        pub cell_rangefinding_status: ReadStatus,
+        /// Auto-generated structural field `fire_once` from extracted member `fire_once` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fire_once: Option<bool>,
+        /// Per-field status companion for `fire_once`; no runtime binding is generated.
+        pub fire_once_status: ReadStatus,
+        /// Auto-generated structural field `never_use` from extracted member `never_use` (field) returning `bool`: optional and unbound (structural contract only).
+        pub never_use: Option<bool>,
+        /// Per-field status companion for `never_use`; no runtime binding is generated.
+        pub never_use_status: ReadStatus,
+        /// Auto-generated structural field `infinite_mind_control` from extracted member `infinite_mind_control` (field) returning `bool`: optional and unbound (structural contract only).
+        pub infinite_mind_control: Option<bool>,
+        /// Per-field status companion for `infinite_mind_control`; no runtime binding is generated.
+        pub infinite_mind_control_status: ReadStatus,
+        /// Auto-generated structural field `fire_while_moving` from extracted member `fire_while_moving` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fire_while_moving: Option<bool>,
+        /// Per-field status companion for `fire_while_moving`; no runtime binding is generated.
+        pub fire_while_moving_status: ReadStatus,
+        /// Auto-generated structural field `drain_weapon` from extracted member `drain_weapon` (field) returning `bool`: optional and unbound (structural contract only).
+        pub drain_weapon: Option<bool>,
+        /// Per-field status companion for `drain_weapon`; no runtime binding is generated.
+        pub drain_weapon_status: ReadStatus,
+        /// Auto-generated structural field `fire_in_transport` from extracted member `fire_in_transport` (field) returning `bool`: optional and unbound (structural contract only).
+        pub fire_in_transport: Option<bool>,
+        /// Per-field status companion for `fire_in_transport`; no runtime binding is generated.
+        pub fire_in_transport_status: ReadStatus,
+        /// Auto-generated structural field `suicide` from extracted member `suicide` (field) returning `bool`: optional and unbound (structural contract only).
+        pub suicide: Option<bool>,
+        /// Per-field status companion for `suicide`; no runtime binding is generated.
+        pub suicide_status: ReadStatus,
+        /// Auto-generated structural field `turbo_boost` from extracted member `turbo_boost` (field) returning `bool`: optional and unbound (structural contract only).
+        pub turbo_boost: Option<bool>,
+        /// Per-field status companion for `turbo_boost`; no runtime binding is generated.
+        pub turbo_boost_status: ReadStatus,
+        /// Auto-generated structural field `supress` from extracted member `supress` (field) returning `bool`: optional and unbound (structural contract only).
+        pub supress: Option<bool>,
+        /// Per-field status companion for `supress`; no runtime binding is generated.
+        pub supress_status: ReadStatus,
+        /// Auto-generated structural field `camera` from extracted member `camera` (field) returning `bool`: optional and unbound (structural contract only).
+        pub camera: Option<bool>,
+        /// Per-field status companion for `camera`; no runtime binding is generated.
+        pub camera_status: ReadStatus,
+        /// Auto-generated structural field `charges` from extracted member `charges` (field) returning `bool`: optional and unbound (structural contract only).
+        pub charges: Option<bool>,
+        /// Per-field status companion for `charges`; no runtime binding is generated.
+        pub charges_status: ReadStatus,
+        /// Auto-generated structural field `is_laser` from extracted member `is_laser` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_laser: Option<bool>,
+        /// Per-field status companion for `is_laser`; no runtime binding is generated.
+        pub is_laser_status: ReadStatus,
+        /// Auto-generated structural field `disk_laser` from extracted member `disk_laser` (field) returning `bool`: optional and unbound (structural contract only).
+        pub disk_laser: Option<bool>,
+        /// Per-field status companion for `disk_laser`; no runtime binding is generated.
+        pub disk_laser_status: ReadStatus,
+        /// Auto-generated structural field `is_line` from extracted member `is_line` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_line: Option<bool>,
+        /// Per-field status companion for `is_line`; no runtime binding is generated.
+        pub is_line_status: ReadStatus,
+        /// Auto-generated structural field `is_big_laser` from extracted member `is_big_laser` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_big_laser: Option<bool>,
+        /// Per-field status companion for `is_big_laser`; no runtime binding is generated.
+        pub is_big_laser_status: ReadStatus,
+        /// Auto-generated structural field `is_house_color` from extracted member `is_house_color` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_house_color: Option<bool>,
+        /// Per-field status companion for `is_house_color`; no runtime binding is generated.
+        pub is_house_color_status: ReadStatus,
+        /// Auto-generated structural field `ion_sensitive` from extracted member `ion_sensitive` (field) returning `bool`: optional and unbound (structural contract only).
+        pub ion_sensitive: Option<bool>,
+        /// Per-field status companion for `ion_sensitive`; no runtime binding is generated.
+        pub ion_sensitive_status: ReadStatus,
+        /// Auto-generated structural field `area_fire` from extracted member `area_fire` (field) returning `bool`: optional and unbound (structural contract only).
+        pub area_fire: Option<bool>,
+        /// Per-field status companion for `area_fire`; no runtime binding is generated.
+        pub area_fire_status: ReadStatus,
+        /// Auto-generated structural field `is_electric_bolt` from extracted member `is_electric_bolt` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_electric_bolt: Option<bool>,
+        /// Per-field status companion for `is_electric_bolt`; no runtime binding is generated.
+        pub is_electric_bolt_status: ReadStatus,
+        /// Auto-generated structural field `draw_bolt_as_laser` from extracted member `draw_bolt_as_laser` (field) returning `bool`: optional and unbound (structural contract only).
+        pub draw_bolt_as_laser: Option<bool>,
+        /// Per-field status companion for `draw_bolt_as_laser`; no runtime binding is generated.
+        pub draw_bolt_as_laser_status: ReadStatus,
+        /// Auto-generated structural field `bolt_random_range` from extracted member `bolt_random_range` (field) returning `u16`: optional and unbound (structural contract only).
+        pub bolt_random_range: Option<u16>,
+        /// Per-field status companion for `bolt_random_range`; no runtime binding is generated.
+        pub bolt_random_range_status: ReadStatus,
+        /// Auto-generated structural field `bolt_segment_length` from extracted member `bolt_segment_length` (field) returning `u16`: optional and unbound (structural contract only).
+        pub bolt_segment_length: Option<u16>,
+        /// Per-field status companion for `bolt_segment_length`; no runtime binding is generated.
+        pub bolt_segment_length_status: ReadStatus,
+        /// Auto-generated structural field `is_alternate_color` from extracted member `is_alternate_color` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_alternate_color: Option<bool>,
+        /// Per-field status companion for `is_alternate_color`; no runtime binding is generated.
+        pub is_alternate_color_status: ReadStatus,
+        /// Auto-generated structural field `is_rad_beam` from extracted member `is_rad_beam` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_rad_beam: Option<bool>,
+        /// Per-field status companion for `is_rad_beam`; no runtime binding is generated.
+        pub is_rad_beam_status: ReadStatus,
+        /// Auto-generated structural field `is_rad_eruption` from extracted member `is_rad_eruption` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_rad_eruption: Option<bool>,
+        /// Per-field status companion for `is_rad_eruption`; no runtime binding is generated.
+        pub is_rad_eruption_status: ReadStatus,
+        /// Auto-generated structural field `is_mag_beam` from extracted member `is_mag_beam` (field) returning `bool`: optional and unbound (structural contract only).
+        pub is_mag_beam: Option<bool>,
+        /// Per-field status companion for `is_mag_beam`; no runtime binding is generated.
+        pub is_mag_beam_status: ReadStatus,
+        /// Auto-generated structural field `attach_effect_check_on_firer` from extracted member `attach_effect_check_on_firer` (field) returning `bool`: optional and unbound (structural contract only).
+        pub attach_effect_check_on_firer: Option<bool>,
+        /// Per-field status companion for `attach_effect_check_on_firer`; no runtime binding is generated.
+        pub attach_effect_check_on_firer_status: ReadStatus,
+        /// Auto-generated structural field `attach_effect_ignore_from_same_source` from extracted member `attach_effect_ignore_from_same_source` (field) returning `bool`: optional and unbound (structural contract only).
+        pub attach_effect_ignore_from_same_source: Option<bool>,
+        /// Per-field status companion for `attach_effect_ignore_from_same_source`; no runtime binding is generated.
+        pub attach_effect_ignore_from_same_source_status: ReadStatus,
+        /// Auto-generated structural field `attach_effect_required_any` from extracted member `attach_effect_required_any` (field) returning `bool`: optional and unbound (structural contract only).
+        pub attach_effect_required_any: Option<bool>,
+        /// Per-field status companion for `attach_effect_required_any`; no runtime binding is generated.
+        pub attach_effect_required_any_status: ReadStatus,
+        /// Auto-generated structural field `attach_effect_disallowed_any` from extracted member `attach_effect_disallowed_any` (field) returning `bool`: optional and unbound (structural contract only).
+        pub attach_effect_disallowed_any: Option<bool>,
+        /// Per-field status companion for `attach_effect_disallowed_any`; no runtime binding is generated.
+        pub attach_effect_disallowed_any_status: ReadStatus,
+        /// Auto-generated structural field `attach_effect_same_source_only` from extracted member `attach_effect_same_source_only` (field) returning `bool`: optional and unbound (structural contract only).
+        pub attach_effect_same_source_only: Option<bool>,
+        /// Per-field status companion for `attach_effect_same_source_only`; no runtime binding is generated.
+        pub attach_effect_same_source_only_status: ReadStatus,
+        /// Auto-generated structural field `phobos_laser_is_single_color` from extracted member `phobos_laser_is_single_color` (field) returning `bool`: optional and unbound (structural contract only).
+        pub phobos_laser_is_single_color: Option<bool>,
+        /// Per-field status companion for `phobos_laser_is_single_color`; no runtime binding is generated.
+        pub phobos_laser_is_single_color_status: ReadStatus,
+        /// Auto-generated structural field `phobos_laser_thickness` from extracted member `phobos_laser_thickness` (field) returning `i32`: optional and unbound (structural contract only).
+        pub phobos_laser_thickness: Option<i32>,
+        /// Per-field status companion for `phobos_laser_thickness`; no runtime binding is generated.
+        pub phobos_laser_thickness_status: ReadStatus,
+        /// Auto-generated structural field `no_money_no_talk` from extracted member `no_money_no_talk` (field) returning `i32`: optional and unbound (structural contract only).
+        pub no_money_no_talk: Option<i32>,
+        /// Per-field status companion for `no_money_no_talk`; no runtime binding is generated.
+        pub no_money_no_talk_status: ReadStatus,
+        /// Auto-generated structural field `dont_need_money` from extracted member `dont_need_money` (field) returning `bool`: optional and unbound (structural contract only).
+        pub dont_need_money: Option<bool>,
+        /// Per-field status companion for `dont_need_money`; no runtime binding is generated.
+        pub dont_need_money_status: ReadStatus,
+        /// Auto-generated structural field `has_attach_effect_gates` from extracted member `has_attach_effect_gates` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub has_attach_effect_gates: Option<bool>,
+        /// Per-field status companion for `has_attach_effect_gates`; no runtime binding is generated.
+        pub has_attach_effect_gates_status: ReadStatus,
+        /// Auto-generated structural field `report_count` from extracted member `report_count` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub report_count: Option<i32>,
+        /// Per-field status companion for `report_count`; no runtime binding is generated.
+        pub report_count_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::sim::combat::object_health::Health`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct HealthExtracted {
+        /// Auto-generated structural field `current` from extracted member `current` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub current: Option<i32>,
+        /// Per-field status companion for `current`; no runtime binding is generated.
+        pub current_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::sim::game_entity::BuildingPart`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct BuildingPartExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::sim::game_entity::GameEntity`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct GameEntityExtracted {
+        /// Auto-generated structural field `building_online` from extracted member `building_online` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub building_online: Option<bool>,
+        /// Per-field status companion for `building_online`; no runtime binding is generated.
+        pub building_online_status: ReadStatus,
+        /// Auto-generated structural field `ares_toggled_off` from extracted member `ares_toggled_off` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ares_toggled_off: Option<bool>,
+        /// Per-field status companion for `ares_toggled_off`; no runtime binding is generated.
+        pub ares_toggled_off_status: ReadStatus,
+        /// Auto-generated structural field `is_nominal_survivor` from extracted member `is_nominal_survivor` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_nominal_survivor: Option<bool>,
+        /// Per-field status companion for `is_nominal_survivor`; no runtime binding is generated.
+        pub is_nominal_survivor_status: ReadStatus,
+        /// Auto-generated structural field `is_warped_out` from extracted member `is_warped_out` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_warped_out: Option<bool>,
+        /// Per-field status companion for `is_warped_out`; no runtime binding is generated.
+        pub is_warped_out_status: ReadStatus,
+        /// Auto-generated structural field `building_cloak_stage` from extracted member `building_cloak_stage` (getter) returning `u8`: optional and unbound (structural contract only).
+        pub building_cloak_stage: Option<u8>,
+        /// Per-field status companion for `building_cloak_stage`; no runtime binding is generated.
+        pub building_cloak_stage_status: ReadStatus,
+        /// Auto-generated structural field `in_playfield` from extracted member `in_playfield` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub in_playfield: Option<bool>,
+        /// Per-field status companion for `in_playfield`; no runtime binding is generated.
+        pub in_playfield_status: ReadStatus,
+        /// Auto-generated structural field `on_bridge` from extracted member `on_bridge` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub on_bridge: Option<bool>,
+        /// Per-field status companion for `on_bridge`; no runtime binding is generated.
+        pub on_bridge_status: ReadStatus,
+        /// Auto-generated structural field `deploy_voice_suppressed` from extracted member `deploy_voice_suppressed` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub deploy_voice_suppressed: Option<bool>,
+        /// Per-field status companion for `deploy_voice_suppressed`; no runtime binding is generated.
+        pub deploy_voice_suppressed_status: ReadStatus,
+        /// Auto-generated structural field `is_mission_only` from extracted member `is_mission_only` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_mission_only: Option<bool>,
+        /// Per-field status companion for `is_mission_only`; no runtime binding is generated.
+        pub is_mission_only_status: ReadStatus,
+        /// Auto-generated structural field `is_on_carryall` from extracted member `is_on_carryall` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_on_carryall: Option<bool>,
+        /// Per-field status companion for `is_on_carryall`; no runtime binding is generated.
+        pub is_on_carryall_status: ReadStatus,
+        /// Auto-generated structural field `stable_id` from extracted member `stable_id` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub stable_id: Option<u64>,
+        /// Per-field status companion for `stable_id`; no runtime binding is generated.
+        pub stable_id_status: ReadStatus,
+        /// Auto-generated structural field `is_voxel` from extracted member `is_voxel` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_voxel: Option<bool>,
+        /// Per-field status companion for `is_voxel`; no runtime binding is generated.
+        pub is_voxel_status: ReadStatus,
+        /// Auto-generated structural field `techno_ctor_random_word` from extracted member `techno_ctor_random_word` (getter) returning `u16`: optional and unbound (structural contract only).
+        pub techno_ctor_random_word: Option<u16>,
+        /// Per-field status companion for `techno_ctor_random_word`; no runtime binding is generated.
+        pub techno_ctor_random_word_status: ReadStatus,
+        /// Auto-generated structural field `object_group` from extracted member `object_group` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub object_group: Option<i32>,
+        /// Per-field status companion for `object_group`; no runtime binding is generated.
+        pub object_group_status: ReadStatus,
+        /// Auto-generated structural field `control_group` from extracted member `control_group` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub control_group: Option<i32>,
+        /// Per-field status companion for `control_group`; no runtime binding is generated.
+        pub control_group_status: ReadStatus,
+        /// Auto-generated structural field `foot_retarget_after_stop` from extracted member `foot_retarget_after_stop` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub foot_retarget_after_stop: Option<bool>,
+        /// Per-field status companion for `foot_retarget_after_stop`; no runtime binding is generated.
+        pub foot_retarget_after_stop_status: ReadStatus,
+        /// Auto-generated structural field `is_harvester` from extracted member `is_harvester` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_harvester: Option<bool>,
+        /// Per-field status companion for `is_harvester`; no runtime binding is generated.
+        pub is_harvester_status: ReadStatus,
+        /// Auto-generated structural field `driver_killed` from extracted member `driver_killed` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub driver_killed: Option<bool>,
+        /// Per-field status companion for `driver_killed`; no runtime binding is generated.
+        pub driver_killed_status: ReadStatus,
+        /// Auto-generated structural field `is_falling_down` from extracted member `is_falling_down` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_falling_down: Option<bool>,
+        /// Per-field status companion for `is_falling_down`; no runtime binding is generated.
+        pub is_falling_down_status: ReadStatus,
+        /// Auto-generated structural field `is_alive` from extracted member `is_alive` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_alive: Option<bool>,
+        /// Per-field status companion for `is_alive`; no runtime binding is generated.
+        pub is_alive_status: ReadStatus,
+        /// Auto-generated structural field `is_object_alive` from extracted member `is_object_alive` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_object_alive: Option<bool>,
+        /// Per-field status companion for `is_object_alive`; no runtime binding is generated.
+        pub is_object_alive_status: ReadStatus,
+        /// Auto-generated structural field `in_limbo` from extracted member `in_limbo` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub in_limbo: Option<bool>,
+        /// Per-field status companion for `in_limbo`; no runtime binding is generated.
+        pub in_limbo_status: ReadStatus,
+        /// Auto-generated structural field `is_active` from extracted member `is_active` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_active: Option<bool>,
+        /// Per-field status companion for `is_active`; no runtime binding is generated.
+        pub is_active_status: ReadStatus,
+        /// Auto-generated structural field `is_ai_alive` from extracted member `is_ai_alive` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_ai_alive: Option<bool>,
+        /// Per-field status companion for `is_ai_alive`; no runtime binding is generated.
+        pub is_ai_alive_status: ReadStatus,
+        /// Auto-generated structural field `is_deployed` from extracted member `is_deployed` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_deployed: Option<bool>,
+        /// Per-field status companion for `is_deployed`; no runtime binding is generated.
+        pub is_deployed_status: ReadStatus,
+        /// Auto-generated structural field `is_fully_deployed` from extracted member `is_fully_deployed` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_fully_deployed: Option<bool>,
+        /// Per-field status companion for `is_fully_deployed`; no runtime binding is generated.
+        pub is_fully_deployed_status: ReadStatus,
+        /// Auto-generated structural field `infantry_deploy_doing` from extracted member `infantry_deploy_doing` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub infantry_deploy_doing: Option<bool>,
+        /// Per-field status companion for `infantry_deploy_doing`; no runtime binding is generated.
+        pub infantry_deploy_doing_status: ReadStatus,
+        /// Auto-generated structural field `in_construction_bstate` from extracted member `in_construction_bstate` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub in_construction_bstate: Option<bool>,
+        /// Per-field status companion for `in_construction_bstate`; no runtime binding is generated.
+        pub in_construction_bstate_status: ReadStatus,
+        /// Auto-generated structural field `in_active_bstate` from extracted member `in_active_bstate` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub in_active_bstate: Option<bool>,
+        /// Per-field status companion for `in_active_bstate`; no runtime binding is generated.
+        pub in_active_bstate_status: ReadStatus,
+        /// Auto-generated structural field `building_up` from extracted member `building_up` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub building_up: Option<bool>,
+        /// Per-field status companion for `building_up`; no runtime binding is generated.
+        pub building_up_status: ReadStatus,
+        /// Auto-generated structural field `building_down` from extracted member `building_down` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub building_down: Option<bool>,
+        /// Per-field status companion for `building_down`; no runtime binding is generated.
+        pub building_down_status: ReadStatus,
+        /// Auto-generated structural field `building_ready_latch` from extracted member `building_ready_latch` (getter) returning `u8`: optional and unbound (structural contract only).
+        pub building_ready_latch: Option<u8>,
+        /// Per-field status companion for `building_ready_latch`; no runtime binding is generated.
+        pub building_ready_latch_status: ReadStatus,
+        /// Auto-generated structural field `emp_remaining` from extracted member `emp_remaining` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub emp_remaining: Option<i32>,
+        /// Per-field status companion for `emp_remaining`; no runtime binding is generated.
+        pub emp_remaining_status: ReadStatus,
+        /// Auto-generated structural field `air_spatial_enter_order` from extracted member `air_spatial_enter_order` (getter) returning `u64`: optional and unbound (structural contract only).
+        pub air_spatial_enter_order: Option<u64>,
+        /// Per-field status companion for `air_spatial_enter_order`; no runtime binding is generated.
+        pub air_spatial_enter_order_status: ReadStatus,
+        /// Auto-generated structural field `current_weapon_number` from extracted member `current_weapon_number` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub current_weapon_number: Option<i32>,
+        /// Per-field status companion for `current_weapon_number`; no runtime binding is generated.
+        pub current_weapon_number_status: ReadStatus,
+        /// Auto-generated structural field `current_turret_index` from extracted member `current_turret_index` (getter) returning `i32`: optional and unbound (structural contract only).
+        pub current_turret_index: Option<i32>,
+        /// Per-field status companion for `current_turret_index`; no runtime binding is generated.
+        pub current_turret_index_status: ReadStatus,
+        /// Auto-generated structural field `unit_deploying` from extracted member `unit_deploying` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub unit_deploying: Option<bool>,
+        /// Per-field status companion for `unit_deploying`; no runtime binding is generated.
+        pub unit_deploying_status: ReadStatus,
+        /// Auto-generated structural field `landing_for_deploy` from extracted member `landing_for_deploy` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub landing_for_deploy: Option<bool>,
+        /// Per-field status companion for `landing_for_deploy`; no runtime binding is generated.
+        pub landing_for_deploy_status: ReadStatus,
+        /// Auto-generated structural field `ai_frozen` from extracted member `ai_frozen` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub ai_frozen: Option<bool>,
+        /// Per-field status companion for `ai_frozen`; no runtime binding is generated.
+        pub ai_frozen_status: ReadStatus,
+        /// Auto-generated structural field `is_warping_in` from extracted member `is_warping_in` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub is_warping_in: Option<bool>,
+        /// Per-field status companion for `is_warping_in`; no runtime binding is generated.
+        pub is_warping_in_status: ReadStatus,
+        /// Auto-generated structural field `gap_supercharged` from extracted member `gap_supercharged` (getter) returning `bool`: optional and unbound (structural contract only).
+        pub gap_supercharged: Option<bool>,
+        /// Per-field status companion for `gap_supercharged`; no runtime binding is generated.
+        pub gap_supercharged_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::sim::game_entity::GeneratedTechnoInit`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct GeneratedTechnoInitExtracted {
+        /// Auto-generated structural field `entity_index` from extracted member `entity_index` (field) returning `usize`: optional and unbound (structural contract only).
+        pub entity_index: Option<u64>,
+        /// Per-field status companion for `entity_index`; no runtime binding is generated.
+        pub entity_index_status: ReadStatus,
+        /// Auto-generated structural field `techno_ctor_random_word` from extracted member `techno_ctor_random_word` (field) returning `u16`: optional and unbound (structural contract only).
+        pub techno_ctor_random_word: Option<u16>,
+        /// Per-field status companion for `techno_ctor_random_word`; no runtime binding is generated.
+        pub techno_ctor_random_word_status: ReadStatus,
+        /// Auto-generated structural field `native_unique_id` from extracted member `native_unique_id` (field) returning `i32`: optional and unbound (structural contract only).
+        pub native_unique_id: Option<i32>,
+        /// Per-field status companion for `native_unique_id`; no runtime binding is generated.
+        pub native_unique_id_status: ReadStatus,
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+    /// Generated structural contract for extracted public struct `vera20k_core::sim::game_entity::Seldom`.
+    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct SeldomExtracted {
+        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.
+        pub status: ReadStatus,
+    }
+
+}

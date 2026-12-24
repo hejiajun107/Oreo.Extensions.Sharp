@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 GENERATOR_NAME = "inventory_gen"
-GENERATOR_VERSION = "1.0.0"
+GENERATOR_VERSION = "1.1.0"
 GENERATOR_RELPATH = "tools/readmodel_gen/inventory_gen.py"
 
 INVENTORY_SCHEMA = "oreo.readmodel.inventory.v1"
@@ -38,11 +38,15 @@ INVENTORY_VERSION = "1.0.0"
 OVERLAY_SCHEMA = "oreo.readmodel.inventory-overlay.v1"
 OVERLAY_VERSION = "1.0.0"
 MODEL_SCHEMA = "oreo.readmodel.inventory-model.v1"
+MODEL_VERSION = "1.1.0"
 
 INVENTORY_SCHEMA_RELPATH = "specs/readmodel/inventory-model.v1.json"
 INVENTORY_DOCS_RELPATH = "docs/generated/readmodel-inventory-coverage.md"
 RUST_INVENTORY_RELPATH = "extensions/readmodel/src/generated/inventory_model.rs"
 BINDINGS_INVENTORY_RELDIR = "extensions/src/Oreo.Extensions.Bindings/Generated/Inventory"
+EXTRACTED_CS_RELPATH = f"{BINDINGS_INVENTORY_RELDIR}/InventoryExtracted.g.cs"
+EXTRACTED_CS_NAMESPACE = "Oreo.Extensions.Bindings.Inventory.Extracted"
+EXTRACTED_RUST_MODULE = "oreo_ext_readmodel::generated::inventory_model::extracted"
 
 # Reader ids served by the real public generic read path in
 # `extensions/readmodel-oreo/src/lib.rs` (`OreoPort::read_reader_property`).
@@ -70,6 +74,12 @@ PRIMITIVES = {
     "f64": ("double", "f64", "0.0"),
 }
 RUST_DEFAULTS = {name: ("false" if name == "bool" else ("0.0" if name in ("f32", "f64") else "0")) for name in PRIMITIVES}
+# Scalar primitives accepted by the structural extracted-contract layer. `usize`
+# is represented structurally as `ulong` (C#) / `u64` (Rust): an unsigned width
+# widening that never fabricates a runtime conversion (the layer has no runtime
+# routes at all). The overlay layer's PRIMITIVES table stays untouched.
+EXTRACTED_PRIMITIVES = {name: (cs_type, rust_type) for name, (cs_type, rust_type, _default) in PRIMITIVES.items()}
+EXTRACTED_PRIMITIVES["usize"] = ("ulong", "u64")
 # Supported Reader conversions. Each maps to (C# type, Rust type, Rust default,
 # C# enum name, C# decoder call, Rust ValueSlot accessor).
 CONVERSIONS = {
@@ -343,6 +353,563 @@ def _enum_variant_fieldless(variant: dict[str, Any], owner_name: str) -> bool:
     if kind in ("tuple", "other") and name in (None, "", "()") and display in (None, "", "()"):
         return True
     return False
+
+
+def _member_id(member: dict[str, Any]) -> str:
+    return str(member.get("id") or f"{member.get('owner')}#{member.get('name')}")
+
+
+def _type_module(type_id: str) -> str:
+    return type_id.rsplit("::", 1)[0] if "::" in type_id else ""
+
+
+def _module_qualifier(type_id: str) -> str:
+    """Deterministic PascalCase qualifier from the extracted module path."""
+    parts = [p for p in _type_module(type_id).split("::") if p]
+    if parts and parts[0] == "vera20k_core":
+        parts = parts[1:]
+    return _pascal("_".join(parts)) or "Root"
+
+
+def _extracted_member_reason(member: dict[str, Any], owner_type: dict[str, Any]) -> str | None:
+    """Structural-contract eligibility for one extracted member.
+
+    Returns a deferred reason or ``None`` when the member is structurally
+    eligible. Runtime/Reader binding is never granted by this layer.
+    """
+    if member.get("visibility", "public") != "public":
+        return "not-public"
+    if member.get("unsafe") is True:
+        return "unsafe"
+    if member.get("cfg") not in (None, ""):
+        return "cfg-conditional"
+    if owner_type.get("cfg") not in (None, ""):
+        return "cfg-conditional-type"
+    if member.get("eligibility", "auto") != "auto":
+        return str(member.get("reason") or "extractor-deferred")
+    kind = member.get("kind")
+    if kind == "field":
+        if member.get("mutating") is True:
+            return "mutating-field"
+        return None
+    if kind == "getter":
+        if member.get("mutating") is True:
+            return "mutating-receiver"
+        if member.get("receiver") not in ("&self", "self"):
+            return "non-readonly-receiver"
+        if member.get("params") or []:
+            return "getter-with-parameters"
+        return None
+    if kind == "method":
+        # No extracted method has a self-describing typed contract in this wave:
+        # keep the extractor's concrete reason when present, otherwise fail closed.
+        if member.get("mutating") is True:
+            return "mutating-receiver"
+        if member.get("receiver") in (None, "", "none"):
+            return "associated-function"
+        return "typed-method-deferred-not-self-describing"
+    return "not-a-field-or-getter"
+
+
+def _plan_extracted_type_names(
+    types: list[dict[str, Any]],
+    reserved_cs: set[str],
+    reserved_rust: set[str],
+) -> tuple[dict[str, dict[str, str]], list[dict[str, Any]]]:
+    """Allocates deterministic, collision-proof C#/Rust names for extracted types.
+
+    Simple extracted type names are unique in the current inventory. If two
+    types would produce the same generated name (including cross-kind or
+    reserved-name collisions), every colliding type is deterministically
+    module-qualified; a stable id hash disambiguates a remaining collision.
+    Disambiguations are reported as data in the schema and coverage report.
+    """
+    ordered = sorted(types, key=lambda t: str(t.get("id", "")))
+
+    def raw_candidate(t: dict[str, Any], lang: str) -> str:
+        base = _pascal(str(t.get("name", "")))
+        if not base:
+            return ""
+        if lang == "cs":
+            return f"{base}ExtractedRecord" if t.get("kind") == "struct" else f"Extracted{base}"
+        return f"{base}Extracted" if t.get("kind") == "struct" else f"Extracted{base}"
+
+    def qualified_candidate(t: dict[str, Any], lang: str, qual: str) -> str:
+        base = _pascal(str(t.get("name", "")))
+        if lang == "cs":
+            return f"{qual}{base}ExtractedRecord" if t.get("kind") == "struct" else f"Extracted{qual}{base}"
+        return f"{qual}{base}Extracted" if t.get("kind") == "struct" else f"Extracted{qual}{base}"
+
+    def allocate(lang: str, reserved: set[str]) -> tuple[dict[str, str], set[str]]:
+        groups: dict[str, list[str]] = {}
+        for t in ordered:
+            candidate = raw_candidate(t, lang)
+            if candidate:
+                groups.setdefault(candidate, []).append(str(t["id"]))
+        names: dict[str, str] = {}
+        used: set[str] = set(reserved)
+        touched: set[str] = set()
+        for t in ordered:
+            tid = str(t["id"])
+            candidate = raw_candidate(t, lang)
+            if not candidate:
+                continue
+            if len(groups[candidate]) == 1 and candidate not in used:
+                names[tid] = candidate
+                used.add(candidate)
+        for t in ordered:
+            tid = str(t["id"])
+            if tid in names:
+                continue
+            candidate = raw_candidate(t, lang)
+            if not candidate:
+                continue
+            touched.add(tid)
+            qual = _module_qualifier(tid)
+            cand = qualified_candidate(t, lang, qual)
+            if cand in used:
+                digest = sha256_text(tid)[:8]
+                cand = f"{cand}_{digest}"
+                suffix = 1
+                while cand in used:
+                    cand = f"{cand}_{suffix}"
+                    suffix += 1
+            names[tid] = cand
+            used.add(cand)
+        return names, touched
+
+    cs_names, cs_touched = allocate("cs", reserved_cs)
+    rust_names, rust_touched = allocate("rust", reserved_rust)
+    plan: dict[str, dict[str, str]] = {}
+    disambiguations: list[dict[str, Any]] = []
+    for t in ordered:
+        tid = str(t["id"])
+        if not raw_candidate(t, "cs"):
+            continue
+        plan[tid] = {"cs": cs_names[tid], "rust": rust_names[tid]}
+        if tid in cs_touched or tid in rust_touched:
+            disambiguations.append({
+                "type": str(t.get("name", "")),
+                "type_id": tid,
+                "kind": str(t.get("kind", "")),
+                "cs_name": cs_names[tid],
+                "rust_name": rust_names[tid],
+                "raw_cs_candidate": raw_candidate(t, "cs"),
+                "raw_rust_candidate": raw_candidate(t, "rust"),
+                "resolution": "module-qualified-with-stable-id-hash-fallback",
+            })
+    disambiguations.sort(key=lambda row: row["type_id"])
+    return plan, disambiguations
+
+
+def _build_extracted_layer(
+    inventory: dict[str, Any],
+    types: list[dict[str, Any]],
+    types_by_id: dict[str, dict[str, Any]],
+    members_by_owner: dict[str, list[dict[str, Any]]],
+    reserved_cs: set[str],
+    reserved_rust: set[str],
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Builds the structural contract layer for every extracted public type.
+
+    Structural contracts carry optional typed properties and per-field statuses
+    but have NO executable runtime routes. This function is a pure function of
+    the extracted inventory facts + the reserved generated names + generator
+    rules; the overlay is not consulted at all.
+    """
+    members = inventory["members"]
+    ordered_types = sorted(types, key=lambda t: str(t.get("id", "")))
+    enum_types = [t for t in ordered_types if t.get("kind") == "enum"]
+    struct_types = [t for t in ordered_types if t.get("kind") == "struct"]
+    other_types = [t for t in ordered_types if t.get("kind") not in ("enum", "struct")]
+    name_plan, disambiguations = _plan_extracted_type_names(ordered_types, reserved_cs, reserved_rust)
+
+    enum_types_by_simple: dict[str, list[dict[str, Any]]] = {}
+    for t in enum_types:
+        enum_types_by_simple.setdefault(str(t.get("name", "")), []).append(t)
+
+    generated_enums: list[dict[str, Any]] = []
+    deferred_enums: list[dict[str, Any]] = []
+    deferred_types: list[dict[str, Any]] = []
+    enum_defer_reason: dict[str, str] = {}
+    enum_by_type_id: dict[str, dict[str, Any]] = {}
+    deferred_type_reason: dict[str, str] = {}
+
+    def defer_enum(t: dict[str, Any], reason: str) -> None:
+        tid = str(t["id"])
+        enum_defer_reason[tid] = reason
+        variants = [str(v.get("name", "")) for v in members_by_owner.get(tid, []) if v.get("kind") == "variant"]
+        deferred_enums.append({
+            "name": str(t.get("name", "")),
+            "type_id": tid,
+            "module": _type_module(tid),
+            "file": str(t.get("file", "")),
+            "generics": str(t.get("generics") or ""),
+            "cfg": t.get("cfg"),
+            "reason": reason,
+            "variants": variants,
+            "doc": _doc(t.get("doc", "")),
+        })
+
+    for t in enum_types:
+        tid = str(t["id"])
+        raw_name = str(t.get("name", ""))
+        base = _pascal(raw_name)
+        if t.get("visibility", "public") != "public":
+            defer_enum(t, "type-not-public")
+            continue
+        if not base or re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", raw_name) is None:
+            defer_enum(t, "invalid-enum-name")
+            continue
+        if t.get("cfg") not in (None, ""):
+            defer_enum(t, "cfg-conditional-type")
+            continue
+        if str(t.get("generics") or "").strip():
+            defer_enum(t, "generic-enum-deferred")
+            continue
+        variants = [v for v in members_by_owner.get(tid, []) if v.get("kind") == "variant"]
+        if not variants:
+            defer_enum(t, "enum-has-no-variants")
+            continue
+        suspicious = [
+            v for v in variants
+            if v.get("cfg") not in (None, "") or v.get("unsafe") is True or v.get("eligibility", "auto") != "auto"
+        ]
+        if suspicious:
+            defer_enum(t, "variant-not-auto-eligible")
+            continue
+        non_fieldless = [
+            v for v in variants
+            if v.get("params") or not _enum_variant_fieldless(v, raw_name)
+        ]
+        if non_fieldless:
+            defer_enum(t, "enum-not-fieldless")
+            continue
+        explicit = [v.get("discriminant") for v in variants]
+        if any(d is not None for d in explicit):
+            values: list[int] = []
+            bad_discriminant = False
+            for d in explicit:
+                if not isinstance(d, str) or re.fullmatch(r"-?[0-9]+", d.strip()) is None:
+                    bad_discriminant = True
+                    break
+                value = int(d.strip())
+                if value < -0x80000000 or value > 0x7FFFFFFF:
+                    bad_discriminant = True
+                    break
+                values.append(value)
+            if bad_discriminant:
+                defer_enum(t, "enum-non-literal-or-mixed-discriminant")
+                continue
+        else:
+            values = list(range(len(variants)))
+        cs_variants: list[dict[str, Any]] = []
+        seen_cs: set[str] = set()
+        seen_rust: set[str] = set()
+        bad_reason: str | None = None
+        for index, v in enumerate(variants):
+            raw_variant = str(v.get("name", "")).removeprefix("r#")
+            if re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", raw_variant) is None:
+                bad_reason = "unsupported-variant-name"
+                break
+            cs_variant = _pascal(raw_variant) if ("_" in raw_variant or raw_variant.isupper()) else raw_variant[:1].upper() + raw_variant[1:]
+            rust_variant = cs_variant
+            if rust_variant in RUST_KEYWORDS or rust_variant == "Self":
+                rust_variant += "_"
+            if cs_variant in CS_KEYWORDS:
+                cs_variant = "@" + cs_variant
+            if not cs_variant or not rust_variant or cs_variant in seen_cs or rust_variant in seen_rust:
+                bad_reason = "variant-name-collision"
+                break
+            seen_cs.add(cs_variant)
+            seen_rust.add(rust_variant)
+            cs_variants.append({
+                "name": raw_variant,
+                "cs_name": cs_variant,
+                "rust_name": rust_variant,
+                "index": index,
+                "value": values[index],
+                "explicit_discriminant": explicit[index] is not None,
+                "doc": _doc(v.get("doc", "")),
+            })
+        if bad_reason is not None:
+            defer_enum(t, bad_reason)
+            continue
+        if tid not in name_plan:
+            defer_enum(t, "invalid-enum-name")
+            continue
+        entry = {
+            "name": raw_name,
+            "type_id": tid,
+            "module": _type_module(tid),
+            "file": str(t.get("file", "")),
+            "generics": str(t.get("generics") or ""),
+            "cfg": t.get("cfg"),
+            "cs_name": name_plan[tid]["cs"],
+            "rust_name": name_plan[tid]["rust"],
+            "variants": cs_variants,
+            "doc": _doc(t.get("doc", "")),
+            "value_semantics": "explicit extracted discriminants when present, otherwise Rust declaration order",
+            "wire_binding": "deferred",
+            "executable": False,
+        }
+        generated_enums.append(entry)
+        enum_by_type_id[tid] = entry
+    generated_enums.sort(key=lambda e: e["type_id"])
+    deferred_enums.sort(key=lambda e: e["type_id"])
+
+    def scalar_type_for(member: dict[str, Any]) -> tuple[dict[str, str] | None, str | None]:
+        returns = member.get("returns")
+        if not isinstance(returns, dict):
+            return None, "missing-return-type"
+        kind = returns.get("kind")
+        rname = returns.get("name")
+        if kind == "primitive" and isinstance(rname, str) and rname in EXTRACTED_PRIMITIVES:
+            cs_type, rust_type = EXTRACTED_PRIMITIVES[rname]
+            return {"cs_type": cs_type, "rust_type": rust_type, "source_type": rname}, None
+        if kind == "named" and isinstance(rname, str):
+            matches = enum_types_by_simple.get(rname, [])
+            if len(matches) == 1:
+                et = matches[0]
+                etid = str(et["id"])
+                if etid in enum_by_type_id:
+                    e = enum_by_type_id[etid]
+                    return {
+                        "cs_type": e["cs_name"],
+                        "rust_type": e["rust_name"],
+                        "source_type": e["type_id"],
+                        "source_enum": e["name"],
+                    }, None
+                return None, f"return-enum-deferred:{enum_defer_reason.get(etid, 'enum-deferred')}"
+            if len(matches) > 1:
+                return None, f"ambiguous-enum-simple-name:{rname}"
+            return None, f"non-scalar-return:named:{rname}"
+        return None, f"non-scalar-return:{kind}:{rname}"
+
+    generated_flag = {"field": 0, "getter": 0}
+    generated_member_ids: set[str] = set()
+    member_reasons: dict[str, str] = {}
+    generated_structs: list[dict[str, Any]] = []
+
+    for t in struct_types:
+        tid = str(t["id"])
+        raw_name = str(t.get("name", ""))
+        base = _pascal(raw_name)
+        if t.get("visibility", "public") != "public":
+            deferred_type_reason[tid] = "type-not-public"
+            continue
+        if not base or tid not in name_plan:
+            deferred_type_reason[tid] = "invalid-type-name"
+            continue
+        fields: list[dict[str, Any]] = []
+        deferred_members: list[dict[str, Any]] = []
+        used_rust: set[str] = {"status"}
+        used_cs: set[str] = {"Status"}
+
+        for member in members_by_owner.get(tid, []):
+            kind = str(member.get("kind", ""))
+            if kind not in ("field", "getter", "method"):
+                continue
+            mid = _member_id(member)
+            member_name = str(member.get("name", ""))
+            reason = _extracted_member_reason(member, t)
+            scalar: dict[str, str] | None = None
+            if reason is None:
+                if kind == "method":
+                    reason = "typed-method-deferred-not-self-describing"
+                else:
+                    scalar, reason = scalar_type_for(member)
+            if reason is not None or scalar is None:
+                reason = reason or "missing-structural-return-type"
+                deferred_members.append({
+                    "member": member_name,
+                    "member_id": mid,
+                    "member_kind": kind,
+                    "reason": reason,
+                })
+                member_reasons[mid] = reason
+                continue
+            if kind == "field" and re.fullmatch(r"[0-9]+", member_name):
+                # Positional tuple-struct fields have no identifier in Rust;
+                # name them deterministically from the extracted tuple index.
+                rust_field = f"field_{member_name}"
+                cs_field = f"Field{member_name}"
+            else:
+                rust_field = _snake(member_name)
+                cs_field = _pascal(member_name)
+            if (
+                not rust_field
+                or not cs_field
+                or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", rust_field) is None
+                or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", cs_field) is None
+                or cs_field in CS_KEYWORDS
+            ):
+                reason = "unsupported-member-name"
+                deferred_members.append({"member": member_name, "member_id": mid, "member_kind": kind, "reason": reason})
+                member_reasons[mid] = reason
+                continue
+            status_rust = f"{rust_field}_status"
+            status_cs = f"{cs_field}Status"
+            if rust_field in used_rust or cs_field in used_cs:
+                reason = "generated-field-name-collision"
+                deferred_members.append({"member": member_name, "member_id": mid, "member_kind": kind, "reason": reason})
+                member_reasons[mid] = reason
+                continue
+            if status_rust in used_rust or status_cs in used_cs or status_rust == "status" or status_cs == "Status":
+                reason = "status-companion-name-collision"
+                deferred_members.append({"member": member_name, "member_id": mid, "member_kind": kind, "reason": reason})
+                member_reasons[mid] = reason
+                continue
+            used_rust.add(rust_field)
+            used_rust.add(status_rust)
+            used_cs.add(cs_field)
+            used_cs.add(status_cs)
+            generated_flag[kind] = generated_flag.get(kind, 0) + 1
+            generated_member_ids.add(mid)
+            returns = member.get("returns") or {}
+            fields.append({
+                "name": rust_field,
+                "source_member": member_name,
+                "source_member_id": mid,
+                "member_kind": kind,
+                "cs_name": cs_field,
+                "cs_type": scalar["cs_type"],
+                "cs_type_nullable": f"{scalar['cs_type']}?",
+                "status_name": status_rust,
+                "status_cs_name": status_cs,
+                "rust_type": scalar["rust_type"],
+                "rust_type_optional": f"Option<{scalar['rust_type']}>",
+                "source_type": scalar["source_type"],
+                "source_return_kind": returns.get("kind"),
+                "source_return_name": returns.get("name"),
+                "source_return_display": str(returns.get("display", "")),
+                "binding": "structural",
+                "route": "none",
+                "executable": False,
+                "value_optional": True,
+                "runtime_status": "deferred",
+                "runtime_reason": "structural-contract-only-no-executable-runtime-route",
+                "doc": _doc(member.get("doc", "")),
+            })
+        entry = {
+            "name": raw_name,
+            "type_id": tid,
+            "module": _type_module(tid),
+            "file": str(t.get("file", "")),
+            "generics": str(t.get("generics") or ""),
+            "cfg": t.get("cfg"),
+            "cs_name": name_plan[tid]["cs"],
+            "rust_name": name_plan[tid]["rust"],
+            "doc": _doc(t.get("doc", "")),
+            "fields": fields,
+            "deferred_members": deferred_members,
+            "typed_member_count": len(fields),
+            "deferred_member_count": len(deferred_members),
+            "executable": False,
+        }
+        generated_structs.append(entry)
+    generated_structs.sort(key=lambda e: e["type_id"])
+
+    for t in other_types:
+        tid = str(t["id"])
+        reason = "type-not-public" if t.get("visibility", "public") != "public" else f"type-kind-not-struct:{t.get('kind')}"
+        deferred_type_reason[tid] = reason
+        deferred_types.append({
+            "name": str(t.get("name", "")),
+            "type_id": tid,
+            "kind": str(t.get("kind", "")),
+            "module": _type_module(tid),
+            "file": str(t.get("file", "")),
+            "reason": reason,
+        })
+    deferred_types.sort(key=lambda e: e["type_id"])
+
+    generated_struct_ids = {e["type_id"] for e in generated_structs}
+    generated_enum_ids = {e["type_id"] for e in generated_enums}
+    # Any field/getter/method not represented by an extracted structural property
+    # must carry an explicit reason (including methods of enum owners).
+    for member in members:
+        kind = member.get("kind")
+        if kind not in ("field", "getter", "method"):
+            continue
+        mid = _member_id(member)
+        if mid in generated_member_ids or mid in member_reasons:
+            continue
+        owner = str(member.get("owner", ""))
+        owner_type = types_by_id.get(owner, {"id": owner, "kind": "unknown"})
+        reason = _extracted_member_reason(member, owner_type)
+        if reason is None:
+            if owner not in generated_struct_ids:
+                reason = f"owner-not-a-struct:{owner_type.get('kind', 'unknown')}"
+            elif kind == "method":
+                reason = "typed-method-deferred-not-self-describing"
+            else:
+                reason = "deferred-no-structural-contract"
+        member_reasons[mid] = reason
+    for member in members:
+        kind = member.get("kind")
+        if kind not in ("field", "getter", "method"):
+            continue
+        mid = _member_id(member)
+        if mid not in generated_member_ids and mid not in member_reasons:
+            raise InventoryGeneratorError(f"internal error: extracted member {mid} has neither a generated property nor a deferral reason")
+
+    total_fields = sum(len(e["fields"]) for e in generated_structs)
+    total_variants = sum(len(e["variants"]) for e in generated_enums)
+    total_deferred_members = sum(len(e["deferred_members"]) for e in generated_structs)
+    summary = {
+        "inventory_types": len(ordered_types),
+        "inventory_structs": len(struct_types),
+        "inventory_enums": len(enum_types),
+        "struct_records": len(generated_structs),
+        "struct_records_cfg_conditional": sum(1 for e in generated_structs if e.get("cfg") not in (None, "")),
+        "deferred_types": len(deferred_types),
+        "enums": len(generated_enums),
+        "enum_variants": total_variants,
+        "deferred_enums": len(deferred_enums),
+        "fields": total_fields,
+        "field_statuses": total_fields,
+        "record_statuses": len(generated_structs),
+        "deferred_members": total_deferred_members,
+        "name_disambiguations": len(disambiguations),
+        "executable_routes": 0,
+        "unbound_fields": total_fields,
+    }
+    _require(summary["struct_records"] + summary["deferred_types"] == summary["inventory_structs"],
+             "extracted struct coverage arithmetic failed")
+    _require(summary["enums"] + summary["deferred_enums"] == summary["inventory_enums"],
+             "extracted enum coverage arithmetic failed")
+    _require(total_fields == summary["fields"] == summary["field_statuses"] == summary["unbound_fields"],
+             "extracted field count mismatch")
+    external = {
+        "layer": "structural-contracts",
+        "executable": False,
+        "runtime_binding": "none-structural-only",
+        "namespace": EXTRACTED_CS_NAMESPACE,
+        "rust_module": EXTRACTED_RUST_MODULE,
+        "note": (
+            "Structural contracts auto-generated from extracted public inventory facts only. "
+            "Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, "
+            "provider request or conversion is generated here. Executable Reader routes exist only in the "
+            "overlay-selected model layer."
+        ),
+        "summary": summary,
+        "structs": generated_structs,
+        "enums": generated_enums,
+        "deferred_enums": deferred_enums,
+        "deferred_types": deferred_types,
+        "name_disambiguations": disambiguations,
+    }
+    internal = {
+        "generated_member_ids": generated_member_ids,
+        "member_reasons": member_reasons,
+        "enum_reasons": enum_defer_reason,
+        "deferred_type_reasons": deferred_type_reason,
+        "generated_struct_ids": generated_struct_ids,
+        "generated_enum_ids": generated_enum_ids,
+        "fields_by_kind": generated_flag,
+    }
+    return external, internal
 
 
 def build_inventory_model(
@@ -862,6 +1429,19 @@ def build_inventory_model(
             "skipped": len(rows) - len(members_out),
         })
 
+    # --- extracted structural contract layer (all public extracted types) ------------
+    # Built purely from extracted inventory facts; the overlay is never consulted.
+    extracted_layer, extracted_internal = _build_extracted_layer(
+        inventory,
+        types,
+        types_by_id,
+        members_by_owner,
+        cs_public_names,
+        rust_public_names,
+    )
+    extracted_generated_member_ids: set[str] = extracted_internal["generated_member_ids"]
+    extracted_member_reasons: dict[str, str] = extracted_internal["member_reasons"]
+
     # --- coverage facets (raw = auto + overlay + deferred, guarded) ------------------
     generated_field_count = {"field": 0, "getter": 0}
     for model in models:
@@ -878,22 +1458,9 @@ def build_inventory_model(
         k = str(m.get("kind", "other"))
         member_kind_counts[k] = member_kind_counts.get(k, 0) + 1
 
-    deferred_member_ids = set(deferred_member_reason)
-    selected_scoped_member_ids = set()
-    for m in models:
-        for member in members_by_owner.get(m["root"], []):
-            if member.get("kind") in ("field", "getter", "method"):
-                selected_scoped_member_ids.add(str(member.get("id") or f"{member.get('owner')}#{member.get('name')}"))
-    generated_member_ids: set[str] = set()
-    for model in models:
-        for f in model["fields"]:
-            for member in members_by_owner.get(model["root"], []):
-                if _snake(str(member.get("name", ""))) == f["name"] and member.get("kind") == f["member_kind"]:
-                    # exact owner+name+kind identifies the source member in a struct
-                    generated_member_ids.add(str(member.get("id") or f"{member.get('owner')}#{member.get('name')}"))
-    # For every generated field, record the exact member id from the candidate that produced it.
-    # Recompute deterministically: a generated field name+member_kind maps 1:1 to a candidate in that root.
-    generated_member_ids = set()
+    # For every overlay-layer generated field, record the exact member id from the candidate that produced it.
+    # A generated field name+member_kind maps 1:1 to a candidate in that root.
+    overlay_generated_member_ids: set[str] = set()
     for model in models:
         by_key: dict[tuple[str, str], str] = {}
         for member in candidates[model["canonical"]]:
@@ -902,9 +1469,17 @@ def build_inventory_model(
         for f in model["fields"]:
             mid = by_key.get((f["name"], f["member_kind"]))
             _require(mid is not None, f"internal error: generated field {model['canonical']}.{f['name']} has no source member")
-            generated_member_ids.add(mid)
+            overlay_generated_member_ids.add(mid)
+    auto_generated_member_ids = overlay_generated_member_ids | extracted_generated_member_ids
+    _require(overlay_generated_member_ids <= {_member_id(m) for m in members},
+             "internal error: overlay-generated member id not present in inventory")
+    _require(extracted_generated_member_ids <= {_member_id(m) for m in members},
+             "internal error: extracted-generated member id not present in inventory")
+    members_by_mid = {_member_id(m): m for m in members if m.get("kind") in ("field", "getter", "method", "variant")}
+    _require(len(members_by_mid) == sum(1 for m in members if m.get("kind") in ("field", "getter", "method", "variant")),
+             "internal error: duplicate inventory member id in coverage accounting")
 
-    def member_facet(kind: str, auto_count: int, reason_fn) -> dict[str, Any]:
+    def member_facet(kind: str, auto_count: int) -> dict[str, Any]:
         raw = member_kind_counts.get(kind, 0)
         deferred = raw - auto_count
         _require(deferred >= 0, f"negative deferred count for {kind}")
@@ -912,63 +1487,70 @@ def build_inventory_model(
         for member in members:
             if member.get("kind") != kind:
                 continue
-            mid = str(member.get("id") or f"{member.get('owner')}#{member.get('name')}")
-            if mid in generated_member_ids:
+            mid = _member_id(member)
+            if mid in auto_generated_member_ids:
                 continue
-            _dedupe_member_reason(reasons, reason_fn(member, mid))
+            reason = extracted_member_reasons.get(mid)
+            if reason is None:
+                owner = str(member.get("owner", ""))
+                owner_type = types_by_id.get(owner)
+                if owner_type is not None and owner_type.get("kind") != "struct":
+                    reason = f"owner-not-a-struct:{owner_type.get('kind', 'unknown')}"
+                else:
+                    reason = "deferred-no-structural-contract-reason"
+            _dedupe_member_reason(reasons, reason)
         _require(sum(reasons.values()) == deferred,
                  f"coverage reason arithmetic mismatch for {kind}: {sum(reasons.values())} != {deferred}")
         return {"facet": kind, "raw": raw, "auto": auto_count, "overlay": 0, "deferred": deferred, "reasons": reasons}
 
-    def field_reason(member: dict[str, Any], mid: str) -> str:
-        if mid in deferred_member_reason:
-            return deferred_member_reason[mid]
-        if member.get("owner") in selected_root_ids:
-            return "deferred-selected-member"
-        return "member-of-unscoped-type"
-
-    def method_reason(member: dict[str, Any], mid: str) -> str:
-        if member.get("owner") in selected_root_ids:
-            return "typed-method-deferred-not-self-describing"
-        r = member.get("reason")
-        if r:
-            return str(r)
-        if member.get("cg") not in (None, ""):
-            return "cfg-conditional"
-        return "member-of-unscoped-type"
+    def auto_member_count(kind: str) -> int:
+        return sum(
+            1 for m in members
+            if m.get("kind") == kind and _member_id(m) in auto_generated_member_ids
+        )
 
     facets: list[dict[str, Any]] = []
-    # Types facet (non-enum types)
+    # Types facet (non-enum types): structural extracted records cover every
+    # public extracted struct, including cfg-conditional declarations whose
+    # members stay deferred.
     raw_types = sum(1 for t in types if t.get("kind") != "enum")
-    auto_types = len(models)
+    auto_types = len(extracted_layer["structs"])
     deferred_types = raw_types - auto_types
     _require(deferred_types >= 0, "negative deferred type count")
     type_reasons: dict[str, int] = {}
     for t in types:
-        if t.get("kind") == "enum" or t["id"] in selected_root_ids:
+        if t.get("kind") == "enum" or t["id"] in extracted_internal["generated_struct_ids"]:
             continue
-        _dedupe_member_reason(type_reasons, "type-not-overlay-selected-root")
+        _dedupe_member_reason(type_reasons, extracted_internal["deferred_type_reasons"].get(t["id"], "type-not-struct"))
     _require(sum(type_reasons.values()) == deferred_types, "coverage reason arithmetic mismatch for types")
     facets.append({"facet": "types (struct/union/alias)", "raw": raw_types, "auto": auto_types, "overlay": 0, "deferred": deferred_types, "reasons": type_reasons})
-    # Enums facet
+    # Enums facet: safe fieldless extracted enums are structurally generated;
+    # payload/generic/cfg enums stay deferred with an explicit reason.
     raw_enums = sum(1 for t in types if t.get("kind") == "enum")
-    auto_enums = len(generated_enums)
+    auto_enum_ids = {str(e["type_id"]) for e in generated_enums} | set(extracted_internal["generated_enum_ids"])
+    auto_enums = len(auto_enum_ids)
     deferred_enums = raw_enums - auto_enums
     _require(deferred_enums >= 0, "negative deferred enum count")
     enum_reasons: dict[str, int] = {}
     for t in types:
-        if t.get("kind") != "enum" or t["id"] in enum_by_type_id:
+        if t.get("kind") != "enum" or t["id"] in auto_enum_ids:
             continue
-        _dedupe_member_reason(enum_reasons, enum_defer_reason.get(t["id"], "enum-not-referenced-by-overlay-selected-roots"))
+        _dedupe_member_reason(enum_reasons, extracted_internal["enum_reasons"].get(t["id"], "enum-deferred"))
     _require(sum(enum_reasons.values()) == deferred_enums, "coverage reason arithmetic mismatch for enums")
     facets.append({"facet": "enums", "raw": raw_enums, "auto": auto_enums, "overlay": 0, "deferred": deferred_enums, "reasons": enum_reasons})
-    # Members facets
-    facets.append(member_facet("field", generated_field_count.get("field", 0), field_reason))
-    facets.append(member_facet("getter", generated_field_count.get("getter", 0), field_reason))
-    facets.append(member_facet("method", 0, method_reason))
-    # Variants facet
+    # Members facets: auto counts the union of members that received a typed
+    # record property in the overlay runtime layer or the extracted structural
+    # contract layer (each member counted once). Only the overlay layer's
+    # Reader-bound subset is executable; see coverage.execution.
+    facets.append(member_facet("field", auto_member_count("field")))
+    facets.append(member_facet("getter", auto_member_count("getter")))
+    facets.append(member_facet("method", auto_member_count("method")))
+    # Variants facet: every variant of a structurally generated enum is emitted.
     raw_variants = member_kind_counts.get("variant", 0)
-    auto_variants = generated_variant_count
+    auto_variants = sum(
+        1 for m in members
+        if m.get("kind") == "variant" and str(m.get("owner", "")) in auto_enum_ids
+    )
     deferred_variants = raw_variants - auto_variants
     _require(deferred_variants >= 0, "negative deferred enum variant count")
     variant_reasons: dict[str, int] = {}
@@ -976,11 +1558,11 @@ def build_inventory_model(
         if member.get("kind") != "variant":
             continue
         owner = str(member.get("owner", ""))
-        if owner in enum_by_type_id:
+        if owner in auto_enum_ids:
             continue
         owner_type = types_by_id.get(owner)
         if owner_type is not None and owner_type.get("kind") == "enum":
-            _dedupe_member_reason(variant_reasons, enum_defer_reason.get(owner, "enum-not-referenced-by-overlay-selected-roots"))
+            _dedupe_member_reason(variant_reasons, extracted_internal["enum_reasons"].get(owner, "enum-deferred"))
         else:
             _dedupe_member_reason(variant_reasons, "variant-of-non-enum-or-unscoped-owner")
     _require(sum(variant_reasons.values()) == deferred_variants, "coverage reason arithmetic mismatch for enum variants")
@@ -1065,10 +1647,26 @@ def build_inventory_model(
     }
 
     total_generated_fields = sum(len(m["fields"]) for m in models)
+    extracted_summary = extracted_layer["summary"]
+    total_contract_fields = extracted_summary["fields"]
+    execution = {
+        "runtime_executable_reader_routes": len(executable_routes),
+        "runtime_layer_record_fields": total_generated_fields,
+        "runtime_layer_unbound_fields": sum(1 for m in models for f in m["fields"] if f["binding"] == "deferred"),
+        "structural_contract_records": extracted_summary["struct_records"],
+        "structural_contract_fields": extracted_summary["fields"],
+        "structural_executable_routes": 0,
+        "note": (
+            "Only overlay-selected Reader routes are executable runtime routes and reuse the existing "
+            "ReadSourceFamily.Reader batch path. Extracted structural contract properties are compile-time "
+            "declarations only: no provider request, conversion or route is generated for them (0 executable routes)."
+        ),
+    }
     coverage = {
         "facets": facets,
         "totals": totals,
         "generated": {
+            # Overlay-selected runtime model layer (kept stable for existing consumers).
             "models": len(models),
             "record_fields": total_generated_fields,
             "field_statuses": total_generated_fields,
@@ -1083,8 +1681,30 @@ def build_inventory_model(
             "raw_id_enums": len(raw_id_enums),
             "raw_id_enum_members": sum(len(e["members"]) for e in raw_id_enums),
             "raw_registry_rows": sum(raw_registry_summary.values()),
+            # Extracted structural contract layer (runs on every inventory; no runtime routes).
+            "contract_records": extracted_summary["struct_records"],
+            "contract_enums": extracted_summary["enums"],
+            "contract_enum_variants": extracted_summary["enum_variants"],
+            "contract_fields": total_contract_fields,
+            "contract_field_statuses": extracted_summary["field_statuses"],
+            "contract_record_statuses": extracted_summary["record_statuses"],
+            "contract_executable_routes": 0,
+            "contract_unbound_fields": extracted_summary["unbound_fields"],
+            "contract_deferred_enums": extracted_summary["deferred_enums"],
+            "contract_deferred_types": extracted_summary["deferred_types"],
+            "contract_deferred_members": extracted_summary["deferred_members"],
+            "contract_name_disambiguations": extracted_summary["name_disambiguations"],
         },
         "executable_routes": executable_routes,
+        "execution": execution,
+        "extracted_layer": {
+            "layer": extracted_layer["layer"],
+            "namespace": extracted_layer["namespace"],
+            "rust_module": extracted_layer["rust_module"],
+            "executable": False,
+            "summary": extracted_summary,
+            "note": extracted_layer["note"],
+        },
         "overlay_only_additions": {
             "models_declared_by_overlay": len(models),
             "record_fields_added_by_overlay": 0,
@@ -1104,13 +1724,17 @@ def build_inventory_model(
             "selected_models": [{"canonical": m["canonical"], "root": m["root"], "target": m["target"]} for m in models],
             "complete": False,
             "inventory_scope": inventory.get("scope", {}),
-            "notes": "Selected overlay roots only; AST-derived raw counts are syntactic public upper bounds. This is not complete G15 coverage.",
+            "notes": (
+                "Two generated layers: (1) overlay-selected runtime models with executable Reader routes only for existing "
+                "ReadSourceFamily.Reader ids; (2) extracted structural contracts for every extracted public type with zero "
+                "executable routes. AST-derived raw counts are syntactic public upper bounds. This is not complete G15 coverage."
+            ),
         },
     }
 
     body = {
         "schema": MODEL_SCHEMA,
-        "version": "1.0.0",
+        "version": MODEL_VERSION,
         "generator": {"name": GENERATOR_NAME, "version": GENERATOR_VERSION, "source": GENERATOR_RELPATH},
         "inventory": {
             "schema": inventory.get("schema"),
@@ -1159,6 +1783,7 @@ def build_inventory_model(
             "skipped": e["skipped"],
         } for e in raw_id_enums],
         "registries": raw_registry_summary,
+        "extracted": extracted_layer,
         "coverage": {
             "totals": totals,
             "facets": [{
@@ -1170,6 +1795,8 @@ def build_inventory_model(
                 "reasons": f["reasons"],
             } for f in facets],
             "generated": coverage["generated"],
+            "execution": coverage["execution"],
+            "extracted_layer": coverage["extracted_layer"],
             "overlay_only_additions": coverage["overlay_only_additions"],
             "reader_runtime": coverage["reader_runtime"],
             "executable_routes": coverage["executable_routes"],
@@ -1183,6 +1810,7 @@ def build_inventory_model(
         "models": models,
         "enums": generated_enums,
         "raw_id_enums": raw_id_enums,
+        "extracted": extracted_layer,
         "registries": registries,
         "inventory": inventory,
         "overlay": overlay,
@@ -1358,7 +1986,71 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
             )
         lines.append("];")
         lines.append("")
+    lines.extend(emit_rust_extracted_module(built))
     return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def emit_rust_extracted_module(built: dict[str, Any]) -> list[str]:
+    """Rust `inventory_model::extracted` structural contract module lines."""
+    ext = built.get("extracted") or {"structs": [], "enums": [], "summary": {}}
+    summary = ext.get("summary", {})
+    lines: list[str] = [
+        "// ---------------------------------------------------------------------------",
+        "// Extracted structural contracts: every extracted public type, scalar-safe members only.",
+        "// Compile-time structural declarations with NO executable runtime routes: bindings,",
+        "// provider requests and conversions are deferred (status `Unsupported`).",
+        "// ---------------------------------------------------------------------------",
+        "",
+        "/// Structural contract layer auto-generated from extracted public inventory facts.",
+        "/// Every property is optional (`Option<T>`) with a per-field `ReadStatus`; nothing here is runtime-bound.",
+        "pub mod extracted {",
+        "    //! Structural contract layer auto-generated from extracted inventory facts only.",
+        "    //! Properties are optional (`Option<T>`) and have no executable runtime route in this wave;",
+        "    //! complex named types, references, tuples, arrays, methods and mutating/unsafe/cfg items are deferred.",
+        "",
+        "    use crate::ReadStatus;",
+        "",
+    ]
+    if not ext["enums"] and not ext["structs"]:
+        lines += ["    // No extracted public types are available for structural contracts in this input.", ""]
+    for enum in ext["enums"]:
+        lines.append(f"    /// Generated structural enum mirrored from extracted public enum `{enum['type_id']}`.")
+        lines.append("    /// Values follow extracted explicit discriminants when present, otherwise source declaration order;")
+        lines.append("    /// wire/runtime binding is deferred and this enum has no executable route.")
+        lines.append("    #[derive(Debug, Clone, Copy, PartialEq, Eq)]")
+        lines.append("    #[repr(i32)]")
+        lines.append(f"    pub enum {enum['rust_name']} {{")
+        for v in enum["variants"]:
+            if v["doc"]:
+                lines.append(f"        /// Extracted variant `{v['name']}`: {v['doc']}")
+            else:
+                lines.append(f"        /// Extracted variant `{v['name']}`.")
+            lines.append(f"        {v['rust_name']} = {v['value']},")
+        lines.append("    }")
+        lines.append("")
+    for struct in ext["structs"]:
+        lines.append(f"    /// Generated structural contract for extracted public struct `{struct['type_id']}`.")
+        lines.append("    /// Properties are optional and unbound: this layer generates no runtime route, request or conversion.")
+        if struct.get("cfg"):
+            lines.append(f"    /// Extracted declaration is cfg-conditional (`{_doc(struct['cfg'])}`); its members stay deferred while the structural record is emitted.")
+            lines.append("    /// The record carries no populated contract fields for that conditional declaration.")
+        lines.append("    #[derive(Debug, Clone, PartialEq)]")
+        lines.append(f"    pub struct {struct['rust_name']} {{")
+        for f in struct["fields"]:
+            lines.append(
+                f"        /// Auto-generated structural field `{f['name']}` from extracted member `{f['source_member']}` "
+                f"({f['member_kind']}) returning `{f['source_return_display']}`: optional and unbound (structural contract only)."
+            )
+            lines.append(f"        pub {f['name']}: {f['rust_type_optional']},")
+            lines.append(f"        /// Per-field status companion for `{f['name']}`; no runtime binding is generated.")
+            lines.append(f"        pub {f['status_name']}: ReadStatus,")
+        lines.append("        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.")
+        lines.append("        pub status: ReadStatus,")
+        lines.append("    }")
+        lines.append("")
+    lines.append("}")
+    lines.append("")
+    return lines
 
 
 # ---------------------------------------------------------------------------
@@ -1409,6 +2101,49 @@ def emit_cs_enums(built: dict[str, Any]) -> str:
         lines.append("}")
     if first:
         lines.append("// No safe inventory enums were generated for this input.")
+    return "\n".join(lines).rstrip("\n") + "\n"
+
+
+def emit_cs_extracted(built: dict[str, Any]) -> str:
+    """C# structural extracted contracts: records/enums with no runtime binding."""
+    ext = built.get("extracted") or {"structs": [], "enums": []}
+    schema = built["schema"]
+    lines = [
+        _header(f"specs/readmodel/inventory.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
+        "#nullable enable",
+        "",
+        "using Oreo.Extensions.Bindings;",
+        "",
+        f"namespace {EXTRACTED_CS_NAMESPACE};",
+        "",
+    ]
+    first = True
+    for enum in ext["enums"]:
+        if not first:
+            lines.append("")
+        first = False
+        lines.append(f"/// <summary>Generated structural enum mirrored from extracted fieldless public enum <c>{enum['type_id']}</c>. Values follow extracted explicit discriminants when present, otherwise declaration order. Wire/runtime binding is deferred and this enum has no executable route.</summary>")
+        lines.append(f"public enum {enum['cs_name']} : int")
+        lines.append("{")
+        for v in enum["variants"]:
+            if v["doc"]:
+                lines.append(f"    /// <summary>Extracted variant <c>{v['name']}</c>: {_doc(v['doc']).replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')}</summary>")
+            else:
+                lines.append(f"    /// <summary>Extracted variant <c>{v['name']}</c>.</summary>")
+            lines.append(f"    {v['cs_name']} = {v['value']},")
+        lines.append("}")
+    for struct in ext["structs"]:
+        if not first:
+            lines.append("")
+        first = False
+        lines.append(f"/// <summary>Generated structural contract for extracted public struct <c>{struct['type_id']}</c>. Typed properties are optional/nullable and carry a companion <see cref=\"ReadStatus\"/> defaulting to Unsupported; complex named types, methods and mutating/unsafe/cfg members are deferred. This contract has no executable runtime route, provider request or conversion.</summary>")
+        lines.append(f"public readonly record struct {struct['cs_name']}(")
+        for f in struct["fields"]:
+            lines.append(f"    {f['cs_type_nullable']} {f['cs_name']} = null,")
+            lines.append(f"    ReadStatus {f['status_cs_name']} = ReadStatus.Unsupported,")
+        lines.append("    ReadStatus Status = ReadStatus.Unsupported);")
+    if first:
+        lines.append("// No extracted public types are available for structural contracts in this input.")
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
@@ -1686,7 +2421,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         f"- Generator: `{GENERATOR_NAME}` `{GENERATOR_VERSION}`; model schema `{MODEL_SCHEMA}` hash `{schema['schema_hash']}`",
         f"- Oreo commit (inventory source): `{schema['inventory'].get('oreo_commit')}`",
         f"- Inventory scope `complete`: `{str((cov['scope'].get('inventory_scope') or {}).get('complete', False)).lower()}`",
-        "- **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds; only overlay-selected roots/eligible scalar or Reader-bound members are typed; every other facet is explicitly deferred below.",
+        "- **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds. Two generated layers exist: (1) the overlay-selected runtime model layer, whose only executable routes are Reader-backed; and (2) the extracted structural contract layer for every extracted public type, which has zero executable routes. Every other facet is explicitly deferred below.",
         "",
         "## Selected scope",
         "",
@@ -1704,15 +2439,53 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         "## Generated model counts",
         "",
+        "### Layer 1 — overlay-selected runtime inventory models (existing, unchanged)",
+        "",
         f"- Selected inventory models/records: **{g['models']}**; record fields: **{g['record_fields']}**; per-field statuses: **{g['field_statuses']}**; aggregate statuses: **{g['record_statuses']}**",
         f"- Executable Reader routes (existing `ReadSourceFamily.Reader` batch path): **{g['executable_reader_routes']}**; unbound record fields (`Unsupported`): **{g['unbound_record_fields']}**",
         f"- Reader routes auto-matched: **{g['reader_routes_auto']}**; overlay-only routes: **{g['reader_routes_overlay_only']}**; overlay conversion refinements of auto routes: **{g['reader_routes_overlay_refined']}**",
         f"- Generated fieldless extracted enums: **{g['extracted_enums']}** ({g['extracted_enum_variants']} variants; structural declaration order, runtime binding deferred)",
         f"- Raw inventory ID enums: **{g['raw_id_enums']}** ({g['raw_id_enum_members']} members); raw registry rows emitted as C# + Rust data entries: **{g['raw_registry_rows']}**",
         "",
+        "### Layer 2 — extracted structural contracts (auto-generated from every extracted public type; not executable)",
+        "",
+        f"- Extracted public struct records: **{g['contract_records']}**; optional typed fields/properties: **{g['contract_fields']}**; per-field statuses: **{g['contract_field_statuses']}**; aggregate record statuses: **{g['contract_record_statuses']}**",
+        f"- Extracted fieldless public enums: **{g['contract_enums']}** ({g['contract_enum_variants']} variants); deferred enums: **{g['contract_deferred_enums']}**; deferred non-struct types: **{g['contract_deferred_types']}**",
+        f"- Deferred members of extracted structs (complex named/reference/tuple/array returns, methods, mutating/unsafe/cfg items, collisions): **{g['contract_deferred_members']}**. These are structural-layer deferrals: 7 of them are Reader-bound complex fields that the overlay runtime layer types (so they count as `auto` in the union facets below), and 2 deferred methods belong to enum owners and are counted only in the `method` facet.",
+        f"- Executable runtime routes generated for this layer: **{g['contract_executable_routes']}**; structurally generated but runtime-unbound properties: **{g['contract_unbound_fields']}**",
+        f"- Name disambiguations applied to keep generated C#/Rust names unique: **{g['contract_name_disambiguations']}**",
+        f"- C# namespace: `{EXTRACTED_CS_NAMESPACE}`; Rust module: `{EXTRACTED_RUST_MODULE}`",
+        "",
+        "| Extracted type | Kind | Module | C# contract | Rust contract | Typed fields | Deferred members |",
+        "|---|---|---|---|---|---:|---:|",
+    ]
+    for struct in built["extracted"]["structs"]:
+        lines.append(
+            f"| `{struct['name']}` | {struct['kind'] if 'kind' in struct else 'struct'} | `{struct['module']}` | `{struct['cs_name']}` | `{struct['rust_name']}` | {len(struct['fields'])} | {len(struct['deferred_members'])} |"
+        )
+    for enum in built["extracted"]["enums"]:
+        lines.append(
+            f"| `{enum['name']}` | enum | `{enum['module']}` | `{enum['cs_name']}` | `{enum['rust_name']}` | {len(enum['variants'])} variants | 0 |"
+        )
+    for enum in built["extracted"]["deferred_enums"]:
+        lines.append(
+            f"| `{enum['name']}` | enum (deferred) | `{enum['module']}` | — | — | 0 | {len(enum['variants'])} variants (`{enum['reason']}`) |"
+        )
+    for dtype in built["extracted"]["deferred_types"]:
+        lines.append(
+            f"| `{dtype['name']}` | {dtype['kind']} (deferred) | `{dtype['module']}` | — | — | 0 | `{dtype['reason']}` |"
+        )
+    if built["extracted"]["name_disambiguations"]:
+        lines += ["", "Name disambiguations:", ""]
+        for row in built["extracted"]["name_disambiguations"]:
+            lines.append(f"- `{row['type_id']}` → C# `{row['cs_name']}`, Rust `{row['rust_name']}` (raw candidates `{row['raw_cs_candidate']}` / `{row['raw_rust_candidate']}`; {row['resolution']})")
+    lines += [
+        "",
+        "Every extracted structural property is optional/nullable (`T?` in C#, `Option<T>` in Rust) with a per-field `ReadStatus` companion. No runtime binding, provider request, conversion, descriptor or filler is generated for this layer; statuses are unbound/`Unsupported` and the schema records `executable: false`. C# records default nullable properties to `null` and statuses to `ReadStatus.Unsupported`.",
+        "",
         "## Coverage arithmetic (raw = auto + overlay + deferred)",
         "",
-        "`auto` = generated typed inventory coverage from extracted facts; `overlay` = overlay-only additions (not refinements); `deferred` = explicit non-coverage with reasons. Each row is guarded in the generator and must satisfy the identity.",
+        "`auto` = generated typed coverage from extracted facts, counting each inventory member once when it received a typed property in either the overlay runtime layer or the extracted structural contract layer. Structural auto is **not** executable: only `coverage.executable_routes` / `generated.executable_reader_routes` are runtime routes. `overlay` = overlay-only additions (not refinements); `deferred` = explicit non-coverage with reasons. Each row is guarded in the generator and must satisfy the identity.",
         "",
         "| Facet | Raw | Auto | Overlay | Deferred | Identity |",
         "|---|---:|---:|---:|---:|---|",
@@ -1756,8 +2529,9 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
     lines += [
         "- Reader routes are emitted as `ReadFieldRoute` descriptors and internal C# batch fillers that send `ReadSourceFamily.Reader` requests through the existing `ReadModelBatchRuntime.BatchPort`, plus Rust `SourceSpec::reader` descriptors/fillers calling `Adapter::read_slot`. No new wire family or handwritten provider code is introduced.",
         "- Unbound fields are generated into records/descriptors/source tables with `Deferred` routes and `Unsupported` status; they are **not** counted as executable coverage.",
+        "- Extracted structural contracts are compile-time declarations only: they emit C# records/enums in `Oreo.Extensions.Bindings.Inventory.Extracted` and Rust items in `oreo_ext_readmodel::generated::inventory_model::extracted`. They emit **zero** `ReadFieldRoute` descriptors, zero batch requests, zero provider calls and zero conversions, and are never counted as executable runtime coverage.",
         "- The inventory C# runtime path and inventory-specific end-to-end host reads are compile-tested only in this pass; no fake executable coverage for typed actions, hooks, native properties or arbitrary methods is claimed.",
-        "- Every auto field is optional with a per-field `ReadStatus` companion; Reader fields default to `raw_i64` unless the overlay assigns a reviewed typed conversion.",
+        "- Every overlay-layer field is optional with a per-field `ReadStatus` companion; Reader fields default to `raw_i64` unless the overlay assigns a reviewed typed conversion. Every extracted structural property is optional/nullable with a per-field `ReadStatus` companion but has no runtime binding at all.",
         "",
         "## Raw registry entries (data only; surfaces never merged)",
         "",
@@ -1800,12 +2574,15 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         "## Deferred / not claimed",
         "",
-        "- Unscoped extracted types/members: not selected by the thin overlay (AST raw upper bounds include unreachable/test/private-module `pub` items).",
-        "- Typed methods, getters with parameters, mutating/unsafe/cfg-conditional items: deferred until self-describing signatures exist.",
+        "- Runtime routes for unscoped extracted types/members: the thin overlay still selects only its five runtime models; all other types are structurally represented only, with no executable read route.",
+        "- Extracted structural layer: complex named types (structs, `Option`, `Vec`, `String`, maps/sets, handles, wrappers), references, tuples, arrays, slices, pointers and other non-scalar returns are deferred with explicit `non-scalar-return:*` reasons; no conversion or layout is fabricated.",
+        "- Extracted structural enums: only fieldless, non-generic, public, non-cfg-conditional enums with valid literal/declaration-order discriminants and collision-free variant names are emitted. Payload (`enum-not-fieldless`), generic (`generic-enum-deferred`), cfg-conditional, unsafe/cfg variant and invalid-discriminant cases are deferred with explicit reasons. The current inventory's only deferred enum is generic `SoundReferenceSource<'a>`.",
+        "- Extracted structural layer: typed methods, getters with parameters, mutating/unsafe/cfg-conditional items and generated-name collisions are deferred with explicit reasons and listed per struct in `schema.extracted.structs[].deferred_members`.",
+        "- `usize` is represented structurally as `ulong` (C#) / `u64` (Rust) as an unsigned width widening only; no runtime conversion is implied.",
         "- Non-Reader/native properties: no typed inventory route; native `host_get` ids are not Reader-family and remain deferred.",
         "- Actions: raw ID enums/entries emitted only; typed execution/dispatch stays deferred (handwritten engine handlers; per-surface collisions preserved).",
         "- Hooks/events: raw ID entries only; typed dispatch remains deferred (curated hooks are covered by the legacy OperationModel generator).",
-        "- Extracted enums are emitted as structural declaration-order enums only; numeric discriminants/wire binding are not extracted and remain deferred.",
+        "- Extracted structural enums carry only extracted literal discriminants or declaration order; wire/runtime binding is deferred.",
         "- Complete G15 closure is **not** claimed for this slice.",
         "",
     ]
@@ -1830,6 +2607,7 @@ def render_inventory(
     outputs[f"{inventory_cs_dir}/InventoryRegistries.g.cs"] = emit_cs_raw_registries(built)
     outputs[f"{inventory_cs_dir}/InventoryDescriptors.g.cs"] = emit_cs_descriptors(built)
     outputs[f"{inventory_cs_dir}/InventoryBatch.g.cs"] = emit_cs_batch(built)
+    outputs[f"{inventory_cs_dir}/InventoryExtracted.g.cs"] = emit_cs_extracted(built)
     for model in built["models"]:
         outputs[f"{inventory_cs_dir}/{model['canonical']}InventoryRecord.g.cs"] = emit_cs_record(model, built)
     return outputs

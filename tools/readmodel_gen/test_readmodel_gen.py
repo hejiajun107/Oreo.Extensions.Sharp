@@ -56,7 +56,7 @@ PROD_INVENTORY = ROOT / "specs" / "readmodel" / "inventory.v1.json"
 PROD_OVERLAY = ROOT / "specs" / "readmodel" / "inventory-overlay.v1.json"
 INVENTORY_SCHEMA = "specs/readmodel/inventory-model.v1.json"
 INVENTORY_DOCS = "docs/generated/readmodel-inventory-coverage.md"
-INVENTORY_OUTPUT_COUNT = 61
+INVENTORY_OUTPUT_COUNT = 62
 BINDINGS_CSPROJ = ROOT / gen.BINDINGS_RELDIR / "Oreo.Extensions.Bindings.csproj"
 EXT_NATIVE = ROOT / "Oreo" / "src" / "sim" / "ext_native.rs"
 
@@ -68,6 +68,24 @@ NAMING_MAP_DOCS = "docs/generated/readmodel-naming-map.md"
 GENERATED = gen.GENERATED_RELDIR
 INVENTORY_GENERATED = f"{GENERATED}/Inventory"
 INVENTORY_RUST = f"{gen.RUST_GENERATED_RELDIR}/inventory_model.rs"
+INVENTORY_EXTRACTED = f"{INVENTORY_GENERATED}/InventoryExtracted.g.cs"
+# R29/G15 Wave2 baseline guard: the existing five overlay-selected records,
+# descriptors, batch runtime, enums, registries and the Rust overlay section
+# must stay byte-identical while the extracted structural layer is added.
+INVENTORY_BASELINE_OVERLAY_FILE_HASHES = {
+    f"{INVENTORY_GENERATED}/ArtEntryInventoryRecord.g.cs": "625f2db260f0878389a940012353d6f1a373c2f5f274122b8f3e39e2e9dae599",
+    f"{INVENTORY_GENERATED}/InventoryBatch.g.cs": "ab67ec0273c1e494b83723019885c26fc00f98d8ebaff05667ab6f66a95bbc09",
+    f"{INVENTORY_GENERATED}/InventoryDescriptors.g.cs": "8d3e2b165db18d021c9d88c2b922dcc1d35c79b8ae3c65c1239faabae6c7945b",
+    f"{INVENTORY_GENERATED}/InventoryEnums.g.cs": "b98ce0773dc38537e48dca40f533dafb9e1def07c60048c74b94b59794581da7",
+    f"{INVENTORY_GENERATED}/InventoryRegistries.g.cs": "2a6511a244241bfce493864aaec1070792b35feebf5b374c9b30a4715e7b25f3",
+    f"{INVENTORY_GENERATED}/ObjectTypeInventoryRecord.g.cs": "4bfa9bdf26517fac510293b62466c9b3e9341ba86e1f13b13f1aa3e264edf51e",
+    f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs": "677b94ccff9cd951f80518ec8ca257fae4a424f7c0feb7d3ce64c1201f9a9bbc",
+    f"{INVENTORY_GENERATED}/WarheadTypeInventoryRecord.g.cs": "a5e3bd14fffdb65a4e280065ac5ecf54eba320cae17372399b8883928b38cbb0",
+    f"{INVENTORY_GENERATED}/WeaponTypeInventoryRecord.g.cs": "db9777006aeee59c808485ddd5d2f4b4146867b0f09e926f0ad45ec12b41d2a2",
+}
+INVENTORY_BASELINE_OVERLAY_SUBSET_DIGEST = "8342a650901ce44758c982d3a38401defb739686e0ad9b3f43ea208ffcc24cdf"
+INVENTORY_BASELINE_RUST_BYTES = 509221
+INVENTORY_BASELINE_RUST_SHA256 = "aac8019fbb3bb3ba67414469f535dac67019fec9d166bd611001ac2c7015ae9a"
 READ_TECHNO_LIVE = f"{GENERATED}/techno/FixtureTechno.g.cs"
 READ_TECHNO = f"{GENERATED}/techno/FixtureTechnoRecord.g.cs"
 READ_TRANSPORT_LIVE = f"{GENERATED}/transport/FixtureTransport.g.cs"
@@ -3339,24 +3357,73 @@ class InventoryGeneratorTests(unittest.TestCase):
 
     def test_inventory_model_schema_digests_and_generator_identity(self) -> None:
         self.assertEqual(self.schema["schema"], "oreo.readmodel.inventory-model.v1")
-        self.assertEqual(self.schema["version"], "1.0.0")
+        self.assertEqual(self.schema["version"], "1.1.0")
         self.assertEqual(self.schema["generator"]["name"], "inventory_gen")
         self.assertEqual(self.schema["generator"]["version"], inventory_gen.GENERATOR_VERSION)
+        self.assertEqual(inventory_gen.GENERATOR_VERSION, "1.1.0")
+        self.assertEqual(inventory_gen.MODEL_VERSION, "1.1.0")
+        self.assertEqual(self.schema["generator"]["source"], "tools/readmodel_gen/inventory_gen.py")
         self.assertEqual(self.schema["inventory"]["digest"], self.inventory_digest)
         self.assertEqual(self.schema["overlay"]["digest"], self.overlay_digest)
         self.assertEqual(self.inventory_digest, hashlib.sha256(PROD_INVENTORY.read_bytes()).hexdigest())
         self.assertEqual(self.overlay_digest, hashlib.sha256(PROD_OVERLAY.read_bytes()).hexdigest())
         body = {key: value for key, value in self.schema.items() if key != "schema_hash"}
         self.assertEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(body).encode("utf-8")).hexdigest())
+        # The generator version is part of the canonical body and therefore the schema hash.
+        self.assertIn('"version":"1.1.0"', inventory_gen.canonical_json(self.schema["generator"]))
+        version_bumped = copy.deepcopy(body)
+        version_bumped["generator"]["version"] = "9.9.9"
+        self.assertNotEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(version_bumped).encode("utf-8")).hexdigest())
         self.assertRegex(self.schema["schema_hash"], r"^[0-9a-f]{64}$")
         self.assertIs(self.schema["scope"]["complete"], False)
         # Pure function of inventory + overlay + generator version.
         first = inventory_gen.render_inventory(self.inventory, self.overlay, self.inventory_digest, self.overlay_digest)
         second = inventory_gen.render_inventory(self.inventory, self.overlay, self.inventory_digest, self.overlay_digest)
         self.assertEqual(first, second)
+        self.assertEqual(len(first), 13)
+        self.assertIn(INVENTORY_EXTRACTED, first)
         self.assertEqual(first[INVENTORY_SCHEMA], (ROOT / INVENTORY_SCHEMA).read_text(encoding="utf-8"))
         self.assertEqual(first[INVENTORY_DOCS], (ROOT / INVENTORY_DOCS).read_text(encoding="utf-8"))
         self.assertEqual(first[INVENTORY_RUST], (ROOT / INVENTORY_RUST).read_text(encoding="utf-8"))
+        self.assertEqual(first[INVENTORY_EXTRACTED], (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8"))
+
+    def test_existing_overlay_layer_outputs_stay_byte_identical(self) -> None:
+        # The 5 existing overlay-selected records/routes (7 executable Reader
+        # fields, 550 unbound fields) are intentionally untouched by Wave2.
+        for rel, expected in INVENTORY_BASELINE_OVERLAY_FILE_HASHES.items():
+            self.assertEqual(hashlib.sha256((ROOT / rel).read_bytes()).hexdigest(), expected, rel)
+        subset = {key: self.schema[key] for key in ("models", "enums", "raw_id_enums", "registries")}
+        digest = hashlib.sha256(inventory_gen.canonical_json(subset).encode("utf-8")).hexdigest()
+        self.assertEqual(digest, INVENTORY_BASELINE_OVERLAY_SUBSET_DIGEST)
+        generated = self.schema["coverage"]["generated"]
+        self.assertEqual(
+            {key: generated[key] for key in (
+                "models", "record_fields", "field_statuses", "record_statuses", "executable_reader_routes",
+                "unbound_record_fields", "reader_routes_auto", "reader_routes_overlay_only",
+                "reader_routes_overlay_refined", "extracted_enums", "extracted_enum_variants",
+                "raw_id_enums", "raw_id_enum_members", "raw_registry_rows",
+            )},
+            {
+                "models": 5, "record_fields": 557, "field_statuses": 557, "record_statuses": 5,
+                "executable_reader_routes": 7, "unbound_record_fields": 550, "reader_routes_auto": 5,
+                "reader_routes_overlay_only": 2, "reader_routes_overlay_refined": 5,
+                "extracted_enums": 4, "extracted_enum_variants": 16, "raw_id_enums": 4,
+                "raw_id_enum_members": 236, "raw_registry_rows": 759,
+            },
+        )
+        rust_bytes = (ROOT / INVENTORY_RUST).read_bytes()
+        self.assertGreater(len(rust_bytes), INVENTORY_BASELINE_RUST_BYTES)
+        self.assertEqual(hashlib.sha256(rust_bytes[:INVENTORY_BASELINE_RUST_BYTES]).hexdigest(), INVENTORY_BASELINE_RUST_SHA256)
+        self.assertTrue(rust_bytes[INVENTORY_BASELINE_RUST_BYTES:].startswith(b"\n// ---------------------------------------------------------------------------\n// Extracted structural contracts"))
+        # Existing legacy generated outputs stay exactly as before.
+        legacy = gen.generate_outputs(PROD_MODEL_DIR)
+        full = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
+        self.assertEqual(len(legacy), 49)
+        for rel, content in legacy.items():
+            if rel == RUST_MOD:
+                self.assertEqual(full[rel], content.replace("pub mod source_table;\n", "pub mod source_table;\npub mod inventory_model;\n"))
+            else:
+                self.assertEqual(full[rel], content, f"legacy generated output changed: {rel}")
 
     def test_coverage_arithmetic_and_scope_honesty(self) -> None:
         facets = {facet["facet"]: facet for facet in self.coverage["facets"]}
@@ -3397,6 +3464,74 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertEqual(generated["raw_id_enums"], 4)
         self.assertEqual([e["cs_name"] for e in self.schema["enums"]],
                          ["InventoryObjectCategory", "InventoryPipScale", "InventoryTargetZoneScanType", "InventoryVhpScan"])
+        # Wave2 extracted structural contract layer: every extracted public
+        # struct is a contract record; 12 of 13 enums are fieldless-scalar safe
+        # (the generic SoundReferenceSource<'a> is deferred); 700 optional typed
+        # properties are generated but NONE is an executable runtime route.
+        extracted = self.schema["extracted"]
+        ext_summary = extracted["summary"]
+        self.assertEqual((ext_summary["inventory_types"], ext_summary["inventory_structs"], ext_summary["inventory_enums"]), (55, 42, 13))
+        self.assertEqual((ext_summary["struct_records"], ext_summary["deferred_types"]), (42, 0))
+        self.assertEqual((ext_summary["enums"], ext_summary["enum_variants"], ext_summary["deferred_enums"]), (12, 57, 1))
+        self.assertEqual((ext_summary["fields"], ext_summary["field_statuses"], ext_summary["record_statuses"]), (700, 700, 42))
+        self.assertEqual((ext_summary["executable_routes"], ext_summary["unbound_fields"]), (0, 700))
+        self.assertEqual((ext_summary["deferred_members"], ext_summary["name_disambiguations"]), (812, 0))
+        self.assertEqual(ext_summary["struct_records_cfg_conditional"], 1)
+        self.assertEqual([(e["name"], e["reason"]) for e in extracted["deferred_enums"]],
+                         [("SoundReferenceSource", "generic-enum-deferred")])
+        self.assertEqual(len(extracted["enums"]), generated["contract_enums"])
+        self.assertEqual(sum(len(e["variants"]) for e in extracted["enums"]), generated["contract_enum_variants"])
+        self.assertEqual(sum(len(s["fields"]) for s in extracted["structs"]), generated["contract_fields"])
+        self.assertEqual(sum(len(s["fields"]) for s in extracted["structs"]), generated["contract_field_statuses"])
+        self.assertEqual(len(extracted["structs"]), generated["contract_record_statuses"])
+        self.assertEqual(generated["contract_fields"], generated["contract_unbound_fields"])
+        self.assertEqual(generated["contract_executable_routes"], 0)
+        self.assertEqual(generated["contract_deferred_enums"], 1)
+        self.assertEqual(generated["contract_deferred_types"], 0)
+        self.assertEqual(generated["contract_deferred_members"], 812)
+        self.assertEqual(generated["contract_name_disambiguations"], 0)
+        # Coverage arithmetic now counts structural auto coverage separately from
+        # executable routes; raw totals are unchanged and still guarded.
+        expected_facets = {
+            "types (struct/union/alias)": (42, 42, 0, 0),
+            "enums": (13, 12, 0, 1),
+            "field": (991, 569, 0, 422),
+            "getter": (487, 138, 0, 349),
+            "method": (36, 0, 0, 36),
+            "enum variants": (58, 57, 0, 1),
+            "Reader properties (wasm-ext)": (251, 5, 2, 244),
+        }
+        for name, expected in expected_facets.items():
+            facet = facets[name]
+            self.assertEqual((facet["raw"], facet["auto"], facet["overlay"], facet["deferred"]), expected, name)
+        # 700 structural properties + 7 overlay Reader-bound complex fields = 707
+        # unique auto-generated members; only the 7 overlay Reader fields execute.
+        self.assertEqual(facets["field"]["auto"] + facets["getter"]["auto"], 707)
+        self.assertEqual((totals["raw"], totals["auto"], totals["overlay"], totals["deferred"]), (2386, 823, 2, 1561))
+        self.assertEqual(facets["enums"]["reasons"], {"generic-enum-deferred": 1})
+        self.assertEqual(facets["enum variants"]["reasons"], {"generic-enum-deferred": 1})
+        self.assertEqual(facets["method"]["reasons"], {"mutating-receiver": 22, "associated-function": 14})
+        # Machine-readable execution honesty: structural layer has no runtime routes.
+        execution = self.coverage["execution"]
+        self.assertEqual(execution["runtime_executable_reader_routes"], 7)
+        self.assertEqual(execution["runtime_layer_record_fields"], 557)
+        self.assertEqual(execution["runtime_layer_unbound_fields"], 550)
+        self.assertEqual(execution["structural_contract_records"], 42)
+        self.assertEqual(execution["structural_contract_fields"], 700)
+        self.assertEqual(execution["structural_executable_routes"], 0)
+        self.assertIs(extracted["executable"], False)
+        self.assertEqual(extracted["runtime_binding"], "none-structural-only")
+        self.assertEqual(extracted["namespace"], "Oreo.Extensions.Bindings.Inventory.Extracted")
+        self.assertEqual(extracted["rust_module"], "oreo_ext_readmodel::generated::inventory_model::extracted")
+        # Every generated structural property is optional/unbound and has no runtime route.
+        for struct in extracted["structs"]:
+            for field in struct["fields"]:
+                self.assertEqual(
+                    (field["binding"], field["route"], field["executable"], field["value_optional"],
+                     field["runtime_status"], field["runtime_reason"]),
+                    ("structural", "none", False, True, "deferred", "structural-contract-only-no-executable-runtime-route"),
+                    f"{struct['name']}.{field['name']}",
+                )
         # Typed actions/hooks/native properties are all explicitly deferred (no fake executable coverage).
         for name in ("Actions (wasm-ext stock)", "Actions (wasm-ext atomic)", "Actions (native-abi OreoAction)",
                      "Hooks/events (native-abi OreoAbi)", "Hooks/events (readmodel curated)",
@@ -3411,6 +3546,11 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertIn("not complete G15 coverage", doc)
         self.assertIn("Selected inventory models/records: **5**", doc)
         self.assertIn("**7**", doc)
+        self.assertIn("Extracted public struct records: **42**", doc)
+        self.assertIn("optional typed fields/properties: **700**", doc)
+        self.assertIn("Executable runtime routes generated for this layer: **0**", doc)
+        self.assertIn("Extracted fieldless public enums: **12**", doc)
+        self.assertIn("Name disambiguations applied to keep generated C#/Rust names unique: **0**", doc)
         self.assertIn("## Recorded inventory conflicts", doc)
         self.assertEqual(len(self.schema["conflicts"]), len(inv.get("conflicts", [])))
         self.assertGreater(len(self.schema["conflicts"]), 0)
@@ -3418,6 +3558,10 @@ class InventoryGeneratorTests(unittest.TestCase):
     def test_generated_names_are_collision_proof_and_every_field_has_status(self) -> None:
         enum_text = (ROOT / INVENTORY_GENERATED / "InventoryEnums.g.cs").read_text(encoding="utf-8")
         cs_types = re.findall(r"\bpublic\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", enum_text)
+        extracted_cs = (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8")
+        extracted_cs_types = re.findall(r"\bpublic\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", extracted_cs)
+        self.assertEqual(len(extracted_cs_types), 42 + 12)
+        cs_types += extracted_cs_types
         record_files = sorted((ROOT / INVENTORY_GENERATED).glob("*InventoryRecord.g.cs"))
         self.assertEqual(len(record_files), 5)
         for path in record_files:
@@ -3429,6 +3573,10 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertEqual(len(cs_types), len(set(cs_types)), f"duplicate generated C# public types: {cs_types}")
         rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
         rust_types = re.findall(r"^pub\s+(?:struct|enum)\s+(\w+)", rust_text, re.M)
+        extracted_module = rust_text[rust_text.index("pub mod extracted {"):]
+        rust_extracted_types = re.findall(r"^    pub\s+(?:struct|enum)\s+(\w+)", extracted_module, re.M)
+        self.assertEqual(len(rust_extracted_types), 42 + 12)
+        rust_types += rust_extracted_types
         self.assertEqual(len(rust_types), len(set(rust_types)), f"duplicate generated Rust public types: {rust_types}")
         for model in self.schema["models"]:
             text = (ROOT / INVENTORY_GENERATED / f"{model['canonical']}InventoryRecord.g.cs").read_text(encoding="utf-8")
@@ -3437,6 +3585,28 @@ class InventoryGeneratorTests(unittest.TestCase):
                 self.assertIn(f"ReadStatus {field['status_cs_name']},", text)
                 self.assertIn(f"    pub {field['name']}: {field['rust_type']},", rust_text)
                 self.assertIn(f"    pub {field['status_name']}: ReadStatus,", rust_text)
+        # Extracted structural contracts: every struct field has an optional
+        # typed property plus a per-field status; record status is always present.
+        extracted_schema = self.schema["extracted"]
+        self.assertIn("namespace Oreo.Extensions.Bindings.Inventory.Extracted;", extracted_cs)
+        self.assertIn("pub mod extracted {", rust_text)
+        for struct in extracted_schema["structs"]:
+            self.assertIn(f"public readonly record struct {struct['cs_name']}(", extracted_cs)
+            self.assertIn(f"    pub struct {struct['rust_name']} {{", extracted_module)
+            self.assertIn("    ReadStatus Status = ReadStatus.Unsupported);", extracted_cs)
+            self.assertIn("        pub status: ReadStatus,", extracted_module)
+            for field in struct["fields"]:
+                self.assertIn(f"    {field['cs_type_nullable']} {field['cs_name']} = null,", extracted_cs)
+                self.assertIn(f"    ReadStatus {field['status_cs_name']} = ReadStatus.Unsupported,", extracted_cs)
+                self.assertIn(f"        pub {field['name']}: {field['rust_type_optional']},", extracted_module)
+                self.assertIn(f"        pub {field['status_name']}: ReadStatus,", extracted_module)
+        for enum in extracted_schema["enums"]:
+            self.assertIn(f"public enum {enum['cs_name']} : int", extracted_cs)
+            self.assertIn(f"    pub enum {enum['rust_name']} {{", extracted_module)
+        # Extracted layer is structural only: no descriptors, routes, batch requests or providers.
+        for forbidden in ("ReadFieldRoute", "ReadSourceFamily.Reader", "ReadSlotRequest", "ReadModelBatchRuntime", "IBatchReadModelPort", "BatchPort"):
+            self.assertNotIn(forbidden, extracted_cs)
+        self.assertEqual(rust_extracted_types, [*([e["rust_name"] for e in extracted_schema["enums"]]), *([s["rust_name"] for s in extracted_schema["structs"]])])
         descriptors = (ROOT / INVENTORY_GENERATED / "InventoryDescriptors.g.cs").read_text(encoding="utf-8")
         self.assertEqual(descriptors.count("new ReadFieldRoute("), sum(len(m["fields"]) for m in self.schema["models"]))
         self.assertEqual(descriptors.count("ReadSourceFamily.Reader"), 7)
@@ -3456,6 +3626,307 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertIn("new InventoryRegistryDescriptor(\"native-host-get\", \"host_get\", 82L, \"Money\")", registries)
         self.assertIn("WASM_ATOMIC_ACTIONS", rust_text)
         self.assertIn("ABI_HOOKS", rust_text)
+
+    def test_extracted_layer_contracts_enums_deferrals_and_no_runtime_routes(self) -> None:
+        extracted = self.schema["extracted"]
+        structs = {s["name"]: s for s in extracted["structs"]}
+        self.assertEqual(len(extracted["structs"]), 42)
+        self.assertEqual(len(structs), 42, "extracted simple type names must be unique in this inventory")
+        self.assertEqual({s["type_id"] for s in extracted["structs"]},
+                         {t["id"] for t in self.inventory["types"] if t["kind"] == "struct"})
+        # All 13 extracted public enums are accounted for: 12 fieldless-scalar
+        # safe enums are emitted, the generic enum is deferred with an explicit reason.
+        enum_type_ids = {t["id"] for t in self.inventory["types"] if t["kind"] == "enum"}
+        generated_enum_ids = {e["type_id"] for e in extracted["enums"]}
+        deferred_enum_ids = {e["type_id"] for e in extracted["deferred_enums"]}
+        self.assertEqual(generated_enum_ids | deferred_enum_ids, enum_type_ids)
+        self.assertFalse(generated_enum_ids & deferred_enum_ids)
+        self.assertEqual([(e["name"], e["generics"], e["reason"]) for e in extracted["deferred_enums"]],
+                         [("SoundReferenceSource", "<'a>", "generic-enum-deferred")])
+        self.assertEqual(extracted["deferred_enums"][0]["variants"], ["Processed"])
+        expected_enum_names = [
+            t["name"] for t in sorted(self.inventory["types"], key=lambda row: row["id"])
+            if t["kind"] == "enum" and t["name"] != "SoundReferenceSource"
+        ]
+        self.assertEqual([e["name"] for e in extracted["enums"]], expected_enum_names)
+        # Every emitted enum is a faithful fieldless structural mirror: exact
+        # variant order/names and extracted discriminants (or declaration order).
+        members_by_owner: dict[str, list[dict]] = {}
+        for member in self.inventory["members"]:
+            members_by_owner.setdefault(member["owner"], []).append(member)
+        for enum in extracted["enums"]:
+            raw_variants = sorted(
+                [m for m in members_by_owner.get(enum["type_id"], []) if m["kind"] == "variant"],
+                key=lambda m: (m["file"], m["span"][0], m["span"][1], m["name"]),
+            )
+            self.assertTrue(raw_variants)
+            self.assertEqual([v["name"] for v in enum["variants"]], [m["name"] for m in raw_variants], enum["name"])
+            explicit_any = any(m.get("discriminant") is not None for m in raw_variants)
+            for index, (raw, variant) in enumerate(zip(raw_variants, enum["variants"])):
+                expected_value = int(raw["discriminant"]) if explicit_any else index
+                self.assertEqual(variant["value"], expected_value, f"{enum['name']}.{variant['name']}")
+                self.assertEqual(variant["explicit_discriminant"], explicit_any)
+            self.assertEqual(enum["wire_binding"], "deferred")
+            self.assertIs(enum["executable"], False)
+        ability = next(e for e in extracted["enums"] if e["name"] == "Ability")
+        self.assertEqual((ability["cs_name"], ability["rust_name"]), ("ExtractedAbility", "ExtractedAbility"))
+        self.assertEqual({v["name"]: v["value"] for v in ability["variants"]}["C4"], 14)
+        pip_scale = next(e for e in extracted["enums"] if e["name"] == "PipScale")
+        self.assertEqual({v["name"]: v["value"] for v in pip_scale["variants"]},
+                         {"Ammo": 1, "MindControl": 5, "None": 0, "Passengers": 3, "Power": 4, "Tiberium": 2})
+        anim_layer = next(e for e in extracted["enums"] if e["name"] == "AnimLayer")
+        self.assertEqual([(v["name"], v["value"]) for v in anim_layer["variants"]], [("Ground", 0), ("Top", 1), ("Other", 2)])
+        # Complex named types are deferred, never fabricated as scalar fields.
+        game_entity = structs["GameEntity"]
+        game_entity_deferred = {d["member"]: d["reason"] for d in game_entity["deferred_members"]}
+        self.assertEqual(game_entity_deferred["health"], "non-scalar-return:named:Health")
+        self.assertEqual(game_entity_deferred["owner"], "non-scalar-return:named:InternedId")
+        self.assertEqual(game_entity_deferred["set_archive_target"], "mutating-receiver")
+        self.assertEqual(game_entity_deferred["object_uses_voxel"], "associated-function")
+        self.assertNotIn("health", {f["name"] for f in game_entity["fields"]})
+        self.assertNotIn("owner", {f["name"] for f in game_entity["fields"]})
+        # Methods are always deferred with the extractor's concrete reason.
+        for struct in extracted["structs"]:
+            for deferred in struct["deferred_members"]:
+                if deferred["member_kind"] == "method":
+                    self.assertIn(deferred["reason"], {"mutating-receiver", "associated-function"})
+        # The only cfg-conditional struct keeps its declaration as an empty
+        # structural record (cfg recorded) and all members stay deferred.
+        warhead_ae = structs["WarheadAttachEffectRules"]
+        self.assertEqual(warhead_ae["cfg"], 'feature = "phobos"')
+        self.assertEqual(warhead_ae["fields"], [])
+        self.assertEqual(warhead_ae["deferred_member_count"], 15)
+        self.assertEqual({d["reason"] for d in warhead_ae["deferred_members"]}, {"cfg-conditional"})
+        # usize is an unsigned structural widening only; tuple-struct fields use
+        # deterministic positional names and keep the extracted source member.
+        ruleset_fields = {f["source_member"]: f for f in structs["RuleSet"]["fields"]}
+        voxel_count = ruleset_fields["voxel_anim_type_count"]
+        self.assertEqual(
+            (voxel_count["name"], voxel_count["cs_name"], voxel_count["source_type"], voxel_count["cs_type"], voxel_count["cs_type_nullable"], voxel_count["rust_type"], voxel_count["rust_type_optional"]),
+            ("voxel_anim_type_count", "VoxelAnimTypeCount", "usize", "ulong", "ulong?", "u64", "Option<u64>"),
+        )
+        art_registry_fields = {f["source_member"]: f for f in structs["ArtRegistry"]["fields"]}
+        self.assertEqual((art_registry_fields["len"]["cs_type"], art_registry_fields["len"]["rust_type"]), ("ulong", "u64"))
+        self.assertEqual({f["source_member"]: f["source_type"] for f in structs["GeneratedTechnoInit"]["fields"]}["entity_index"], "usize")
+        country_idx = structs["CountryIdx"]["fields"]
+        self.assertEqual([(f["name"], f["cs_name"], f["source_member"], f["member_kind"], f["cs_type"], f["rust_type"]) for f in country_idx],
+                         [("field_0", "Field0", "0", "field", "ushort", "u16")])
+        # Fieldless enum references use the extracted enum contract types.
+        object_type_enum = {f["source_member"]: f for f in structs["ObjectType"]["fields"]}
+        self.assertEqual((object_type_enum["category"]["cs_type"], object_type_enum["category"]["rust_type"]),
+                         ("ExtractedObjectCategory", "ExtractedObjectCategory"))
+        self.assertEqual(object_type_enum["category"]["source_type"], "vera20k_core::rules::object_type::ObjectCategory")
+        # C# and Rust declarations exist for every emitted type; structural layer
+        # has no runtime route/descriptor/batch code.
+        cs_text = (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8")
+        rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
+        extracted_module = rust_text[rust_text.index("pub mod extracted {"):]
+        for struct in extracted["structs"]:
+            self.assertIn(f"public readonly record struct {struct['cs_name']}(", cs_text)
+            self.assertIn(f"    pub struct {struct['rust_name']} {{", extracted_module)
+        for enum in extracted["enums"]:
+            self.assertIn(f"public enum {enum['cs_name']} : int", cs_text)
+            self.assertIn(f"    pub enum {enum['rust_name']} {{", extracted_module)
+        for forbidden in ("ReadFieldRoute", "ReadSourceFamily.Reader", "ReadSlotRequest", "ReadModelBatchRuntime", "BatchPort"):
+            self.assertNotIn(forbidden, cs_text)
+        self.assertNotIn("SourceSpec::reader", extracted_module)
+        self.assertNotIn("Adapter", extracted_module)
+
+    def test_fixture_added_public_getter_on_non_overlay_root_creates_extracted_field_and_status(self) -> None:
+        inv, inv_digest = inventory_gen.load_inventory(INVENTORY_FIXTURES / "base_inventory.json")
+        ov, ov_digest = inventory_gen.load_overlay(INVENTORY_FIXTURES / "overlay.json")
+        base = inventory_gen.render_inventory(inv, ov, inv_digest, ov_digest)
+        base_schema = json.loads(base[INVENTORY_SCHEMA])
+        base_summary = base_schema["extracted"]["summary"]
+        widget = next(s for s in base_schema["extracted"]["structs"] if s["name"] == "Widget")
+        self.assertEqual(widget["fields"], [])
+        self.assertEqual(base_summary["fields"], 2)
+        self.assertIn("public readonly record struct WidgetExtractedRecord(\n    ReadStatus Status = ReadStatus.Unsupported);", base[INVENTORY_EXTRACTED])
+        # Only the fixture inventory JSON changes: add one public getter to the
+        # unscoped (non-overlay-root) fixture type Widget. No generator, C# or
+        # handwritten/test code is edited; rerunning the same pure render adds the
+        # optional extracted property and its per-field status automatically.
+        augmented = copy.deepcopy(inv)
+        augmented["members"].append({
+            "async": False, "cfg": None, "const": False, "doc": "Fixture widget count getter (primitive i32).",
+            "eligibility": "auto", "file": "Oreo/src/ui/widget.rs",
+            "id": "vera20k_core::ui::widget::Widget#widget_count", "kind": "getter",
+            "mutating": False, "name": "widget_count", "owner": "vera20k_core::ui::widget::Widget",
+            "owner_name": "Widget", "params": [], "reason": None, "receiver": "&self",
+            "returns": {"display": "i32", "kind": "primitive", "name": "i32"},
+            "span": [8, 5], "unsafe": False, "visibility": "public",
+        })
+        aug_digest = hashlib.sha256(json.dumps(augmented, sort_keys=True).encode("utf-8")).hexdigest()
+        aug = inventory_gen.render_inventory(augmented, ov, aug_digest, ov_digest)
+        aug_schema = json.loads(aug[INVENTORY_SCHEMA])
+        aug_summary = aug_schema["extracted"]["summary"]
+        widget_aug = next(s for s in aug_schema["extracted"]["structs"] if s["name"] == "Widget")
+        self.assertEqual(len(widget_aug["fields"]), 1)
+        new_field = widget_aug["fields"][0]
+        self.assertEqual(
+            (new_field["name"], new_field["cs_name"], new_field["status_name"], new_field["status_cs_name"],
+             new_field["source_member"], new_field["source_member_id"], new_field["member_kind"],
+             new_field["cs_type"], new_field["cs_type_nullable"], new_field["rust_type"], new_field["rust_type_optional"],
+             new_field["binding"], new_field["route"], new_field["executable"], new_field["value_optional"]),
+            ("widget_count", "WidgetCount", "widget_count_status", "WidgetCountStatus",
+             "widget_count", "vera20k_core::ui::widget::Widget#widget_count", "getter",
+             "int", "int?", "i32", "Option<i32>", "structural", "none", False, True),
+        )
+        self.assertEqual(new_field["runtime_status"], "deferred")
+        self.assertEqual(new_field["runtime_reason"], "structural-contract-only-no-executable-runtime-route")
+        self.assertEqual((aug_summary["fields"], aug_summary["field_statuses"], aug_summary["unbound_fields"]), (3, 3, 3))
+        self.assertEqual(aug_summary["fields"], base_summary["fields"] + 1)
+        self.assertEqual(aug_summary["deferred_members"], base_summary["deferred_members"])
+        # C# extracted record gains nullable typed property + status companion.
+        self.assertIn(
+            "public readonly record struct WidgetExtractedRecord(\n"
+            "    int? WidgetCount = null,\n"
+            "    ReadStatus WidgetCountStatus = ReadStatus.Unsupported,\n"
+            "    ReadStatus Status = ReadStatus.Unsupported);",
+            aug[INVENTORY_EXTRACTED],
+        )
+        # Rust extracted struct gains Option<i32> + ReadStatus companion.
+        rust_module = aug[INVENTORY_RUST][aug[INVENTORY_RUST].index("pub mod extracted {"):]
+        self.assertIn("    pub struct WidgetExtracted {", rust_module)
+        self.assertIn("        pub widget_count: Option<i32>,", rust_module)
+        self.assertIn("        pub widget_count_status: ReadStatus,", rust_module)
+        # The overlay runtime layer and all non-extracted inventory outputs are untouched.
+        for key in ("models", "enums", "raw_id_enums", "registries"):
+            self.assertEqual(aug_schema[key], base_schema[key], key)
+        changed = changed_paths(base, aug)
+        self.assertTrue(changed <= set(base))
+        # Existing overlay-generated C# files only gain the new inventory digest in
+        # their provenance header; their declarations and statuses stay identical.
+        for rel in changed - {INVENTORY_SCHEMA, INVENTORY_DOCS, INVENTORY_RUST, INVENTORY_EXTRACTED}:
+            self.assertTrue(rel.endswith(".g.cs"), rel)
+            self.assertEqual(base[rel].split("\n", 1)[1], aug[rel].split("\n", 1)[1], rel)
+        # Higher-level generator run: only the four inventory artifacts change;
+        # every legacy generated output including Rust module wiring stays byte-identical.
+        full = gen.load_model(PROD_MODEL_DIR)
+        operations = gen.load_operation_model(PROD_MODEL_DIR, {nt.name: nt for nt in full.newtypes})
+        outputs_base = gen.render_outputs(full, operations, inv, ov, inv_digest, ov_digest)
+        outputs_aug = gen.render_outputs(full, operations, augmented, ov, aug_digest, ov_digest)
+        legacy = gen.generate_outputs(PROD_MODEL_DIR)
+        full_changed = changed_paths(outputs_base, outputs_aug)
+        self.assertEqual(full_changed & set(legacy), set())
+        self.assertTrue(full_changed <= set(outputs_base) - set(legacy))
+        for rel, content in legacy.items():
+            if rel == RUST_MOD:
+                self.assertEqual(outputs_aug[rel], content.replace("pub mod source_table;\n", "pub mod source_table;\npub mod inventory_model;\n"))
+            else:
+                self.assertEqual(outputs_aug[rel], content, f"legacy generated output changed: {rel}")
+        # Deterministic rerun of the augmented fixture.
+        self.assertEqual(aug, inventory_gen.render_inventory(augmented, ov, aug_digest, ov_digest))
+
+    def test_payload_generic_cfg_enum_references_and_type_name_collisions(self) -> None:
+        inv, _ = inventory_gen.load_inventory(INVENTORY_FIXTURES / "base_inventory.json")
+        ov, ov_digest = inventory_gen.load_overlay(INVENTORY_FIXTURES / "overlay.json")
+
+        def make_type(tid: str, name: str, kind: str, file: str, line: int, *, generics: str = "", cfg: str | None = None) -> dict:
+            return {
+                "id": tid, "name": name, "kind": kind, "visibility": "public", "file": file,
+                "span": [line, 1], "doc": f"Synthetic {name}.", "generics": generics, "cfg": cfg,
+            }
+
+        def make_member(owner: str, owner_name: str, name: str, kind: str, returns: dict, span: list, *,
+                        receiver: str = "none", eligibility: str = "auto", reason: str | None = None,
+                        params: list | None = None, discriminant: str | None = None, cfg: str | None = None,
+                        file: str = "Oreo/src/rules/fixture_extracted.rs") -> dict:
+            row = {
+                "id": f"{owner}#{name}", "owner": owner, "owner_name": owner_name, "name": name,
+                "kind": kind, "visibility": "public", "receiver": receiver, "returns": returns,
+                "params": params or [], "unsafe": False, "const": False, "async": False,
+                "mutating": False, "cfg": cfg, "doc": f"Synthetic {name}.", "file": file,
+                "span": span, "eligibility": eligibility, "reason": reason,
+            }
+            if kind == "variant":
+                row["discriminant"] = discriminant
+            return row
+
+        def fieldless(owner_name: str) -> dict:
+            return {"kind": "other", "name": owner_name, "display": owner_name}
+
+        augmented = copy.deepcopy(inv)
+        enum_payload = "vera20k_core::rules::fixture_a::PayloadEnum"
+        enum_generic = "vera20k_core::rules::fixture_a::GenericEnum"
+        enum_user = "vera20k_core::rules::fixture_a::EnumUser"
+        dup_a = "vera20k_core::rules::fixture_a::Duplicate"
+        dup_b = "vera20k_core::rules::fixture_b::Duplicate"
+        cfg_struct = "vera20k_core::rules::fixture_a::CfgStruct"
+        augmented["types"] += [
+            make_type(enum_payload, "PayloadEnum", "enum", "Oreo/src/rules/fixture_a.rs", 1),
+            make_type(enum_generic, "GenericEnum", "enum", "Oreo/src/rules/fixture_a.rs", 10, generics="<'a>"),
+            make_type(enum_user, "EnumUser", "struct", "Oreo/src/rules/fixture_a.rs", 20),
+            make_type(dup_a, "Duplicate", "struct", "Oreo/src/rules/fixture_a.rs", 30),
+            make_type(dup_b, "Duplicate", "struct", "Oreo/src/rules/fixture_b.rs", 30),
+            make_type(cfg_struct, "CfgStruct", "struct", "Oreo/src/rules/fixture_a.rs", 40, cfg='feature = "fixture"'),
+        ]
+        augmented["members"] += [
+            make_member(enum_payload, "PayloadEnum", "Unit", "variant", fieldless("PayloadEnum"), [3, 5]),
+            make_member(enum_payload, "PayloadEnum", "Carries", "variant", {"kind": "tuple", "name": "(i32)", "display": "(i32)"}, [4, 5]),
+            make_member(enum_generic, "GenericEnum", "Only", "variant", fieldless("GenericEnum"), [12, 5], file="Oreo/src/rules/fixture_a.rs"),
+            make_member(enum_user, "EnumUser", "payload", "field", {"kind": "named", "name": "PayloadEnum", "display": "PayloadEnum"}, [22, 5], file="Oreo/src/rules/fixture_a.rs"),
+            make_member(enum_user, "EnumUser", "generic", "field", {"kind": "named", "name": "GenericEnum", "display": "GenericEnum"}, [23, 5], file="Oreo/src/rules/fixture_a.rs"),
+            make_member(enum_user, "EnumUser", "safe", "field", {"kind": "named", "name": "ObjectCategory", "display": "ObjectCategory"}, [24, 5], file="Oreo/src/rules/fixture_a.rs"),
+            make_member(enum_user, "EnumUser", "scalar", "field", {"kind": "primitive", "name": "i32", "display": "i32"}, [25, 5], file="Oreo/src/rules/fixture_a.rs"),
+            make_member(dup_a, "Duplicate", "value", "field", {"kind": "primitive", "name": "i32", "display": "i32"}, [32, 5], file="Oreo/src/rules/fixture_a.rs"),
+            make_member(dup_b, "Duplicate", "value", "field", {"kind": "primitive", "name": "i32", "display": "i32"}, [32, 5], file="Oreo/src/rules/fixture_b.rs"),
+            make_member(dup_b, "Duplicate", "shared", "getter", {"kind": "primitive", "name": "bool", "display": "bool"}, [34, 5], receiver="&self", file="Oreo/src/rules/fixture_b.rs"),
+            make_member(cfg_struct, "CfgStruct", "flag", "field", {"kind": "primitive", "name": "bool", "display": "bool"}, [42, 5], file="Oreo/src/rules/fixture_a.rs"),
+        ]
+        digest = hashlib.sha256(json.dumps(augmented, sort_keys=True).encode("utf-8")).hexdigest()
+        outputs = inventory_gen.render_inventory(augmented, ov, digest, ov_digest)
+        schema = json.loads(outputs[INVENTORY_SCHEMA])
+        extracted = schema["extracted"]
+        # Payload and generic enums are deferred with explicit reasons; fieldless
+        # safe enums are still generated.
+        self.assertEqual(
+            [(e["name"], e["reason"]) for e in extracted["deferred_enums"]],
+            [("GenericEnum", "generic-enum-deferred"), ("PayloadEnum", "enum-not-fieldless")],
+        )
+        self.assertEqual(sorted(e["name"] for e in extracted["enums"]), ["ObjectCategory", "PipScale"])
+        enum_user_out = next(s for s in extracted["structs"] if s["name"] == "EnumUser")
+        enum_user_fields = {f["source_member"]: f for f in enum_user_out["fields"]}
+        self.assertEqual(sorted(enum_user_fields), ["safe", "scalar"])
+        self.assertEqual((enum_user_fields["safe"]["cs_type"], enum_user_fields["safe"]["rust_type"]),
+                         ("ExtractedObjectCategory", "ExtractedObjectCategory"))
+        self.assertEqual((enum_user_fields["scalar"]["cs_type"], enum_user_fields["scalar"]["rust_type"]), ("int", "i32"))
+        enum_user_deferred = {d["member"]: d["reason"] for d in enum_user_out["deferred_members"]}
+        self.assertEqual(enum_user_deferred["payload"], "return-enum-deferred:enum-not-fieldless")
+        self.assertEqual(enum_user_deferred["generic"], "return-enum-deferred:generic-enum-deferred")
+        # Duplicate simple names across modules are deterministically module-qualified
+        # and reported, so both structs still get distinct generated contracts.
+        duplicates = sorted((s for s in extracted["structs"] if s["name"] == "Duplicate"), key=lambda s: s["type_id"])
+        self.assertEqual([(s["type_id"], s["cs_name"], s["rust_name"]) for s in duplicates], [
+            (dup_a, "RulesFixtureADuplicateExtractedRecord", "RulesFixtureADuplicateExtracted"),
+            (dup_b, "RulesFixtureBDuplicateExtractedRecord", "RulesFixtureBDuplicateExtracted"),
+        ])
+        self.assertEqual(duplicates[0]["fields"][0]["name"], "value")
+        self.assertEqual(sorted(f["name"] for f in duplicates[1]["fields"]), ["shared", "value"])
+        self.assertEqual([d["type_id"] for d in extracted["name_disambiguations"]], [dup_a, dup_b])
+        self.assertTrue(all(d["resolution"] == "module-qualified-with-stable-id-hash-fallback" for d in extracted["name_disambiguations"]))
+        self.assertEqual(extracted["summary"]["name_disambiguations"], 2)
+        self.assertEqual(schema["coverage"]["generated"]["contract_name_disambiguations"], 2)
+        # Cfg-conditional struct: record emitted, cfg recorded, member deferred.
+        cfg_out = next(s for s in extracted["structs"] if s["name"] == "CfgStruct")
+        self.assertEqual(cfg_out["cfg"], 'feature = "fixture"')
+        self.assertEqual(cfg_out["fields"], [])
+        self.assertEqual([(d["member"], d["reason"]) for d in cfg_out["deferred_members"]], [("flag", "cfg-conditional-type")])
+        self.assertIn("public readonly record struct CfgStructExtractedRecord(\n    ReadStatus Status = ReadStatus.Unsupported);", outputs[INVENTORY_EXTRACTED])
+        self.assertIn("RulesFixtureADuplicateExtractedRecord", outputs[INVENTORY_EXTRACTED])
+        self.assertIn("RulesFixtureBDuplicateExtractedRecord", outputs[INVENTORY_EXTRACTED])
+        rust_module = outputs[INVENTORY_RUST][outputs[INVENTORY_RUST].index("pub mod extracted {"):]
+        for name in ("RulesFixtureADuplicateExtracted", "RulesFixtureBDuplicateExtracted"):
+            self.assertIn(f"    pub struct {name} {{", rust_module)
+        # Pure function and order-independent name allocation.
+        reversed_inv = copy.deepcopy(augmented)
+        reversed_inv["types"].reverse()
+        reversed_inv["members"].reverse()
+        reversed_outputs = inventory_gen.render_inventory(reversed_inv, ov, digest, ov_digest)
+        self.assertEqual(json.loads(reversed_outputs[INVENTORY_SCHEMA])["extracted"], extracted)
+        self.assertEqual(reversed_outputs[INVENTORY_RUST], outputs[INVENTORY_RUST])
+        self.assertEqual(reversed_outputs[INVENTORY_EXTRACTED], outputs[INVENTORY_EXTRACTED])
+        self.assertEqual(outputs, inventory_gen.render_inventory(augmented, ov, digest, ov_digest))
 
     def test_overlay_guard_rejects_member_enumeration_and_bad_bindings(self) -> None:
         base = copy.deepcopy(self.overlay)

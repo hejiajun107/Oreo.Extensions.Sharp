@@ -7199,6 +7199,9 @@ def main(argv: list[str] | None = None) -> int:
             f" -> {cov['generated']['models']} inventory models, {cov['generated']['record_fields']} fields,"
             f" {cov['generated']['executable_reader_routes']} executable Reader routes,"
             f" {cov['generated']['extracted_enums']} enums, {cov['generated']['raw_id_enums']} raw ID enums"
+            f"; extracted structural contracts: {cov['generated']['contract_records']} records,"
+            f" {cov['generated']['contract_enums']} enums, {cov['generated']['contract_fields']} optional fields,"
+            f" {cov['generated']['contract_executable_routes']} executable routes"
             f" (deferred {cov['totals']['deferred']} raw/typed items; not complete G15)"
         )
 
