@@ -4,11 +4,13 @@
 // layer adds no Host API/ABI field, no Raw binding and no persistent storage.
 // It only declares keys, parses/validates them and applies required/default
 // policies, keeping Missing, explicit Empty, Valid, Invalid and host failures
-// distinct.
+// distinct. Round 86 C1 list slice adds deterministically parsed String[],
+// Int[] and enumerated String[] keys over the same raw channel and semantics.
 
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 
 namespace Oreo.Extensions;
 
@@ -52,7 +54,12 @@ public enum FeatureEmptyPolicy
     Reject,
     /// <summary>Explicit empty resolves to the key's declared default. Requires a default value on the key.</summary>
     UseDefault,
-    /// <summary>Explicit empty resolves to the empty string. Valid only for <see cref="FeatureIniSchema.String"/> keys.</summary>
+    /// <summary>
+    /// Explicit empty resolves to the empty value: <c>""</c> for
+    /// <see cref="FeatureIniSchema.String"/> keys and an empty array for
+    /// <see cref="FeatureIniSchema.StringList"/>, <see cref="FeatureIniSchema.IntList"/>
+    /// and <see cref="FeatureIniSchema.EnumList"/> keys.
+    /// </summary>
     AcceptEmpty,
 }
 
@@ -121,19 +128,23 @@ public readonly struct OreoFeatureValue<T>
 public sealed class FeatureKey<T> : IFeatureKey
 {
     private readonly Func<string, FeatureParseResult<T>> _parse;
+    private readonly T? _defaultValue;
+    private readonly T? _emptyValue;
 
     internal FeatureKey(
         string name,
         bool hasDefault,
         T? defaultValue,
         FeatureEmptyPolicy emptyPolicy,
-        Func<string, FeatureParseResult<T>> parse)
+        Func<string, FeatureParseResult<T>> parse,
+        T? emptyValue = default)
     {
         Name = name;
         HasDefault = hasDefault;
-        DefaultValue = defaultValue;
+        _defaultValue = CloneValue(defaultValue);
         EmptyPolicy = emptyPolicy;
         _parse = parse;
+        _emptyValue = CloneValue(emptyValue);
     }
 
     /// <summary>The authored key name, sent to the engine verbatim in its original casing.</summary>
@@ -145,8 +156,12 @@ public sealed class FeatureKey<T> : IFeatureKey
     /// <summary>Whether the key has no default and therefore reports Missing without a value when not authored.</summary>
     public bool IsRequired => !HasDefault;
 
-    /// <summary>The declared default, or <c>null</c>/<c>default</c> when the key has none.</summary>
-    public T? DefaultValue { get; }
+    /// <summary>
+    /// The declared default, or <c>null</c>/<c>default</c> when the key has
+    /// none. For list keys each getter returns a fresh copy, so mutating the
+    /// returned array cannot alter the key or later reads/defaults.
+    /// </summary>
+    public T? DefaultValue => CloneValue(_defaultValue);
 
     /// <summary>The explicit-empty policy applied when the authored state is Empty.</summary>
     public FeatureEmptyPolicy EmptyPolicy { get; }
@@ -188,7 +203,7 @@ public sealed class FeatureKey<T> : IFeatureKey
                     return new OreoFeatureValue<T>(
                         Name,
                         OreoFeatureReadStatus.Missing,
-                        DefaultValue,
+                        CloneValue(_defaultValue),
                         "",
                         hasValue: true,
                         usedDefault: true,
@@ -202,11 +217,11 @@ public sealed class FeatureKey<T> : IFeatureKey
                 switch (EmptyPolicy)
                 {
                     case FeatureEmptyPolicy.AcceptEmpty:
-                        // Only String keys can declare AcceptEmpty (builder-validated).
+                        // String and list keys can declare AcceptEmpty (builder-validated).
                         return new OreoFeatureValue<T>(
                             Name,
                             OreoFeatureReadStatus.Empty,
-                            (T)(object)"",
+                            CloneValue(_emptyValue),
                             "",
                             hasValue: true,
                             usedDefault: false,
@@ -215,7 +230,7 @@ public sealed class FeatureKey<T> : IFeatureKey
                         return new OreoFeatureValue<T>(
                             Name,
                             OreoFeatureReadStatus.Empty,
-                            DefaultValue,
+                            CloneValue(_defaultValue),
                             "",
                             hasValue: true,
                             usedDefault: true,
@@ -242,6 +257,14 @@ public sealed class FeatureKey<T> : IFeatureKey
     private OreoFeatureValue<T> Failure(OreoFeatureReadStatus status, string raw, string error) =>
         new(Name, status, default, raw, hasValue: false, usedDefault: false, error);
 
+    private static T? CloneValue(T? value)
+    {
+        if (value is null) return default;
+        if (value is string[] strings) return (T)(object)(string[])strings.Clone();
+        if (value is int[] ints) return (T)(object)(int[])ints.Clone();
+        return value;
+    }
+
     private string HostErrorText(OreoFeatureIniStatus status) => status switch
     {
         OreoFeatureIniStatus.HostUnavailable => $"Feature key '{Name}': the host does not provide the IniValue callback (host ABI older than Round 57, or no IniValue implementation).",
@@ -258,8 +281,10 @@ public sealed class FeatureKey<T> : IFeatureKey
 /// <summary>
 /// Round 86 C1: declarative schema for one <c>[Oreo.Extensions.&lt;...&gt;]</c>
 /// section. Declare typed keys with <see cref="Bool"/>, <see cref="Int"/>,
-/// <see cref="Long"/>, <see cref="Enum"/> and <see cref="String"/>, then bind
-/// the schema to an <see cref="ExtensionContext"/> once:
+/// <see cref="Long"/>, <see cref="Enum"/>, <see cref="String"/> and the list
+/// builders <see cref="StringList"/>, <see cref="IntList"/> and
+/// <see cref="EnumList"/>, then bind the schema to an
+/// <see cref="ExtensionContext"/> once:
 /// <code>
 /// var schema = new FeatureIniSchema("Oreo.Extensions.Mars.UI.UnitFilterBar");
 /// FeatureKey<bool> enabledKey = schema.Bool("Enabled", defaultValue: true);
@@ -279,6 +304,20 @@ public sealed class FeatureKey<T> : IFeatureKey
 /// </summary>
 public sealed class FeatureIniSchema
 {
+    /// <summary>
+    /// Maximum number of elements accepted in one list value (and in one
+    /// declared list default). Values with more items are Invalid without
+    /// returning a partial array.
+    /// </summary>
+    public const int MaxListItems = 16_384;
+
+    /// <summary>
+    /// Maximum UTF-16 character length accepted for one raw authored list
+    /// value before parsing (and checked before any per-item allocation).
+    /// Longer raw values are Invalid.
+    /// </summary>
+    public const int MaxListRawLength = 1_048_576;
+
     private readonly Dictionary<string, IFeatureKey> _keys =
         new(FeatureSchemaText.AsciiIgnoreCaseComparer);
     private readonly List<string> _keyNames = new();
@@ -522,7 +561,265 @@ public sealed class FeatureIniSchema
             hasDefault,
             defaultValue,
             emptyPolicy,
-            raw => FeatureParseResult<string>.Ok(raw)));
+            raw => FeatureParseResult<string>.Ok(raw),
+            emptyValue: ""));
+    }
+
+    /// <summary>
+    /// Round 86 C1 list slice: declares a comma-separated <c>string[]</c>
+    /// key. Grammar (deterministic, ASCII-oriented):
+    /// <list type="bullet">
+    /// <item><description>Items are separated by literal commas outside double quotes. ASCII space (U+0020) and horizontal tab (U+0009) are trimmed at the start/end of each item and around commas.</description></item>
+    /// <item><description>An unquoted item is the trimmed text up to the next comma; it must be non-empty, must not contain a double quote and treats backslash literally. Commas cannot appear in unquoted items.</description></item>
+    /// <item><description>A quoted item begins with <c>"</c> after optional leading blanks; its content is preserved verbatim except for the escapes <c>\\</c> (backslash), <c>\"</c> (double quote), <c>\n</c> (LF), <c>\r</c> (CR) and <c>\t</c> (tab). Any other backslash escape or an unterminated quote is malformed. After the closing quote only blanks may precede a comma or the end of the value. Quoted content may contain commas and leading/trailing spaces.</description></item>
+    /// <item><description>Every element must be non-empty textually: an empty unquoted element (<c>A,,B</c>, <c>A,</c>, <c>,A</c>, whitespace-only element) is Invalid with the element index in the error. A quoted <c>""</c> is a valid one-element empty string; to represent an empty list authored as empty, use <c>Key=</c> with <see cref="FeatureEmptyPolicy.AcceptEmpty"/> (resolves to an empty array) or a declared empty/other default with <see cref="FeatureEmptyPolicy.UseDefault"/>.</description></item>
+    /// <item><description>A non-empty raw value is otherwise parsed into a non-empty array (at least one element). Raw <c>Key=</c> never enters this parser: it stays <see cref="OreoFeatureReadStatus.Empty"/> and is governed by <paramref name="emptyPolicy"/>; a missing key stays Missing and uses the declared default. Raw values longer than <see cref="MaxListRawLength"/> characters or yielding more than <see cref="MaxListItems"/> elements are Invalid.</description></item>
+    /// </list>
+    /// Leading/trailing blanks around unquoted items are not part of the
+    /// element; use a quoted item such as <c>" padded "</c> to preserve them.
+    /// The returned array is freshly allocated on every read and the declared
+    /// default is copied on use, so callers may mutate values safely.
+    /// </summary>
+    /// <param name="name">Non-empty authored key name.</param>
+    /// <param name="defaultValue">Non-null declared default array; <c>null</c> makes the key required. An empty array is a valid declared default.</param>
+    /// <param name="emptyPolicy">Policy for explicit <c>Key=</c>; <see cref="FeatureEmptyPolicy.AcceptEmpty"/> resolves it to an empty array, <see cref="FeatureEmptyPolicy.UseDefault"/> to the declared default.</param>
+    public FeatureKey<string[]> StringList(
+        string name,
+        string[]? defaultValue = null,
+        FeatureEmptyPolicy emptyPolicy = FeatureEmptyPolicy.Reject)
+    {
+        ValidateName(name);
+        bool hasDefault = defaultValue is not null;
+        ValidateEmptyPolicy(name, hasDefault, emptyPolicy, allowAcceptEmpty: true);
+        string[]? storedDefault = null;
+        if (defaultValue is not null)
+        {
+            if (defaultValue.Length > MaxListItems)
+            {
+                throw new ArgumentException(
+                    $"Feature key '{name}': default list has {defaultValue.Length} elements; the limit is {MaxListItems}.",
+                    nameof(defaultValue));
+            }
+            for (int i = 0; i < defaultValue.Length; i++)
+            {
+                if (defaultValue[i] is null)
+                {
+                    throw new ArgumentException(
+                        $"Feature key '{name}': default string list element at index {i} is null; use an empty string instead.",
+                        nameof(defaultValue));
+                }
+            }
+            storedDefault = (string[])defaultValue.Clone();
+        }
+        return Add(new FeatureKey<string[]>(
+            name,
+            hasDefault,
+            storedDefault,
+            emptyPolicy,
+            ParseStringList,
+            Array.Empty<string>()));
+    }
+
+    /// <summary>
+    /// Round 86 C1 list slice: declares a comma-separated <c>int[]</c> key.
+    /// Grammar: items are separated by literal commas; ASCII space and
+    /// horizontal tab are trimmed around each comma-separated item; each
+    /// trimmed item must be a plain decimal Int32 with optional leading
+    /// <c>+</c> or <c>-</c> and ASCII digits only (no quotes, escapes,
+    /// underscores or hex). Empty elements (<c>1,,2</c>, <c>1,</c>, <c>,1</c>,
+    /// whitespace-only items), malformed items and values outside the Int32
+    /// range are Invalid; an item outside the inclusive per-element
+    /// <paramref name="min"/>..<paramref name="max"/> range is Invalid. Errors
+    /// name the failing element index. Raw values longer than
+    /// <see cref="MaxListRawLength"/> characters or with more than
+    /// <see cref="MaxListItems"/> elements are Invalid. Raw <c>Key=</c> is
+    /// <see cref="OreoFeatureReadStatus.Empty"/> and is governed by
+    /// <paramref name="emptyPolicy"/> without entering the parser; Missing uses
+    /// the declared default. No partial array is ever returned on failure.
+    /// </summary>
+    /// <param name="name">Non-empty authored key name.</param>
+    /// <param name="defaultValue">Non-null declared default array whose elements must already lie in <paramref name="min"/>..<paramref name="max"/>; <c>null</c> makes the key required. An empty array is a valid declared default.</param>
+    /// <param name="min">Inclusive lower bound applied to every element (and to every declared default element).</param>
+    /// <param name="max">Inclusive upper bound applied to every element (and to every declared default element).</param>
+    /// <param name="emptyPolicy">Policy for explicit <c>Key=</c>; <see cref="FeatureEmptyPolicy.AcceptEmpty"/> resolves it to an empty array.</param>
+    public FeatureKey<int[]> IntList(
+        string name,
+        int[]? defaultValue = null,
+        int min = int.MinValue,
+        int max = int.MaxValue,
+        FeatureEmptyPolicy emptyPolicy = FeatureEmptyPolicy.Reject)
+    {
+        ValidateName(name);
+        if (min > max)
+        {
+            throw new ArgumentException($"Feature key '{name}': min ({min}) must not exceed max ({max}).", nameof(min));
+        }
+        bool hasDefault = defaultValue is not null;
+        ValidateEmptyPolicy(name, hasDefault, emptyPolicy, allowAcceptEmpty: true);
+        int[]? storedDefault = null;
+        if (defaultValue is not null)
+        {
+            if (defaultValue.Length > MaxListItems)
+            {
+                throw new ArgumentException(
+                    $"Feature key '{name}': default list has {defaultValue.Length} elements; the limit is {MaxListItems}.",
+                    nameof(defaultValue));
+            }
+            for (int i = 0; i < defaultValue.Length; i++)
+            {
+                int element = defaultValue[i];
+                if (element < min || element > max)
+                {
+                    throw new ArgumentException(
+                        $"Feature key '{name}': default list element at index {i} value {element} is outside the allowed inclusive range {min}..{max}.",
+                        nameof(defaultValue));
+                }
+            }
+            storedDefault = (int[])defaultValue.Clone();
+        }
+        return Add(new FeatureKey<int[]>(
+            name,
+            hasDefault,
+            storedDefault,
+            emptyPolicy,
+            raw => ParseIntList(name, raw, min, max),
+            Array.Empty<int>()));
+    }
+
+    /// <summary>
+    /// Round 86 C1 list slice: declares a comma-separated enumerated
+    /// <c>string[]</c> key. Items use the same lexical rules as
+    /// <see cref="StringList"/> (unquoted trimming, quoted preservation,
+    /// <c>\\ \" \n \r \t</c> escapes inside quotes, no empty unquoted
+    /// elements, validation of <see cref="MaxListRawLength"/> /
+    /// <see cref="MaxListItems"/>). Each parsed item is matched ASCII
+    /// case-insensitively against <paramref name="allowedValues"/> and returned
+    /// in the canonical declared spelling; an item that is not allowed
+    /// (including a quoted empty string, since allowed values are
+    /// non-empty/non-whitespace) is Invalid with the item index. A non-empty
+    /// raw value yields at least one canonical item. Raw <c>Key=</c> stays
+    /// <see cref="OreoFeatureReadStatus.Empty"/>; <see cref="FeatureEmptyPolicy.AcceptEmpty"/>
+    /// resolves it to an empty array, <see cref="FeatureEmptyPolicy.UseDefault"/>
+    /// to the canonicalized declared default. Missing uses the declared default.
+    /// </summary>
+    /// <param name="name">Non-empty authored key name.</param>
+    /// <param name="allowedValues">Non-empty allowed values; each non-null, non-empty and non-whitespace, unique ASCII case-insensitively (same rules as <see cref="Enum"/>).</param>
+    /// <param name="defaultValue">Optional declared default elements; each must match an allowed value ASCII case-insensitively and is stored/returned in canonical spelling. An empty array is a valid declared default. <c>null</c> makes the key required.</param>
+    /// <param name="emptyPolicy">Policy for explicit <c>Key=</c>; <see cref="FeatureEmptyPolicy.AcceptEmpty"/> resolves it to an empty array.</param>
+    public FeatureKey<string[]> EnumList(
+        string name,
+        IReadOnlyList<string> allowedValues,
+        IReadOnlyList<string>? defaultValue = null,
+        FeatureEmptyPolicy emptyPolicy = FeatureEmptyPolicy.Reject)
+    {
+        ValidateName(name);
+        ArgumentNullException.ThrowIfNull(allowedValues);
+        if (allowedValues.Count == 0)
+        {
+            throw new ArgumentException($"Feature key '{name}': at least one allowed enum value is required.", nameof(allowedValues));
+        }
+        var canonical = new string[allowedValues.Count];
+        for (int i = 0; i < allowedValues.Count; i++)
+        {
+            string? allowed = allowedValues[i];
+            if (string.IsNullOrEmpty(allowed) || string.IsNullOrWhiteSpace(allowed))
+            {
+                throw new ArgumentException($"Feature key '{name}': enum values must be non-empty and non-whitespace.", nameof(allowedValues));
+            }
+            for (int j = 0; j < i; j++)
+            {
+                if (FeatureSchemaText.EqualsIgnoreCase(canonical[j], allowed))
+                {
+                    throw new ArgumentException($"Feature key '{name}': enum value '{allowed}' duplicates '{canonical[j]}' (matched ASCII case-insensitively).", nameof(allowedValues));
+                }
+            }
+            canonical[i] = allowed;
+        }
+        bool hasDefault = defaultValue is not null;
+        ValidateEmptyPolicy(name, hasDefault, emptyPolicy, allowAcceptEmpty: true);
+        string[]? storedDefault = null;
+        if (defaultValue is not null)
+        {
+            if (defaultValue.Count > MaxListItems)
+            {
+                throw new ArgumentException(
+                    $"Feature key '{name}': default list has {defaultValue.Count} elements; the limit is {MaxListItems}.",
+                    nameof(defaultValue));
+            }
+            storedDefault = new string[defaultValue.Count];
+            for (int i = 0; i < defaultValue.Count; i++)
+            {
+                string? item = defaultValue[i];
+                if (item is null)
+                {
+                    throw new ArgumentException(
+                        $"Feature key '{name}': default enum-list element at index {i} is null; use one of the allowed values.", nameof(defaultValue));
+                }
+                string? match = null;
+                foreach (string allowed in canonical)
+                {
+                    if (FeatureSchemaText.EqualsIgnoreCase(allowed, item))
+                    {
+                        match = allowed;
+                        break;
+                    }
+                }
+                if (match is null)
+                {
+                    throw new ArgumentException(
+                        $"Feature key '{name}': default enum-list element at index {i} value '{item}' is not one of the allowed enum values ({string.Join(", ", canonical)}).",
+                        nameof(defaultValue));
+                }
+                storedDefault[i] = match;
+            }
+        }
+        return Add(new FeatureKey<string[]>(
+            name,
+            hasDefault,
+            storedDefault,
+            emptyPolicy,
+            raw => ParseEnumList(raw, canonical),
+            Array.Empty<string>()));
+    }
+
+    private static FeatureParseResult<string[]> ParseStringList(string raw)
+    {
+        if (!FeatureListText.TryParseStringItems(raw, "String list", out List<string> items, out string? error))
+            return FeatureParseResult<string[]>.Fail(error ?? "invalid string list");
+        return FeatureParseResult<string[]>.Ok(items.ToArray());
+    }
+
+    private static FeatureParseResult<int[]> ParseIntList(string name, string raw, int min, int max)
+    {
+        if (!FeatureListText.TryParseIntItems(raw, min, max, out int[] values, out string? error))
+            return FeatureParseResult<int[]>.Fail(error ?? "invalid Int32 list");
+        return FeatureParseResult<int[]>.Ok(values);
+    }
+
+    private static FeatureParseResult<string[]> ParseEnumList(string raw, string[] canonical)
+    {
+        if (!FeatureListText.TryParseStringItems(raw, "Enum list", out List<string> items, out string? error))
+            return FeatureParseResult<string[]>.Fail(error ?? "invalid enum list");
+        var result = new string[items.Count];
+        for (int i = 0; i < items.Count; i++)
+        {
+            string? match = null;
+            foreach (string allowed in canonical)
+            {
+                if (FeatureSchemaText.EqualsIgnoreCase(allowed, items[i]))
+                {
+                    match = allowed;
+                    break;
+                }
+            }
+            if (match is null)
+            {
+                return FeatureParseResult<string[]>.Fail(
+                    $"Enum list item at index {i} value '{FeatureListText.Display(items[i])}' is not one of the allowed enum values ({string.Join(", ", canonical)}).");
+            }
+            result[i] = match;
+        }
+        return FeatureParseResult<string[]>.Ok(result);
     }
 
     /// <summary>
@@ -586,7 +883,7 @@ public sealed class FeatureIniSchema
             case FeatureEmptyPolicy.AcceptEmpty:
                 if (!allowAcceptEmpty)
                 {
-                    throw new ArgumentException($"Feature key '{name}': FeatureEmptyPolicy.AcceptEmpty is only valid for String keys.", nameof(emptyPolicy));
+                    throw new ArgumentException($"Feature key '{name}': FeatureEmptyPolicy.AcceptEmpty is only valid for String and list keys.", nameof(emptyPolicy));
                 }
                 return;
             default:
@@ -659,6 +956,243 @@ public sealed class TypedFeatureSection
 internal interface IFeatureKey
 {
     string Name { get; }
+}
+
+/// <summary>
+/// Round 86 C1 list slice: deterministic parsers for comma-separated feature
+/// list values. Pure managed helpers over the raw final-merged string; no
+/// host/ABI involvement. Errors are returned (never thrown for authored data)
+/// and always carry enough context (element index/range) for diagnostics.
+/// </summary>
+internal static class FeatureListText
+{
+    private static bool IsAsciiBlank(char value) => value is ' ' or '\t';
+
+    /// <summary>Escapes control/backslash characters for error text only.</summary>
+    public static string Display(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (char c in value)
+        {
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default: sb.Append(c); break;
+            }
+        }
+        return sb.ToString();
+    }
+
+    private static bool TryCheckBound(string raw, string kindName, out string? error)
+    {
+        error = null;
+        if (raw.Length > FeatureIniSchema.MaxListRawLength)
+        {
+            error = $"{kindName} value is {raw.Length} characters; the limit is {FeatureIniSchema.MaxListRawLength} characters.";
+            return false;
+        }
+        return true;
+    }
+
+    private static string TooManyItems(string kindName) =>
+        $"{kindName} has more than {FeatureIniSchema.MaxListItems} elements; the limit is {FeatureIniSchema.MaxListItems}.";
+
+    /// <summary>
+    /// Parses comma-separated string/enum items. Every element is non-empty
+    /// text; an empty string element is only representable as a quoted
+    /// <c>""</c>. Unquoted text is trimmed of ASCII space/tab; quoted content
+    /// is preserved and supports only <c>\\ \" \n \r \t</c> escapes.
+    /// </summary>
+    public static bool TryParseStringItems(string raw, string kindName, out List<string> items, out string? error)
+    {
+        items = new List<string>();
+        if (!TryCheckBound(raw, kindName, out error))
+            return false;
+
+        int i = 0;
+        int count = 0;
+        while (true)
+        {
+            while (i < raw.Length && IsAsciiBlank(raw[i])) i++;
+            if (i >= raw.Length)
+            {
+                error = count == 0
+                    ? $"{kindName} has an empty element at index 0; a non-empty authored value needs at least one element (an explicitly authored Key= is reported as Empty and governed by EmptyPolicy)."
+                    : $"{kindName} has an empty element at index {count} (trailing comma).";
+                return false;
+            }
+            if (count >= FeatureIniSchema.MaxListItems)
+            {
+                error = TooManyItems(kindName);
+                return false;
+            }
+
+            string item;
+            if (raw[i] == '"')
+            {
+                i++;
+                var sb = new StringBuilder();
+                bool closed = false;
+                while (i < raw.Length)
+                {
+                    char c = raw[i++];
+                    if (c == '"')
+                    {
+                        closed = true;
+                        break;
+                    }
+                    if (c == '\\')
+                    {
+                        if (i >= raw.Length)
+                        {
+                            error = $"{kindName} item at index {count} ends with a backslash inside a quoted value; supported escapes are \\\\, \\\", \\n, \\r and \\t.";
+                            return false;
+                        }
+                        char escaped = raw[i++];
+                        switch (escaped)
+                        {
+                            case '\\': sb.Append('\\'); break;
+                            case '"': sb.Append('"'); break;
+                            case 'n': sb.Append('\n'); break;
+                            case 'r': sb.Append('\r'); break;
+                            case 't': sb.Append('\t'); break;
+                            default:
+                                error = $"{kindName} item at index {count} has unsupported escape sequence '\\{Display(escaped.ToString())}'; supported escapes inside double quotes are \\\\, \\\", \\n, \\r and \\t.";
+                                return false;
+                        }
+                    }
+                    else
+                    {
+                        sb.Append(c);
+                    }
+                }
+                if (!closed)
+                {
+                    error = $"{kindName} item at index {count} has an unterminated quoted value.";
+                    return false;
+                }
+                while (i < raw.Length && IsAsciiBlank(raw[i])) i++;
+                if (i < raw.Length && raw[i] != ',')
+                {
+                    error = $"{kindName} item at index {count} has unexpected characters after its closing quote.";
+                    return false;
+                }
+                item = sb.ToString();
+            }
+            else
+            {
+                int start = i;
+                while (i < raw.Length && raw[i] != ',')
+                {
+                    if (raw[i] == '"')
+                    {
+                        error = $"{kindName} item at index {count} contains a double quote in an unquoted value; wrap the whole item in double quotes to include a quote.";
+                        return false;
+                    }
+                    i++;
+                }
+                int end = i;
+                while (end > start && IsAsciiBlank(raw[end - 1])) end--;
+                if (end == start)
+                {
+                    error = $"{kindName} has an empty element at index {count}; elements are comma-separated and every element must be non-empty (use a quoted \"\" for one empty string element, or EmptyPolicy for an explicitly empty Key=).";
+                    return false;
+                }
+                item = raw.Substring(start, end - start);
+            }
+
+            items.Add(item);
+            count++;
+            if (i >= raw.Length)
+                return true;
+            // raw[i] is the separating comma.
+            i++;
+        }
+    }
+
+    /// <summary>
+    /// Parses comma-separated ASCII decimal Int32 items, trims ASCII space/tab
+    /// around each item, validates optional leading sign, Int32 range and the
+    /// inclusive per-element min..max range. Quotes/escapes are not supported.
+    /// </summary>
+    public static bool TryParseIntItems(string raw, int min, int max, out int[] values, out string? error)
+    {
+        values = Array.Empty<int>();
+        if (!TryCheckBound(raw, "Int32 list", out error))
+            return false;
+
+        var parsed = new List<int>();
+        int i = 0;
+        while (true)
+        {
+            while (i < raw.Length && IsAsciiBlank(raw[i])) i++;
+            if (i >= raw.Length)
+            {
+                error = parsed.Count == 0
+                    ? "Int32 list has an empty element at index 0; a non-empty authored value needs at least one element (an explicitly authored Key= is reported as Empty and governed by EmptyPolicy)."
+                    : $"Int32 list has an empty element at index {parsed.Count} (trailing comma).";
+                return false;
+            }
+            if (parsed.Count >= FeatureIniSchema.MaxListItems)
+            {
+                error = TooManyItems("Int32 list");
+                return false;
+            }
+
+            int start = i;
+            while (i < raw.Length && raw[i] != ',') i++;
+            int end = i;
+            while (end > start && IsAsciiBlank(raw[end - 1])) end--;
+            if (end == start)
+            {
+                error = $"Int32 list has an empty element at index {parsed.Count}; elements are comma-separated decimal integers and every element must be non-empty.";
+                return false;
+            }
+
+            string token = raw.Substring(start, end - start);
+            if (!IsAsciiIntegerToken(token))
+            {
+                error = $"Int32 list item at index {parsed.Count} value '{Display(token)}' is not a valid decimal Int32 (optional leading + or -, ASCII digits only; no quotes, escapes, whitespace inside an item or underscores).";
+                return false;
+            }
+            if (!long.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out long wide)
+                || wide < int.MinValue || wide > int.MaxValue)
+            {
+                error = $"Int32 list item at index {parsed.Count} value '{token}' is outside the Int32 range.";
+                return false;
+            }
+            int value = (int)wide;
+            if (value < min || value > max)
+            {
+                error = $"Int32 list item at index {parsed.Count} value {value} is outside the allowed inclusive range {min}..{max}.";
+                return false;
+            }
+            parsed.Add(value);
+            if (i >= raw.Length)
+                break;
+            // raw[i] is the separating comma.
+            i++;
+        }
+
+        values = parsed.ToArray();
+        return true;
+    }
+
+    private static bool IsAsciiIntegerToken(string token)
+    {
+        if (token.Length == 0) return false;
+        int i = 0;
+        if (token[0] is '+' or '-') i = 1;
+        if (i >= token.Length) return false;
+        for (; i < token.Length; i++)
+        {
+            if (token[i] is < '0' or > '9') return false;
+        }
+        return true;
+    }
 }
 
 internal readonly struct FeatureParseResult<T>
