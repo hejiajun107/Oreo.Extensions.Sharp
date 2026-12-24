@@ -122,7 +122,7 @@ public readonly partial struct House : IEquatable<House>
     }
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This House value is not bound to an ExtensionContext.");
-    internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
+    internal bool IsBoundTo(ExtensionContext context) => _context != null && _context.IsSameRuntime(context);
     /// <summary>True when this House was obtained from an <see cref="ExtensionContext"/> (not the default value).</summary>
     internal bool IsBound => _context != null;
     internal long PackedReference => OreoRawEncoding.HouseReference((uint)Index);
@@ -184,7 +184,7 @@ public readonly partial struct Techno : IEquatable<Techno>
     }
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This Techno value is not bound to an ExtensionContext.");
-    internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
+    internal bool IsBoundTo(ExtensionContext context) => _context != null && _context.IsSameRuntime(context);
     /// <summary>True when this Techno was obtained from an <see cref="ExtensionContext"/> (not the default value).</summary>
     internal bool IsBound => _context != null;
 

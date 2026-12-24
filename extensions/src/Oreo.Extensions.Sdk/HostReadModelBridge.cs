@@ -93,4 +93,21 @@ public sealed partial class ExtensionContext
         if (Volatile.Read(ref _readModelClosed) != 0) return null;
         return _readModelLease;
     }
+
+    /// <summary>
+    /// True when both contexts belong to the same live runtime generation.
+    /// Generated primary handles may be created from any context of a runtime
+    /// (component, auto-script or object-extension context); operations must
+    /// accept all of them while still rejecting foreign runtimes and closed or
+    /// host-less handles.
+    /// </summary>
+    internal bool IsSameRuntime(ExtensionContext other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        HostReadModelLease? left = LeaseForScope();
+        HostReadModelLease? right = other.LeaseForScope();
+        if (left is null || right is null) return false;
+        if (!left.TryGetPort(out _) || !right.TryGetPort(out _)) return false;
+        return ReferenceEquals(left.Entry, right.Entry);
+    }
 }
