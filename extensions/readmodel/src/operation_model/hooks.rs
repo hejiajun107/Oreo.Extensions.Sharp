@@ -93,3 +93,54 @@ pub struct ObjectCreatedHookPayload {
 /// Payload for the FrameEnd event hook (existing Hook 1). The frame counter and context stay on the handwritten dispatch boundary, so the payload is intentionally empty.
 pub struct FrameEndHookPayload {}
 
+/// @hook HOOK_HOUSE_UPDATE HouseUpdate
+/// @kind Event
+/// @category House
+/// @dispatch generic
+/// @wire HouseHookPayload
+/// @legacy HouseUpdateCall
+/// Payload for the HouseUpdate event hook (existing Hook 12). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+pub struct HouseUpdateHookPayload {
+    /// Stable handle of the updated house.
+    pub house: HouseId,
+}
+
+/// @hook HOOK_TECHNO_FIRE_AT TechnoFireAt
+/// @kind Event
+/// @category Techno
+/// @dispatch generic
+/// @wire TechnoFireAtPayload
+/// @legacy TechnoFireAtCall
+/// Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+pub struct TechnoFireAtHookPayload {
+    /// Stable handle of the firing Techno.
+    pub subject: ObjectId,
+    /// Stable handle of the target object; zero when none.
+    pub target: ObjectId,
+    /// Zero-based index of the weapon being fired.
+    pub weapon_index: i32,
+}
+
+/// @hook HOOK_LOGIC_UPDATE LogicUpdate
+/// @kind Event
+/// @category Global
+/// @dispatch generic
+/// @wire LogicFramePayload
+/// @legacy LogicUpdateCall
+/// Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+pub struct LogicUpdateHookPayload {
+    /// One-based committed logic tick number shared with FrameEnd.
+    pub frame: i64,
+}
+
+/// @hook HOOK_LOGIC_LATE_UPDATE LogicLateUpdate
+/// @kind Event
+/// @category Global
+/// @dispatch generic
+/// @wire LogicFramePayload
+/// @legacy LogicLateUpdateCall
+/// Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+pub struct LogicLateUpdateHookPayload {
+    /// One-based committed logic tick number shared with LogicUpdate and FrameEnd.
+    pub frame: i64,
+}

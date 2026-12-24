@@ -17,7 +17,7 @@ public interface IOreoExtensionComponent
     void ReadState(BinaryReader reader);
 }
 
-public abstract class OreoExtensionBase
+public abstract partial class OreoExtensionBase
 {
     /// <summary>
     /// Generated components override this from their explicit
@@ -59,7 +59,6 @@ public abstract class OreoExtensionBase
         LegacyHookBridge.ApplyLegacy(legacy, payload, result);
     }
     public virtual void OnTakeDamage(ref TakeDamageCall call) { }
-    public virtual void OnTechnoFireAt(ref TechnoFireAtCall call) { }
     /// <summary>Canonical generated TechnoUpdate event callback. The default bridges to the legacy <see cref="OnTechnoUpdate(ref TechnoUpdateCall)"/> override.</summary>
     public virtual void OnTechnoUpdate(TechnoUpdateHookPayload payload)
     {
@@ -73,14 +72,11 @@ public abstract class OreoExtensionBase
     public virtual void OnAnimLateUpdate(ref AnimLateUpdateCall call) { }
     public virtual void OnBulletUpdate(ref BulletUpdateCall call) { }
     public virtual void OnBulletLateUpdate(ref BulletLateUpdateCall call) { }
-    public virtual void OnHouseUpdate(ref HouseUpdateCall call) { }
     public virtual void OnSuperWeaponLaunch(ref SuperWeaponLaunchCall call) { }
     public virtual void OnTechnoPut(ref TechnoPutCall call) { }
     public virtual void OnTechnoRemove(ref TechnoRemoveCall call) { }
     public virtual void OnProjectileFrame(ref ProjectileFrameCall call) { }
     public virtual void OnLaunch(ref LaunchCall call) { }
-    public virtual void OnLogicUpdate(ref LogicUpdateCall call) { }
-    public virtual void OnLogicLateUpdate(ref LogicLateUpdateCall call) { }
     /// <summary>Canonical generated ObjectCreated event callback. The default bridges to the legacy <see cref="OnObjectCreated(ref ObjectCreatedCall)"/> override.</summary>
     public virtual void OnObjectCreated(ObjectCreatedHookPayload payload)
     {

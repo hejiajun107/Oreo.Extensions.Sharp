@@ -1042,6 +1042,21 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");");
         sb.AppendLine("                var comps = FilterComponents(call->HookId, call->Reserved0, _components);");
         sb.AppendLine("                if (comps == null) return (int)OreoStatus.Disabled;");
+        // Model-driven generic event runtime: EventModel hooks declared with
+        // `@dispatch generic` are decoded and dispatched from the generated
+        // OreoGeneratedHookEvents table emitted by tools/readmodel_gen from the
+        // frozen raw ABI wire layout. There is deliberately no handwritten
+        // per-event switch arm, decoder, callback struct or map here: this one
+        // generic branch serves every model-covered flat event hook, while the
+        // existing handwritten hooks below keep their exact legacy semantics.
+        sb.AppendLine("                var __generatedEvent = global::Oreo.Extensions.OreoGeneratedHookEvents.Find(call->HookId);");
+        sb.AppendLine("                if (__generatedEvent != null)");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    if (call->Payload == null || call->PayloadSize < (uint)__generatedEvent.PayloadSize) return (int)OreoStatus.InvalidArgument;");
+        sb.AppendLine("                    var __generatedPayload = __generatedEvent.Decode(new ReadOnlySpan<byte>(call->Payload, __generatedEvent.PayloadSize));");
+        sb.AppendLine("                    foreach (var c in comps) if (c is OreoExtensionBase b) __generatedEvent.Invoke(b, __generatedPayload);");
+        sb.AppendLine("                    return 0;");
+        sb.AppendLine("                }");
         sb.AppendLine("                switch (call->HookId)");
         sb.AppendLine("                {");
         sb.AppendLine("                    case HookIds.FrameEnd:");
@@ -1115,14 +1130,6 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("                        return 0;");
             sb.AppendLine("                    }");
         }
-        sb.AppendLine("                    case OreoAbi.HookHouseUpdate:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(HouseHookPayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(HouseHookPayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new HouseUpdateCall { House = p.House };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnHouseUpdate(ref managed);");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
         sb.AppendLine("                    case OreoAbi.HookSuperWeaponLaunch:");
         sb.AppendLine("                    {");
         sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(SuperWeaponLaunchPayload)) return (int)OreoStatus.InvalidArgument;");
@@ -1274,22 +1281,6 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("                        _objectHost!.OnBulletDetonate(p.Subject, _objectCtx!);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
-        sb.AppendLine("                    case OreoAbi.HookLogicUpdate:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(LogicFramePayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(LogicFramePayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new LogicUpdateCall { Frame = p.Frame };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnLogicUpdate(ref managed);");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    case OreoAbi.HookLogicLateUpdate:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(LogicFramePayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(LogicFramePayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new LogicLateUpdateCall { Frame = p.Frame };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnLogicLateUpdate(ref managed);");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
         sb.AppendLine("                    case HookIds.TechnoReceiveDamage:");
         sb.AppendLine("                    {");
         sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(TechnoReceiveDamagePayload)) return (int)OreoStatus.InvalidArgument;");
@@ -1368,14 +1359,6 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                            native->Damage = result.Damage;");
         sb.AppendLine("                            native->Handled = 1;");
         sb.AppendLine("                        }");
-        sb.AppendLine("                        return 0;");
-        sb.AppendLine("                    }");
-        sb.AppendLine("                    case OreoAbi.HookTechnoFireAt:");
-        sb.AppendLine("                    {");
-        sb.AppendLine("                        if (call->Payload == null || call->PayloadSize < sizeof(TechnoFireAtPayload)) return (int)OreoStatus.InvalidArgument;");
-        sb.AppendLine("                        var p = *(TechnoFireAtPayload*)call->Payload;");
-        sb.AppendLine("                        var managed = new TechnoFireAtCall { Subject = p.Subject, Target = p.Target, WeaponIndex = p.WeaponIndex };");
-        sb.AppendLine("                        foreach (var c in comps) if (c is OreoExtensionBase b) b.OnTechnoFireAt(ref managed);");
         sb.AppendLine("                        return 0;");
         sb.AppendLine("                    }");
         sb.AppendLine("                    default:");

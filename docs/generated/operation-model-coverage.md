@@ -13,12 +13,12 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 | Property | Value |
 | --- | --- |
 | OperationModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `5eb6b526827bda1442c56c5acbeea1e18b03c630d7d9628448a147a8f5be13ac` |
+| Schema SHA-256 | `3aaf7c12e01a3d588c5f267c7e1c6b0a358968096de4ef9592b785f7f3de38a8` |
 | Operations | 20 |
 | LocalDeferredAction | 18 |
 | ReplicatedPlayerCommand | 1 |
 | ReadQuery | 1 |
-| Hooks/events/decisions | 5 |
+| Hooks/events/decisions | 9 |
 | Machine schema | `specs/readmodel/operation-model.v1.json` |
 
 ## Operations
@@ -477,6 +477,10 @@ Receipt semantics: Accepted is tentative and NOT proof of execution: the intent 
 | 6 | `TechnoUpdate` | Event | Techno | `TechnoUpdateHookPayload` | _none (event)_ | `TechnoUpdateHookCallback` | Payload for the TechnoUpdate event hook (existing Hook 6). The handwritten engine dispatches it per Techno update and keeps callsite timing; type-bound filtering stays in the handwritten dispatch. |
 | 4 | `ObjectCreated` | Event | Global | `ObjectCreatedHookPayload` | _none (event)_ | `ObjectCreatedHookCallback` | Payload for the ObjectCreated event hook (existing Hook 4). The handwritten engine dispatches it when an object is created and keeps callsite timing. |
 | 1 | `FrameEnd` | Event | Global | `FrameEndHookPayload` | _none (event)_ | `FrameEndHookCallback` | Payload for the FrameEnd event hook (existing Hook 1). The frame counter and context stay on the handwritten dispatch boundary, so the payload is intentionally empty. |
+| 12 | `HouseUpdate` | Event | House | `HouseUpdateHookPayload` | _none (event)_ | `HouseUpdateHookCallback` | Payload for the HouseUpdate event hook (existing Hook 12). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
+| 18 | `TechnoFireAt` | Event | Techno | `TechnoFireAtHookPayload` | _none (event)_ | `TechnoFireAtHookCallback` | Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
+| 20 | `LogicUpdate` | Event | Global | `LogicUpdateHookPayload` | _none (event)_ | `LogicUpdateHookCallback` | Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
+| 21 | `LogicLateUpdate` | Event | Global | `LogicLateUpdateHookPayload` | _none (event)_ | `LogicLateUpdateHookCallback` | Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter. |
 
 ### `TechnoReceiveDamage` (hook id 16, Decision, Techno)
 
@@ -565,6 +569,64 @@ Payload `FrameEndHookPayload`:
 | _none_ | | | | |
 
 Callback: `FrameEndHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+### `HouseUpdate` (hook id 12, Event, House)
+
+Payload for the HouseUpdate event hook (existing Hook 12). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+
+Payload `HouseUpdateHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `House` | `house` | `HouseId` | `HouseId` | Stable handle of the updated house. |
+
+Callback: `HouseUpdateHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `HouseHookPayload`, legacy ref-call mirror `HouseUpdateCall`).
+
+### `TechnoFireAt` (hook id 18, Event, Techno)
+
+Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+
+Payload `TechnoFireAtHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Subject` | `subject` | `ObjectId` | `ObjectId` | Stable handle of the firing Techno. |
+| `Target` | `target` | `ObjectId` | `ObjectId` | Stable handle of the target object; zero when none. |
+| `WeaponIndex` | `weapon_index` | `i32` | `int` | Zero-based index of the weapon being fired. |
+
+Callback: `TechnoFireAtHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `TechnoFireAtPayload`, legacy ref-call mirror `TechnoFireAtCall`).
+
+### `LogicUpdate` (hook id 20, Event, Global)
+
+Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+
+Payload `LogicUpdateHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Frame` | `frame` | `i64` | `long` | One-based committed logic tick number shared with FrameEnd. |
+
+Callback: `LogicUpdateHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `LogicFramePayload`, legacy ref-call mirror `LogicUpdateCall`).
+
+### `LogicLateUpdate` (hook id 21, Event, Global)
+
+Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.
+
+Payload `LogicLateUpdateHookPayload`:
+
+| Field | Rust field | Type | C# type | Documentation |
+| --- | --- | --- | --- | --- |
+| `Frame` | `frame` | `i64` | `long` | One-based committed logic tick number shared with LogicUpdate and FrameEnd. |
+
+Callback: `LogicLateUpdateHookCallback` — `(payload)`; observational event, no result returned to the engine.
+
+Dispatch: generated `@dispatch generic` event runtime (raw wire struct `LogicFramePayload`, legacy ref-call mirror `LogicLateUpdateCall`).
 
 ## Shared value types and enums
 

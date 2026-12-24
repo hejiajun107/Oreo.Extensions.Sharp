@@ -2,13 +2,17 @@
   "schema": "oreo.operation-model.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "5eb6b526827bda1442c56c5acbeea1e18b03c630d7d9628448a147a8f5be13ac",
+  "schema_hash": "3aaf7c12e01a3d588c5f267c7e1c6b0a358968096de4ef9592b785f7f3de38a8",
   "ids": {
     "HOOK_FRAME_END": 1,
+    "HOOK_HOUSE_UPDATE": 12,
     "HOOK_ID_MAX": 23,
     "HOOK_ID_MIN": 1,
+    "HOOK_LOGIC_LATE_UPDATE": 21,
+    "HOOK_LOGIC_UPDATE": 20,
     "HOOK_OBJECT_CREATED": 4,
     "HOOK_TAKE_DAMAGE": 17,
+    "HOOK_TECHNO_FIRE_AT": 18,
     "HOOK_TECHNO_RECEIVE_DAMAGE": 16,
     "HOOK_TECHNO_UPDATE": 6,
     "LOCAL_ACTION_ID_MAX": 1035,
@@ -1127,6 +1131,9 @@
       "payload_type": "TechnoReceiveDamageHookPayload",
       "result_type": "TechnoReceiveDamageHookResult",
       "callback_type": "TechnoReceiveDamageHookCallback",
+      "dispatch": "handwritten",
+      "wire_struct": "",
+      "legacy_call": "",
       "payload": [
         {
           "name": "subject",
@@ -1185,6 +1192,7 @@
           "doc": "Stable handle of the attacking house; zero when none."
         }
       ],
+      "wire_fields": [],
       "result": [
         {
           "name": "damage",
@@ -1218,6 +1226,9 @@
       "payload_type": "TakeDamageHookPayload",
       "result_type": "TakeDamageHookResult",
       "callback_type": "TakeDamageHookCallback",
+      "dispatch": "handwritten",
+      "wire_struct": "",
+      "legacy_call": "",
       "payload": [
         {
           "name": "subject",
@@ -1248,6 +1259,7 @@
           "doc": "Incoming damage amount before decision edits."
         }
       ],
+      "wire_fields": [],
       "result": [
         {
           "name": "damage",
@@ -1281,6 +1293,9 @@
       "payload_type": "TechnoUpdateHookPayload",
       "result_type": "",
       "callback_type": "TechnoUpdateHookCallback",
+      "dispatch": "handwritten",
+      "wire_struct": "",
+      "legacy_call": "",
       "payload": [
         {
           "name": "subject",
@@ -1290,6 +1305,7 @@
           "doc": "Stable handle of the Techno being updated."
         }
       ],
+      "wire_fields": [],
       "result": null
     },
     {
@@ -1301,6 +1317,9 @@
       "payload_type": "ObjectCreatedHookPayload",
       "result_type": "",
       "callback_type": "ObjectCreatedHookCallback",
+      "dispatch": "handwritten",
+      "wire_struct": "",
+      "legacy_call": "",
       "payload": [
         {
           "name": "subject",
@@ -1324,6 +1343,7 @@
           "doc": "Stable handle of the owning house; zero when unowned."
         }
       ],
+      "wire_fields": [],
       "result": null
     },
     {
@@ -1335,7 +1355,173 @@
       "payload_type": "FrameEndHookPayload",
       "result_type": "",
       "callback_type": "FrameEndHookCallback",
+      "dispatch": "handwritten",
+      "wire_struct": "",
+      "legacy_call": "",
       "payload": [],
+      "wire_fields": [],
+      "result": null
+    },
+    {
+      "id": 12,
+      "name": "HouseUpdate",
+      "kind": "Event",
+      "category": "House",
+      "doc": "Payload for the HouseUpdate event hook (existing Hook 12). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.",
+      "payload_type": "HouseUpdateHookPayload",
+      "result_type": "",
+      "callback_type": "HouseUpdateHookCallback",
+      "dispatch": "generic",
+      "wire_struct": "HouseHookPayload",
+      "legacy_call": "HouseUpdateCall",
+      "payload": [
+        {
+          "name": "house",
+          "field": "House",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "doc": "Stable handle of the updated house."
+        }
+      ],
+      "wire_fields": [
+        {
+          "name": "house",
+          "field": "House",
+          "wire_type": "ulong",
+          "offset": 0,
+          "csharp_type": "HouseId",
+          "conversion": "newtype"
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": 18,
+      "name": "TechnoFireAt",
+      "kind": "Event",
+      "category": "Techno",
+      "doc": "Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.",
+      "payload_type": "TechnoFireAtHookPayload",
+      "result_type": "",
+      "callback_type": "TechnoFireAtHookCallback",
+      "dispatch": "generic",
+      "wire_struct": "TechnoFireAtPayload",
+      "legacy_call": "TechnoFireAtCall",
+      "payload": [
+        {
+          "name": "subject",
+          "field": "Subject",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the firing Techno."
+        },
+        {
+          "name": "target",
+          "field": "Target",
+          "type": "ObjectId",
+          "csharp_type": "ObjectId",
+          "doc": "Stable handle of the target object; zero when none."
+        },
+        {
+          "name": "weapon_index",
+          "field": "WeaponIndex",
+          "type": "i32",
+          "csharp_type": "int",
+          "doc": "Zero-based index of the weapon being fired."
+        }
+      ],
+      "wire_fields": [
+        {
+          "name": "subject",
+          "field": "Subject",
+          "wire_type": "ulong",
+          "offset": 0,
+          "csharp_type": "ObjectId",
+          "conversion": "newtype"
+        },
+        {
+          "name": "target",
+          "field": "Target",
+          "wire_type": "ulong",
+          "offset": 8,
+          "csharp_type": "ObjectId",
+          "conversion": "newtype"
+        },
+        {
+          "name": "weapon_index",
+          "field": "WeaponIndex",
+          "wire_type": "int",
+          "offset": 16,
+          "csharp_type": "int",
+          "conversion": "direct"
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": 20,
+      "name": "LogicUpdate",
+      "kind": "Event",
+      "category": "Global",
+      "doc": "Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.",
+      "payload_type": "LogicUpdateHookPayload",
+      "result_type": "",
+      "callback_type": "LogicUpdateHookCallback",
+      "dispatch": "generic",
+      "wire_struct": "LogicFramePayload",
+      "legacy_call": "LogicUpdateCall",
+      "payload": [
+        {
+          "name": "frame",
+          "field": "Frame",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "One-based committed logic tick number shared with FrameEnd."
+        }
+      ],
+      "wire_fields": [
+        {
+          "name": "frame",
+          "field": "Frame",
+          "wire_type": "long",
+          "offset": 0,
+          "csharp_type": "long",
+          "conversion": "direct"
+        }
+      ],
+      "result": null
+    },
+    {
+      "id": 21,
+      "name": "LogicLateUpdate",
+      "kind": "Event",
+      "category": "Global",
+      "doc": "Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.",
+      "payload_type": "LogicLateUpdateHookPayload",
+      "result_type": "",
+      "callback_type": "LogicLateUpdateHookCallback",
+      "dispatch": "generic",
+      "wire_struct": "LogicFramePayload",
+      "legacy_call": "LogicLateUpdateCall",
+      "payload": [
+        {
+          "name": "frame",
+          "field": "Frame",
+          "type": "i64",
+          "csharp_type": "long",
+          "doc": "One-based committed logic tick number shared with LogicUpdate and FrameEnd."
+        }
+      ],
+      "wire_fields": [
+        {
+          "name": "frame",
+          "field": "Frame",
+          "wire_type": "long",
+          "offset": 0,
+          "csharp_type": "long",
+          "conversion": "direct"
+        }
+      ],
       "result": null
     }
   ],
@@ -1345,7 +1531,7 @@
     "source": "extensions/readmodel/src/operation_model",
     "generator": "tools/readmodel_gen/readmodel_gen.py",
     "operation_count": 20,
-    "hook_count": 5,
+    "hook_count": 9,
     "local_action_count": 18,
     "replicated_command_count": 1,
     "read_query_count": 1

@@ -23,6 +23,14 @@ public static class HookIds
     public const uint ObjectCreated = 4u;
     /// <summary>FrameEnd (Event, hook id 1).</summary>
     public const uint FrameEnd = 1u;
+    /// <summary>HouseUpdate (Event, hook id 12).</summary>
+    public const uint HouseUpdate = 12u;
+    /// <summary>TechnoFireAt (Event, hook id 18).</summary>
+    public const uint TechnoFireAt = 18u;
+    /// <summary>LogicUpdate (Event, hook id 20).</summary>
+    public const uint LogicUpdate = 20u;
+    /// <summary>LogicLateUpdate (Event, hook id 21).</summary>
+    public const uint LogicLateUpdate = 21u;
 }
 
 /// <summary>Descriptor for one declared hook/event/decision signature.</summary>
@@ -47,6 +55,10 @@ internal static class HookDescriptors
         new HookDescriptor(6u, "TechnoUpdate", HookKind.Event, HookCategory.Techno, "TechnoUpdateHookPayload", "", "TechnoUpdateHookCallback", "Payload for the TechnoUpdate event hook (existing Hook 6). The handwritten engine dispatches it per Techno update and keeps callsite timing; type-bound filtering stays in the handwritten dispatch."),
         new HookDescriptor(4u, "ObjectCreated", HookKind.Event, HookCategory.Global, "ObjectCreatedHookPayload", "", "ObjectCreatedHookCallback", "Payload for the ObjectCreated event hook (existing Hook 4). The handwritten engine dispatches it when an object is created and keeps callsite timing."),
         new HookDescriptor(1u, "FrameEnd", HookKind.Event, HookCategory.Global, "FrameEndHookPayload", "", "FrameEndHookCallback", "Payload for the FrameEnd event hook (existing Hook 1). The frame counter and context stay on the handwritten dispatch boundary, so the payload is intentionally empty."),
+        new HookDescriptor(12u, "HouseUpdate", HookKind.Event, HookCategory.House, "HouseUpdateHookPayload", "", "HouseUpdateHookCallback", "Payload for the HouseUpdate event hook (existing Hook 12). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
+        new HookDescriptor(18u, "TechnoFireAt", HookKind.Event, HookCategory.Techno, "TechnoFireAtHookPayload", "", "TechnoFireAtHookCallback", "Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
+        new HookDescriptor(20u, "LogicUpdate", HookKind.Event, HookCategory.Global, "LogicUpdateHookPayload", "", "LogicUpdateHookCallback", "Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
+        new HookDescriptor(21u, "LogicLateUpdate", HookKind.Event, HookCategory.Global, "LogicLateUpdateHookPayload", "", "LogicLateUpdateHookCallback", "Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter."),
     };
 }
 
@@ -153,3 +165,55 @@ public sealed record FrameEndHookPayload();
 
 /// <summary>Generated callback signature for the FrameEnd event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
 public delegate void FrameEndHookCallback(FrameEndHookPayload payload);
+
+/// <summary>Typed payload for the HouseUpdate event hook (hook id 12, category House). Payload for the HouseUpdate event hook (existing Hook 12). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.</summary>
+public sealed record HouseUpdateHookPayload(HouseId house)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public HouseUpdateHookPayload() : this(default(HouseId)) { }
+    /// <summary>Stable handle of the updated house.</summary>
+    public HouseId House { get; set; } = house;
+}
+
+/// <summary>Generated callback signature for the HouseUpdate event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void HouseUpdateHookCallback(HouseUpdateHookPayload payload);
+
+/// <summary>Typed payload for the TechnoFireAt event hook (hook id 18, category Techno). Payload for the TechnoFireAt notification event hook (existing Hook 18). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.</summary>
+public sealed record TechnoFireAtHookPayload(ObjectId subject, ObjectId target, int weaponIndex)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public TechnoFireAtHookPayload() : this(default(ObjectId), default(ObjectId), default(int)) { }
+    /// <summary>Stable handle of the firing Techno.</summary>
+    public ObjectId Subject { get; set; } = subject;
+    /// <summary>Stable handle of the target object; zero when none.</summary>
+    public ObjectId Target { get; set; } = target;
+    /// <summary>Zero-based index of the weapon being fired.</summary>
+    public int WeaponIndex { get; set; } = weaponIndex;
+}
+
+/// <summary>Generated callback signature for the TechnoFireAt event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void TechnoFireAtHookCallback(TechnoFireAtHookPayload payload);
+
+/// <summary>Typed payload for the LogicUpdate event hook (hook id 20, category Global). Payload for the LogicUpdate event hook (existing Hook 20). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.</summary>
+public sealed record LogicUpdateHookPayload(long frame)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public LogicUpdateHookPayload() : this(default(long)) { }
+    /// <summary>One-based committed logic tick number shared with FrameEnd.</summary>
+    public long Frame { get; set; } = frame;
+}
+
+/// <summary>Generated callback signature for the LogicUpdate event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void LogicUpdateHookCallback(LogicUpdateHookPayload payload);
+
+/// <summary>Typed payload for the LogicLateUpdate event hook (hook id 21, category Global). Payload for the LogicLateUpdate event hook (existing Hook 21). The generated generic event runtime decodes the flat raw payload and mirrors it through the frozen legacy call adapter.</summary>
+public sealed record LogicLateUpdateHookPayload(long frame)
+{
+    /// <summary>Creates a default-initialized record (all fields zero/false).</summary>
+    public LogicLateUpdateHookPayload() : this(default(long)) { }
+    /// <summary>One-based committed logic tick number shared with LogicUpdate and FrameEnd.</summary>
+    public long Frame { get; set; } = frame;
+}
+
+/// <summary>Generated callback signature for the LogicLateUpdate event hook. The handwritten engine owns callsite placement, timing and ordering.</summary>
+public delegate void LogicLateUpdateHookCallback(LogicLateUpdateHookPayload payload);

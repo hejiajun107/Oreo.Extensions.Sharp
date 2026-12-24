@@ -40,6 +40,8 @@ OP_DOCS_RELPATH = "docs/generated/operation-model-coverage.md"
 NAMING_MAP_RELPATH = "docs/generated/readmodel-naming-map.md"
 BINDINGS_RELDIR = "extensions/src/Oreo.Extensions.Bindings"
 GENERATED_RELDIR = BINDINGS_RELDIR + "/Generated"
+SDK_RELDIR = "extensions/src/Oreo.Extensions.Sdk"
+SDK_GENERATED_RELDIR = SDK_RELDIR + "/Generated"
 GENERATOR_RELPATH = "tools/readmodel_gen/readmodel_gen.py"
 SOURCE_RELDIR = "extensions/readmodel/src"
 RUST_GENERATED_RELDIR = SOURCE_RELDIR + "/generated"
@@ -629,6 +631,11 @@ class Hook:
     payload_fields: tuple[HookField, ...]
     result_fields: tuple[HookField, ...] | None
     module: str
+    dispatch: str = "handwritten"
+    wire: str = ""
+    legacy_call: str = ""
+    wire_fields: tuple["HookWireField", ...] = ()
+    legacy_fields: tuple[tuple[str, str], ...] = ()
 
     @property
     def payload_type(self) -> str:
@@ -641,6 +648,21 @@ class Hook:
     @property
     def callback_type(self) -> str:
         return f"{self.name}HookCallback"
+
+    @property
+    def is_generic_event(self) -> bool:
+        return self.dispatch == "generic"
+
+
+@dataclass(frozen=True)
+class HookWireField:
+    """One generated raw-byte -> typed-record field binding for a generic hook event."""
+    name: str
+    cs_name: str
+    raw_type: str
+    raw_offset: int
+    csharp_type: str
+    conversion: str
 
 
 @dataclass(frozen=True)
@@ -1201,6 +1223,132 @@ def _parse_hook_fields(fields: list[tuple[str, str, list[str]]], newtypes: dict[
     return tuple(result)
 
 
+# ---------------------------------------------------------------------------
+# Generic event hook wire binding (EventModel -> generated typed event runtime)
+# ---------------------------------------------------------------------------
+# A hook opts into the model-driven generic event runtime with
+#   @dispatch generic
+#   @wire <raw ABI payload struct>       (e.g. HouseHookPayload)
+#   @legacy <frozen managed *Call struct> (optional; default typed callback bridges here)
+# The raw struct name is resolved against the frozen raw ABI schema
+# (specs/abi/native-abi.v1.json), which is also the source of the raw C# ABI
+# structs. Field binding is deliberately mechanical and flat: every declared
+# typed payload field must have the same PascalCase name in the raw wire struct
+# (and in the legacy call when one is declared). No per-event decode code is
+# written by hand in OreoExtensionGenerator.cs or the SDK.
+GENERIC_HOOK_DISPATCHES = ("handwritten", "generic")
+_HOOK_WIRE_READERS: dict[str, tuple[str, int]] = {
+    "ulong": ("ReadUInt64LittleEndian", 8),
+    "long": ("ReadInt64LittleEndian", 8),
+    "int": ("ReadInt32LittleEndian", 4),
+    "uint": ("ReadUInt32LittleEndian", 4),
+}
+_HOOK_CS_PRIMITIVES = set(PRIMITIVES.values())
+_ABI_SCHEMA_CACHE: dict | None = None
+
+
+def _abi_schema_structs() -> dict:
+    """Loads the frozen raw ABI struct declarations used for generic event wire binding."""
+    global _ABI_SCHEMA_CACHE
+    if _ABI_SCHEMA_CACHE is None:
+        path = ROOT / "specs" / "abi" / "native-abi.v1.json"
+        try:
+            _ABI_SCHEMA_CACHE = json.loads(path.read_text(encoding="utf-8"))
+        except OSError as exc:
+            raise GeneratorError(f"generic hook dispatch requires the frozen raw ABI schema at {path.relative_to(ROOT).as_posix()}: {exc}") from exc
+    return _ABI_SCHEMA_CACHE
+
+
+def _abi_struct_layout(struct_name: str, where: str, expected_layout: str) -> tuple[dict[str, tuple[str, int, str]], int]:
+    """Returns ({field_name: (type, offset, access)}, byte_size) using C# sequential layout rules."""
+    structs = _abi_schema_structs().get("structs", {})
+    entry = structs.get(struct_name)
+    if entry is None:
+        raise GeneratorError(f"{where}: struct '{struct_name}' is not declared in specs/abi/native-abi.v1.json")
+    if entry.get("layout") != expected_layout:
+        raise GeneratorError(f"{where}: struct '{struct_name}' has raw ABI layout '{entry.get('layout')}', expected '{expected_layout}'")
+    fields = entry.get("fields", [])
+    offset = 0
+    max_align = 1
+    layout: dict[str, tuple[str, int, str]] = {}
+    for field in fields:
+        ftype = field.get("type", "")
+        size_align = {
+            "bool": (1, 1), "byte": (1, 1), "sbyte": (1, 1),
+            "short": (2, 2), "ushort": (2, 2),
+            "int": (4, 4), "uint": (4, 4),
+            "long": (8, 8), "ulong": (8, 8),
+            "float": (4, 4), "double": (8, 8),
+        }.get(ftype)
+        if size_align is None:
+            raise GeneratorError(f"{where}: raw ABI struct '{struct_name}' field '{field.get('name')}' has unsupported type '{ftype}' for generic hook wire binding")
+        size, align = size_align
+        offset = (offset + align - 1) // align * align
+        layout[field["name"]] = (ftype, offset, field.get("access", "public"))
+        offset += size
+        max_align = max(max_align, align)
+    size = (offset + max_align - 1) // max_align * max_align
+    return layout, size
+
+
+def _bind_generic_hook(hook: Hook, payload_fields: tuple[HookField, ...], wire: str, legacy_call: str, where: str) -> Hook:
+    """Validates and resolves the mechanical raw/legacy binding for one @dispatch generic event hook."""
+    if hook.kind != "Event":
+        raise GeneratorError(f"{where}: '@dispatch generic' supports observational Event hooks only (got {hook.kind}); decisions keep their handwritten chain/writeback semantics")
+    if hook.result_fields is not None:
+        raise GeneratorError(f"{where}: '@dispatch generic' events must not declare a result struct")
+    if not wire:
+        raise GeneratorError(f"{where}: '@dispatch generic' requires '@wire <raw ABI payload struct>'")
+    raw_layout, raw_size = _abi_struct_layout(wire, where, "wire")
+    wire_fields: list[HookWireField] = []
+    for field in payload_fields:
+        raw = raw_layout.get(field.cs_name)
+        if raw is None or raw[2] != "public":
+            raise GeneratorError(
+                f"{where}: payload field '{field.name}' (C# '{field.cs_name}') has no public '{field.cs_name}' field in raw wire struct '{wire}'"
+            )
+        raw_type, raw_offset, _access = raw
+        if raw_type not in _HOOK_WIRE_READERS:
+            raise GeneratorError(
+                f"{where}: raw wire struct '{wire}' field '{field.cs_name}' has type '{raw_type}'; generic event decode currently supports flat {', '.join(sorted(_HOOK_WIRE_READERS))} fields"
+            )
+        if field.csharp_type == raw_type:
+            conversion = "direct"
+        elif field.csharp_type not in _HOOK_CS_PRIMITIVES and re.match(r"^[A-Z][A-Za-z0-9]*$", field.csharp_type):
+            conversion = "newtype"  # generated value newtype wrapping the raw primitive (.Value / ctor)
+        else:
+            raise GeneratorError(
+                f"{where}: payload field '{field.name}' C# type '{field.csharp_type}' is not wire-compatible with raw '{raw_type}' in '{wire}'"
+            )
+        wire_fields.append(HookWireField(field.name, field.cs_name, raw_type, raw_offset, field.csharp_type, conversion))
+    public_wire = [name for name, (_t, _o, access) in raw_layout.items() if access == "public"]
+    if len(public_wire) != len(payload_fields):
+        raise GeneratorError(
+            f"{where}: raw wire struct '{wire}' has public fields {public_wire} but payload declares {[f.cs_name for f in payload_fields]}; generic binding is flat and 1:1"
+        )
+    legacy_fields: list[tuple[str, str]] = []
+    if legacy_call:
+        managed_layout, _managed_size = _abi_struct_layout(legacy_call, where, "managed")
+        legacy_public = {name: ftype for name, (ftype, _offset, access) in managed_layout.items() if access == "public"}
+        if set(legacy_public) != {f.cs_name for f in payload_fields}:
+            raise GeneratorError(
+                f"{where}: legacy call struct '{legacy_call}' public fields {sorted(legacy_public)} do not match payload fields {[f.cs_name for f in payload_fields]}"
+            )
+        for field, wire_field in zip(payload_fields, wire_fields):
+            legacy_type = legacy_public[field.cs_name]
+            if legacy_type != wire_field.raw_type:
+                raise GeneratorError(
+                    f"{where}: legacy call '{legacy_call}.{field.cs_name}' has type '{legacy_type}' but wire field type is '{wire_field.raw_type}'; generic legacy mirror currently requires identical primitive types"
+                )
+            legacy_fields.append((field.cs_name, legacy_type))
+    return Hook(
+        hook.id, hook.name, hook.kind, hook.category, hook.doc,
+        payload_fields, hook.result_fields, hook.module,
+        dispatch=hook.dispatch, wire=wire, legacy_call=legacy_call,
+        wire_fields=tuple(wire_fields), legacy_fields=tuple(legacy_fields),
+    )
+
+
 def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, Newtype],
                         enums: dict[str, EnumDef],
                         external_newtypes: dict[str, Newtype] | None = None) -> tuple[Hook, ...]:
@@ -1210,7 +1358,7 @@ def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, New
     for name, docs, fields in structs:
         where = f"operation_model/hooks.rs:{name}"
         if docs and docs[0].strip().startswith("@"):
-            tags, doc = _split_tags(docs, where, {"hook", "kind", "category"})
+            tags, doc = _split_tags(docs, where, {"hook", "kind", "category", "dispatch", "wire", "legacy"})
             for required in ("hook", "kind", "category"):
                 if required not in tags or not tags[required]:
                     raise GeneratorError(f"{where}: missing required tag '@{required}'")
@@ -1234,7 +1382,18 @@ def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, New
             if not doc:
                 raise GeneratorError(f"{where}: hook documentation is missing after its tags")
             payload_fields = _parse_hook_fields(fields, newtypes, enums, where, external_newtypes)
-            payloads[hook_name] = Hook(hook_id, hook_name, kind, category, doc, payload_fields, None, "hooks")
+            dispatch = tags.get("dispatch", "handwritten")
+            if dispatch not in GENERIC_HOOK_DISPATCHES:
+                raise GeneratorError(f"{where}: unknown '@dispatch' value '{dispatch}' (allowed: {', '.join(GENERIC_HOOK_DISPATCHES)})")
+            hook = Hook(hook_id, hook_name, kind, category, doc, payload_fields, None, "hooks", dispatch=dispatch)
+            if dispatch == "generic":
+                if "legacy" in tags and not tags["legacy"]:
+                    raise GeneratorError(f"{where}: '@legacy' requires a frozen managed *Call struct name")
+                hook = _bind_generic_hook(hook, payload_fields, tags.get("wire", ""), tags.get("legacy", ""), where)
+            else:
+                if "wire" in tags or "legacy" in tags:
+                    raise GeneratorError(f"{where}: '@wire'/'@legacy' bindings require '@dispatch generic'")
+            payloads[hook_name] = hook
         elif name.endswith("HookResult"):
             hook_name = name[: -len("HookResult")]
             if hook_name in results:
@@ -1254,7 +1413,9 @@ def _parse_hooks_module(path: Path, ids: dict[str, int], newtypes: dict[str, New
     hooks: list[Hook] = []
     for hook_name, payload in payloads.items():
         hooks.append(Hook(payload.id, payload.name, payload.kind, payload.category, payload.doc,
-                          payload.payload_fields, results.get(hook_name), "hooks"))
+                          payload.payload_fields, results.get(hook_name), "hooks",
+                          dispatch=payload.dispatch, wire=payload.wire, legacy_call=payload.legacy_call,
+                          wire_fields=payload.wire_fields, legacy_fields=payload.legacy_fields))
     return tuple(hooks)
 
 
@@ -4418,9 +4579,19 @@ def build_operation_schema(full: OperationModel) -> dict:
             "payload_type": h.payload_type,
             "result_type": h.result_type or "",
             "callback_type": h.callback_type,
+            "dispatch": h.dispatch,
+            "wire_struct": h.wire,
+            "legacy_call": h.legacy_call,
             "payload": [
                 {"name": f.name, "field": f.cs_name, "type": f.type, "csharp_type": f.csharp_type, "doc": f.doc}
                 for f in h.payload_fields
+            ],
+            "wire_fields": [
+                {
+                    "name": f.name, "field": f.cs_name, "wire_type": f.raw_type,
+                    "offset": f.raw_offset, "csharp_type": f.csharp_type, "conversion": f.conversion,
+                }
+                for f in h.wire_fields
             ],
             "result": None if h.result_fields is None else [
                 {"name": f.name, "field": f.cs_name, "type": f.type, "csharp_type": f.csharp_type, "doc": f.doc}
@@ -5010,6 +5181,152 @@ def emit_hooks(full: OperationModel, schema: dict) -> str:
     return _finish(lines)
 
 
+def emit_generated_sdk_hooks(full: OperationModel) -> str:
+    """Emits generated SDK typed event callbacks + the model-driven generic event dispatch table.
+
+    Only hooks declared with ``@dispatch generic`` are emitted here. Existing
+    handwritten hooks and legacy unmodeled handlers are untouched. The C# source
+    generator forwards any unknown hook id to ``OreoGeneratedHookEvents.Find``;
+    raw byte decode, typed record construction, legacy ref-call mirroring and
+    typed virtual invocation all come from this generated table.
+    """
+    generic = [h for h in full.hooks if h.is_generic_event]
+    lines = [
+        _header("operation_model/hooks"), "#nullable enable", "",
+        "using System;", "using System.Buffers.Binary;", "using System.Collections.Generic;",
+        "using Oreo.Extensions.Bindings;", "using Oreo.Extensions.Bindings.Events;", "",
+        "namespace Oreo.Extensions;", "",
+        "// Generated model-driven generic event callbacks and dispatch table. Generated; do not edit.",
+        "// OreoExtensionGenerator only forwards through OreoGeneratedHookEvents; no per-event switch arm,",
+        "// decoder, callback struct or map is handwritten in OreoExtensionGenerator.cs or the SDK.",
+        "",
+        "public abstract partial class OreoExtensionBase",
+        "{",
+    ]
+    for h in generic:
+        lines.append(f"    /// <summary>Canonical generated {_xml(h.name)} event callback. The default bridges to the legacy <see cref=\"On{h.name}(ref {h.legacy_call})\"/> override.</summary>" if h.legacy_call
+                     else f"    /// <summary>Canonical generated {_xml(h.name)} event callback. Generated generic event runtime invokes this typed overload.</summary>")
+        lines.append(f"    public virtual void On{h.name}({h.payload_type} payload)")
+        if not h.legacy_call:
+            lines += ["    {", "    }", ""]
+            continue
+        lines.append("    {")
+        initializers: list[str] = []
+        for field, (legacy_name, _legacy_type) in zip(h.payload_fields, h.legacy_fields):
+            if field.csharp_type == _legacy_type:
+                expr = f"payload.{field.cs_name}"
+            else:
+                expr = f"payload.{field.cs_name}.Value"
+            initializers.append(f"{legacy_name} = {expr}")
+        if initializers:
+            lines.append(f"        var legacy = new {h.legacy_call} {{ {', '.join(initializers)} }};")
+        else:
+            lines.append(f"        var legacy = new {h.legacy_call}();")
+        lines.append(f"        On{h.name}(ref legacy);")
+        for field, (legacy_name, legacy_type) in zip(h.payload_fields, h.legacy_fields):
+            if field.csharp_type == legacy_type:
+                mirrored = f"legacy.{legacy_name}"
+            else:
+                mirrored = f"new {field.csharp_type}(legacy.{legacy_name})"
+            lines.append(f"        payload.{field.cs_name} = {mirrored};")
+        lines += ["    }", ""]
+    for h in generic:
+        if not h.legacy_call:
+            continue
+        lines += [
+            f"    /// <summary>Frozen legacy ABI callback for the {_xml(h.name)} event (hook id {h.id}). The generated typed overload defaults to bridging here; overriding the typed overload replaces this legacy callback.</summary>",
+            f"    public virtual void On{h.name}(ref {h.legacy_call} call) {{ }}",
+            "",
+        ]
+    lines += ["}", ""]
+
+    lines += [
+        "/// <summary>Generated decode/callback table for model-declared generic event hooks (<c>@dispatch generic</c>).</summary>",
+        "[System.ComponentModel.EditorBrowsable(System.ComponentModel.EditorBrowsableState.Never)]",
+        "public static class OreoGeneratedHookEvents",
+        "{",
+        "    /// <summary>Decodes one raw ABI payload byte span (little-endian, frozen wire layout) into a generated typed payload record.</summary>",
+        "    public delegate object PayloadDecoder(ReadOnlySpan<byte> raw);",
+        "",
+        "    /// <summary>Invokes one component's generated typed event callback with a decoded payload.</summary>",
+        "    public delegate void CallbackInvoker(OreoExtensionBase component, object payload);",
+        "",
+        "    /// <summary>One model-declared generic event binding: hook id, required raw payload bytes, decoder and typed callback invoker.</summary>",
+        "    public sealed class Binding",
+        "    {",
+        "        internal Binding(uint hookId, int payloadSize, string wireStruct, string payloadType, PayloadDecoder decode, CallbackInvoker invoke)",
+        "        {",
+        "            HookId = hookId;",
+        "            PayloadSize = payloadSize;",
+        "            WireStruct = wireStruct;",
+        "            PayloadType = payloadType;",
+        "            Decode = decode;",
+        "            Invoke = invoke;",
+        "        }",
+        "",
+        "        /// <summary>Stable EventModel hook id.</summary>",
+        "        public uint HookId { get; }",
+        "        /// <summary>Required raw ABI payload size in bytes; shorter payloads fail as InvalidArgument.</summary>",
+        "        public int PayloadSize { get; }",
+        "        /// <summary>Frozen raw ABI payload struct name from specs/abi/native-abi.v1.json.</summary>",
+        "        public string WireStruct { get; }",
+        "        /// <summary>Generated typed payload record type name.</summary>",
+        "        public string PayloadType { get; }",
+        "        /// <summary>Generated raw-byte payload decoder.</summary>",
+        "        public PayloadDecoder Decode { get; }",
+        "        /// <summary>Generated typed component callback invoker.</summary>",
+        "        public CallbackInvoker Invoke { get; }",
+        "    }",
+        "",
+        "    private static readonly Binding[] _all = new Binding[]",
+        "    {",
+    ]
+    for h in generic:
+        _, wire_size = _abi_struct_layout(h.wire, f"operation_model/hooks.rs:{h.payload_type}", "wire")
+        lines.append(
+            f"        new Binding(HookIds.{h.name}, {wire_size}, {_cs_string(h.wire)}, {_cs_string(h.payload_type)}, Decode{h.name}, Invoke{h.name}),"
+        )
+    lines += [
+        "    };",
+        "",
+        "    /// <summary>Every model-declared generic event binding in EventModel declaration order.</summary>",
+        "    public static IReadOnlyList<Binding> All => _all;",
+        "",
+        "    /// <summary>Finds the generated generic event binding for <paramref name=\"hookId\"/>; null when the hook keeps its handwritten/legacy dispatch.</summary>",
+        "    public static Binding? Find(uint hookId)",
+        "    {",
+        "        for (int index = 0; index < _all.Length; index++)",
+        "        {",
+        "            if (_all[index].HookId == hookId) return _all[index];",
+        "        }",
+        "        return null;",
+        "    }",
+        "",
+    ]
+    for h in generic:
+        lines += [
+            f"    private static object Decode{h.name}(ReadOnlySpan<byte> raw)",
+            "    {",
+        ]
+        args: list[str] = []
+        for field, wf in zip(h.payload_fields, h.wire_fields):
+            reader, size = _HOOK_WIRE_READERS[wf.raw_type]
+            lines.append(f"        {wf.raw_type} raw{wf.cs_name} = BinaryPrimitives.{reader}(raw.Slice({wf.raw_offset}, {size}));")
+            args.append(f"new {wf.csharp_type}(raw{wf.cs_name})" if wf.conversion == "newtype" else f"raw{wf.cs_name}")
+        lines.append(f"        return new {h.payload_type}({', '.join(args)});")
+        lines += ["    }", ""]
+    for h in generic:
+        lines += [
+            f"    private static void Invoke{h.name}(OreoExtensionBase component, object payload)",
+            "    {",
+            f"        component.On{h.name}(({h.payload_type})payload);",
+            "    }",
+            "",
+        ]
+    lines += ["}", ""]
+    return _finish(lines)
+
+
 def _emit_hook_record(type_name: str, fields: tuple[HookField, ...], summary: str) -> list[str]:
     """Hook DTO record: positional camelCase constructor parameters with mutable PascalCase properties.
 
@@ -5436,6 +5753,12 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
             ,
             "",
         ]
+        if h.is_generic_event:
+            lines += [
+                f"Dispatch: generated `@dispatch {h.dispatch}` event runtime (raw wire struct `{h.wire}`, "
+                + (f"legacy ref-call mirror `{h.legacy_call}`)." if h.legacy_call else "no legacy ref-call mirror."),
+                "",
+            ]
     lines += [
         "## Shared value types and enums",
         "",
@@ -5895,6 +6218,7 @@ def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str
         file_name = meta["file"][0].upper() + meta["file"][1:] + ".g.cs"
         outputs[f"{GENERATED_RELDIR}/Operations/{file_name}"] = emit_operation_group(cls, group_ops, operations, operation_schema)
     outputs[f"{GENERATED_RELDIR}/Events/Hooks.g.cs"] = emit_hooks(operations, operation_schema)
+    outputs[f"{SDK_GENERATED_RELDIR}/Events/HookDispatch.g.cs"] = emit_generated_sdk_hooks(operations)
     outputs[f"{RUST_GENERATED_RELDIR}/mod.rs"] = emit_rust_generated_mod(full, schema)
     outputs[f"{RUST_GENERATED_RELDIR}/source_table.rs"] = emit_rust_source_table(full, schema)
     outputs[f"{RUST_GENERATED_RELDIR}/snapshots.rs"] = emit_rust_snapshots(full, schema)
@@ -5927,6 +6251,13 @@ def _extra_outputs(out_root: Path, expected: set[str]) -> list[str]:
                 continue  # already reported above as an extra generated file
             if rel not in expected:
                 problems.append(f"handwritten C# is not allowed in the generated binding project: {rel}")
+    sdk_generated_dir = out_root / SDK_GENERATED_RELDIR
+    if sdk_generated_dir.is_dir():
+        for path in sorted(sdk_generated_dir.rglob("*")):
+            if path.is_file():
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    problems.append(f"extra generated file: {rel}")
     schema_dir = out_root / "specs" / "readmodel"
     if schema_dir.is_dir():
         # Only generator-owned schema dumps are considered. Other files in this
@@ -5981,6 +6312,19 @@ def write_outputs(outputs: dict[str, str], out_root: Path | str) -> tuple[list[s
     generated_dir = out_root / GENERATED_RELDIR
     if generated_dir.is_dir():
         for path in sorted(generated_dir.rglob("*"), reverse=True):
+            if path.is_file():
+                rel = path.relative_to(out_root).as_posix()
+                if rel not in expected:
+                    path.unlink()
+                    removed.append(rel)
+            elif path.is_dir():
+                try:
+                    path.rmdir()
+                except OSError:
+                    pass
+    sdk_generated_dir = out_root / SDK_GENERATED_RELDIR
+    if sdk_generated_dir.is_dir():
+        for path in sorted(sdk_generated_dir.rglob("*"), reverse=True):
             if path.is_file():
                 rel = path.relative_to(out_root).as_posix()
                 if rel not in expected:
