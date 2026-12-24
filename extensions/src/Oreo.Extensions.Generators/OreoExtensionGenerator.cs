@@ -668,6 +668,16 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine();
         sb.AppendLine("namespace Oreo.Extensions.Generated");
         sb.AppendLine("{");
+        // Round 86 (single read-model provider): ambient scope target for this
+        // generated runtime. Every context of the runtime shares one host-keyed
+        // read-model lease; prefer the component context, falling back only for
+        // partially initialized states. The scope routes canonical reads to this
+        // runtime while other runtimes are active.
+        var readModelScopeContext = "_componentCtx"
+            + (autoHost ? " ?? _autoCtx" : string.Empty)
+            + (hasObjectExtensions ? " ?? _objectCtx" : string.Empty);
+        const string ReadModelScopeEnter = "global::Oreo.Extensions.ReadModelBridgeScope.Enter";
+        const string ReadModelRelease = "global::Oreo.Extensions.ReadModelBridge.Release";
         sb.AppendLine("    public static unsafe class OreoRuntimeExports");
         sb.AppendLine("    {");
         sb.AppendLine("        private static IOreoExtensionComponent[]? _components;");
@@ -766,6 +776,7 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                if (scenarioEpoch == 0 || epoch == _lastScenarioEpoch) return 0;");
         sb.AppendLine("                _lastScenarioEpoch = epoch;");
         sb.AppendLine("                if (_components == null) return 0;");
+        sb.AppendLine("                using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");");
         if (hasObjectExtensions)
             sb.AppendLine("                _objectHost!.ResetForScenario();");
         if (autoHost)
@@ -821,6 +832,20 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                _host = host;");
         sb.AppendLine("                _uiApi = null;");
+        // Round 86: a repeated initialize must not leave the previous
+        // generation's read-model leases active alongside the new contexts.
+        sb.AppendLine("                " + ReadModelRelease + "(_componentCtx);");
+        sb.AppendLine("                _componentCtx = null;");
+        if (autoHost)
+        {
+            sb.AppendLine("                " + ReadModelRelease + "(_autoCtx);");
+            sb.AppendLine("                _autoCtx = null;");
+        }
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("                " + ReadModelRelease + "(_objectCtx);");
+            sb.AppendLine("                _objectCtx = null;");
+        }
         if (hasObjectExtensions)
         {
             sb.AppendLine("                if (_objectHost == null)");
@@ -874,14 +899,42 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                    _components = new IOreoExtensionComponent[] { " + string.Join(", ", types.Select(t => "new " + t + "()")) + " };");
         sb.AppendLine("                    var ctx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
         sb.AppendLine("                    _componentCtx = ctx;");
-        sb.AppendLine("                    foreach (var c in _components)");
+        sb.AppendLine("                    using (" + ReadModelScopeEnter + "(ctx))");
         sb.AppendLine("                    {");
-        sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnRegister(ctx);");
+        sb.AppendLine("                        foreach (var c in _components)");
+        sb.AppendLine("                        {");
+        sb.AppendLine("                            if (c is OreoExtensionBase b) b.OnRegister(ctx);");
+        sb.AppendLine("                        }");
         sb.AppendLine("                    }");
+        sb.AppendLine("                }");
+        sb.AppendLine("                else");
+        sb.AppendLine("                {");
+        sb.AppendLine("                    // Repeated initialize without shutdown: components and their state survive; refresh only the component context binding for the current host.");
+        sb.AppendLine("                    _componentCtx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
         sb.AppendLine("                }");
         sb.AppendLine("                return 0;");
         sb.AppendLine("            }");
-        sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");
+        sb.AppendLine("            catch (Exception)");
+        sb.AppendLine("            {");
+        sb.AppendLine("                // Partial-initialize failure: release every read-model lease created by this attempt so no failed runtime stays readable.");
+        sb.AppendLine("                " + ReadModelRelease + "(_componentCtx);");
+        sb.AppendLine("                _componentCtx = null;");
+        if (autoHost)
+        {
+            sb.AppendLine("                " + ReadModelRelease + "(_autoCtx);");
+            sb.AppendLine("                _autoCtx = null;");
+        }
+        if (hasObjectExtensions)
+        {
+            sb.AppendLine("                " + ReadModelRelease + "(_objectCtx);");
+            sb.AppendLine("                _objectCtx = null;");
+        }
+        // A failed attempt must not leave a half-initialized component set:
+        // dispatch then observes Disabled (not Internal via null contexts) and
+        // a retry performs a full registration.
+        sb.AppendLine("                _components = null;");
+        sb.AppendLine("                return (int)OreoStatus.Internal;");
+        sb.AppendLine("            }");
         sb.AppendLine("        }");
         sb.AppendLine();
 
@@ -919,23 +972,34 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                if (_components != null)");
         sb.AppendLine("                {");
-        sb.AppendLine("                    foreach (var c in _components)");
-        sb.AppendLine("                        if (c is OreoExtensionBase b) b.OnDestroy();");
+        // OnDestroy may still read canonical handles through the runtime's host;
+        // scope to this runtime so teardown of A never resolves to B.
+        sb.AppendLine("                    using (" + ReadModelScopeEnter + "(" + readModelScopeContext + "))");
+        sb.AppendLine("                    {");
+        sb.AppendLine("                        foreach (var c in _components)");
+        sb.AppendLine("                            if (c is OreoExtensionBase b) b.OnDestroy();");
+        sb.AppendLine("                    }");
         sb.AppendLine("                }");
         // D21 Gate 2: drop the optional table binding before the engine tears
         // down its NativeState. Managed components may still hold a context;
         // later UiCommands calls must observe Disabled, never a stale pointer.
         sb.AppendLine("                _uiApi = null;");
         sb.AppendLine("                _componentCtx?.AttachUiCommands(null);");
+        // Round 86: release each context's read-model lease before its field is
+        // nulled (and before the host pointer is cleared below). Releasing the
+        // last lease of this runtime unregisters it from the single router.
+        sb.AppendLine("                " + ReadModelRelease + "(_componentCtx);");
         sb.AppendLine("                _componentCtx = null;");
         if (autoHost)
         {
             sb.AppendLine("                _autoCtx?.AttachUiCommands(null);");
+            sb.AppendLine("                " + ReadModelRelease + "(_autoCtx);");
             sb.AppendLine("                _autoCtx = null;");
         }
         if (hasObjectExtensions)
         {
             sb.AppendLine("                _objectCtx?.AttachUiCommands(null);");
+            sb.AppendLine("                " + ReadModelRelease + "(_objectCtx);");
         }
         sb.AppendLine("                _components = null;");
         if (hasTypeExtensions)
@@ -955,6 +1019,15 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                return 0;");
         sb.AppendLine("            }");
         sb.AppendLine("            catch (Exception) { return (int)OreoStatus.Internal; }");
+        sb.AppendLine("            finally");
+        sb.AppendLine("            {");
+        sb.AppendLine("                // Idempotent safety net: even when OnDestroy or teardown throws, no read-model lease survives shutdown.");
+        sb.AppendLine("                " + ReadModelRelease + "(_componentCtx);");
+        if (autoHost)
+            sb.AppendLine("                " + ReadModelRelease + "(_autoCtx);");
+        if (hasObjectExtensions)
+            sb.AppendLine("                " + ReadModelRelease + "(_objectCtx);");
+        sb.AppendLine("            }");
         sb.AppendLine("        }");
         sb.AppendLine();
 
@@ -964,6 +1037,9 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            if (call == null) return (int)OreoStatus.InvalidArgument;");
         sb.AppendLine("            try");
         sb.AppendLine("            {");
+        // Round 86: every hook branch (component callbacks and auto/object
+        // extension dispatch) runs inside this runtime's ambient read scope.
+        sb.AppendLine("                using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");");
         sb.AppendLine("                var comps = FilterComponents(call->HookId, call->Reserved0, _components);");
         sb.AppendLine("                if (comps == null) return (int)OreoStatus.Disabled;");
         sb.AppendLine("                switch (call->HookId)");
@@ -1318,6 +1394,10 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                var comps = _components;");
         sb.AppendLine("                if (comps == null) return (int)OreoStatus.Disabled;");
+        // Component WriteState/OnSaveState overrides are user callbacks; scope
+        // them to this runtime like dispatch so canonical reads never resolve
+        // to another active pack (or fabricate a port).
+        sb.AppendLine("                using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");");
         sb.AppendLine("                using var ms = new MemoryStream();");
         sb.AppendLine("                using (var w = new BinaryWriter(ms, Encoding.UTF8, leaveOpen: true))");
         sb.AppendLine("                {");
@@ -1360,6 +1440,9 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("            {");
         sb.AppendLine("                var comps = _components;");
         sb.AppendLine("                if (comps == null) return (int)OreoStatus.Disabled;");
+        // Component ReadState/OnLoadState and rollback overrides are user
+        // callbacks; keep their canonical reads on this runtime's lease.
+        sb.AppendLine("                using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");");
         sb.AppendLine("                var bytes = new ReadOnlySpan<byte>(data, (int)len).ToArray();");
         sb.AppendLine("                using var ms = new MemoryStream(bytes, false);");
         sb.AppendLine("                using var r = new BinaryReader(ms, Encoding.UTF8, leaveOpen: true);");

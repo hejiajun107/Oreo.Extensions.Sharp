@@ -67,8 +67,9 @@ claim that RFC 0002 is fully done; the remaining gaps are listed explicitly.
   generator dispatch; legacy `*Call` overrides remain through bounded
   `LegacyHookBridge`. Frozen ABI structs were restored unchanged.
 - Residual handwritten: property setters, unmodeled hooks/decisions, Host Get
-  frozen data-source branches; HostReadModelPort last-wins static binding has
-  no generated shutdown unbind.
+  frozen data-source branches. (The earlier HostReadModelPort last-wins static
+  binding with no shutdown unbind was fixed in the 12:00–13:00 single-provider
+  lifecycle slice below.)
 
 ### C1 typed functional config
 - Feature-only side channel distinguishes **Missing / explicit Empty / Value**
@@ -136,3 +137,52 @@ claim that RFC 0002 is fully done; the remaining gaps are listed explicitly.
   fixture and epoch reload API/tests.
 - Next preview packaging (only after G2–G11 material progress), nuget.org
   publication and history rewrite require explicit user decisions/credentials.
+
+## 12:00–13:00 follow-up: single read-model provider + lifecycle fix (landed)
+
+- **One provider boundary:** `HostReadModelBridge` installs exactly one
+  `HostReadModelRouter` into generated `ReadModelRuntime.Port` (static ctor).
+  Context construction no longer overwrites the static with
+  `new HostReadModelPort(this)`; each `ExtensionContext` with a host receives
+  a lease and all contexts of one runtime (same host identity) share one
+  `HostReadModelPort`. A runtime entry is `(host identity, generation, port)`.
+- **Resolution:** innermost ambient `ReadModelBridgeScope` lease (generated
+  dispatch and user lifecycle callbacks enter it; linked `[ThreadStatic]`
+  stack, nested/exception restore, idempotent Dispose) → else exactly one
+  active runtime → else fail closed as `HostUnavailable` with **no host
+  callback**. Closed/stale scopes never fall through to another runtime.
+- **Lifecycle:** generated `OreoExtShutdown` releases each
+  `_componentCtx/_autoCtx/_objectCtx` lease before nulling fields/host, with
+  `finally` safety; `OnDestroy` runs scoped while its host is still valid.
+  Repeated `OreoExtInitialize` releases old-generation leases before replacing
+  contexts; partial-init failure releases all leases and resets `_components`
+  for a clean retry; `OnRegister` is scoped to the new runtime context.
+  `OreoExtOnScenarioEpoch`, `OreoExtSaveState`, `OreoExtLoadState` callbacks
+  are scoped too. Release is idempotent; same-pointer reinit gets a fresh
+  generation/port; old contexts/scopes cannot read or revive.
+- **Verified:** generator `--check` 45 files OK; **36/36** generator/guards
+  tests (34 prior + 2 new lifecycle guards); ABI/freeze OK; SDK Release build
+  0 warnings/0 errors. Real generated-runtime fake-host harness (packs A/B
+  compiled from actual CoreCLR packs with component + object extension + auto
+  script ⇒ all three context kinds): **194/194 checks PASS**, covering
+  multi-runtime A/B routing when B was created last, unscoped ambiguity
+  fail-closed with zero host calls, shutdown A while B keeps working, full
+  shutdown, idle/release idempotence, reinit/reused pointer, partial-init
+  retry, exception unwinding, nested scopes and parallel threads. Existing
+  hook harness regression **126/126 PASS**; all **70/70** sample/pack
+  projects build Release OK.
+- **Real muted spot-check after the change:** newly published debug
+  `BindingsProbe` (`16165508…`) with existing debug exe `89026bbd…` (map
+  override `Label=HelloMars, Count=7, EmptyKey=`) → exit0/180 frames/audio0/
+  clean unload, `Found/HelloMars`, `Count=7`, `Empty`, `Missing`. Republished
+  AttachEffectDemo (`cdd5d597…`) on the same exe → exit0/120/audio0/clean
+  unload, 4 distinct subjects canonical `Techno` snapshot/live + `Transport` +
+  `House` lines **16/16 Present** through the new router; typed config
+  override Valid. This is a runtime spot-check, not a real multi-client
+  shutdown/reinit probe (managed harness covers those transitions).
+- **Limits:** direct canonical reads outside any generated scope with more
+  than one active runtime intentionally fail closed; an abandoned non-null
+  host context that never calls `ReadModelBridge.Release` keeps its entry
+  active by design. This converges the C# host-bound provider boundary; it
+  does not make Rust `OreoPort` the sole cross-language implementation nor
+  add numeric Weapon/Warhead/Projectile/Anim/MapCell C# routing.

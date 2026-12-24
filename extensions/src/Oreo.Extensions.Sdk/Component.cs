@@ -136,6 +136,17 @@ public sealed unsafe partial class ExtensionContext
 {
     private readonly OreoHostApi* _host;
 
+    /// <summary>
+    /// Round 86 (single read-model provider): the host pointer that identifies
+    /// this context's runtime for read-model routing. Zero means the context
+    /// has no host; its read-model lease is never activated and canonical reads
+    /// through it fail closed as <c>HostUnavailable</c>.
+    /// </summary>
+    internal nint HostIdentity => (nint)_host;
+
+    /// <summary>True when this context was constructed with a non-null host pointer.</summary>
+    internal bool HasHost => _host != null;
+
     static ExtensionContext()
     {
         // Round 52: generated C# layout verification against the single-source

@@ -2232,5 +2232,133 @@ class HookCallbackArchitectureTests(unittest.TestCase):
             self.assertIn(wire, schema["structs"])
 
 
+class ReadModelProviderLifecycleGuardTests(unittest.TestCase):
+    """Round 86 single read-model provider + lifecycle architecture guard.
+
+    There is one process-wide router installed into the generated
+    ReadModelRuntime.Port once. Context construction only registers a lease
+    (never replaces the port), generated hook dispatch and user lifecycle
+    callbacks run inside an ambient runtime scope, and generated shutdown
+    releases each context's lease before nulling context fields / the host.
+    """
+
+    SDK_DIR = ROOT / "extensions/src/Oreo.Extensions.Sdk"
+    GENERATOR = ROOT / "extensions/src/Oreo.Extensions.Generators/OreoExtensionGenerator.cs"
+
+    def _sdk_texts(self) -> dict[str, str]:
+        return {
+            path.name: path.read_text(encoding="utf-8")
+            for path in self.SDK_DIR.glob("*.cs")
+        }
+
+    def test_sdk_installs_one_router_once_and_never_a_port_per_context(self) -> None:
+        texts = self._sdk_texts()
+        all_sdk = "\n".join(texts.values())
+        # No per-context port replacement anywhere in the handwritten SDK.
+        self.assertNotIn("ReadModelRuntime.Port = new HostReadModelPort", all_sdk)
+        self.assertNotIn("ReadModelRuntime.Port = new HostReadModelPort", texts["HostReadModelBridge.cs"])
+        # Exactly one assignment to the generated static slot: the router install.
+        assignments = re.findall(r"ReadModelRuntime\.Port\s*=\s*([^;]+);", all_sdk)
+        self.assertEqual(assignments, ["HostReadModelRouter.Instance"])
+        self.assertEqual(len(re.findall(r"ReadModelRuntime\.Port\s*=", texts["HostReadModelBridge.cs"])), 1)
+        self.assertIn("static HostReadModelBridge()", texts["HostReadModelBridge.cs"])
+        self.assertIn("ReadModelRuntime.Port = HostReadModelRouter.Instance;", texts["HostReadModelBridge.cs"])
+        # One shared HostReadModelPort per runtime entry, constructed only by the router.
+        self.assertEqual(len(re.findall(r"new\s+HostReadModelPort\s*\(", all_sdk)), 1)
+        router = texts["HostReadModelRouter.cs"]
+        self.assertIn("new HostReadModelPort(context)", router)
+        self.assertIn("internal sealed class HostReadModelRouter : IReadModelPort", router)
+        self.assertNotIn("new HostReadModelPort", texts["HostReadModelBridge.cs"])
+        # Binding registers with the installed router rather than writing the port.
+        self.assertIn("HostReadModelRouter.Instance.Register(context);", texts["HostReadModelBridge.cs"])
+        self.assertIn("HostReadModelRouter.Instance.Release(context);", texts["HostReadModelBridge.cs"])
+        # Ambient scope is a thread-static stack and the router resolves scope before the snapshot.
+        self.assertIn("[ThreadStatic]", router)
+        self.assertIn("private HostReadModelPort? Resolve()", router)
+        resolve = _cs_block(router, "private HostReadModelPort? Resolve()")
+        self.assertLess(resolve.index("ReadModelBridgeScope.CurrentFrame"), resolve.index("_activeSnapshot"))
+        self.assertIn("ReadStatus.HostUnavailable", router)
+        self.assertIn("snapshot.Length == 1", resolve)
+        # Router is the only class that calls into a port; the family routing stays in HostReadModelPort.
+        self.assertIn("internal sealed class HostReadModelPort : IReadModelPort", texts["HostReadModelBridge.cs"])
+        self.assertIn("public ValueSlot ReadRosterSlot(ReadTarget target, uint index)", texts["HostReadModelBridge.cs"])
+
+    def test_generated_runtime_scopes_dispatch_lifecycle_and_releases_before_nulling(self) -> None:
+        source = self.GENERATOR.read_text(encoding="utf-8")
+        self.assertIn('const string ReadModelScopeEnter = "global::Oreo.Extensions.ReadModelBridgeScope.Enter";', source)
+        self.assertIn('const string ReadModelRelease = "global::Oreo.Extensions.ReadModelBridge.Release";', source)
+        self.assertIn('var readModelScopeContext = "_componentCtx"', source)
+        scope_line = 'using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");'
+
+        def emit_slice(start_marker: str, end_marker: str) -> str:
+            start = source.index(start_marker)
+            end = source.index(end_marker, start)
+            return source[start:end]
+
+        initialize = emit_slice(
+            "public static int OreoExtInitialize(OreoHostApi* host",
+            "public static int OreoExtBindUiCommands",
+        )
+        scenario = emit_slice(
+            "public static int OreoExtOnScenarioEpoch",
+            "private static void EnsureDescriptor",
+        )
+        shutdown = emit_slice(
+            "public static int OreoExtShutdown()",
+            "public static int OreoExtDispatch(OreoHookCall* call)",
+        )
+        dispatch = emit_slice(
+            "public static int OreoExtDispatch(OreoHookCall* call)",
+            "public static int OreoExtSaveState",
+        )
+        save = emit_slice(
+            "public static int OreoExtSaveState",
+            "public static int OreoExtLoadState",
+        )
+        load = emit_slice(
+            "public static int OreoExtLoadState",
+            "public static unsafe class OreoManagedEntry",
+        )
+
+        # Every generated hook branch runs in the runtime's ambient read scope.
+        self.assertIn(scope_line, dispatch)
+        self.assertLess(dispatch.index(scope_line), dispatch.index("FilterComponents"))
+        # Lifecycle user callbacks that may read canonical handles are scoped too.
+        self.assertIn("ReadModelScopeEnter + \"(ctx))\"", initialize)
+        self.assertIn("b.OnRegister(ctx);", initialize)
+        self.assertIn(scope_line, scenario)
+        self.assertIn("ReadModelScopeEnter + \"(\" + readModelScopeContext + \"))\"", shutdown)
+        self.assertIn("b.OnDestroy();", shutdown)
+        self.assertIn(scope_line, save)
+        self.assertIn(scope_line, load)
+        # Repeated initialize releases the previous generation before replacing contexts.
+        initialize_cleanup = initialize.index('ReadModelRelease + "(_componentCtx);"')
+        self.assertLess(initialize_cleanup, initialize.index("_objectHost == null"))
+        self.assertIn('ReadModelRelease + "(_autoCtx);"', initialize[initialize_cleanup:initialize.index("_objectHost == null")])
+        self.assertIn('ReadModelRelease + "(_objectCtx);"', initialize[initialize_cleanup:initialize.index("_objectHost == null")])
+        # Partial initialize failure releases every lease created by the attempt.
+        initialize_catch = initialize[initialize.index('catch (Exception)'):]
+        for field in ("_componentCtx", "_autoCtx", "_objectCtx"):
+            self.assertIn(f'ReadModelRelease + "({field});"', initialize_catch)
+        self.assertIn("_components = null;", initialize_catch)
+
+        # Shutdown releases each context before nulling it and before clearing the host.
+        for field in ("_componentCtx", "_autoCtx", "_objectCtx"):
+            release_marker = f'ReadModelRelease + "({field});"'
+            null_marker = f"{field} = null;"
+            self.assertIn(release_marker, shutdown)
+            self.assertIn(null_marker, shutdown)
+            self.assertLess(shutdown.index(release_marker), shutdown.index(null_marker), field)
+        self.assertLess(shutdown.index('ReadModelRelease + "(_componentCtx);"'), shutdown.index("_host = null;"))
+        # Even an exception during OnDestroy/teardown leaves no live lease behind.
+        self.assertIn("finally", shutdown[shutdown.index("catch (Exception)"):])
+        self.assertGreaterEqual(shutdown.count('ReadModelRelease + "(_componentCtx);"'), 2)
+        self.assertGreaterEqual(shutdown.count('ReadModelRelease + "(_autoCtx);"'), 2)
+        self.assertGreaterEqual(shutdown.count('ReadModelRelease + "(_objectCtx);"'), 2)
+        # The generator never installs or replaces the generated process-wide port.
+        self.assertNotIn("ReadModelRuntime.Port", source)
+        self.assertNotIn("new HostReadModelPort", source)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

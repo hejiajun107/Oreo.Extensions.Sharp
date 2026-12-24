@@ -415,6 +415,34 @@ finished when it builds, is tested and unblocks its consumer.
 > Deselect/highlight/brightness/commands; adapter supplied local owner,
 > opaque key/cameo names, viewport. Mars repo untouched. This is a partial
 > G5 consumer proof, not full Mars feature delivery.
+>
+> **Single read-model provider + lifecycle fix (12:25, 12:00–13:00 slice):**
+> removed process-wide last-wins port binding. `HostReadModelBridge` now
+> installs exactly one `HostReadModelRouter` into generated
+> `ReadModelRuntime.Port`; each context registers a lease and all contexts of
+> one runtime (same host pointer) share one `HostReadModelPort`. Reads resolve
+> innermost `ReadModelBridgeScope` (linked `[ThreadStatic]` stack, emitted
+> around `OreoExtDispatch`, `OnRegister`, `OnDestroy`, scenario-epoch and
+> save/load callbacks) → else unique active runtime → else `HostUnavailable`
+> with zero host calls; closed/stale scopes never fall through. Generated
+> shutdown releases leases before nulling contexts/host with `finally`
+> safety; repeated init releases old generation before rebinding; partial-init
+> failure releases all leases and allows clean retry; same-pointer reinit
+> gets fresh generation/port. Verified: generator `--check` 45 OK; **36/36**
+> tests (2 new lifecycle guards); ABI/freeze OK; SDK build 0 warnings; real
+> generated CoreCLR packs A/B fake-host lifecycle harness **194/194 PASS**
+> (multi-runtime scope routing with B created last, ambiguity fail-closed
+> zero calls, shutdown A while B works, all-closed, idempotence, reinit/
+> pointer reuse, partial-init retry, exceptions/nesting, parallel threads);
+> existing hook harness **126/126**; **70/70** sample/pack builds OK. Real
+> muted spot-check on existing debug exe `89026bbd…`: republished
+> BindingsProbe `16165508…` C1 Found/Empty/Missing PASS; republished
+> AttachEffectDemo `cdd5d597…` canonical 16/16 Present through new router,
+> exit0/audio0/clean. Limits: unscoped direct reads with >1 active runtime
+> fail closed; abandoned non-null context that never calls
+> `ReadModelBridge.Release` stays active; Rust `OreoPort` is still not the
+> sole cross-language provider and numeric Weapon/Warhead/Projectile/Anim/
+> MapCell C# routing remains Unsupported.
 - [ ] **Phase 2 — Migrate all existing read-only bindings and public verbs/
       events:** move the 41 `OreoProperty` ids, R86 additions, type numeric
       metadata, category-5 text keys, passenger roster, C1 status surface,

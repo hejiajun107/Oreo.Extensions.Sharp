@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Oreo.Extensions.Bindings;
 using Oreo.Extensions.Bindings.Generated;
 
@@ -19,23 +20,88 @@ namespace Oreo.Extensions;
 /// and status translation only.
 /// </para>
 /// <para>
-/// Binding is process-wide <c>last-wins</c>: every <see cref="ExtensionContext"/>
-/// construction installs a port over that context, so canonical reads after
-/// multiple contexts exist use the most recently constructed context (the
-/// generated pack runtime creates its component context last). The port holds
-/// only the managed context reference and accesses the host through it; it
-/// keeps no raw <see cref="OreoHostApi"/> pointer of its own. As with every
+/// Round 86 (single provider + lifecycle): there is exactly one process-wide
+/// provider, <see cref="HostReadModelRouter"/>, installed once into the
+/// generated <c>ReadModelRuntime.Port</c>. Bind is no longer process-wide
+/// <c>last-wins</c>: each <see cref="ExtensionContext"/> constructed with a
+/// non-null host joins the runtime entry keyed by that host pointer and
+/// receives its own lease; every context of one runtime shares that entry's
+/// single <see cref="HostReadModelPort"/>. Canonical reads resolve through the
+/// ambient <see cref="ReadModelBridgeScope"/> entered by generated dispatch,
+/// or through the unique active runtime when no scope is active; zero or
+/// multiple active runtimes (and closed/stale contexts) fail closed as
+/// <c>HostUnavailable</c> without invoking any host callback. As with every
 /// <see cref="ExtensionContext"/> member, a context must not be used after its
-/// host/runtime has been shut down.
+/// host/runtime has been shut down; generated runtimes release each context's
+/// lease during shutdown before clearing their context fields.
 /// </para>
 /// </remarks>
 internal static class HostReadModelBridge
 {
-    /// <summary>Installs a generated read-model port over <paramref name="context"/>.</summary>
+    static HostReadModelBridge()
+    {
+        // Single provider installation: this is the only assignment to the
+        // generated static Port slot in the whole SDK. Context binding only
+        // registers leases with the already-installed router.
+        ReadModelRuntime.Port = HostReadModelRouter.Instance;
+    }
+
+    /// <summary>
+    /// Registers <paramref name="context"/> with the single router. All
+    /// contexts of one runtime (same host pointer) join one runtime entry and
+    /// share its port. A context constructed without a host is marked closed
+    /// and never registers; canonical reads through it fail closed.
+    /// </summary>
     internal static void Bind(ExtensionContext context)
     {
         ArgumentNullException.ThrowIfNull(context);
-        ReadModelRuntime.Port = new HostReadModelPort(context);
+        if (!context.HasHost)
+        {
+            context.MarkReadModelClosed();
+            return;
+        }
+        HostReadModelRouter.Instance.Register(context);
+    }
+
+    /// <summary>Releases the context's lease (idempotent). See <see cref="ReadModelBridge.Release"/>.</summary>
+    internal static void Release(ExtensionContext? context)
+    {
+        if (context is null) return;
+        HostReadModelRouter.Instance.Release(context);
+    }
+
+    /// <summary>Lease snapshot for a new ambient scope; null for a closed/host-less context.</summary>
+    internal static HostReadModelLease? LeaseForScope(ExtensionContext? context)
+    {
+        if (context is null) return null;
+        return context.LeaseForScope();
+    }
+}
+
+public sealed partial class ExtensionContext
+{
+    private HostReadModelLease? _readModelLease;
+    private int _readModelClosed;
+
+    internal bool IsReadModelClosed => Volatile.Read(ref _readModelClosed) != 0;
+
+    internal void MarkReadModelClosed() => Volatile.Write(ref _readModelClosed, 1);
+
+    internal bool TryMarkReadModelClosed() => Interlocked.Exchange(ref _readModelClosed, 1) == 0;
+
+    internal void AttachReadModelLease(HostReadModelLease lease) => _readModelLease = lease;
+
+    internal HostReadModelLease? TakeReadModelLease()
+    {
+        HostReadModelLease? lease = _readModelLease;
+        _readModelLease = null;
+        return lease;
+    }
+
+    internal HostReadModelLease? LeaseForScope()
+    {
+        if (Volatile.Read(ref _readModelClosed) != 0) return null;
+        return _readModelLease;
     }
 }
 

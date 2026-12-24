@@ -299,5 +299,17 @@ click-driven UI, local-player identity binding, GroupAs merging, real cameo
 assets/draw, engine Deselect/selection/highlight/brightness/commands; adapter
 supplied local owner, opaque keys/cameo names, viewport. Partial G5 only.
 
+**Single read-model provider + lifecycle (12:25):** one `HostReadModelRouter`
+installed once in generated `ReadModelRuntime.Port`; per-context leases shared
+per runtime/port; ambient scope routing; unique-active fallback; closed/
+ambiguous fail closed; generated shutdown/reinit/partial-init release-before-
+null; stale scopes never fall through. Verified 36/36 guards, SDK 0 warnings,
+real generated-runtime fake-host lifecycle harness194/194, hook regression
+126/126, all70 sample/pack builds; real muted spots BindingsProbe16165508 C1
+Found/Empty/Missing and AttachEffectDemo cdd5d597 canonical16/16 Present.
+Limits: unscoped direct reads with >1 active runtime fail closed; abandoned
+non-null context without Release remains active; Rust OreoPort not sole
+cross-language provider; numeric new-family C# routing still Unsupported.
+
 No Phase 1/2/3/4 item is claimed complete until its evidence exists in the
 repository and the generator/tests pass.

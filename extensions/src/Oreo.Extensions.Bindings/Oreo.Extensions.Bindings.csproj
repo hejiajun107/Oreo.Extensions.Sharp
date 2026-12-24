@@ -19,8 +19,9 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Handwritten integration metadata: the SDK's handwritten host read-model
-         bridge implements the generated internal IReadModelPort and binds it
-         through ReadModelRuntime.Port at ExtensionContext construction. No
+         bridge implements the generated internal IReadModelPort; its single
+         HostReadModelRouter is installed once into ReadModelRuntime.Port and
+         each ExtensionContext construction registers a lease with it. No
          generated source or runtime semantics are changed, and this assembly
          still references no SDK project. -->
     <InternalsVisibleTo Include="Oreo.Extensions.Sdk" />
