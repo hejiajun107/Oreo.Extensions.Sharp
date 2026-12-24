@@ -920,3 +920,19 @@ Rules:
   typed actions/hooks not executable, eventual replacement of frozen hand
   models pending. No Wave5/hooks/C1/sample/feature expansion; no platform
   usability claim.
+
+### R29/G15 Wave3 (04:25, `94d9faf`, inventory_gen1.2) — executable routes 7 → 40, G15 still open
+
+- Auto-bound existing typed wire families to extracted overlay-selected roots:
+  TypeField10 + WeaponField10 + WarheadField11 + ArtPresence2 = **33 new
+  executable routes**; total **40 executable runtime routes** (Reader7 + typed-
+  wire33), bound fields40, unbound519, records559. Incompatible
+  `WarheadType.cell_inset_f32` (f64-bits provider vs f32 extracted, no existing
+  narrowing) explicitly rejected/deferred. Coverage raw2386=auto825+overlay2+
+  deferred1559; structural layer unchanged (700 unbound contracts). Python63,
+  gen62, Rust readmodel20, readmodel-oreo20, Bindings0 warnings. No Oreo/
+  provider/new-wire edits; legacy/handwritten untouched.
+- G15 remains open: 519 runtime fields + all structural contracts unbound,
+  typed actions/hooks/complex returns/methods not executable, handwritten
+  models not replaced; W2/W3 not yet rebuilt exe/full natural. No extras; no
+  platform-usability claim.

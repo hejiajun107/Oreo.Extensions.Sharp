@@ -598,3 +598,48 @@ written domain models and legacy generated outputs still untouched.
   generated public-getter runtime accessors and broader wire routes not yet;
   handwritten domain models still frozen/present. Do not claim G15 complete or
   platform usability under G2–G15.
+
+## 04:25 R29/G15 Wave3 — existing typed wire families auto-bound: executable routes 7 → 40 (G15 still open)
+
+Committed **`94d9faf`** (`inventory_gen 1.2.0` / model schema1.2.0). No Oreo,
+provider, readmodel-host or overlay edits; no new wire family; handwritten
+models and legacy outputs untouched.
+
+- **自动绑定已有 typed wire families**：从 reviewed static wire vocabulary（由现有
+  provider/OreoPort/legacy descriptors核对 exact numeric ids/conversions）
+  自动匹配 overlay-selected extracted roots 的真实成员，仅在 extracted 类型
+  兼容时绑定；产生真实可执行新增 **33** 条 typed-wire routes：
+  - **TypeField 10**（ObjectType）：`passengers,size_limit,cost,strength,speed,
+    sight,tech_level,points,insignificant,dont_score`；
+  - **WeaponField 10**（WeaponType）：`damage,range_leptons,rof,burst,speed,
+    minimum_range_leptons,ambient_damage,rad_level,no_money_no_talk,
+    dont_need_money`；
+  - **WarheadField 11**（WarheadType）：`cell_spread_f64,percent_at_max_f64,
+    inf_death,wall,wood,fire,rocker,direct_rocker,conventional,
+    penetrates_bunker,prone_damage_f64`；
+  - **ArtPresence 2**（ArtEntry）：`cameo,alt_cameo` 仅存在性 bool（新增这两个
+    可选 presence 字段，记录557→559）。
+  - 拒绝1条不兼容映射：`WarheadType.cell_inset_f32` — 现有 `WarheadField` id1
+    返回 f64 bits/extracted 为 f32，无现有 narrowing conversion，保持 deferred/
+    unbound 并在 `coverage.typed_wire_runtime.rejected_mappings` 记录。
+- **真实可执行覆盖**：Reader routes **7** + typed-wire routes **33** = **40
+  executable runtime routes**（此前7）；已绑定字段由7→40（31个已有模型字段
+  新绑定 +2 ArtEntry presence）；unbound record fields **519**（此前550）。
+  仍远非全部557/559或structural700可执行。
+- 生成物：overlay runtime C# descriptors 使用真实
+  `ReadFieldRoute(Provider, TypeNameHash, ReadSourceFamily.<Family>, id, Conversion)`，
+  batch fillers 用 `ReadSlotRequest.Provider(target, ...)` 经现有 batch port；
+  生成 Rust fillers 用现有 `SourceSpec::type_field/weapon_field/warhead_field/
+  art_presence` + `Adapter::read_slot`；type-target models 新增
+  `Read…Inventory(ReadOnlySpan<ulong> typeNameHashes)` 入口。
+  `coverage.execution` 分列 `executable_reader_routes:7`,
+  `executable_typed_wire_routes:33`, `executable_runtime_routes:40`。
+- 覆盖更新：**raw 2,386 = auto 825 + overlay 2 + deferred 1,559**（structural
+  layer不变42/700/812，0 routes）；gen `--check` **62 files**；Python **63/63**
+  （新增 ObjectType.cost→TypeField id2/NarrowI32 非deferred并编译实际生成C#）；
+  Rust readmodel **20/20**；`readmodel-oreo` **20/20**（仅既有依赖警告）；
+  Bindings Release **0 warnings/0 errors**。
+- **G15 仍开放**：519 runtime fields unbound；structural700全部unbound；复杂
+  返回/方法/typed actions/hooks未生成可执行；W2/W3 尚未重建 native exes 或重跑
+  full natural gate（真实 muted 证据仍固定旧 exes/旧 Oreo 生产源码）；不得宣称
+  G15 完成或平台可用。
