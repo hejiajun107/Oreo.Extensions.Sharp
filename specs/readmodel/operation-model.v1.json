@@ -2,7 +2,7 @@
   "schema": "oreo.operation-model.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "910ef2e768b3df1a21a1f2585b8dfcf54765c278b2815d6d0a81a52a520edd90",
+  "schema_hash": "5eb6b526827bda1442c56c5acbeea1e18b03c630d7d9628448a147a8f5be13ac",
   "ids": {
     "HOOK_FRAME_END": 1,
     "HOOK_ID_MAX": 23,
@@ -29,6 +29,8 @@
     "OP_MODIFY": 1022,
     "OP_PLAY_ANIMATION": 1002,
     "OP_REMOVE": 1004,
+    "OP_SET_MISSION": 1009,
+    "OP_SET_OWNER": 1017,
     "OP_SET_VAR": 1024,
     "OP_TELEPORT": 1010,
     "READ_QUERY_ID_MAX": 2999,
@@ -381,7 +383,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueFireWeapon",
       "proxy": "LocalActionProxy.FireWeapon",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1001,
@@ -414,7 +417,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueLaunchSuperWeapon",
       "proxy": "LocalActionProxy.LaunchSuperWeapon",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1002,
@@ -447,7 +451,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueuePlayAnimation",
       "proxy": "LocalActionProxy.PlayAnimation",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1003,
@@ -480,7 +485,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueAttachAnimation",
       "proxy": "LocalActionProxy.AttachAnimation",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1004,
@@ -502,7 +508,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueRemove",
       "proxy": "LocalActionProxy.Remove",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1005,
@@ -524,7 +531,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueKill",
       "proxy": "LocalActionProxy.Kill",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1006,
@@ -557,7 +565,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueDamage",
       "proxy": "LocalActionProxy.Damage",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1007,
@@ -590,7 +599,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueHeal",
       "proxy": "LocalActionProxy.Heal",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1008,
@@ -633,7 +643,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueCreateObject",
       "proxy": "LocalActionProxy.CreateObject",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1010,
@@ -666,7 +677,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueTeleport",
       "proxy": "LocalActionProxy.Teleport",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1015,
@@ -699,7 +711,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueAddMoney",
       "proxy": "LocalActionProxy.AddMoney",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1016,
@@ -732,7 +745,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueAllowType",
       "proxy": "LocalActionProxy.AllowType",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1022,
@@ -815,7 +829,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueModify",
       "proxy": "LocalActionProxy.Modify",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1024,
@@ -858,7 +873,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueSetVar",
       "proxy": "LocalActionProxy.SetVar",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1026,
@@ -891,7 +907,8 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueDetonateWarhead",
       "proxy": "LocalActionProxy.DetonateWarhead",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
     },
     {
       "id": 1035,
@@ -924,7 +941,98 @@
       "host_interface": "ILocalActionHost",
       "host_method": "EnqueueConvertTo",
       "proxy": "LocalActionProxy.ConvertTo",
-      "module": "actions"
+      "module": "actions",
+      "mechanism": null
+    },
+    {
+      "id": 1009,
+      "name": "SetMission",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.SetMission",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.",
+      "params": [
+        {
+          "name": "mission",
+          "field": "Mission",
+          "type": "u8",
+          "csharp_type": "byte",
+          "range": "0..=31",
+          "required": true,
+          "default": null,
+          "doc": "Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value)."
+        }
+      ],
+      "request_type": "SetMissionOpRequest",
+      "receipt_type": "SetMissionOpReceipt",
+      "result_type": "SetMissionOpResult",
+      "host_interface": "IDirectHostActionHost",
+      "host_method": "Enqueue",
+      "proxy": "LocalActionProxy.SetMission",
+      "module": "actions",
+      "mechanism": {
+        "type": "DirectHostAction",
+        "raw_action_id": 1009,
+        "target": {
+          "operand": "target",
+          "encoding": "ObjectHandle"
+        },
+        "value": {
+          "operand": "mission",
+          "encoding": "Unsigned8"
+        }
+      }
+    },
+    {
+      "id": 1017,
+      "name": "SetOwner",
+      "class": "LocalDeferredAction",
+      "target": "Techno",
+      "target_type": "ObjectId",
+      "schema_version": 1,
+      "receipt": "QueuedOnly",
+      "authority": "LocalWorld",
+      "capability": "local-action.SetOwner",
+      "synchronous": false,
+      "returns": null,
+      "doc": "Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain.",
+      "params": [
+        {
+          "name": "owner",
+          "field": "Owner",
+          "type": "HouseId",
+          "csharp_type": "HouseId",
+          "range": "nonzero",
+          "required": true,
+          "default": null,
+          "doc": "Canonical packed owner house reference (for example a generated Owner HouseId); zero is rejected mechanically and an invalid/non-live reference is rejected by the engine host."
+        }
+      ],
+      "request_type": "SetOwnerOpRequest",
+      "receipt_type": "SetOwnerOpReceipt",
+      "result_type": "SetOwnerOpResult",
+      "host_interface": "IDirectHostActionHost",
+      "host_method": "Enqueue",
+      "proxy": "LocalActionProxy.SetOwner",
+      "module": "actions",
+      "mechanism": {
+        "type": "DirectHostAction",
+        "raw_action_id": 1017,
+        "target": {
+          "operand": "target",
+          "encoding": "ObjectHandle"
+        },
+        "value": {
+          "operand": "owner",
+          "encoding": "HouseReference"
+        }
+      }
     },
     {
       "id": 1,
@@ -957,7 +1065,8 @@
       "host_interface": "IReplicatedCommandHost",
       "host_method": "SubmitGrantCredits",
       "proxy": "ReplicatedCommandProxy.SubmitGrantCredits",
-      "module": "commands"
+      "module": "commands",
+      "mechanism": null
     },
     {
       "id": 2001,
@@ -1004,7 +1113,8 @@
       "host_interface": "IReadQueryHost",
       "host_method": "ExecuteCanEnter",
       "proxy": "ReadQueryProxy.CanEnter",
-      "module": "queries"
+      "module": "queries",
+      "mechanism": null
     }
   ],
   "hooks": [
@@ -1234,9 +1344,9 @@
     "binding_project": "extensions/src/Oreo.Extensions.Bindings",
     "source": "extensions/readmodel/src/operation_model",
     "generator": "tools/readmodel_gen/readmodel_gen.py",
-    "operation_count": 18,
+    "operation_count": 20,
     "hook_count": 5,
-    "local_action_count": 16,
+    "local_action_count": 18,
     "replicated_command_count": 1,
     "read_query_count": 1
   }

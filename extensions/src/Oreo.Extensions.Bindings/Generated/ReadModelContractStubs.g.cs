@@ -1893,11 +1893,11 @@ internal static class OperationContract
     /// <summary>Breaking-change major of the Operation/EventModel contract.</summary>
     public const int ModelMajor = 1;
     /// <summary>SHA-256 of the canonical normalized Operation/EventModel schema.</summary>
-    public const string SchemaHash = "910ef2e768b3df1a21a1f2585b8dfcf54765c278b2815d6d0a81a52a520edd90";
+    public const string SchemaHash = "5eb6b526827bda1442c56c5acbeea1e18b03c630d7d9628448a147a8f5be13ac";
     /// <summary>Total number of declared operations.</summary>
-    public const int OperationCount = 18;
+    public const int OperationCount = 20;
     /// <summary>Number of declared LocalDeferredAction operations.</summary>
-    public const int LocalActionCount = 16;
+    public const int LocalActionCount = 18;
     /// <summary>Number of declared ReplicatedPlayerCommand operations.</summary>
     public const int ReplicatedCommandCount = 1;
     /// <summary>Number of declared ReadQuery operations.</summary>
@@ -2183,6 +2183,24 @@ internal sealed class FakeLocalActionHost : ILocalActionHost
         return OnConvertTo is null ? ConvertToOpReceipt.Accepted((ulong)ConvertToRequests.Count) : OnConvertTo(request);
     }
 
+}
+
+/// <summary>Internal generated fake host for the one generic DirectHostAction transport. Records every raw action invocation in call order and returns an Accepted queued-only generic receipt by default; set OnEnqueue to simulate refusals or custom receipts. For contract tests only and not public SDK surface.</summary>
+internal sealed class FakeDirectHostActionHost : IDirectHostActionHost
+{
+    /// <summary>Raw invocations received by <see cref="Enqueue"/> in call order.</summary>
+    public List<DirectHostActionInvocation> Invocations { get; } = new List<DirectHostActionInvocation>();
+
+    /// <summary>Optional override for <see cref="Enqueue"/>; when null an Accepted queued-only generic receipt is returned.</summary>
+    public Func<DirectHostActionInvocation, DirectHostActionReceipt>? OnEnqueue { get; set; }
+
+    /// <summary>Records the raw invocation and returns the override receipt or a generic Accepted queued-only receipt.</summary>
+    public DirectHostActionReceipt Enqueue(DirectHostActionInvocation invocation)
+    {
+        ArgumentNullException.ThrowIfNull(invocation);
+        Invocations.Add(invocation);
+        return OnEnqueue is null ? DirectHostActionReceipt.Accepted((ulong)Invocations.Count) : OnEnqueue(invocation);
+    }
 }
 
 /// <summary>Internal generated fake host for ReplicatedPlayerCommand handlers. Records every request and returns a tentative Accepted receipt by default; override On&lt;Name&gt; to simulate refusal or later outcomes. For contract tests only and not public SDK surface; it performs no replication.</summary>

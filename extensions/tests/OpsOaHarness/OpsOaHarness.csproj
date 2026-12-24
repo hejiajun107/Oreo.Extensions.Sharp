@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>OpsOaHarness</AssemblyName>
+    <RootNamespace>OpsOaHarness</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- Dependency-free fake-host/contract harness for the O-A pilot. It
+         references the real generated Bindings and SDK sources; it is not a
+         package and not loaded by any extension runtime. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Sdk\Oreo.Extensions.Sdk.csproj" />
+  </ItemGroup>
+</Project>

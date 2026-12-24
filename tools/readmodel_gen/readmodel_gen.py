@@ -515,6 +515,19 @@ class OpParam:
 
 
 @dataclass(frozen=True)
+class DirectHostActionBinding:
+    """Explicit mechanical binding for a LocalDeferredAction executed by the
+    existing generic Host.Action callback (no per-operation handwritten host
+    adapter method). Encodings are closed, reusable codecs, never callbacks."""
+
+    raw_action: int
+    target_operand: str
+    target_encoding: str
+    value_operand: str
+    value_encoding: str
+
+
+@dataclass(frozen=True)
 class Operation:
     id: int
     name: str
@@ -530,10 +543,15 @@ class Operation:
     doc: str
     params: tuple[OpParam, ...]
     module: str
+    mechanism: DirectHostActionBinding | None = None
 
     @property
     def target_type(self) -> str | None:
         return TARGET_PARAM_TYPES.get(self.target)
+
+    @property
+    def is_direct_host_action(self) -> bool:
+        return self.mechanism is not None
 
     @property
     def request_type(self) -> str:
@@ -553,6 +571,8 @@ class Operation:
 
     @property
     def host_interface(self) -> str:
+        if self.is_direct_host_action:
+            return "IDirectHostActionHost"
         return {
             "LocalDeferredAction": "ILocalActionHost",
             "ReplicatedPlayerCommand": "IReplicatedCommandHost",
@@ -569,6 +589,9 @@ class Operation:
 
     @property
     def host_method(self) -> str:
+        if self.is_direct_host_action:
+            # The one generic transport entry, shared by every such operation.
+            return "Enqueue"
         if self.cls == "LocalDeferredAction":
             return f"Enqueue{self.name}"
         if self.cls == "ReplicatedPlayerCommand":
@@ -636,6 +659,17 @@ TARGET_PARAM_DOCS = {
     "Techno": "Implicit target: stable handle of the target Techno; zero is not a valid subject.",
     "House": "Implicit target: stable handle of the target house; zero is not a valid house.",
     "Cell": "Implicit target: map cell reference; zero is not a valid cell.",
+}
+# Closed mechanical codecs for @mechanism DirectHostAction. Names are part of
+# the OperationModel schema; adding a codec is a reusable platform primitive,
+# not license to hand-write an operation adapter. Inputs name the operand's
+# declared Rust/C# type so a model/type mismatch fails generation.
+DIRECT_TARGET_ENCODINGS: dict[str, tuple[str, str]] = {
+    "ObjectHandle": ("ObjectId", "ObjectId"),
+}
+DIRECT_VALUE_ENCODINGS: dict[str, tuple[str, str]] = {
+    "Unsigned8": ("u8", "byte"),
+    "HouseReference": ("HouseId", "HouseId"),
 }
 EXECUTION_CLASSES = (
     "ReadQuery",
@@ -963,7 +997,10 @@ def _parse_operation_struct(name: str, docs: list[str], fields: list[tuple[str, 
                             enums: dict[str, EnumDef],
                             external_newtypes: dict[str, Newtype] | None = None) -> Operation:
     where = f"operation_model/{module}.rs:{name}"
-    allowed = {"op", "class", "target", "schema", "receipt", "authority", "capability", "returns"}
+    allowed = {
+        "op", "class", "target", "schema", "receipt", "authority", "capability", "returns",
+        "mechanism", "rawAction", "rawTarget", "rawValue",
+    }
     tags, doc = _split_tags(docs, where, allowed)
     for required in ("op", "class", "target", "schema", "receipt", "authority", "capability"):
         if required not in tags or not tags[required]:
@@ -985,6 +1022,7 @@ def _parse_operation_struct(name: str, docs: list[str], fields: list[tuple[str, 
         raise GeneratorError(f"{where}: unknown target kind '{target}'")
     if target not in TARGETS_BY_CLASS[cls]:
         raise GeneratorError(f"{where}: target kind '{target}' is not valid for execution class '{cls}' (allowed: {', '.join(sorted(TARGETS_BY_CLASS[cls]))})")
+    target_type = TARGET_PARAM_TYPES.get(target)
     receipt = tags["receipt"]
     if receipt != RECEIPT_BY_CLASS[cls]:
         raise GeneratorError(f"{where}: receipt semantics '{receipt}' does not match execution class '{cls}' (required: {RECEIPT_BY_CLASS[cls]})")
@@ -1072,8 +1110,72 @@ def _parse_operation_struct(name: str, docs: list[str], fields: list[tuple[str, 
             raise GeneratorError(f"{fwhere}: C# property '{cs_name}' collides with another request member")
         seen_cs.add(cs_name)
         params.append(OpParam(fname, cs_name, _lower_camel(fname), rust_type, csharp_type, range_text, required, default, pdoc))
+    mechanism: DirectHostActionBinding | None = None
+    mechanism_tags = ("mechanism", "rawAction", "rawTarget", "rawValue")
+    if any(tag in tags for tag in mechanism_tags):
+        for required in mechanism_tags:
+            if required not in tags or not tags[required]:
+                raise GeneratorError(f"{where}: missing required tag '@{required}' for an explicit mechanism binding")
+        if cls != "LocalDeferredAction":
+            raise GeneratorError(f"{where}: @mechanism DirectHostAction is only valid for LocalDeferredAction operations")
+        if tags["mechanism"] != "DirectHostAction":
+            raise GeneratorError(f"{where}: unknown @mechanism '{tags['mechanism']}' (supported: DirectHostAction)")
+        if not re.match(r"^\d+$", tags["rawAction"]):
+            raise GeneratorError(f"{where}: @rawAction must be a positive decimal integer")
+        raw_action = int(tags["rawAction"])
+        if raw_action < 1 or raw_action > 2147483647:
+            raise GeneratorError(f"{where}: @rawAction {raw_action} is outside the positive signed 32-bit Host.Action range")
+        if raw_action != op_id:
+            raise GeneratorError(
+                f"{where}: @rawAction {raw_action} must equal the frozen operation id {op_id} for DirectHostAction migration"
+            )
+        tm = re.match(r"^([a-z][a-z0-9_]*):([A-Za-z0-9]+)$", tags["rawTarget"])
+        if not tm:
+            raise GeneratorError(f"{where}: '@rawTarget' must be `<operand>:<encoding>`")
+        target_operand, target_encoding = tm.groups()
+        if target_operand != "target" or target_type != "ObjectId":
+            raise GeneratorError(
+                f"{where}: DirectHostAction target operand must be the implicit Techno target encoded as ObjectHandle"
+            )
+        if target_encoding not in DIRECT_TARGET_ENCODINGS:
+            raise GeneratorError(
+                f"{where}: unsupported DirectHostAction target encoding '{target_encoding}' "
+                f"(supported: {', '.join(sorted(DIRECT_TARGET_ENCODINGS))})"
+            )
+        expected_rust, expected_cs = DIRECT_TARGET_ENCODINGS[target_encoding]
+        if target_type != expected_rust or target_type != expected_cs:
+            raise GeneratorError(f"{where}: target encoding {target_encoding} requires {expected_rust}/{expected_cs}, got {target_type}")
+        vm = re.match(r"^([a-z][a-z0-9_]*):([A-Za-z0-9]+)$", tags["rawValue"])
+        if not vm:
+            raise GeneratorError(f"{where}: '@rawValue' must be `<operand>:<encoding>`")
+        value_operand, value_encoding = vm.groups()
+        bound = [p for p in params if p.name == value_operand]
+        if len(bound) != 1 or len(params) != 1:
+            raise GeneratorError(
+                f"{where}: DirectHostAction v1 binds exactly one explicit value parameter; '{value_operand}' must be that sole parameter"
+            )
+        value_param = bound[0]
+        if value_encoding not in DIRECT_VALUE_ENCODINGS:
+            raise GeneratorError(
+                f"{where}: unsupported DirectHostAction value encoding '{value_encoding}' "
+                f"(supported: {', '.join(sorted(DIRECT_VALUE_ENCODINGS))})"
+            )
+        expected_rust, expected_cs = DIRECT_VALUE_ENCODINGS[value_encoding]
+        if value_param.type != expected_rust or value_param.csharp_type != expected_cs:
+            raise GeneratorError(
+                f"{where}: value encoding {value_encoding} requires {expected_rust}/{expected_cs}, "
+                f"got {value_param.type}/{value_param.csharp_type}"
+            )
+        mechanism = DirectHostActionBinding(
+            raw_action=raw_action,
+            target_operand=target_operand,
+            target_encoding=target_encoding,
+            value_operand=value_operand,
+            value_encoding=value_encoding,
+        )
     return Operation(op_id, op_name, cls, target, schema_version, receipt, authority, capability,
-                     returns_type, returns_csharp, returns_doc, doc, tuple(params), module)
+                     returns_type, returns_csharp, returns_doc, doc, tuple(params), module,
+                     mechanism=mechanism)
 
 
 def _parse_hook_fields(fields: list[tuple[str, str, list[str]]], newtypes: dict[str, Newtype],
@@ -4298,6 +4400,12 @@ def build_operation_schema(full: OperationModel) -> dict:
             "host_method": o.host_method,
             "proxy": f"{o.proxy_class}.{o.proxy_method}",
             "module": o.module,
+            "mechanism": None if o.mechanism is None else {
+                "type": "DirectHostAction",
+                "raw_action_id": o.mechanism.raw_action,
+                "target": {"operand": o.mechanism.target_operand, "encoding": o.mechanism.target_encoding},
+                "value": {"operand": o.mechanism.value_operand, "encoding": o.mechanism.value_encoding},
+            },
         })
     hooks: list[dict] = []
     for h in full.hooks:
@@ -4481,6 +4589,58 @@ def emit_operation_common(full: OperationModel, schema: dict) -> str:
         "}",
         "",
     ]
+    direct_ops = [o for o in full.operations if o.is_direct_host_action]
+    if direct_ops:
+        # One generic transport vocabulary shared by every DirectHostAction
+        # operation. Generated typed proxies encode their declared operands and
+        # map this generic receipt to their own queued-only op receipt. The SDK
+        # supplies exactly one implementation over the existing Host.Action
+        # callback; it contains no operation names or raw action ids.
+        lines += [
+            "/// <summary>Engine-neutral invocation envelope for the generic direct Host.Action transport. The raw action id and encoded operands were produced by a generated typed proxy from OperationModel mechanism metadata; callers normally use that proxy rather than construct this directly.</summary>",
+            "/// <param name=\"RawActionId\">Frozen raw engine action id bound by the operation declaration.</param>",
+            "/// <param name=\"Target\">Encoded raw target operand (the implicit typed target).</param>",
+            "/// <param name=\"Value\">Encoded raw value operand (the typed operation parameter).</param>",
+            "public sealed record DirectHostActionInvocation(uint RawActionId, ulong Target, long Value);",
+            "",
+            "/// <summary>Generic queued-only receipt returned by the one direct-action transport. Accepted means the enqueue gate accepted the request for the next safe-point drain; it never proves execution.</summary>",
+            "/// <param name=\"Sequence\">Accepted enqueue receipt value reported by the host; 0 on refusal.</param>",
+            "/// <param name=\"Kind\">Accepted or Refused; the generic transport never returns Executed.</param>",
+            "/// <param name=\"Status\">Typed enqueue outcome.</param>",
+            "/// <param name=\"Detail\">Human-readable outcome.</param>",
+            "public sealed record DirectHostActionReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "{",
+            "    /// <summary>True: this transport receipt is queued-only and never proof of execution.</summary>",
+            "    public const bool IsQueuedOnly = true;",
+            "",
+            "    /// <summary>Creates an Accepted queued-only transport receipt for the raw host receipt value.</summary>",
+            "    public static DirectHostActionReceipt Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, \"Queued for the next safe-point drain; not yet executed.\");",
+            "",
+            "    /// <summary>Creates a typed refusal receipt; nothing was queued.</summary>",
+            "    public static DirectHostActionReceipt Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);",
+            "}",
+            "",
+            "/// <summary>The single generic direct-action host boundary. A generated typed proxy validates its public arguments, encodes them using generated codecs and calls this one method; the SDK implements it once over the existing Host.Action callback.</summary>",
+            "public interface IDirectHostActionHost",
+            "{",
+            "    /// <summary>Enqueues one already-encoded direct action invocation and returns its generic queued-only receipt.</summary>",
+            "    DirectHostActionReceipt Enqueue(DirectHostActionInvocation invocation);",
+            "}",
+            "",
+            "/// <summary>Reusable mechanical codecs for Declared DirectHostAction operand encodings. They only encode typed model values; target existence, capacity and gameplay validation remain in the engine host.</summary>",
+            "internal static class DirectHostActionCodec",
+            "{",
+            "    /// <summary>Encodes an ObjectId target as the raw object-handle target operand without rewriting it.</summary>",
+            "    public static ulong ObjectHandle(ObjectId target) => target.Value;",
+            "",
+            "    /// <summary>Widens a declared u8 value to the signed raw value word; values are already range-guarded by the generated proxy.</summary>",
+            "    public static long Unsigned8(byte value) => value;",
+            "",
+            "    /// <summary>Preserves the unsigned 64-bit packed house-reference bits in the raw signed value word; the engine validates the reference tag and live house.</summary>",
+            "    public static long HouseReference(HouseId owner) => unchecked((long)owner.Value);",
+            "}",
+            "",
+        ]
     return _finish(lines)
 
 
@@ -4683,13 +4843,35 @@ def emit_operation_group(cls: str, ops: list[Operation], full: OperationModel, s
                 "}",
                 "",
             ]
-    # Handwritten host boundary interface.
+    # Handwritten host boundary interface for legacy operations only. Direct
+    # host actions use the one generated generic IDirectHostActionHost instead.
+    legacy_ops = [o for o in ops if not o.is_direct_host_action]
+    if cls == "LocalDeferredAction":
+        host_boundary_doc = (
+            f"Handwritten host boundary for legacy {meta['title']} operations. The engine provider/effect implementation "
+            "lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods. "
+            "Operations bound to DirectHostAction use the generic IDirectHostActionHost boundary instead and are not members of this interface."
+        )
+        proxy_doc = (
+            f"Generated typed proxy for {meta['title']} operations. Each method validates mechanical argument ranges, builds the "
+            "typed request and calls its generated host boundary (the legacy handwritten boundary, or for DirectHostAction the one generic transport). "
+            f"{_xml(_op_receipt_semantics_text(ops[0]) if ops else '')}"
+        )
+    else:
+        host_boundary_doc = (
+            f"Handwritten host boundary for {meta['title']} operations. The engine provider/effect implementation lives outside "
+            "this generated assembly; generated proxies only validate, build typed requests and call these methods."
+        )
+        proxy_doc = (
+            f"Generated typed proxy for {meta['title']} operations. Each method validates mechanical argument ranges, builds the "
+            f"typed request and calls the handwritten host boundary. {_xml(_op_receipt_semantics_text(ops[0]) if ops else '')}"
+        )
     lines += [
-        f"/// <summary>Handwritten host boundary for {meta['title']} operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods.</summary>",
+        f"/// <summary>{_xml(host_boundary_doc)}</summary>",
         f"public interface {meta['host_interface']}",
         "{",
     ]
-    for o in ops:
+    for o in legacy_ops:
         ret = o.result_type if cls == "ReadQuery" else o.receipt_type
         lines += [
             f"    /// <summary>Handwritten {meta['title']} entry for <see cref=\"{o.proxy_class}.{o.proxy_method}\"/> (op id {o.id}, schema {o.schema_version}, capability {_xml(o.capability)}). {_xml(_op_receipt_semantics_text(o))}</summary>",
@@ -4698,7 +4880,7 @@ def emit_operation_group(cls: str, ops: list[Operation], full: OperationModel, s
     lines += ["}", ""]
     # Generated typed proxy.
     lines += [
-        f"/// <summary>Generated typed proxy for {meta['title']} operations. Each method validates mechanical argument ranges, builds the typed request and calls the handwritten host boundary. {_xml(_op_receipt_semantics_text(ops[0]) if ops else '')}</summary>",
+        f"/// <summary>{proxy_doc}</summary>",
         f"public static class {meta['proxy_class']}",
         "{",
     ]
@@ -4717,7 +4899,32 @@ def emit_operation_group(cls: str, ops: list[Operation], full: OperationModel, s
             "        ArgumentNullException.ThrowIfNull(host);",
         ]
         lines += _op_guard_lines(o, "        ")
-        lines.append(f"        return host.{o.host_method}(new {o.request_type}({', '.join(proxy_ctor_args)}));")
+        if o.is_direct_host_action:
+            assert o.mechanism is not None and o.target_type == "ObjectId"
+            value_param = o.params[0]
+            target_main, target_method = DIRECT_TARGET_ENCODINGS[o.mechanism.target_encoding]
+            value_main, value_method = DIRECT_VALUE_ENCODINGS[o.mechanism.value_encoding]
+            assert o.target_type == target_main and value_param.csharp_type == value_method
+            target_expr = f"DirectHostActionCodec.{o.mechanism.target_encoding}(target)"
+            value_expr = f"DirectHostActionCodec.{o.mechanism.value_encoding}({value_param.param_name})"
+            lines += [
+                f"        var invocation = new DirectHostActionInvocation({o.mechanism.raw_action}u, {target_expr}, {value_expr});",
+                "        DirectHostActionReceipt receipt = host.Enqueue(invocation);",
+                "        if (receipt is null)",
+                "        {",
+                f"            return {o.receipt_type}.Refused(OperationStatus.Refused, \"The direct action transport returned no receipt.\");",
+                "        }",
+                "        if (receipt.Kind == ReceiptKind.Accepted && receipt.Status == OperationStatus.Ok)",
+                "        {",
+                f"            return {o.receipt_type}.Accepted(receipt.Sequence);",
+                "        }",
+                "        OperationStatus refusal = receipt.Status != OperationStatus.Ok",
+                "            ? receipt.Status",
+                "            : OperationStatus.Refused;",
+                f"        return {o.receipt_type}.Refused(refusal, receipt.Detail);",
+            ]
+        else:
+            lines.append(f"        return host.{o.host_method}(new {o.request_type}({', '.join(proxy_ctor_args)}));")
         lines += ["    }", ""]
     lines += ["}", ""]
     # Descriptors.
@@ -4915,7 +5122,8 @@ def emit_operation_contract_sections(full: OperationModel, schema: dict) -> list
         "internal sealed class FakeLocalActionHost : ILocalActionHost",
         "{",
     ]
-    for o in by_class["LocalDeferredAction"]:
+    legacy_local_ops = [o for o in by_class["LocalDeferredAction"] if not o.is_direct_host_action]
+    for o in legacy_local_ops:
         lines += [
             f"    /// <summary>Requests received by <see cref=\"Enqueue{o.name}\"/> in call order.</summary>",
             f"    public List<{o.request_type}> {o.name}Requests {{ get; }} = new List<{o.request_type}>();",
@@ -4933,6 +5141,28 @@ def emit_operation_contract_sections(full: OperationModel, schema: dict) -> list
             "",
         ]
     lines += ["}", ""]
+    direct_ops = [o for o in full.operations if o.is_direct_host_action]
+    if direct_ops:
+        lines += [
+            "/// <summary>Internal generated fake host for the one generic DirectHostAction transport. Records every raw action invocation in call order and returns an Accepted queued-only generic receipt by default; set OnEnqueue to simulate refusals or custom receipts. For contract tests only and not public SDK surface.</summary>",
+            "internal sealed class FakeDirectHostActionHost : IDirectHostActionHost",
+            "{",
+            "    /// <summary>Raw invocations received by <see cref=\"Enqueue\"/> in call order.</summary>",
+            "    public List<DirectHostActionInvocation> Invocations { get; } = new List<DirectHostActionInvocation>();",
+            "",
+            "    /// <summary>Optional override for <see cref=\"Enqueue\"/>; when null an Accepted queued-only generic receipt is returned.</summary>",
+            "    public Func<DirectHostActionInvocation, DirectHostActionReceipt>? OnEnqueue { get; set; }",
+            "",
+            "    /// <summary>Records the raw invocation and returns the override receipt or a generic Accepted queued-only receipt.</summary>",
+            "    public DirectHostActionReceipt Enqueue(DirectHostActionInvocation invocation)",
+            "    {",
+            "        ArgumentNullException.ThrowIfNull(invocation);",
+            "        Invocations.Add(invocation);",
+            "        return OnEnqueue is null ? DirectHostActionReceipt.Accepted((ulong)Invocations.Count) : OnEnqueue(invocation);",
+            "    }",
+            "}",
+            "",
+        ]
     lines += [
         "/// <summary>Internal generated fake host for ReplicatedPlayerCommand handlers. Records every request and returns a tentative Accepted receipt by default; override On&lt;Name&gt; to simulate refusal or later outcomes. For contract tests only and not public SDK surface; it performs no replication.</summary>",
         "internal sealed class FakeReplicatedCommandHost : IReplicatedCommandHost",
@@ -5108,13 +5338,18 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
             lines += ["_No operations declared in this execution class yet._", ""]
             continue
         lines += [
-            "| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Documentation |",
-            "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |",
+            "| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Mechanism | Documentation |",
+            "| ---: | --- | --- | ---: | --- | --- | --- | --- | --- | --- |",
         ]
         for o in ops:
+            mechanism = (
+                f"`DirectHostAction` raw action {o.mechanism.raw_action}: target→`{o.mechanism.target_encoding}`, "
+                f"{o.mechanism.value_operand}→`{o.mechanism.value_encoding}`"
+                if o.mechanism is not None else "handwritten host bridge"
+            )
             lines.append(
                 f"| {o.id} | `{o.name}` | {o.target} | {o.schema_version} | {o.receipt} | {o.authority} | `{o.capability}` | "
-                f"`{o.proxy_class}.{o.proxy_method}` | {_md(o.doc)} |"
+                f"`{o.proxy_class}.{o.proxy_method}` | {mechanism} | {_md(o.doc)} |"
             )
         lines.append("")
         for o in ops:
@@ -5133,6 +5368,13 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
                 f"| Parameter descriptors | `{o.params_type}.All` |",
                 "",
             ]
+            if o.mechanism is not None:
+                lines += [
+                    f"Mechanism binding: `{o.mechanism.raw_action}` (`DirectHostAction`); "
+                    f"raw target `{o.mechanism.target_operand}` encoded as `{o.mechanism.target_encoding}`; "
+                    f"raw value `{o.mechanism.value_operand}` encoded as `{o.mechanism.value_encoding}`.",
+                    "",
+                ]
             if o.returns_type is not None:
                 lines += [
                     f"Return value: `{o.returns_type}` (`{o.returns_csharp_type}`) — {_md(o.returns_doc or '')}",

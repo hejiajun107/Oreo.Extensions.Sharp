@@ -239,3 +239,46 @@ internal static class OperationGuards
         }
     }
 }
+
+/// <summary>Engine-neutral invocation envelope for the generic direct Host.Action transport. The raw action id and encoded operands were produced by a generated typed proxy from OperationModel mechanism metadata; callers normally use that proxy rather than construct this directly.</summary>
+/// <param name="RawActionId">Frozen raw engine action id bound by the operation declaration.</param>
+/// <param name="Target">Encoded raw target operand (the implicit typed target).</param>
+/// <param name="Value">Encoded raw value operand (the typed operation parameter).</param>
+public sealed record DirectHostActionInvocation(uint RawActionId, ulong Target, long Value);
+
+/// <summary>Generic queued-only receipt returned by the one direct-action transport. Accepted means the enqueue gate accepted the request for the next safe-point drain; it never proves execution.</summary>
+/// <param name="Sequence">Accepted enqueue receipt value reported by the host; 0 on refusal.</param>
+/// <param name="Kind">Accepted or Refused; the generic transport never returns Executed.</param>
+/// <param name="Status">Typed enqueue outcome.</param>
+/// <param name="Detail">Human-readable outcome.</param>
+public sealed record DirectHostActionReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
+{
+    /// <summary>True: this transport receipt is queued-only and never proof of execution.</summary>
+    public const bool IsQueuedOnly = true;
+
+    /// <summary>Creates an Accepted queued-only transport receipt for the raw host receipt value.</summary>
+    public static DirectHostActionReceipt Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, "Queued for the next safe-point drain; not yet executed.");
+
+    /// <summary>Creates a typed refusal receipt; nothing was queued.</summary>
+    public static DirectHostActionReceipt Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);
+}
+
+/// <summary>The single generic direct-action host boundary. A generated typed proxy validates its public arguments, encodes them using generated codecs and calls this one method; the SDK implements it once over the existing Host.Action callback.</summary>
+public interface IDirectHostActionHost
+{
+    /// <summary>Enqueues one already-encoded direct action invocation and returns its generic queued-only receipt.</summary>
+    DirectHostActionReceipt Enqueue(DirectHostActionInvocation invocation);
+}
+
+/// <summary>Reusable mechanical codecs for Declared DirectHostAction operand encodings. They only encode typed model values; target existence, capacity and gameplay validation remain in the engine host.</summary>
+internal static class DirectHostActionCodec
+{
+    /// <summary>Encodes an ObjectId target as the raw object-handle target operand without rewriting it.</summary>
+    public static ulong ObjectHandle(ObjectId target) => target.Value;
+
+    /// <summary>Widens a declared u8 value to the signed raw value word; values are already range-guarded by the generated proxy.</summary>
+    public static long Unsigned8(byte value) => value;
+
+    /// <summary>Preserves the unsigned 64-bit packed house-reference bits in the raw signed value word; the engine validates the reference tag and live house.</summary>
+    public static long HouseReference(HouseId owner) => unchecked((long)owner.Value);
+}

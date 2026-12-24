@@ -200,8 +200,8 @@ class BaselineTests(unittest.TestCase):
         ])
         self.assertEqual(read_schema["docs"]["naming_map"], NAMING_MAP_DOCS)
         self.assertEqual(read_schema["docs"]["helper_visibility"], "internal")
-        self.assertEqual(op_schema["docs"]["operation_count"], 18)
-        self.assertEqual(op_schema["docs"]["local_action_count"], 16)
+        self.assertEqual(op_schema["docs"]["operation_count"], 20)
+        self.assertEqual(op_schema["docs"]["local_action_count"], 18)
         self.assertEqual(op_schema["docs"]["replicated_command_count"], 1)
         self.assertEqual(op_schema["docs"]["read_query_count"], 1)
         self.assertEqual(op_schema["docs"]["hook_count"], 5)
@@ -210,7 +210,7 @@ class BaselineTests(unittest.TestCase):
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
         schema = json.loads(outputs[OPERATION_SCHEMA])
         operations = {op["name"]: op for op in schema["operations"]}
-        self.assertEqual(len(operations), 18)
+        self.assertEqual(len(operations), 20)
         damage = operations["Damage"]
         self.assertEqual((damage["id"], damage["class"], damage["target"], damage["receipt"]), (1006, "LocalDeferredAction", "Techno", "QueuedOnly"))
         self.assertEqual(damage["params"][0]["range"], "0..=2147483647")
@@ -230,7 +230,7 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(can_enter["receipt_type"], "")
         self.assertEqual([p["name"] for p in can_enter["params"]], ["passenger", "transport"])
         self.assertEqual({op["id"] for op in schema["operations"]},
-                         {1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1010, 1015, 1016, 1022, 1024, 1026, 1035, 1, 2001})
+                         {1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1015, 1016, 1017, 1022, 1024, 1026, 1035, 1, 2001})
         hooks = {hook["name"]: hook for hook in schema["hooks"]}
         self.assertEqual({name: (hook["id"], hook["kind"], hook["category"]) for name, hook in hooks.items()}, {
             "FrameEnd": (1, "Event", "Global"),
@@ -294,7 +294,7 @@ class BaselineTests(unittest.TestCase):
         stubs = outputs[CONTRACT_STUBS]
         for snippet in [
             "internal static class OperationContract",
-            "public const int OperationCount = 18;",
+            "public const int OperationCount = 20;",
             "internal sealed class FakeLocalActionHost : ILocalActionHost",
             "public DamageOpReceipt EnqueueDamage(DamageOpRequest request)",
             "internal sealed class FakeReplicatedCommandHost : IReplicatedCommandHost",
@@ -777,7 +777,7 @@ class FixtureOperationTests(unittest.TestCase):
                             "doc": "Positive fixture pulse amount; inclusive range 1..=100."}],
                 "request_type": "FixturePulseOpRequest", "receipt_type": "FixturePulseOpReceipt", "result_type": "FixturePulseOpResult",
                 "host_interface": "ILocalActionHost", "host_method": "EnqueueFixturePulse",
-                "proxy": "LocalActionProxy.FixturePulse", "module": "actions",
+                "proxy": "LocalActionProxy.FixturePulse", "module": "actions", "mechanism": None,
             }
             self.assertEqual(new_schema["operations"][1], expected_op)
             for key in ("schema", "version", "major", "types", "enums", "hooks"):
@@ -801,7 +801,7 @@ class FixtureOperationTests(unittest.TestCase):
                 f"| Schema SHA-256 | `{new_schema['schema_hash']}` |",
                 "| Operations | 2 |",
                 "| LocalDeferredAction | 2 |",
-                "| 1030 | `FixturePulse` | Techno | 1 | QueuedOnly | LocalWorld | `fixture-action.FixturePulse` | `LocalActionProxy.FixturePulse` | Fixture-only queued pulse: applies a bounded fixture amount to the target at the safe-point drain. Queued-only; the call returns no synchronous result. |",
+                "| 1030 | `FixturePulse` | Techno | 1 | QueuedOnly | LocalWorld | `fixture-action.FixturePulse` | `LocalActionProxy.FixturePulse` | handwritten host bridge | Fixture-only queued pulse: applies a bounded fixture amount to the target at the safe-point drain. Queued-only; the call returns no synchronous result. |",
                 "#### `FixturePulse` (op id 1030)",
                 "| Request | `FixturePulseOpRequest` |",
                 "| Receipt | `FixturePulseOpReceipt` |",
@@ -818,6 +818,172 @@ class FixtureOperationTests(unittest.TestCase):
             compile_generated_bindings(self, out_root)
             compile_rust_fixture(self, fixtures / "provider" / "fixture_effect_handler.rs", tmp / "fixture_effect_handler.rlib")
             self.assertIn("OP_FIXTURE_PULSE => {", (fixtures / "provider" / "fixture_effect_handler.rs").read_text(encoding="utf-8"))
+
+
+class DirectHostActionPilotTests(unittest.TestCase):
+    """O-A: declaration-bound direct Host.Action pilots use one generated/generic runtime."""
+
+    def test_model_schema_and_generated_typed_surface_for_pilots(self) -> None:
+        outputs = gen.generate_outputs(PROD_MODEL_DIR)
+        schema = json.loads(outputs[OPERATION_SCHEMA])
+        operations = {op["name"]: op for op in schema["operations"]}
+        self.assertEqual((len(operations), schema["docs"]["operation_count"], schema["docs"]["local_action_count"]), (20, 20, 18))
+        self.assertEqual(operations["SetMission"], {
+            "id": 1009, "name": "SetMission", "class": "LocalDeferredAction", "target": "Techno",
+            "target_type": "ObjectId", "schema_version": 1, "receipt": "QueuedOnly", "authority": "LocalWorld",
+            "capability": "local-action.SetMission", "synchronous": False, "returns": None,
+            "doc": operations["SetMission"]["doc"],
+            "params": [
+                {"name": "mission", "field": "Mission", "type": "u8", "csharp_type": "byte", "range": "0..=31",
+                 "required": True, "default": None, "doc": "Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value)."},
+            ],
+            "request_type": "SetMissionOpRequest", "receipt_type": "SetMissionOpReceipt", "result_type": "SetMissionOpResult",
+            "host_interface": "IDirectHostActionHost", "host_method": "Enqueue",
+            "proxy": "LocalActionProxy.SetMission", "module": "actions",
+            "mechanism": {
+                "type": "DirectHostAction", "raw_action_id": 1009,
+                "target": {"operand": "target", "encoding": "ObjectHandle"},
+                "value": {"operand": "mission", "encoding": "Unsigned8"},
+            },
+        })
+        owner = operations["SetOwner"]
+        self.assertEqual((owner["id"], owner["class"], owner["target"], owner["capability"]), (1017, "LocalDeferredAction", "Techno", "local-action.SetOwner"))
+        self.assertEqual(owner["mechanism"], {
+            "type": "DirectHostAction", "raw_action_id": 1017,
+            "target": {"operand": "target", "encoding": "ObjectHandle"},
+            "value": {"operand": "owner", "encoding": "HouseReference"},
+        })
+        self.assertEqual([(p["name"], p["type"], p["csharp_type"], p["range"]) for p in owner["params"]],
+                         [("owner", "HouseId", "HouseId", "nonzero")])
+        self.assertEqual((owner["host_interface"], owner["host_method"], owner["proxy"]),
+                         ("IDirectHostActionHost", "Enqueue", "LocalActionProxy.SetOwner"))
+        # Existing 16 declarations and handlers keep their handwritten boundary.
+        self.assertEqual(sum(1 for op in operations.values() if op["mechanism"] is None), 18)
+        for name in ("FireWeapon", "Damage", "Heal", "Modify", "ConvertTo"):
+            self.assertIsNone(operations[name]["mechanism"], name)
+            self.assertEqual((operations[name]["host_interface"], operations[name]["proxy"]), ("ILocalActionHost", f"LocalActionProxy.{name}"))
+
+        actions = outputs[OP_ACTIONS]
+        common = outputs[OP_COMMON]
+        for snippet in [
+            "public const uint SetMission = 1009u;",
+            "public const uint SetOwner = 1017u;",
+            "public sealed record SetMissionOpRequest(ObjectId Target, byte Mission);",
+            "public sealed record SetMissionOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "public sealed record SetOwnerOpRequest(ObjectId Target, HouseId Owner);",
+            "public sealed record SetOwnerOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "public static SetMissionOpReceipt SetMission(IDirectHostActionHost host, ObjectId target, byte mission)",
+            "OperationGuards.RequireRange((long)mission, 0L, 31L, nameof(mission));",
+            "var invocation = new DirectHostActionInvocation(1009u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.Unsigned8(mission));",
+            "DirectHostActionReceipt receipt = host.Enqueue(invocation);",
+            "return SetMissionOpReceipt.Accepted(receipt.Sequence);",
+            "return SetMissionOpReceipt.Refused(refusal, receipt.Detail);",
+            "public static SetOwnerOpReceipt SetOwner(IDirectHostActionHost host, ObjectId target, HouseId owner)",
+            "var invocation = new DirectHostActionInvocation(1017u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.HouseReference(owner));",
+            "return SetOwnerOpReceipt.Accepted(receipt.Sequence);",
+        ]:
+            self.assertIn(snippet, actions)
+        legacy_interface = actions[actions.index("public interface ILocalActionHost"):actions.index("/// <summary>Generated typed proxy")]
+        legacy_fake_host = outputs[CONTRACT_STUBS][
+            outputs[CONTRACT_STUBS].index("internal sealed class FakeLocalActionHost"):
+            outputs[CONTRACT_STUBS].index("/// <summary>Internal generated fake host for the one generic DirectHostAction")
+        ]
+        for absent in ("SetMission", "SetOwner", "EnqueueSetMission", "EnqueueSetOwner", "DirectHostAction"):
+            self.assertNotIn(absent, legacy_interface)
+            self.assertNotIn(absent, legacy_fake_host)
+        legacy_proxy = actions[actions.index("public static class LocalActionProxy"):actions.index("/// <summary>Descriptors for every declared")]
+        self.assertEqual(legacy_proxy.count("public static SetMissionOpReceipt SetMission("), 1)
+        self.assertEqual(legacy_proxy.count("IDirectHostActionHost host"), 2)
+        self.assertEqual(legacy_proxy.count("public static ") - legacy_proxy.count("public static class"), 18)
+        for snippet in [
+            "public sealed record DirectHostActionInvocation(uint RawActionId, ulong Target, long Value);",
+            "public sealed record DirectHostActionReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
+            "public interface IDirectHostActionHost",
+            "DirectHostActionReceipt Enqueue(DirectHostActionInvocation invocation);",
+            "internal static class DirectHostActionCodec",
+            "public static ulong ObjectHandle(ObjectId target) => target.Value;",
+            "public static long Unsigned8(byte value) => value;",
+            "public static long HouseReference(HouseId owner) => unchecked((long)owner.Value);",
+        ]:
+            self.assertIn(snippet, common)
+        self.assertEqual(common.count("public interface IDirectHostActionHost"), 1)
+        interface = common[common.index("public interface IDirectHostActionHost"):common.index("internal static class DirectHostActionCodec")]
+        self.assertEqual(interface.count(" Enqueue("), 1)
+        stubs = outputs[CONTRACT_STUBS]
+        self.assertIn("public const int OperationCount = 20;", stubs)
+        self.assertIn("public const int LocalActionCount = 18;", stubs)
+        self.assertIn("internal sealed class FakeDirectHostActionHost : IDirectHostActionHost", stubs)
+        fake = stubs[stubs.index("internal sealed class FakeDirectHostActionHost"):stubs.index("internal sealed class FakeReplicatedCommandHost")]
+        self.assertIn("public List<DirectHostActionInvocation> Invocations { get; }", fake)
+        self.assertEqual(fake.count(" DirectHostActionReceipt Enqueue("), 1)
+        self.assertEqual(fake.count("Invocations.Add(invocation);"), 1)
+        docs = outputs[gen.OP_DOCS_RELPATH]
+        self.assertIn("`DirectHostAction` raw action 1009: target→`ObjectHandle`, mission→`Unsigned8`", docs)
+        self.assertIn("Mechanism binding: `1017` (`DirectHostAction`); raw target `target` encoded as `ObjectHandle`; raw value `owner` encoded as `HouseReference`.", docs)
+
+    def test_mechanism_metadata_rejects_unknown_mismatched_or_incomplete_bindings(self) -> None:
+        full = gen.load_model(PROD_MODEL_DIR)
+        external = {nt.name: nt for nt in full.newtypes}
+        original = (PROD_MODEL_DIR / "operation_model" / "actions.rs").read_text(encoding="utf-8")
+        cases = [
+            ("/// @mechanism DirectHostAction", "/// @mechanism MagicHostAction", "unknown @mechanism 'MagicHostAction'"),
+            ("/// @rawAction 1009\n", "", "missing required tag '@rawAction'"),
+            ("/// @rawValue mission:Unsigned8\n", "", "missing required tag '@rawValue'"),
+            ("/// @rawAction 1009", "/// @rawAction 1015", "@rawAction 1015 must equal the frozen operation id 1009"),
+            ("/// @rawValue mission:Unsigned8", "/// @rawValue mission:Signed16", "unsupported DirectHostAction value encoding 'Signed16'"),
+            ("/// @rawValue mission:Unsigned8", "/// @rawValue mandate:Unsigned8", "DirectHostAction v1 binds exactly one explicit value parameter"),
+            ("/// @rawTarget target:ObjectHandle", "/// @rawTarget mission:Unsigned8", "target operand must be the implicit Techno target"),
+            ("pub mission: u8,", "pub mission: u32,", "value encoding Unsigned8 requires u8/byte, got u32/uint"),
+            ("/// @mechanism DirectHostAction\n", "", "missing required tag '@mechanism'"),
+        ]
+        for old, new, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertIn(old, original)
+                with tempfile.TemporaryDirectory(prefix="ops-oa-model-") as td:
+                    temp = Path(td)
+                    shutil.copytree(PROD_MODEL_DIR / "operation_model", temp / "operation_model")
+                    (temp / "operation_model" / "actions.rs").write_text(original.replace(old, new, 1), encoding="utf-8", newline="\n")
+                    with self.assertRaises(gen.GeneratorError) as ctx:
+                        gen.load_operation_model(temp, external)
+                    self.assertIn(expected, str(ctx.exception))
+
+    def test_pilots_have_no_handwritten_per_op_sdk_methods_or_ids(self) -> None:
+        sdk = ROOT / "extensions" / "src" / "Oreo.Extensions.Sdk"
+        bridge = (sdk / "HostDirectActionBridge.cs").read_text(encoding="utf-8")
+        legacy = (sdk / "HostActionBridge.cs").read_text(encoding="utf-8")
+        typed_api = (sdk / "TypedApi.cs").read_text(encoding="utf-8")
+        # The only handwritten direct-action code is one generic transport.
+        self.assertIn("internal sealed class HostDirectActionBridge : IDirectHostActionHost", bridge)
+        self.assertEqual(bridge.count("public DirectHostActionReceipt Enqueue(DirectHostActionInvocation invocation)"), 1)
+        self.assertIn("_context.TryAction(", bridge)
+        self.assertIn("DirectHostActionReceipt.Accepted(unchecked((ulong)receipt))", bridge)
+        self.assertIn('"The host rejected the queued action at the enqueue gate (callback unavailable or host status non-zero)."', bridge)
+        self.assertNotIn("TryModify", bridge)
+        self.assertNotIn("OreoAction", bridge)
+        self.assertNotIn("OreoProperty", bridge)
+        for pilot_name in ("SetMission", "SetOwner", "EnqueueSetMission", "EnqueueSetOwner", "1009", "1017"):
+            self.assertNotIn(pilot_name, bridge, pilot_name)
+        # Public reachability is one generic property, not a verb per operation.
+        self.assertIn("public IDirectHostActionHost DirectHostActionHost =>", bridge)
+        self.assertEqual(bridge.count("public IDirectHostActionHost"), 1)
+        # Original 16-op handwritten bridge and public typed facade are untouched by this slice.
+        self.assertIn("internal sealed class HostLocalActionBridge : ILocalActionHost", legacy)
+        self.assertEqual(len(re.findall(r"public \w+OpReceipt Enqueue\w+\([^)]*\)", legacy)), 16)
+        for pilot_name in ("SetMission", "SetOwner", "1009", "1017", "IDirectHostActionHost"):
+            self.assertNotIn(pilot_name, legacy, pilot_name)
+            self.assertNotIn(pilot_name, typed_api, pilot_name)
+        # No handwritten SDK source other than the generic transport owns a pilot name or raw id.
+        for path in sorted(sdk.rglob("*.cs")):
+            if path.name == "HostDirectActionBridge.cs" or "obj" in path.parts or "bin" in path.parts:
+                continue
+            text = path.read_text(encoding="utf-8")
+            for pilot_name in ("SetMission", "SetOwner", "EnqueueSetMission", "EnqueueSetOwner"):
+                self.assertNotIn(pilot_name, text, f"{path.name} contains handwritten pilot surface {pilot_name}")
+        generated = (ROOT / OP_ACTIONS).read_text(encoding="utf-8")
+        self.assertEqual(generated.count("new DirectHostActionInvocation(1009u"), 1)
+        self.assertEqual(generated.count("new DirectHostActionInvocation(1017u"), 1)
+        self.assertIn("new DirectHostActionInvocation(1009u", generated)
+        self.assertIn("new DirectHostActionInvocation(1017u", generated)
 
 
 class CheckModeTests(unittest.TestCase):

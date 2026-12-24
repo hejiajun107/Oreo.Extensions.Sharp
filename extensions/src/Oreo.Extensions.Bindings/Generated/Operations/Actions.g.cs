@@ -42,6 +42,10 @@ internal static class LocalActionIds
     public const uint DetonateWarhead = 1026u;
     /// <summary>ConvertTo (LocalDeferredAction, op id 1035).</summary>
     public const uint ConvertTo = 1035u;
+    /// <summary>SetMission (LocalDeferredAction, op id 1009).</summary>
+    public const uint SetMission = 1009u;
+    /// <summary>SetOwner (LocalDeferredAction, op id 1017).</summary>
+    public const uint SetOwner = 1017u;
 }
 
 /// <summary>Typed parameter descriptors for <see cref="LocalActionProxy.FireWeapon"/> (op id 1000); the implicit target comes first when the operation has one.</summary>
@@ -640,7 +644,81 @@ public sealed record ConvertToOpResult(ulong Sequence, ReceiptKind Kind, Operati
     public static ConvertToOpResult Refused(ulong sequence, OperationStatus status, string detail) => new(sequence, ReceiptKind.Refused, status, detail);
 }
 
-/// <summary>Handwritten host boundary for local deferred 1C action operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods.</summary>
+/// <summary>Typed parameter descriptors for <see cref="LocalActionProxy.SetMission"/> (op id 1009); the implicit target comes first when the operation has one.</summary>
+internal static class SetMissionOpParams
+{
+    /// <summary>Every parameter in request-constructor order.</summary>
+    public static IReadOnlyList<ParamDescriptor> All { get; } = new ParamDescriptor[]
+    {
+        new ParamDescriptor("target", "ObjectId", "ObjectId", "nonzero", true, null, "Implicit target: stable handle of the target Techno; zero is not a valid subject."),
+        new ParamDescriptor("mission", "u8", "byte", "0..=31", true, null, "Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value)."),
+    };
+}
+
+/// <summary>Typed request for <see cref="LocalActionProxy.SetMission"/> (op id 1009, LocalDeferredAction, target Techno, schema 1). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
+public sealed record SetMissionOpRequest(ObjectId Target, byte Mission);
+
+/// <summary>Queued-only receipt for <see cref="LocalActionProxy.SetMission"/> (op id 1009). Accepted means enqueued at the enqueue gate for the next safe-point drain, never executed synchronously; Refused carries a typed failure. The call never returns Executed.</summary>
+public sealed record SetMissionOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
+{
+    /// <summary>True: this receipt type is queued-only and is never proof of execution.</summary>
+    public const bool IsQueuedOnly = true;
+
+    /// <summary>Creates an Accepted queued-only receipt for the given enqueue sequence.</summary>
+    public static SetMissionOpReceipt Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, "Queued for the next safe-point drain; not yet executed.");
+
+    /// <summary>Creates a typed refusal receipt; nothing was queued.</summary>
+    public static SetMissionOpReceipt Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);
+}
+
+/// <summary>Execution outcome for <see cref="LocalActionProxy.SetMission"/> as reported later by the authoritative safe-point path (op id 1009). It is NOT returned synchronously by the proxy; a queued request may later produce Executed or Refused.</summary>
+public sealed record SetMissionOpResult(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
+{
+    /// <summary>Creates an Executed outcome for a request applied at the safe-point drain.</summary>
+    public static SetMissionOpResult Executed(ulong sequence) => new(sequence, ReceiptKind.Executed, OperationStatus.Ok, "Applied at the safe-point drain.");
+
+    /// <summary>Creates a Refused outcome for a queued request that failed at the safe-point drain.</summary>
+    public static SetMissionOpResult Refused(ulong sequence, OperationStatus status, string detail) => new(sequence, ReceiptKind.Refused, status, detail);
+}
+
+/// <summary>Typed parameter descriptors for <see cref="LocalActionProxy.SetOwner"/> (op id 1017); the implicit target comes first when the operation has one.</summary>
+internal static class SetOwnerOpParams
+{
+    /// <summary>Every parameter in request-constructor order.</summary>
+    public static IReadOnlyList<ParamDescriptor> All { get; } = new ParamDescriptor[]
+    {
+        new ParamDescriptor("target", "ObjectId", "ObjectId", "nonzero", true, null, "Implicit target: stable handle of the target Techno; zero is not a valid subject."),
+        new ParamDescriptor("owner", "HouseId", "HouseId", "nonzero", true, null, "Canonical packed owner house reference (for example a generated Owner HouseId); zero is rejected mechanically and an invalid/non-live reference is rejected by the engine host."),
+    };
+}
+
+/// <summary>Typed request for <see cref="LocalActionProxy.SetOwner"/> (op id 1017, LocalDeferredAction, target Techno, schema 1). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
+public sealed record SetOwnerOpRequest(ObjectId Target, HouseId Owner);
+
+/// <summary>Queued-only receipt for <see cref="LocalActionProxy.SetOwner"/> (op id 1017). Accepted means enqueued at the enqueue gate for the next safe-point drain, never executed synchronously; Refused carries a typed failure. The call never returns Executed.</summary>
+public sealed record SetOwnerOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
+{
+    /// <summary>True: this receipt type is queued-only and is never proof of execution.</summary>
+    public const bool IsQueuedOnly = true;
+
+    /// <summary>Creates an Accepted queued-only receipt for the given enqueue sequence.</summary>
+    public static SetOwnerOpReceipt Accepted(ulong sequence) => new(sequence, ReceiptKind.Accepted, OperationStatus.Ok, "Queued for the next safe-point drain; not yet executed.");
+
+    /// <summary>Creates a typed refusal receipt; nothing was queued.</summary>
+    public static SetOwnerOpReceipt Refused(OperationStatus status, string detail) => new(0UL, ReceiptKind.Refused, status, detail);
+}
+
+/// <summary>Execution outcome for <see cref="LocalActionProxy.SetOwner"/> as reported later by the authoritative safe-point path (op id 1017). It is NOT returned synchronously by the proxy; a queued request may later produce Executed or Refused.</summary>
+public sealed record SetOwnerOpResult(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
+{
+    /// <summary>Creates an Executed outcome for a request applied at the safe-point drain.</summary>
+    public static SetOwnerOpResult Executed(ulong sequence) => new(sequence, ReceiptKind.Executed, OperationStatus.Ok, "Applied at the safe-point drain.");
+
+    /// <summary>Creates a Refused outcome for a queued request that failed at the safe-point drain.</summary>
+    public static SetOwnerOpResult Refused(ulong sequence, OperationStatus status, string detail) => new(sequence, ReceiptKind.Refused, status, detail);
+}
+
+/// <summary>Handwritten host boundary for legacy local deferred 1C action operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods. Operations bound to DirectHostAction use the generic IDirectHostActionHost boundary instead and are not members of this interface.</summary>
 public interface ILocalActionHost
 {
     /// <summary>Handwritten local deferred 1C action entry for <see cref="LocalActionProxy.FireWeapon"/> (op id 1000, schema 1, capability local-action.FireWeapon). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
@@ -677,7 +755,7 @@ public interface ILocalActionHost
     ConvertToOpReceipt EnqueueConvertTo(ConvertToOpRequest request);
 }
 
-/// <summary>Generated typed proxy for local deferred 1C action operations. Each method validates mechanical argument ranges, builds the typed request and calls the handwritten host boundary. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
+/// <summary>Generated typed proxy for local deferred 1C action operations. Each method validates mechanical argument ranges, builds the typed request and calls its generated host boundary (the legacy handwritten boundary, or for DirectHostAction the one generic transport). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
 public static class LocalActionProxy
 {
     /// <summary>Queues FireWeapon for the target Techno's current attack target (existing OreoAction.FireWeapon = 1000). Weapon slot 0 is primary and 1 is secondary; defaults to 0. Queued-only; no synchronous result.</summary>
@@ -838,6 +916,52 @@ public static class LocalActionProxy
         return host.EnqueueConvertTo(new ConvertToOpRequest(target, objectType));
     }
 
+    /// <summary>Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.</summary>
+    /// <remarks>Op id 1009, class LocalDeferredAction, target Techno, schema 1, authority LocalWorld, capability local-action.SetMission. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public static SetMissionOpReceipt SetMission(IDirectHostActionHost host, ObjectId target, byte mission)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        OperationGuards.RequireNonZero(target.Value, nameof(target));
+        OperationGuards.RequireRange((long)mission, 0L, 31L, nameof(mission));
+        var invocation = new DirectHostActionInvocation(1009u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.Unsigned8(mission));
+        DirectHostActionReceipt receipt = host.Enqueue(invocation);
+        if (receipt is null)
+        {
+            return SetMissionOpReceipt.Refused(OperationStatus.Refused, "The direct action transport returned no receipt.");
+        }
+        if (receipt.Kind == ReceiptKind.Accepted && receipt.Status == OperationStatus.Ok)
+        {
+            return SetMissionOpReceipt.Accepted(receipt.Sequence);
+        }
+        OperationStatus refusal = receipt.Status != OperationStatus.Ok
+            ? receipt.Status
+            : OperationStatus.Refused;
+        return SetMissionOpReceipt.Refused(refusal, receipt.Detail);
+    }
+
+    /// <summary>Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain.</summary>
+    /// <remarks>Op id 1017, class LocalDeferredAction, target Techno, schema 1, authority LocalWorld, capability local-action.SetOwner. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public static SetOwnerOpReceipt SetOwner(IDirectHostActionHost host, ObjectId target, HouseId owner)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        OperationGuards.RequireNonZero(target.Value, nameof(target));
+        OperationGuards.RequireNonZero(owner.Value, nameof(owner));
+        var invocation = new DirectHostActionInvocation(1017u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.HouseReference(owner));
+        DirectHostActionReceipt receipt = host.Enqueue(invocation);
+        if (receipt is null)
+        {
+            return SetOwnerOpReceipt.Refused(OperationStatus.Refused, "The direct action transport returned no receipt.");
+        }
+        if (receipt.Kind == ReceiptKind.Accepted && receipt.Status == OperationStatus.Ok)
+        {
+            return SetOwnerOpReceipt.Accepted(receipt.Sequence);
+        }
+        OperationStatus refusal = receipt.Status != OperationStatus.Ok
+            ? receipt.Status
+            : OperationStatus.Refused;
+        return SetOwnerOpReceipt.Refused(refusal, receipt.Detail);
+    }
+
 }
 
 /// <summary>Descriptors for every declared LocalDeferredAction operation in declaration order.</summary>
@@ -862,5 +986,7 @@ internal static class LocalActionDescriptors
         new OperationDescriptor(1024u, "SetVar", ExecutionClass.LocalDeferredAction, TargetKind.World, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetVar", false, "SetVarOpRequest", "SetVarOpReceipt", "SetVarOpResult", "ILocalActionHost", "LocalActionProxy.SetVar", SetVarOpParams.All, "Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result."),
         new OperationDescriptor(1026u, "DetonateWarhead", ExecutionClass.LocalDeferredAction, TargetKind.Cell, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.DetonateWarhead", false, "DetonateWarheadOpRequest", "DetonateWarheadOpReceipt", "DetonateWarheadOpResult", "ILocalActionHost", "LocalActionProxy.DetonateWarhead", DetonateWarheadOpParams.All, "Queues DetonateWarhead at the target map cell (existing OreoAction.DetonateWarhead = 1026). Queued-only; damage settlement happens at the safe-point drain."),
         new OperationDescriptor(1035u, "ConvertTo", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.ConvertTo", false, "ConvertToOpRequest", "ConvertToOpReceipt", "ConvertToOpResult", "ILocalActionHost", "LocalActionProxy.ConvertTo", ConvertToOpParams.All, "Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain."),
+        new OperationDescriptor(1009u, "SetMission", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetMission", false, "SetMissionOpRequest", "SetMissionOpReceipt", "SetMissionOpResult", "IDirectHostActionHost", "LocalActionProxy.SetMission", SetMissionOpParams.All, "Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned."),
+        new OperationDescriptor(1017u, "SetOwner", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetOwner", false, "SetOwnerOpRequest", "SetOwnerOpReceipt", "SetOwnerOpResult", "IDirectHostActionHost", "LocalActionProxy.SetOwner", SetOwnerOpParams.All, "Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain."),
     };
 }

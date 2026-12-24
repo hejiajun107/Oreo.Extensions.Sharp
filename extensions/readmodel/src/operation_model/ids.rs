@@ -56,6 +56,10 @@ pub const OP_SET_VAR: u32 = 1024;
 pub const OP_DETONATE_WARHEAD: u32 = 1026;
 /// LocalDeferredAction id for `ConvertTo` (existing OreoAction.Convert = 1035).
 pub const OP_CONVERT_TO: u32 = 1035;
+/// LocalDeferredAction id for `SetMission` (existing OreoAction.SetMission = 1009).
+pub const OP_SET_MISSION: u32 = 1009;
+/// LocalDeferredAction id for `SetOwner` (existing OreoAction.SetOwner = 1017).
+pub const OP_SET_OWNER: u32 = 1017;
 
 /// ReplicatedPlayerCommand id for the D21 `GrantCredits` seed (existing UI command action id 1).
 pub const OP_GRANT_CREDITS: u32 = 1;
@@ -73,4 +77,3 @@ pub const HOOK_TECHNO_UPDATE: u32 = 6;
 pub const HOOK_TECHNO_RECEIVE_DAMAGE: u32 = 16;
 /// Hook id for the `TakeDamage` decision (existing OreoAbi.HookTakeDamage = 17).
 pub const HOOK_TAKE_DAMAGE: u32 = 17;
-

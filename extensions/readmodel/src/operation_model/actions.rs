@@ -247,3 +247,39 @@ pub struct ConvertToOp {
     /// Object type handle to convert the target into.
     pub object_type: TypeId,
 }
+
+/// @op OP_SET_MISSION SetMission
+/// @class LocalDeferredAction
+/// @target Techno
+/// @schema 1
+/// @receipt QueuedOnly
+/// @authority LocalWorld
+/// @capability local-action.SetMission
+/// @mechanism DirectHostAction
+/// @rawAction 1009
+/// @rawTarget target:ObjectHandle
+/// @rawValue mission:Unsigned8
+/// Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.
+pub struct SetMissionOp {
+    /// @param 0..=31 required
+    /// Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value).
+    pub mission: u8,
+}
+
+/// @op OP_SET_OWNER SetOwner
+/// @class LocalDeferredAction
+/// @target Techno
+/// @schema 1
+/// @receipt QueuedOnly
+/// @authority LocalWorld
+/// @capability local-action.SetOwner
+/// @mechanism DirectHostAction
+/// @rawAction 1017
+/// @rawTarget target:ObjectHandle
+/// @rawValue owner:HouseReference
+/// Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain.
+pub struct SetOwnerOp {
+    /// @param nonzero required
+    /// Canonical packed owner house reference (for example a generated Owner HouseId); zero is rejected mechanically and an invalid/non-live reference is rejected by the engine host.
+    pub owner: HouseId,
+}

@@ -13,9 +13,9 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 | Property | Value |
 | --- | --- |
 | OperationModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `910ef2e768b3df1a21a1f2585b8dfcf54765c278b2815d6d0a81a52a520edd90` |
-| Operations | 18 |
-| LocalDeferredAction | 16 |
+| Schema SHA-256 | `5eb6b526827bda1442c56c5acbeea1e18b03c630d7d9628448a147a8f5be13ac` |
+| Operations | 20 |
+| LocalDeferredAction | 18 |
 | ReplicatedPlayerCommand | 1 |
 | ReadQuery | 1 |
 | Hooks/events/decisions | 5 |
@@ -25,9 +25,9 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 
 ### ReadQuery
 
-| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Documentation |
-| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |
-| 2001 | `CanEnter` | None | 1 | Synchronous | HostReadOnly | `query.CanEnter` | `ReadQueryProxy.CanEnter` | Evaluates the transport/passenger CanEnter relation for one pair of stable handles. Side-effect free; per-pair acceptance reasons are a later OperationModel/ReadModel extension. |
+| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Mechanism | Documentation |
+| ---: | --- | --- | ---: | --- | --- | --- | --- | --- | --- |
+| 2001 | `CanEnter` | None | 1 | Synchronous | HostReadOnly | `query.CanEnter` | `ReadQueryProxy.CanEnter` | handwritten host bridge | Evaluates the transport/passenger CanEnter relation for one pair of stable handles. Side-effect free; per-pair acceptance reasons are a later OperationModel/ReadModel extension. |
 
 #### `CanEnter` (op id 2001)
 
@@ -53,24 +53,26 @@ Receipt semantics: Synchronous and side-effect free: the call returns a typed re
 
 ### LocalDeferredAction
 
-| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Documentation |
-| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |
-| 1000 | `FireWeapon` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.FireWeapon` | `LocalActionProxy.FireWeapon` | Queues FireWeapon for the target Techno's current attack target (existing OreoAction.FireWeapon = 1000). Weapon slot 0 is primary and 1 is secondary; defaults to 0. Queued-only; no synchronous result. |
-| 1001 | `LaunchSuperWeapon` | House | 1 | QueuedOnly | LocalWorld | `local-action.LaunchSuperWeapon` | `LocalActionProxy.LaunchSuperWeapon` | Queues LaunchSuperWeapon for the target house and one of its superweapon order indices (existing OreoAction.LaunchSuperWeapon = 1001). Queued-only; charge/targeting validation remains handwritten at the drain. |
-| 1002 | `PlayAnimation` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.PlayAnimation` | `LocalActionProxy.PlayAnimation` | Queues a new animation at the target Techno's current cell (existing OreoAction.SpawnAnim = 1002). Queued-only; the spawn happens at the safe-point drain. |
-| 1003 | `AttachAnimation` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.AttachAnimation` | `LocalActionProxy.AttachAnimation` | Queues an animation attached to the target Techno (existing OreoAction.AttachAnim = 1003). Queued-only; attachment happens at the safe-point drain. |
-| 1004 | `Remove` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Remove` | `LocalActionProxy.Remove` | Queues Remove for the target Techno (existing OreoAction.Remove = 1004); UnInit runs at the safe-point drain. Queued-only; removing an object already inside UnInit is refused at enqueue by the handwritten host. |
-| 1005 | `Kill` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Kill` | `LocalActionProxy.Kill` | Queues Kill for the target Techno (existing OreoAction.Kill = 1005; C4Warhead direct damage). Queued-only; death settlement happens at the safe-point drain. |
-| 1006 | `Damage` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Damage` | `LocalActionProxy.Damage` | Queues Damage against the target Techno (existing OreoAction.Damage = 1006). Real warhead/armor settlement happens at the safe-point drain; the call returns only a queued-only receipt and never a synchronous result. |
-| 1007 | `Heal` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Heal` | `LocalActionProxy.Heal` | Queues Heal for the target Techno (existing OreoAction.Heal = 1007). Amount must be positive; healing settles at the safe-point drain. Queued-only; no synchronous result. |
-| 1008 | `CreateObject` | Cell | 1 | QueuedOnly | LocalWorld | `local-action.CreateObject` | `LocalActionProxy.CreateObject` | Queues CreateObject of one resolved object type at the target map cell (existing OreoAction.CreateObject = 1008). Queued-only; placement/terrain validation and creation happen at the safe-point drain. |
-| 1010 | `Teleport` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Teleport` | `LocalActionProxy.Teleport` | Queues Teleport of the target Techno to a destination map cell (existing OreoAction.Teleport = 1010). Queued-only; destination/chrono-warp validation happens at the drain. |
-| 1015 | `AddMoney` | House | 1 | QueuedOnly | LocalWorld | `local-action.AddMoney` | `LocalActionProxy.AddMoney` | Queues AddMoney for the target house (existing OreoAction.AddMoney = 1015). Signed credit delta; queued-only and never visible as a same-callback overlay. Observe authoritative credits through HouseSnapshot.Credits in a later callback. |
-| 1016 | `AllowType` | House | 1 | QueuedOnly | LocalWorld | `local-action.AllowType` | `LocalActionProxy.AllowType` | Queues AllowType for the target house (existing OreoAction.AllowType = 1016). Queued-only; no synchronous result or readback. |
-| 1022 | `Modify` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Modify` | `LocalActionProxy.Modify` | Queues a timed stat modifier for the target Techno (existing OreoAction.Modify = 1022; formerly the Modify action/TryModify path). Queued-only: the real modifier handle is bound at the safe-point drain and is not returned to callers; manage modifiers through frames and group. No synchronous result or readback. |
-| 1024 | `SetVar` | World | 1 | QueuedOnly | LocalWorld | `local-action.SetVar` | `LocalActionProxy.SetVar` | Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result. |
-| 1026 | `DetonateWarhead` | Cell | 1 | QueuedOnly | LocalWorld | `local-action.DetonateWarhead` | `LocalActionProxy.DetonateWarhead` | Queues DetonateWarhead at the target map cell (existing OreoAction.DetonateWarhead = 1026). Queued-only; damage settlement happens at the safe-point drain. |
-| 1035 | `ConvertTo` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.ConvertTo` | `LocalActionProxy.ConvertTo` | Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain. |
+| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Mechanism | Documentation |
+| ---: | --- | --- | ---: | --- | --- | --- | --- | --- | --- |
+| 1000 | `FireWeapon` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.FireWeapon` | `LocalActionProxy.FireWeapon` | handwritten host bridge | Queues FireWeapon for the target Techno's current attack target (existing OreoAction.FireWeapon = 1000). Weapon slot 0 is primary and 1 is secondary; defaults to 0. Queued-only; no synchronous result. |
+| 1001 | `LaunchSuperWeapon` | House | 1 | QueuedOnly | LocalWorld | `local-action.LaunchSuperWeapon` | `LocalActionProxy.LaunchSuperWeapon` | handwritten host bridge | Queues LaunchSuperWeapon for the target house and one of its superweapon order indices (existing OreoAction.LaunchSuperWeapon = 1001). Queued-only; charge/targeting validation remains handwritten at the drain. |
+| 1002 | `PlayAnimation` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.PlayAnimation` | `LocalActionProxy.PlayAnimation` | handwritten host bridge | Queues a new animation at the target Techno's current cell (existing OreoAction.SpawnAnim = 1002). Queued-only; the spawn happens at the safe-point drain. |
+| 1003 | `AttachAnimation` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.AttachAnimation` | `LocalActionProxy.AttachAnimation` | handwritten host bridge | Queues an animation attached to the target Techno (existing OreoAction.AttachAnim = 1003). Queued-only; attachment happens at the safe-point drain. |
+| 1004 | `Remove` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Remove` | `LocalActionProxy.Remove` | handwritten host bridge | Queues Remove for the target Techno (existing OreoAction.Remove = 1004); UnInit runs at the safe-point drain. Queued-only; removing an object already inside UnInit is refused at enqueue by the handwritten host. |
+| 1005 | `Kill` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Kill` | `LocalActionProxy.Kill` | handwritten host bridge | Queues Kill for the target Techno (existing OreoAction.Kill = 1005; C4Warhead direct damage). Queued-only; death settlement happens at the safe-point drain. |
+| 1006 | `Damage` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Damage` | `LocalActionProxy.Damage` | handwritten host bridge | Queues Damage against the target Techno (existing OreoAction.Damage = 1006). Real warhead/armor settlement happens at the safe-point drain; the call returns only a queued-only receipt and never a synchronous result. |
+| 1007 | `Heal` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Heal` | `LocalActionProxy.Heal` | handwritten host bridge | Queues Heal for the target Techno (existing OreoAction.Heal = 1007). Amount must be positive; healing settles at the safe-point drain. Queued-only; no synchronous result. |
+| 1008 | `CreateObject` | Cell | 1 | QueuedOnly | LocalWorld | `local-action.CreateObject` | `LocalActionProxy.CreateObject` | handwritten host bridge | Queues CreateObject of one resolved object type at the target map cell (existing OreoAction.CreateObject = 1008). Queued-only; placement/terrain validation and creation happen at the safe-point drain. |
+| 1010 | `Teleport` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Teleport` | `LocalActionProxy.Teleport` | handwritten host bridge | Queues Teleport of the target Techno to a destination map cell (existing OreoAction.Teleport = 1010). Queued-only; destination/chrono-warp validation happens at the drain. |
+| 1015 | `AddMoney` | House | 1 | QueuedOnly | LocalWorld | `local-action.AddMoney` | `LocalActionProxy.AddMoney` | handwritten host bridge | Queues AddMoney for the target house (existing OreoAction.AddMoney = 1015). Signed credit delta; queued-only and never visible as a same-callback overlay. Observe authoritative credits through HouseSnapshot.Credits in a later callback. |
+| 1016 | `AllowType` | House | 1 | QueuedOnly | LocalWorld | `local-action.AllowType` | `LocalActionProxy.AllowType` | handwritten host bridge | Queues AllowType for the target house (existing OreoAction.AllowType = 1016). Queued-only; no synchronous result or readback. |
+| 1022 | `Modify` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.Modify` | `LocalActionProxy.Modify` | handwritten host bridge | Queues a timed stat modifier for the target Techno (existing OreoAction.Modify = 1022; formerly the Modify action/TryModify path). Queued-only: the real modifier handle is bound at the safe-point drain and is not returned to callers; manage modifiers through frames and group. No synchronous result or readback. |
+| 1024 | `SetVar` | World | 1 | QueuedOnly | LocalWorld | `local-action.SetVar` | `LocalActionProxy.SetVar` | handwritten host bridge | Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result. |
+| 1026 | `DetonateWarhead` | Cell | 1 | QueuedOnly | LocalWorld | `local-action.DetonateWarhead` | `LocalActionProxy.DetonateWarhead` | handwritten host bridge | Queues DetonateWarhead at the target map cell (existing OreoAction.DetonateWarhead = 1026). Queued-only; damage settlement happens at the safe-point drain. |
+| 1035 | `ConvertTo` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.ConvertTo` | `LocalActionProxy.ConvertTo` | handwritten host bridge | Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain. |
+| 1009 | `SetMission` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.SetMission` | `LocalActionProxy.SetMission` | `DirectHostAction` raw action 1009: target→`ObjectHandle`, mission→`Unsigned8` | Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned. |
+| 1017 | `SetOwner` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.SetOwner` | `LocalActionProxy.SetOwner` | `DirectHostAction` raw action 1017: target→`ObjectHandle`, owner→`HouseReference` | Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain. |
 
 #### `FireWeapon` (op id 1000)
 
@@ -396,11 +398,55 @@ Queues Convert of the target Techno to another resolved object type (existing Or
 
 Receipt semantics: Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.
 
+#### `SetMission` (op id 1009)
+
+Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.
+
+| Binding | Generated member |
+| --- | --- |
+| Request | `SetMissionOpRequest` |
+| Receipt | `SetMissionOpReceipt` |
+| Result | `SetMissionOpResult` |
+| Host boundary | `IDirectHostActionHost.Enqueue` |
+| Typed proxy | `LocalActionProxy.SetMission` |
+| Parameter descriptors | `SetMissionOpParams.All` |
+
+Mechanism binding: `1009` (`DirectHostAction`); raw target `target` encoded as `ObjectHandle`; raw value `mission` encoded as `Unsigned8`.
+
+| Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `target` | `target` | `ObjectId` | `ObjectId` | `nonzero` | yes |  | Implicit target: stable handle of the target Techno; zero is not a valid subject. |
+| `mission` | `mission` | `u8` | `byte` | `0..=31` | yes |  | Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value). |
+
+Receipt semantics: Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.
+
+#### `SetOwner` (op id 1017)
+
+Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain.
+
+| Binding | Generated member |
+| --- | --- |
+| Request | `SetOwnerOpRequest` |
+| Receipt | `SetOwnerOpReceipt` |
+| Result | `SetOwnerOpResult` |
+| Host boundary | `IDirectHostActionHost.Enqueue` |
+| Typed proxy | `LocalActionProxy.SetOwner` |
+| Parameter descriptors | `SetOwnerOpParams.All` |
+
+Mechanism binding: `1017` (`DirectHostAction`); raw target `target` encoded as `ObjectHandle`; raw value `owner` encoded as `HouseReference`.
+
+| Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `target` | `target` | `ObjectId` | `ObjectId` | `nonzero` | yes |  | Implicit target: stable handle of the target Techno; zero is not a valid subject. |
+| `owner` | `owner` | `HouseId` | `HouseId` | `nonzero` | yes |  | Canonical packed owner house reference (for example a generated Owner HouseId); zero is rejected mechanically and an invalid/non-live reference is rejected by the engine host. |
+
+Receipt semantics: Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.
+
 ### ReplicatedPlayerCommand
 
-| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Documentation |
-| ---: | --- | --- | ---: | --- | --- | --- | --- | --- |
-| 1 | `GrantCredits` | House | 1 | AcceptedTentative | LocalIssuer | `ui-commands.GrantCredits` | `ReplicatedCommandProxy.SubmitGrantCredits` | D21 GrantCredits seed: requests one engine-owned grant of authoritative credits to the local issuing house. Amount must be in 1..=500. An Accepted receipt is tentative: the intent is queued for the post-dispatch OutList drain and is NOT yet executed. Executed/Refused are reported later by the authoritative command path; observe actual credits through HouseSnapshot.Credits in a later callback, never by an optimistic local write. The handwritten engine keeps authorization, issuer, dedupe/cap, replication, checksum and replay rules. |
+| Op id | Name | Target | Schema | Receipt semantics | Authority | Capability | Proxy method | Mechanism | Documentation |
+| ---: | --- | --- | ---: | --- | --- | --- | --- | --- | --- |
+| 1 | `GrantCredits` | House | 1 | AcceptedTentative | LocalIssuer | `ui-commands.GrantCredits` | `ReplicatedCommandProxy.SubmitGrantCredits` | handwritten host bridge | D21 GrantCredits seed: requests one engine-owned grant of authoritative credits to the local issuing house. Amount must be in 1..=500. An Accepted receipt is tentative: the intent is queued for the post-dispatch OutList drain and is NOT yet executed. Executed/Refused are reported later by the authoritative command path; observe actual credits through HouseSnapshot.Credits in a later callback, never by an optimistic local write. The handwritten engine keeps authorization, issuer, dedupe/cap, replication, checksum and replay rules. |
 
 #### `GrantCredits` (op id 1)
 
