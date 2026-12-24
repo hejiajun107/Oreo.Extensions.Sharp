@@ -270,3 +270,139 @@ The S1–S3 notes above are now superseded by landed, real-client-verified work:
   contract-only after that root and are covered by CI success, Rust readmodel
   tests19, generator/Python51, DomainHandleApiTests45, OpsOaHarness63,
   final-exe real muted probes and final strict FRESH fastloop19/19+42/42.
+
+## 22:00–22:30 user review closure — primary handles, semantic enums, both backends
+
+The 21:31 review required more than the first G13 slice and real CoreCLR
+evidence. Landed after that review (`2ac6114`, `fd0c339`; CI success on both
+and on user-docs `4f280d5`):
+
+### R27/G13 primary-handle surface
+- `Oreo.Extensions.Techno`, `House`, `ObjectType` are SDK `partial` primary
+  handles. Generator emits `extensions/src/Oreo.Extensions.Sdk/Generated/Operations/DomainOperations.g.cs`
+  into the SDK assembly; there are no parallel extension-class APIs.
+- **Generated read-only properties (33):** 32 Techno fields (`Health`,
+  `HealthPercent`, `Strength`, `Category`, `X/Y/Z`, `Cloaked`,
+  `TargetReference`, `TypeReference`, `TypeNameHash`, `Experience`, `Storage`,
+  `TransportSubject`, `PassengerCount`, `TransportSpaceLeft`,
+  `DisguiseTypeReference`, `DisguiseOwner`, `Facing`, `TurretFacing`,
+  `ArmorType`, `DoorOpen`, `Animating`, `PassengerCapacity`, `SizeLimit`,
+  `TypeInsignificant`, `TypeDontScore`, `Cell`, `Owner`, `Mission`, `Rank`,
+  `Ammo`) plus `House.Credits`. Handwritten duplicate getters were removed
+  from `TypedApi.cs`; generated getters use the same canonical binding read
+  helpers and status/refusal behavior.
+- **Generated typed-receipt instance operations (16):** Techno
+  `FireWeapon`, `PlayAnimation`, `AttachAnimation`, `Remove`, `Kill`,
+  `Damage`, `Heal`, `Teleport`, `ConvertTo`, `Modify`, `SetMission`,
+  `SetOwner(HouseId|House)`; House `AddMoney`, `LaunchSuperWeapon`,
+  `AllowType`, `GrantCredits`. No host/port/proxy parameters; ambient
+  resolution shares the provider lifecycle and fails closed with typed
+  receipts. Legacy void verb methods are gone; callers ignoring a receipt
+  still compile. Writable sample assignments use documented legacy setter
+  shims.
+- **Low-level plumbing hidden:** generated `Bindings.*` handles and
+  `LocalActionProxy`/`ReplicatedCommandProxy`/`ReadQueryProxy`/host
+  interfaces are `[EditorBrowsable(EditorBrowsableState.Never)]` advanced
+  plumbing. They remain public CLR types for binary/test/runtime compatibility
+  (not `internal`); the sole advertised mod surface is `Oreo.Extensions` and
+  the generated sample imports only that namespace.
+- **Compile shape:** `extensions/tests/DomainHandleApiTests/ConsumerCompileProbe.cs`
+  imports only `using Oreo.Extensions;` and compiles `int health=tank.Health`,
+  `var heal=tank.Heal(50)`, `var money=house.AddMoney(100)` plus all other
+  generated properties/verbs and semantic enum calls without host/proxy.
+  `DomainHandleApiTests` **95/95**, `OpsOaHarness` **91/91**, 72 sample/test
+  projects build.
+
+### R28/G14 semantic enums
+- Shared canonical enums (`MissionType`, `VeterancyRank`, `ModifierStat`,
+  `ModifierOp`) are declared once in the ReadModel contract and emitted once
+  into generated Bindings under namespace `Oreo.Extensions`
+  (`Generated/Types/SemanticEnums.g.cs`); handwritten SDK duplicates and
+  `Bindings.Operations.MissionType` were removed, so one CLR type serves
+  records, proxies and primary handles.
+- `TechnoRecord`/canonical `Techno` expose `Mission` as `MissionType`, `Rank`
+  as `VeterancyRank`, with optional `MissionStatus`/`RankStatus`; raw integers
+  are validated against defined members, unknown raw values become typed
+  `InvalidArgument` + default rather than a cast; SDK primary getters throw on
+  non-Present status. `SetMission` request/param and `Modify` stat/op use the
+  shared enums; `Modify` guards reject undefined/out-of-range enum casts before
+  any host call; generated docs/coverage show enum names and list remaining
+  raw-debt fields honestly (e.g. Category/ArmorType/Facing still numeric
+  quantities/codes; ObjectType live ReadModel properties, Transport/Weapon
+  primary handles and context-level SetVariable/CreateObject/DetonateWarhead
+  remain legacy/outside this slice).
+- Tests: compile probe covers `tank.Mission`, `tank.Rank`,
+  `tank.Modify(ModifierStat, ModifierOp, ...)` and shared `TechnoRecord` types;
+  reflection asserts shared enum identity/values; `MissionType.None`/32/100/254
+  typed-rejected with zero host callbacks; undefined ModifierStat/Op casts
+  rejected; fake batch port/Rust provider cover unknown raw reads. Rust
+  readmodel **20/20**, readmodel-host **8/8**, readmodel-oreo **17/17**,
+  Python51, generator49 outputs.
+
+### Real muted primary-handle proof (both final exes)
+- Final Wave4 exes built from code `fd0c339`: debug
+  **`4997683ab073d0ed2202bb74fb312f272761581e4b8ed356b9294758ed67e64f`**
+  (143,080,960 B @22:17:28), release
+  **`95fa0f72ac58f57bd7a72bf95dc23dc3d10079b87ef8048667b7bfa09e718b8e`**
+  (133,219,840 B @22:24:28); bridge `039221f9…` unchanged. Final NativeAOT
+  packs rebuilt on final SDK: BindingsProbe `da2f897d…`, AttachEffectDemo
+  `296c5615…`.
+- Artifact-only `OreoPack.Wave4Probe.dll` (`78293f3b…`) source imports only
+  `System`, `System.Globalization`, `using Oreo.Extensions;`; forbidden-token
+  scan for Bindings/proxies/host/bridge/raw ids = 0. Real hidden muted
+  120-frame SPAWN runs on **both** final debug (`run-20261224-221803`) and
+  release (`run-20261224-222443`), exit0/audio0/clean unload:
+  - typed primary reads on AMCV `0x167`: `Health=1000`, `Mission=Guard`,
+    `Rank=Rookie`, etc.; `House.Credits=5000`;
+  - `tank.SetMission((MissionType)32)` → typed `Refused/InvalidArgument/seq0`,
+    no host callback; `tank.SetMission(MissionType.AreaGuard)` →
+    `Accepted/Ok/seq1/QueuedOnly`; authoritative `Guard→AreaGuard` at frame1;
+  - `tank.Modify((ModifierStat)999, ...)` rejected locally with
+    `ArgumentOutOfRangeException`; valid
+    `Modify(ModifierStat.FirepowerMultiplier, ModifierOp.Multiply, 131072,
+    frames:8, group:65, source:tank)` → `Accepted/Ok/seq1` (accepted receipt
+    only; effective multiplier/expiry not independently read back);
+  - `tank.Damage(10)` → Accepted; authoritative health `1000→990` at frame1;
+    `tank.Heal(50)` at frame1 → Accepted; health `990→1040` at frame2
+    (observed verbatim; engine did not clamp to Strength1000);
+  - `house.AddMoney(100)` → Accepted; credits `5000→5100` at frame1;
+  - `building.SetOwner(context.Houses[0])` → Accepted; owner index `2→0`
+    first observed frame27; `SetOwner(default(House))` → typed Refused
+    `InvalidArgument` no host callback. Same-callback reads stayed old;
+    exactly one transition per field in subsequent observations.
+
+### S3 real muted evidence on NativeAOT **and CoreCLR**
+- **NativeAOT final:** debug `4997683a…` BindingsProbe `run-20261224-221852`
+  (pack `da2f897d…`), release `95fa0f72…` `run-20261224-222557`; 180 frames,
+  exit0/audio0/clean unload; `Found/HelloMars/Count7/Empty/Missing`; 20/20
+  canonical lines Present incl AMCV `capacity=9 sizeLimit=3.5 spaceLeft=9`;
+  AttachEffectDemo final release `run-20261224-222608` canonical16/16 Present
+  (debug `run-20261224-221904` likewise).
+- **CoreCLR final:** artifact pack rebuilt directly against final main outputs
+  (`OreoPack.BindingsProbe.dll` `5b0efaba…`, backend2). Release
+  `run-20261224-222505` and debug `run-20261224-222122`, 180 frames hidden
+  muted, exit0/audio0/clean unload; **20/20 canonical lines Present**; AMCV
+  `spaceLeft=9 capacity=9 sizeLimit=3.5`; feature hook `Found/HelloMars/Count7/
+  Empty/Missing`; canonical Mission/Rank lines are typed `Guard`/`Sleep`/
+  `Rookie`. **CoreCLR vs NativeAOT payload lines 34/34 identical, diff0** on
+  both release and debug pairs (10 `[R86-BIND]` + 4 each CANON/LIVE/ART/
+  TRANSPORT/HOUSE/PHASE2-LEGACY). An earlier apparent AMCV/C1 CoreCLR gap was
+  disproved by controls: the NativeAOT baseline had a test-only `spawnmap.map`
+  override appended while the initial CoreCLR runner copied only the base
+  template; with identical override both backends match. No bridge/product
+  defect; bridge `039221f9…` unchanged, host passes raw 152-byte table to both.
+- Limits: live logs prove values/statuses, not callback counts (batch-count
+  proof is managed S3 harness79/79 and Rust seam tests); single-client
+  sandbox, release bridge only, BindingsProbe path for CoreCLR (AttachEffect
+  typed-config CoreCLR run not repeated), empty roster only, no multiplayer.
+
+### R29/G15 status (new user direction)
+- User added **R29/G15 source-extracted bulk model mandatory** (no hand
+  enumeration of existing public engine data; frozen legacy domain `.rs`
+  files must eventually be replaced by extractor+overlay after parity).
+  **Not implemented in this round**; no new fields were added to frozen
+  handwritten domain `.rs` files (G14 only changed semantic types of existing
+  Mission/Rank fields and Modify params). Extractor/bulk inventory/parity,
+  deleting hand-authored domain models, GP-A02 schema breadth, remaining
+  auto-relay hooks/decisions, WASM verification and ext_native split remain
+  open. G2–G15 are **not** declared closed.

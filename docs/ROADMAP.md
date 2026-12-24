@@ -782,6 +782,66 @@ Rules:
   work should stay on T0 with existing pinned host until an ABI/native batch
   is ready.
 
+### 2026-12-24 evening swarm — actual status against R26–R29/G12–G15
+
+- **Canonical provider + batch path (R25/S3) — live-proven on both backends.**
+  Approved append-only ABI152 (`fb3da55`/`477ff58`) + S3 cutover `41e2246`:
+  generated canonical handles and `ReadModelBatch` share one
+  `HostReadModelBatchPort` → Raw `ReadModel` callback → extension-layer
+  `readmodel-host` → real public-API `OreoPort`; legacy per-field C# host
+  maps removed. Final exes debug `4997683a…` @22:17:28 / release
+  `95fa0f72…` @22:24:28, bridge `039221f9…`. Real muted NativeAOT
+  (BindingsProbe `run-20261224-221852`/`222557`, AttachEffectDemo `221904`/
+  `222608`, canonical16/16 Present) **and** real muted CoreCLR (BindingsProbe
+  final pack `5b0efaba…`, release `run-20261224-222505`, debug
+  `run-20261224-222122`, canonical20/20 Present, feature Found) pass with
+  **34/34 payload lines identical CoreCLR↔NativeAOT, diff0**. Earlier
+  apparent CoreCLR AMCV/C1 gap was a harness map-override asymmetry, disproved
+  by controls; no bridge defect. Managed S3 harness79/79 proves callback
+  counts (1 callback/32 requests per Techno, 100 Techno=1/3200,129=2/4128).
+- **R27/G13 primary handles — Wave4 slice landed (`fd0c339`), not all domains.**
+  SDK `Techno`/`House` partials now carry **generated** read-only properties
+  (32 Techno + House.Credits) and **generated typed-receipt instance methods**
+  for all 16 Techno/House operations; handwritten duplicate getters/void verbs
+  removed. `using Oreo.Extensions;`-only compile probe covers `tank.Health`,
+  `tank.Heal(50)`, `house.AddMoney(100)` etc; DomainHandleApiTests95/95,
+  OpsOaHarness91/91. Real muted Wave4 probe (`78293f3b…`, both final exes):
+  reads Mission/Rank/Health/Credits; SetMission invalid enum refused no host
+  call, AreaGuard Guard→AreaGuard frame1; Damage 1000→990 frame1; Heal(50)
+  990→1040 frame2; AddMoney credits5000→5100 frame1; SetOwner owner2→0
+  frame27; Modify semantic enum receipt Accepted (effective multiplier not
+  independently read back). **Remaining G13 debt:** `ObjectType` live
+  ReadModel-generated properties not yet emitted; Transport/Weapon etc primary
+  handles future; context-level SetVariable/CreateObject/DetonateWarhead remain
+  handwritten wrappers; Bindings/proxies are `[EditorBrowsable(Never)]` hidden
+  **but still public CLR types** (not internal); legacy setter shims remain.
+- **R28/G14 semantic enums — named requirements landed (`2ac6114` + merged).**
+  Shared `Oreo.Extensions.MissionType/VeterancyRank/ModifierStat/ModifierOp`
+  emitted once in generated Bindings; SDK duplicates removed. `SetMission`
+  param and `TechnoRecord`/primary `Mission` use `MissionType`, `Rank` uses
+  `VeterancyRank` with checked optional statuses (unknown raw → typed
+  InvalidArgument, never cast), `Modify` uses `ModifierStat/ModifierOp` with
+  typed guards; compile/reflection tests + None/unknown rejections pass
+  (Rust readmodel20, readmodel-host8, readmodel-oreo17, Python51, generator
+  49 outputs). **Remaining G14 debt:** other enum/flag-like fields still raw
+  numeric in generated surface (Category, ArmorType, Facing, etc.);
+  ObjectType/Weapon/Transport semantic breadth incomplete; see generated
+  operation-model semantic audit.
+- **Other landed slices:** pack-owned typed C1 schema generator + scalar/list
+  support (`8d6218d`, `1990650`; parity408, list556/556); declarative
+  DirectHostAction pilots SetMission/SetOwner + real engine proof (`ac10266`);
+  model-driven typed events 5→14 modeled/9 generic incl protected object
+  relays (`d97bb72`,`11c170f`; harness69/69); D21 real rerun 12/12 both
+  backends. General-primitives backlog published (`118f767`,19 items).
+- **Not done / no completion claim:** **R29/G15 source-extracted bulk model
+  is not started** (no extractor/inventory; frozen hand-authored domain `.rs`
+  files remain; no new fields were added to them this round). GP-A02 schema
+  strings/arrays/nullable/composites, GP-B general primitives (selection,
+  drawing, input, replicated command, generic read, SuperWeapon handle, anim
+  lifecycle), auto-relay events8–11/13, decisions22/23, C1 epoch/revalidation,
+  WASM/new-target fixture, `ext_native.rs` split, preview.3/nuget/history
+  decisions remain open. **G2–G15 are not closed by this round.**
+
 ## Explicitly out of scope for the extension platform
 
 - Direct arbitrary mutation of authoritative simulation fields or private
