@@ -8,6 +8,7 @@
 //! returned synchronously; observe authoritative state through ReadModel
 //! snapshots in a later callback.
 
+use super::common::MissionType;
 use super::CellRef;
 use crate::{AnimTypeId, HouseId, ObjectId, TypeId};
 
