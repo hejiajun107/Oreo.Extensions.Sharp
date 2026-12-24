@@ -34,7 +34,33 @@ packs.
 > table and generated snapshot fillers—NOT a hand-written per-field provider
 > trait/class; existing-source fields need zero provider code and only
 > genuinely new adapter-derivable semantics register one custom source
-> function inside the adapter. See
+> function inside the adapter.
+>
+> **Success measure (RFC 0002 R26/G12):** inside the covered semantic/
+> operation/event/config/state surface, a new extension feature must be
+> implementable by changing only its extension pack (C#/INI/schema/scripts)—
+> zero edits to Oreo engine core, SDK, Bindings, generators or public ABI/ID
+> tables. Adding an existing-source field is a declaration + regenerate;
+> adding an existing-mechanism operation is an OperationModel declaration +
+> reused generic handler/registration + regenerate; supported hooks expose
+> generated typed callbacks; mod-specific config/state schemas live in mod
+> code. AttachEffect, Mars UI and preview.3 are pressure tests/follow-up
+> product work, not completion criteria; any remaining platform gap is
+> reported as a missing reusable general primitive, never a feature-named
+> binding. **Instance API shape (R27/G13):** the SDK domain handles
+> `Oreo.Extensions.Techno`, `Oreo.Extensions.House`,
+> `Oreo.Extensions.ObjectType` (and approved siblings) are the **sole
+> mod-facing primary types**, carrying generated read-only properties and
+> generated instance methods returning typed receipts/results. Generated
+> `Bindings.Techno`/`House` handles and static proxy classes taking host/port
+> arguments are internal/hidden runtime plumbing, not normal mod-author API;
+> mod code imports `Oreo.Extensions` and writes `tank.Heal(50)` etc directly.
+> Enum/flag/handle-backed fields and methods use semantic C# types
+> (`MissionType`, `VeterancyRank`, `ModifierStat`, `ModifierOp`, `ObjectId`,
+> `HouseId`, `MapCell`, `AnimTypeId`, ...), never raw wire integers; write
+> `tank.SetMission(MissionType.AreaGuard)`, not `tank.SetMission(11)`
+> (R28/G14). Raw numeric ids belong only in generated Raw ABI/wire codecs.
+> See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).
 

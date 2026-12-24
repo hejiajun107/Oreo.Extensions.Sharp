@@ -417,6 +417,96 @@ RFC lands.
   (not in engine core). Per-field methods in generated code are acceptable;
   per-field handwritten provider boilerplate is not. C# calls one
   batch/snapshot API; no per-field host round-trip is required for a snapshot.
+- **R26 — Extensibility-first acceptance; zero platform changes per feature
+  inside covered surface.** The primary outcome of this architecture is not
+  completing any particular sample extension, but making new extensions
+  possible without changing the platform. “Platform” means Oreo engine core,
+  native/CoreCLR extension host/bridge, `Oreo.Extensions.Sdk`,
+  `Oreo.Extensions.Bindings`, generators and public ABI/ID tables; an
+  “extension pack” is mod-authored C#/INI/schema/scripts. For functionality
+  composed from already-declared semantic domains, operations, hooks/events/
+  decisions, config schema/state and general primitives, a new feature MUST be
+  implementable entirely in the extension pack with **zero platform changes**.
+  Adding a read field backed by an existing exported source requires only an
+  extension-layer adapter model/source declaration plus regeneration (no
+  hand-written C#/ABI/host/route maps). Adding an operation/command using an
+  existing effect/queue/network mechanism requires only an OperationModel
+  declaration plus reuse of the generic handler/effect registration and
+  regeneration (no hand-written C# wrapper/ID/packing). Any engine-supported
+  hook/event/decision used by extensions MUST have generated typed callbacks
+  available without an SDK patch. Mod-specific config keys/schemas and
+  per-object save fields belong to extension code; the platform supplies only
+  generic typed config/state frameworks (C1/`FeatureIniSchema`/`[SaveField]`),
+  not a pre-generated class per mod. When a feature still needs platform work,
+  the gap MUST be reported as a missing **general primitive** (for example
+  local selection enumeration/observation, generic drawing/brightness,
+  pointer/input gestures, generic replicated player command or a generic
+  engine read API), not as a named AttachEffect/Mars/feature-specific binding;
+  adding such a primitive must let multiple extension features use it.
+  This rule does not promise arbitrary new engine mechanics/private state with
+  zero platform work: genuinely new engine behavior/data still needs a
+  general primitive/provider or is out of scope, following R14–R19/R24.
+- **R27 — One mod-facing domain handle with generated instance methods, not a
+  read-only shell plus hidden static proxies.** For every public domain
+  instance (`Techno`, `House`, `ObjectType`, `Transport`, `Weapon`, ...), mod
+  code MUST interact with **one approved primary handle type per domain** that
+  exposes both generated read-only live properties and generated instance
+  operations (or generated extension methods discoverable on that instance)
+  for supported operations. The generated `LocalActionProxy`/
+  `ReplicatedCommandProxy`/`ReadQueryProxy` classes taking an explicit
+  host/port argument are low-level generated plumbing for runtime/host wiring
+  and tests, NOT the normal mod-author API. The host/context/port MUST be
+  resolved by the generated runtime/ambient scope (with the same fail-closed
+  lifecycle rules as read handles), not passed by the mod author. Methods MUST
+  return the generated typed receipt/result (`QueuedOnly` receipt for local
+  deferred actions, `AcceptedTentative` receipt for replicated commands,
+  synchronous typed result for queries); legacy void wrappers may remain only
+  as compatibility shims. The current split where handwritten
+  `Oreo.Extensions.Techno` has methods, generated
+  `Oreo.Extensions.Bindings.Techno` has only read properties, and generated
+  static proxy classes hold the methods is explicitly rejected as the final
+  public shape. **Decision (2026-12-24): the existing SDK domain handles
+  `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, `Oreo.Extensions.ObjectType`
+  (and approved siblings already returned by `ExtensionContext`) are the
+  single mod-facing primary types.** They become generated partials (or carry
+  generated members) exposing generated read-only properties and generated
+  instance methods returning typed receipts/results. The generated
+  `Oreo.Extensions.Bindings.Techno`/`House` handles and all
+  `LocalActionProxy`/`ReplicatedCommandProxy`/`ReadQueryProxy` classes are
+  low-level runtime/advanced implementation: they MUST NOT be the normal
+  mod-author entry point and MUST NOT appear as a second competing public
+  `Techno` in normal API docs/IntelliSense. Keep them `internal`, hidden, or
+  clearly marked `[EditorBrowsable(Never)]` advanced plumbing; normal samples
+  and docs import `Oreo.Extensions` only. Remove duplicate public
+  `Techno`/`House` confusion and enforce this with API-shape tests/doc
+  generation. A user typing
+  `tank.` in IntelliSense MUST see the supported read properties and
+  operations together, e.g. `tank.Heal(50)`,
+  `tank.SetMission(MissionType.AreaGuard)`,
+  `house.AddMoney(100)` with typed receipts, without constructing proxies or
+  passing a host.
+- **R28 — Semantic enum/flags/handle types, no raw wire integers in normal
+  APIs or examples.** Where the engine/public SDK already has a semantic
+  enum/flags/handle/unit type, generated ReadModel properties and
+  OperationModel parameters/results in the mod-facing API MUST use that
+  semantic type (or a generated canonical equivalent), never a raw
+  `byte`/`sbyte`/`int`/`long`/`uint` alias carrying the wire value. Examples:
+  `Mission`/`SetMission` use `MissionType` (assignable values only;
+  `MissionType.None` is not a valid assignment), `Rank` uses
+  `VeterancyRank` (or generated canonical equivalent), `ModifierStat`/
+  `ModifierOp` use their enums, object/house/type/cell/animation references
+  use `ObjectId`/`HouseId`/`TypeId`/`MapCell`/`AnimTypeId` (or the approved
+  canonical domain handle). Raw numeric ids stay in generated Raw ABI/wire
+  codecs or an explicitly named advanced raw escape hatch; normal mod API,
+  IntelliSense, docs and samples MUST show enum names, not magic numbers.
+  Generated enum conversion validates defined/assignable values and must
+  surface unknown/out-of-range values as typed error/status, never silently
+  cast arbitrary integers. If no public semantic enum exists yet, the model
+  may declare a generated semantic enum/flags type when it materially
+  improves typed safety; counters/quantities (health, credits, ammo, frames,
+  coordinates) remain typed numeric values with documented units/ranges, not
+  fake enums. API-shape tests/G14 must compile enum-typed calls and reject
+  raw-integer signatures for enum-backed operations.
 
 ### 5.1 Public API shape: domain names first
 
@@ -624,16 +714,16 @@ existing-mechanism operation for real should follow the same path.
   private Rust methods; replicated/deterministic classes require an approved
   engine mechanism (R14/R18).
 
-### Phase 4 — Consumer proof and re-open feature slices
+### Phase 4 — Extensibility consumer evidence and release gates
 
-- Mars `UnitFilterBar` and `SelectionHighlight` must read required data and
-  call any supported operations through generated bindings and run as real
-  extension packs without per-feature manually bound properties/verbs;
-  AttachEffect must use the generated type/weapon/warhead/object model,
-  generated hook/event/decision signatures, generated `Modify`/animation/
-  effect operation proxies and C1 typed config; only then resume C2–C8
-  feature slices and a new preview whose public read and operation binding
-  surfaces are generated.
+- Mars UnitFilterBar/SelectionHighlight and AttachEffect are pressure tests
+  and evidence that a nontrivial feature can be built as an extension pack
+  from generated bindings/operations/hooks/config without per-feature manual
+  bindings or platform changes. Scoped proofs are sufficient to demonstrate
+  this; completing every Mars rendered/click/selection feature, every Kratos
+  AttachEffect variant or shipping a preview.3 is follow-up product work and
+  is NOT required to close this RFC or a focused platform iteration. All
+  generated public read/operation binding surfaces remain mandatory.
 - No new consumer feature may be used as justification for reintroducing
   manual point bindings or manual public verbs; if a semantic field or
   operation is missing, extend the ReadModel/OperationModel and regenerate.
@@ -707,11 +797,85 @@ existing-mechanism operation for real should follow the same path.
   docs distinguish live current reads from point-in-time `ReadState()`/
   `*Record` copies and state that engine mutates fields continuously, while
   C# writes only through generated operations/commands/decisions.
+- **G12 (Extensibility outcome — zero platform changes per feature inside
+  covered surface):** using only an extension pack (no edits to Oreo core,
+  native/CoreCLR bridge, SDK, Bindings, generators or public ABI/ID tables),
+  a new feature composed from already-supported reads/operations/hooks/
+  config/state/general primitives builds and runs; a new read field from an
+  existing exported source requires only model/source declaration +
+  regenerate; a new existing-mechanism operation requires only OperationModel
+  declaration + reused generic handler/effect registration + regenerate; a
+  new consumer of any engine-supported hook uses generated typed callbacks
+  without SDK edits. Review tracks `platform_changes_per_feature = 0` for such
+  features and reviews any remaining platform gap as a named general
+  primitive, never as a per-consumer binding/API. Mod-specific config/state
+  schema lives in extension code; completeness of any sample extension
+  (full Mars UI, full Kratos AttachEffect) or a preview/NuGet release is NOT
+  an exit criterion for this gate.
+- **G13 (Unified domain instance API):** the SDK domain handles
+  (`Oreo.Extensions.Techno`, `Oreo.Extensions.House`, `Oreo.Extensions.ObjectType`
+  and approved siblings) are the single approved mod-facing primary handle
+  types; they expose generated read-only live properties and generated
+  instance/extension methods for supported operations returning typed
+  receipts/results. No second mod-facing `Bindings.Techno` type, no handwritten
+  legacy method surface competing with generated methods, and no static proxy
+  class with an explicit host parameter is required or advertised for normal
+  mod code; API-shape tests/IntelliSense docs prove methods are discoverable
+  on `Oreo.Extensions.Techno`/`House`/etc., runtime/ambient scope resolves the
+  host, and unbound/closed scopes fail closed. Legacy void wrappers are
+  replaced by generated typed-receipt methods (or forward to them; callers
+  that ignore the return still compile after rebuild) and do not define a
+  second method surface. `Bindings` handles/proxies are internal, hidden or
+  `[EditorBrowsable(Never)]` low-level plumbing only.
+- **G14 (Semantic enum and typed-reference fidelity):** every enum/flag/
+  handle-backed public read property and operation parameter/result uses its
+  approved semantic C# enum/handle type (e.g. `MissionType`/`VeterancyRank`/
+  `ModifierStat`/`ModifierOp`/`ObjectId`/`HouseId`/`MapCell`/`AnimTypeId`),
+  not raw wire bytes/ints/longs; generated docs/examples/IntelliSense show
+  `tank.SetMission(MissionType.AreaGuard)` (never `SetMission(11)`);
+  invalid/None/unknown enum values are rejected or reported through typed
+  status, not silently cast; Raw wire codecs remain the only raw-integer
+  layer. API-shape compile tests and reflection/docs checks enforce enum
+  signatures for enum-backed operations/fields.
 
-Until G2–G11 are met, the preview.2 read-only additions and hand-written verbs
+Until G2–G14 are met, the preview.2 read-only additions and hand-written verbs
 remain experimental bootstrap APIs; documentation must say so and MUST NOT
 present them as the complete general read/operation model or expand them
 field by field/verb by verb.
+
+### 8.1 Primary success measure: the next feature should not require a platform change
+
+Kratos-style AttachEffect and Mars UnitFilterBar/SelectionHighlight/
+BatchBoarding are **pressure tests and evidence**, not the deliverable
+themselves. The primary outcome of a binding/extension-platform iteration is:
+
+```text
+inside already-supported semantic/operation/event/config/state/primitives:
+  new feature = extension pack code/config only
+  platform changes required = 0
+
+new field with an existing exported source:
+  adapter declaration/source + regenerate
+
+new operation with an existing effect/queue/mechanism:
+  OperationModel declaration + existing generic handler/registration + regenerate
+
+new consumer of an engine-supported hook/event/decision:
+  extension code using generated typed callback; no SDK patch
+
+new genuinely missing engine behavior/data:
+  deliver a reusable general primitive/provider (or defer); never a
+  feature-named binding/API for one consumer
+```
+
+Review MUST therefore prioritise: (1) one canonical cross-language provider
+and batch path, (2) generic operation/hook runtime boundaries, (3) generic
+config/extension state, and (4) an explicit backlog of missing general
+primitives. Completing a sample extension, rendering Mars UI, perfecting
+AttachEffect variants, publishing preview.3 or shipping every possible
+OperationModel entry are separate follow-up outcomes and MUST NOT displace the
+platform-extensibility gates G2–G12 or be used to justify per-consumer
+bindings/APIs.
 
 ## 9. Impact on existing docs and consumers
 

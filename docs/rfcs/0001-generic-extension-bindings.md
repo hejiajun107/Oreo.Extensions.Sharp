@@ -33,6 +33,23 @@
 > authored declaration/provider, not a second model in engine or SDK);
 > engine core is not annotated or modified for bindings, and generated
 > C# schema/bindings come from this extension-layer adapter-owned source.
+> Per R26/G12 the primary outcome is extensibility, not sample completeness:
+> within the supported read/operation/event/config/state/primitives surface,
+> new features must be implementable by changing only the extension pack
+> (C#/INI/schema/scripts), with zero edits to engine core, bridge, SDK,
+> Bindings, generators or public ABI/ID tables. Scoped AttachEffect/Mars
+> proofs and preview.3 are evidence/follow-up, not blocking feature-parity
+> deliverables; missing capabilities must be reported as reusable general
+> primitives, never feature-named bindings.
+> Per R27/G13, the SDK domain handles such as `Oreo.Extensions.Techno` are the
+> sole mod-facing primary types, exposing generated read properties and
+> generated instance operations returning typed receipts/results; generated
+> `Bindings.Techno` handles and static proxies taking a host/port argument are
+> internal/hidden plumbing, not normal mod-author API.
+> Per R28/G14, enum/flag/handle-backed public fields and operations use
+> semantic C# types (e.g. `MissionType`/`VeterancyRank`/`ModifierStat`/
+> `ModifierOp`/handles), never raw wire integers; the corrected call is
+> `tank.SetMission(MissionType.AreaGuard)`, not `tank.SetMission(11)`.
 
 ## 1. Why this RFC exists
 

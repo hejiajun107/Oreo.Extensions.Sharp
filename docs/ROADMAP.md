@@ -37,6 +37,49 @@ finished when it builds, is tested and unblocks its consumer.
 > custom source function inside the adapter (never engine core).
 > See [RFC 0002 — Generated read models and dedicated binding library](rfcs/0002-generated-read-models-and-binding-library.md).
 
+### Primary success measure — extensibility, not sample completion (RFC 0002 R26 / G12)
+
+The deliverable of this P0 is **not** complete AttachEffect, complete Mars UI
+or preview.3; those are pressure tests/follow-up product work. The deliverable
+is that, inside already-supported semantic domains, operations, hooks/events/
+decisions, config/state schema and general primitives, **new features can be
+implemented by changing only the extension pack**, with zero edits to Oreo
+engine core, native/CoreCLR bridge, SDK, Bindings, generators or public
+ABI/ID tables. The measurable flows are:
+
+- new feature composed from supported primitives → extension pack C#/INI only;
+- new read field backed by an existing exported source → extension-layer
+  adapter model/source declaration + regenerate;
+- new operation using an existing effect/queue/network mechanism →
+  OperationModel declaration + existing generic handler/registration +
+  regenerate (no C# wrapper/ID/packing edits);
+- new consumer of any engine-supported hook/event/decision → generated typed
+  callback, no SDK patch;
+- mod-specific config keys/schemas and `[SaveField]` state belong in mod code;
+  SDK supplies generic typed frameworks, not a per-mod generated class;
+- missing platform capability → report a reusable **general primitive** gap
+  (selection, drawing/brightness, input gestures, generic replicated command,
+  generic read API, etc.), never add a named AttachEffect/Mars/feature binding.
+- **instance API shape**: the SDK domain handles `Oreo.Extensions.Techno`,
+  `Oreo.Extensions.House`, `Oreo.Extensions.ObjectType` (and approved siblings
+  returned by `ExtensionContext`) are the **single mod-facing primary types**;
+  they expose generated read-only live properties and generated instance
+  methods returning typed receipts/results (`tank.Heal(50)`,
+  `tank.SetMission(MissionType.AreaGuard)`, `house.AddMoney(100)`). Generated
+  `Bindings.Techno`/`House` handles and static proxy classes with explicit host
+  parameters are internal/hidden low-level plumbing, never the normal
+  mod-author API or a second public `Techno` (R27/G13).
+- **semantic types**: enum/flag/handle-backed properties and methods use
+  semantic C# types (`MissionType`/`VeterancyRank`/`ModifierStat`/
+  `ModifierOp`/`ObjectId`/`HouseId`/`MapCell`/`AnimTypeId`), never raw wire
+  bytes/ints/longs; normal API/docs show `MissionType.AreaGuard`, not `11`
+  (R28/G14). Raw integers belong only in generated Raw ABI/wire codecs.
+
+Review tracks `platform_changes_per_feature = 0` inside covered surface and
+checks that missing gaps are general primitives. Scoped AttachEffect/Mars
+evidence is useful only insofar as it demonstrates this; do not keep a sprint
+open for full sample feature parity or preview packaging.
+
 ## P0 — Generated ReadModel + Operation/EventModel + dedicated binding library (RFC 0002, mandatory)
 
 - [x] **Phase 0 — Freeze the wrong growth path (immediate):** no new manual
@@ -465,15 +508,17 @@ finished when it builds, is tested and unblocks its consumer.
       typed C1 and semantic operations/events; batch snapshot reads primary;
       split the ~578 KB `ext_native.rs` into `ext_host/` domain modules and
       move tests out.
-- [ ] **Phase 4 — Consumer proof:** Mars `UnitFilterBar`/`SelectionHighlight`
-      and AttachEffect consume generated read/operation/event bindings
-      end-to-end without any per-feature manually bound property or verb;
-      future replicated BatchBoarding uses a generated
-      `ReplicatedPlayerCommand` proxy over handwritten engine transport. Only
-      then resume Slice 1+ feature wiring and cut a new preview with generated
-      surfaces.
+- [ ] **Phase 4 — Extensibility consumer evidence:** Mars
+      `UnitFilterBar`/`SelectionHighlight` and AttachEffect pressure-test that
+      a nontrivial feature can be built from generated read/operation/event/
+      config bindings without per-feature platform changes; reproducible
+      extension-only examples/extensions suffice as evidence. Future
+      replicated BatchBoarding uses a generated `ReplicatedPlayerCommand`
+      proxy over handwritten engine transport. Completing full sample
+      variants/UI or cutting a preview.3 is follow-up release/product work,
+      not a stop condition for this P0.
 
-**Acceptance gates (RFC 0002 §8, G1–G11):** no new manual read fields or manual
+**Acceptance gates (RFC 0002 §8, G1–G14):** no new manual read fields or manual
 public operation wrappers since freeze; generator diff-check + dedicated
 binding assembly; 0 parity regression for all legacy read bindings, typed
 verbs and hook/decision signatures; adding a simple fixture field or fixture
@@ -495,7 +540,24 @@ reviewed generic engine API); G11 lightweight generic extension adapter passes
 (no handwritten per-field provider trait/class; closed source-kind routing;
 zero provider code for existing Reader/rules/ART/config fields; at most one
 custom source function inside the adapter for a genuinely new derivable
-semantic; engine untouched).
+semantic; engine untouched). G12 extensibility outcome passes: new features
+within covered surface need zero platform changes (extension pack only), new
+fields/operations use declaration+regenerate paths, supported hooks have
+generated typed callbacks, and every remaining gap is recorded as a reusable
+general primitive—not a per-consumer binding/API. Full Mars UI, full Kratos
+AttachEffect and preview.3 are explicitly not G12 exit criteria.
+G13 unified domain instance API passes: SDK `Oreo.Extensions.Techno`/`House`/
+`ObjectType` (and approved siblings) are the sole mod-facing primary handles
+with generated read properties and generated instance methods returning typed
+receipts/results; `Bindings` handles/proxies are internal/hidden plumbing; no
+second public `Techno` and no mod-visible proxy+host plumbing; compiled
+API-shape samples verify instance discoverability and fail-closed binding.
+G14 semantic enum/typed-reference fidelity passes: enum/flag/handle-backed
+fields and operation parameters/results use semantic types (`MissionType`,
+`VeterancyRank`, `ModifierStat`, `ModifierOp`, handles/`MapCell`/`AnimTypeId`),
+not raw wire integers; docs/examples compile with
+`tank.SetMission(MissionType.AreaGuard)` and never `SetMission(11)`; unknown/
+None values are typed-rejected; Raw wire codecs are the only raw layer.
 
 ## Now — public foundation
 
