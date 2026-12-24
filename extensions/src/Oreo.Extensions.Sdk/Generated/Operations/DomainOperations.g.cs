@@ -7,85 +7,534 @@ using Operations = global::Oreo.Extensions.Bindings.Operations;
 
 namespace Oreo.Extensions;
 
-// Generated mod-facing domain operations on the primary handles (RFC 0002 R27/G13/R28/G14).
-// These extension methods are the normal mod-author surface: call them on Oreo.Extensions.Techno,
-// Oreo.Extensions.House, etc. with no explicit host/port/proxy argument. The generated
-// Bindings.* handles and LocalActionProxy/ReplicatedCommandProxy/ReadQueryProxy classes are
-// low-level [EditorBrowsable(Never)] plumbing for runtime/host wiring and contract tests.
-// Host resolution is ambient and fail-closed: an unbound handle, a binding to a foreign or
-// closed context, no scope with zero/multiple active runtimes, or an invalid semantic argument
-// returns a typed Refused receipt and invokes no host callback.
+// Generated mod-facing primary-handle members (RFC 0002 R27/G13/R28/G14).
+// Read-only live properties are projected from canonical ReadModel fields; operations are
+// generated instance methods on Oreo.Extensions.Techno/House returning typed receipts/results.
+// Hosts are resolved ambiently by DomainOperationRuntime.ResolveContext(); no host/port/proxy
+// argument is accepted. Low-level Oreo.Extensions.Bindings.* handles and the static
+// LocalActionProxy/ReplicatedCommandProxy/ReadQueryProxy are [EditorBrowsable(Never)] plumbing.
 
-/// <summary>Generated mod-facing operations for <see cref="global::Oreo.Extensions.Techno"/> (RFC 0002 R27/G13). Import <c>Oreo.Extensions</c> and call these methods directly on the handle; no host or static proxy is passed.</summary>
-public static class TechnoOperationExtensions
+/// <summary>Generated primary-handle members for <see cref="global::Oreo.Extensions.Techno"/> (RFC 0002 R27/G13/R28/G14).</summary>
+public readonly partial struct Techno
 {
-    /// <summary>Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.</summary>
-    /// <remarks>Generated primary-handle operation (RFC 0002 R27/G13), op id 1009, capability local-action.SetMission. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
-    public static Operations.SetMissionOpReceipt SetMission(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.MissionType mission)
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>health</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    /// <remarks>The setter is a legacy queued write compat shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>
+    public int Health
     {
-        if (techno.Subject == 0UL)
+        get => ReadBindings("Techno.Health").Health;
+        set => LegacySetHealth(value);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>health_percent</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    /// <remarks>The setter is a legacy queued write compat shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>
+    public long HealthPercent
+    {
+        get => ReadBindings("Techno.HealthPercent").HealthPercent;
+        set => LegacySetHealthPercent(value);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>strength</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public int Strength
+    {
+        get => ReadBindings("Techno.Strength").Strength;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>category</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public int Category
+    {
+        get => ReadBindings("Techno.Category").Category ^ 1;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>x</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long X
+    {
+        get => ReadBindings("Techno.X").X;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>y</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long Y
+    {
+        get => ReadBindings("Techno.Y").Y;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>z</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long Z
+    {
+        get => ReadBindings("Techno.Z").Z;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>cloaked</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public bool Cloaked
+    {
+        get => ReadBindings("Techno.Cloaked").Cloaked;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>target_reference</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long TargetReference
+    {
+        get => ReadBindings("Techno.TargetReference").TargetReference;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>type_reference</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public TypeReference TypeReference
+    {
+        get => new TypeReference(ReadBindings("Techno.TypeReference").TypeReference);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>type_name_hash</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public ulong TypeNameHash
+    {
+        get => ReadBindings("Techno.TypeNameHash").TypeNameHash;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>experience_percent</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long Experience
+    {
+        get => ReadBindings("Techno.Experience").ExperiencePercent;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>storage</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long Storage
+    {
+        get => ReadBindings("Techno.Storage").Storage;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>transport_subject</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long TransportSubject
+    {
+        get => (long)ReadBindings("Techno.TransportSubject").TransportSubject.Value;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>passenger_count</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long PassengerCount
+    {
+        get => ReadBindings("Techno.PassengerCount").PassengerCount;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>transport_space_left</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long TransportSpaceLeft
+    {
+        get => ReadBindings("Techno.TransportSpaceLeft").TransportSpaceLeft;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>disguise_type_reference</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public ulong DisguiseTypeReference
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.DisguiseTypeReference");
+            RequirePresent(state.DisguiseTypeReferenceStatus, "Techno.DisguiseTypeReference");
+            return state.DisguiseTypeReference;
+        }
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>disguise_owner</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public House DisguiseOwner
+    {
+        get => House.FromPackedReference(Context, (long)ReadBindings("Techno.DisguiseOwner").DisguiseOwner.Value);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>facing</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long Facing
+    {
+        get => ReadBindings("Techno.Facing").Facing;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>turret_facing</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public long TurretFacing
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.TurretFacing");
+            RequirePresent(state.TurretFacingStatus, "Techno.TurretFacing");
+            return state.TurretFacing;
+        }
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>armor_type</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public int ArmorType
+    {
+        get => ReadBindings("Techno.ArmorType").ArmorType;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>door_open</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public bool DoorOpen
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.DoorOpen");
+            RequirePresent(state.DoorOpenStatus, "Techno.DoorOpen");
+            return state.DoorOpen;
+        }
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>animating</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public bool Animating
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.Animating");
+            RequirePresent(state.AnimatingStatus, "Techno.Animating");
+            return state.Animating;
+        }
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>passenger_capacity</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public int PassengerCapacity
+    {
+        get => ReadBindings("Techno.PassengerCapacity").PassengerCapacity;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>size_limit</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public double SizeLimit
+    {
+        get => ReadBindings("Techno.SizeLimit").SizeLimit;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>insignificant</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public bool TypeInsignificant
+    {
+        get => ReadBindings("Techno.TypeInsignificant").Insignificant;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>dont_score</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public bool TypeDontScore
+    {
+        get => ReadBindings("Techno.TypeDontScore").DontScore;
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>cell</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public MapCell Cell
+    {
+        get => MapCell.FromReference(ReadBindings("Techno.Cell").CellReference);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>owner</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    /// <remarks>The setter is a legacy queued write compat shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>
+    public House Owner
+    {
+        get => House.FromPackedReference(Context, (long)ReadBindings("Techno.Owner").Owner.Value);
+        set => LegacySetTechnoOwner(value);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>mission</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    /// <remarks>The setter is a legacy queued write compat shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>
+    public MissionType Mission
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.Mission");
+            if (state.MissionStatus != Bindings.ReadStatus.Present)
+                throw new InvalidOperationException($"Engine returned an unknown mission id (read status {state.MissionStatus}).");
+            return state.Mission;
+        }
+        set => LegacySetTechnoMission(value);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>rank</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    /// <remarks>The setter is a legacy queued write compat shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>
+    public VeterancyRank Rank
+    {
+        get
+        {
+            Bindings.TechnoRecord state = ReadBindings("Techno.Rank");
+            if (state.RankStatus != Bindings.ReadStatus.Present)
+                throw new InvalidOperationException($"Engine returned an unknown rank id (read status {state.RankStatus}).");
+            return state.Rank;
+        }
+        set => LegacySetRank(value);
+    }
+
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>ammo</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    /// <remarks>The setter is a legacy queued write compat shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>
+    public int Ammo
+    {
+        get => checked((int)ReadBindings("Techno.Ammo").Ammo);
+        set => LegacySetAmmo(value);
+    }
+
+    /// <summary>Queues FireWeapon for the target Techno's current attack target (existing OreoAction.FireWeapon = 1000). Weapon slot 0 is primary and 1 is secondary; defaults to 0. Queued-only; no synchronous result.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1000, capability local-action.FireWeapon. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.FireWeaponOpReceipt FireWeapon(int weaponSlot = 0)
+    {
+        if (Subject == 0UL)
+            return Operations.FireWeaponOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        if (weaponSlot < 0 || weaponSlot > 1)
+            return Operations.FireWeaponOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter 'weapon_slot' must be in the inclusive range 0..=1; no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.FireWeaponOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.FireWeaponOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.FireWeapon(context.LocalActionHost, new Bindings.ObjectId(Subject), weaponSlot);
+    }
+
+    /// <summary>Queues a new animation at the target Techno's current cell (existing OreoAction.SpawnAnim = 1002). Queued-only; the spawn happens at the safe-point drain.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1002, capability local-action.PlayAnimation. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.PlayAnimationOpReceipt PlayAnimation(AnimType animation)
+    {
+        if (Subject == 0UL)
+            return Operations.PlayAnimationOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.PlayAnimationOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.PlayAnimationOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.PlayAnimation(context.LocalActionHost, new Bindings.ObjectId(Subject), LocalActionHandles.Animation(animation.Index));
+    }
+
+    /// <summary>Queues an animation attached to the target Techno (existing OreoAction.AttachAnim = 1003). Queued-only; attachment happens at the safe-point drain.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1003, capability local-action.AttachAnimation. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.AttachAnimationOpReceipt AttachAnimation(AnimType animation)
+    {
+        if (Subject == 0UL)
+            return Operations.AttachAnimationOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.AttachAnimationOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.AttachAnimationOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.AttachAnimation(context.LocalActionHost, new Bindings.ObjectId(Subject), LocalActionHandles.Animation(animation.Index));
+    }
+
+    /// <summary>Queues Remove for the target Techno (existing OreoAction.Remove = 1004); UnInit runs at the safe-point drain. Queued-only; removing an object already inside UnInit is refused at enqueue by the handwritten host.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1004, capability local-action.Remove. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.RemoveOpReceipt Remove()
+    {
+        if (Subject == 0UL)
+            return Operations.RemoveOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.RemoveOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.RemoveOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.Remove(context.LocalActionHost, new Bindings.ObjectId(Subject));
+    }
+
+    /// <summary>Queues Kill for the target Techno (existing OreoAction.Kill = 1005; C4Warhead direct damage). Queued-only; death settlement happens at the safe-point drain.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1005, capability local-action.Kill. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.KillOpReceipt Kill()
+    {
+        if (Subject == 0UL)
+            return Operations.KillOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.KillOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.KillOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.Kill(context.LocalActionHost, new Bindings.ObjectId(Subject));
+    }
+
+    /// <summary>Queues Damage against the target Techno (existing OreoAction.Damage = 1006). Real warhead/armor settlement happens at the safe-point drain; the call returns only a queued-only receipt and never a synchronous result.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1006, capability local-action.Damage. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.DamageOpReceipt Damage(int amount)
+    {
+        if (Subject == 0UL)
+            return Operations.DamageOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        if (amount < 0 || amount > 2147483647)
+            return Operations.DamageOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter 'amount' must be in the inclusive range 0..=2147483647; no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.DamageOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.DamageOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.Damage(context.LocalActionHost, new Bindings.ObjectId(Subject), amount);
+    }
+
+    /// <summary>Queues Heal for the target Techno (existing OreoAction.Heal = 1007). Amount must be positive; healing settles at the safe-point drain. Queued-only; no synchronous result.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1007, capability local-action.Heal. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.HealOpReceipt Heal(int amount)
+    {
+        if (Subject == 0UL)
+            return Operations.HealOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        if (amount < 1 || amount > 2147483647)
+            return Operations.HealOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter 'amount' must be in the inclusive range 1..=2147483647; no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.HealOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.HealOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.Heal(context.LocalActionHost, new Bindings.ObjectId(Subject), amount);
+    }
+
+    /// <summary>Queues Teleport of the target Techno to a destination map cell (existing OreoAction.Teleport = 1010). Queued-only; destination/chrono-warp validation happens at the drain.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1010, capability local-action.Teleport. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.TeleportOpReceipt Teleport(MapCell destination)
+    {
+        if (Subject == 0UL)
+            return Operations.TeleportOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        if (destination.PackedReference == 0L)
+            return Operations.TeleportOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter destination is not a valid map cell; no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.TeleportOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.TeleportOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.Teleport(context.LocalActionHost, new Bindings.ObjectId(Subject), LocalActionHandles.PackedCell(destination.PackedReference));
+    }
+
+    /// <summary>Queues a timed stat modifier for the target Techno (existing OreoAction.Modify = 1022; formerly the Modify action/TryModify path). Queued-only: the real modifier handle is bound at the safe-point drain and is not returned to callers; manage modifiers through frames and group. No synchronous result or readback.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1022, capability local-action.Modify. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.ModifyOpReceipt Modify(ModifierStat stat, ModifierOp op, long value, int frames = -1, int group = 0, Techno? source = null)
+    {
+        if (Subject == 0UL)
+            return Operations.ModifyOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        Operations.OperationGuards.RequireAssignableEnum(stat, 38L, 43L, nameof(stat));
+        Operations.OperationGuards.RequireAssignableEnum(op, 0L, 2L, nameof(op));
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.ModifyOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.ModifyOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        if (source is { } src && (!src.IsBound || !src.IsBoundTo(context)))
+            return Operations.ModifyOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Modifier source Techno must be bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.Modify(context.LocalActionHost, new Bindings.ObjectId(Subject), stat, op, value, frames, group, LocalActionHandles.OptionalObject(source?.Subject ?? 0UL));
+    }
+
+    /// <summary>Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1035, capability local-action.ConvertTo. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.ConvertToOpReceipt ConvertTo(ObjectType objectType)
+    {
+        if (Subject == 0UL)
+            return Operations.ConvertToOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.ConvertToOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.ConvertToOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.ConvertTo(context.LocalActionHost, new Bindings.ObjectId(Subject), LocalActionHandles.Type(objectType.Index));
+    }
+
+    /// <summary>Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1009, capability local-action.SetMission. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.SetMissionOpReceipt SetMission(MissionType mission)
+    {
+        if (Subject == 0UL)
             return Operations.SetMissionOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
         if (!Operations.OperationGuards.IsAssignableEnum(mission, 0L, 31L))
             return Operations.SetMissionOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter 'mission' is not an assignable MissionType value (None/undefined/out-of-range casts are rejected); no host callback was invoked.");
         ExtensionContext? context = DomainOperationRuntime.ResolveContext();
         if (context is null)
             return Operations.SetMissionOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
-        if (!techno.IsBoundTo(context))
+        if (!IsBoundTo(context))
             return Operations.SetMissionOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
-        return Operations.LocalActionProxy.SetMission(context.DirectHostActionHost, new Bindings.ObjectId(techno.Subject), (global::Oreo.Extensions.MissionType)mission);
+        return Operations.LocalActionProxy.SetMission(context.DirectHostActionHost, new Bindings.ObjectId(Subject), mission);
     }
 
     /// <summary>Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain.</summary>
-    /// <remarks>Generated primary-handle operation (RFC 0002 R27/G13), op id 1017, capability local-action.SetOwner. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
-    public static Operations.SetOwnerOpReceipt SetOwner(this global::Oreo.Extensions.Techno techno, Bindings.HouseId owner)
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1017, capability local-action.SetOwner. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.SetOwnerOpReceipt SetOwner(Bindings.HouseId owner)
     {
-        if (techno.Subject == 0UL)
+        if (Subject == 0UL)
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
         if (owner.Value == 0UL)
-            return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "A zero value is not valid for parameter 'owner'; no host callback was invoked.");
+            return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "A zero value is not valid for parameter owner; no host callback was invoked.");
         ExtensionContext? context = DomainOperationRuntime.ResolveContext();
         if (context is null)
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
-        if (!techno.IsBoundTo(context))
+        if (!IsBoundTo(context))
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is not bound to the resolved runtime context; the operation was not queued.");
-        return Operations.LocalActionProxy.SetOwner(context.DirectHostActionHost, new Bindings.ObjectId(techno.Subject), owner);
+        return Operations.LocalActionProxy.SetOwner(context.DirectHostActionHost, new Bindings.ObjectId(Subject), owner);
     }
 
     /// <summary>Queues SetOwner for this Techno using a bound primary <c>House</c> handle as the new owner (RFC 0002 R27/G13/R28).</summary>
-    /// <remarks>Generated primary-handle overload; resolves the host ambiently like the <c>HouseId</c> overload and maps the semantic House handle to the canonical packed house reference. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
-    public static Operations.SetOwnerOpReceipt SetOwner(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.House owner)
+    /// <remarks>Generated primary-handle instance overload; resolves the host ambiently like the <c>HouseId</c> overload and maps the semantic House handle to the canonical packed house reference. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.SetOwnerOpReceipt SetOwner(House owner)
     {
-        if (techno.Subject == 0UL)
+        if (Subject == 0UL)
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno handle is unbound (the default value has no subject); no host callback was invoked.");
         if (!owner.IsBound)
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.");
         ExtensionContext? context = DomainOperationRuntime.ResolveContext();
         if (context is null)
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
-        if (!techno.IsBoundTo(context) || !owner.IsBoundTo(context))
+        if (!IsBoundTo(context) || !owner.IsBoundTo(context))
             return Operations.SetOwnerOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Techno and House handles must both be bound to the resolved runtime context; the operation was not queued.");
-        return Operations.LocalActionProxy.SetOwner(context.DirectHostActionHost, new Bindings.ObjectId(techno.Subject), new Bindings.HouseId(unchecked((ulong)owner.PackedReference)));
+        return Operations.LocalActionProxy.SetOwner(context.DirectHostActionHost, new Bindings.ObjectId(Subject), new Bindings.HouseId(unchecked((ulong)owner.PackedReference)));
     }
 
 }
 
-/// <summary>Generated mod-facing operations for <see cref="global::Oreo.Extensions.House"/> (RFC 0002 R27/G13). Import <c>Oreo.Extensions</c> and call these methods directly on the handle; no host or static proxy is passed.</summary>
-public static class HouseOperationExtensions
+/// <summary>Generated primary-handle members for <see cref="global::Oreo.Extensions.House"/> (RFC 0002 R27/G13/R28/G14).</summary>
+public readonly partial struct House
 {
-    /// <summary>D21 GrantCredits seed: requests one engine-owned grant of authoritative credits to the local issuing house. Amount must be in 1..=500. An Accepted receipt is tentative: the intent is queued for the post-dispatch OutList drain and is NOT yet executed. Executed/Refused are reported later by the authoritative command path; observe actual credits through HouseSnapshot.Credits in a later callback, never by an optimistic local write. The handwritten engine keeps authorization, issuer, dedupe/cap, replication, checksum and replay rules.</summary>
-    /// <remarks>Generated primary-handle operation (RFC 0002 R27/G13), op id 1, capability ui-commands.GrantCredits. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Accepted is tentative and NOT proof of execution: the intent is queued for the engine-owned command path. Executed or Refused are reported later by the authoritative path; never infer success from an Accepted receipt.</remarks>
-    public static Operations.GrantCreditsOpReceipt GrantCredits(this global::Oreo.Extensions.House house, int amount)
+    /// <summary>Generated read-only live property from canonical ReadModel field <c>credits</c> (RFC 0002 R27/G13). The value is read live at the access point and is never cached.</summary>
+    public int Credits
     {
-        if (!house.IsBound)
+        get
+        {
+            _ = Context;
+            Bindings.HouseId houseId = Index == 0
+                ? new Bindings.HouseId(unchecked((ulong)PackedReference))
+                : new Bindings.HouseId((ulong)Index);
+            Bindings.HouseRecord state = new Bindings.House(houseId).ReadState();
+            if (state.Status != Bindings.ReadStatus.Present)
+                throw new InvalidOperationException("House.Credits failed: the host rejected the read (subject unavailable or property unsupported).");
+            long value = state.Credits;
+            if (value < int.MinValue || value > int.MaxValue)
+                throw new InvalidOperationException($"House.Credits value {value} is outside Int32.");
+            return (int)value;
+        }
+    }
+
+    /// <summary>Queues LaunchSuperWeapon for the target house and one of its superweapon order indices (existing OreoAction.LaunchSuperWeapon = 1001). Queued-only; charge/targeting validation remains handwritten at the drain.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1001, capability local-action.LaunchSuperWeapon. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.LaunchSuperWeaponOpReceipt LaunchSuperWeapon(int orderIndex)
+    {
+        if (!IsBound)
+            return Operations.LaunchSuperWeaponOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.");
+        if (orderIndex < 0 || orderIndex > 2147483647)
+            return Operations.LaunchSuperWeaponOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter 'order_index' must be in the inclusive range 0..=2147483647; no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.LaunchSuperWeaponOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.LaunchSuperWeaponOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.LaunchSuperWeapon(context.LocalActionHost, new Bindings.HouseId(unchecked((ulong)PackedReference)), orderIndex);
+    }
+
+    /// <summary>Queues AddMoney for the target house (existing OreoAction.AddMoney = 1015). Signed credit delta; queued-only and never visible as a same-callback overlay. Observe authoritative credits through HouseSnapshot.Credits in a later callback.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1015, capability local-action.AddMoney. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.AddMoneyOpReceipt AddMoney(int amount)
+    {
+        if (!IsBound)
+            return Operations.AddMoneyOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.AddMoneyOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.AddMoneyOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.AddMoney(context.LocalActionHost, new Bindings.HouseId(unchecked((ulong)PackedReference)), amount);
+    }
+
+    /// <summary>Queues AllowType for the target house (existing OreoAction.AllowType = 1016). Queued-only; no synchronous result or readback.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1016, capability local-action.AllowType. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
+    public Operations.AllowTypeOpReceipt AllowType(ObjectType objectType)
+    {
+        if (!IsBound)
+            return Operations.AllowTypeOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.");
+        ExtensionContext? context = DomainOperationRuntime.ResolveContext();
+        if (context is null)
+            return Operations.AllowTypeOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
+        if (!IsBoundTo(context))
+            return Operations.AllowTypeOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is not bound to the resolved runtime context; the operation was not queued.");
+        return Operations.LocalActionProxy.AllowType(context.LocalActionHost, new Bindings.HouseId(unchecked((ulong)PackedReference)), LocalActionHandles.Type(objectType.Index));
+    }
+
+    /// <summary>D21 GrantCredits seed: requests one engine-owned grant of authoritative credits to the local issuing house. Amount must be in 1..=500. An Accepted receipt is tentative: the intent is queued for the post-dispatch OutList drain and is NOT yet executed. Executed/Refused are reported later by the authoritative command path; observe actual credits through HouseSnapshot.Credits in a later callback, never by an optimistic local write. The handwritten engine keeps authorization, issuer, dedupe/cap, replication, checksum and replay rules.</summary>
+    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id 1, capability ui-commands.GrantCredits. Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope (innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). Accepted is tentative and NOT proof of execution: the intent is queued for the engine-owned command path. Executed or Refused are reported later by the authoritative path; never infer success from an Accepted receipt.</remarks>
+    public Operations.GrantCreditsOpReceipt GrantCredits(int amount)
+    {
+        if (!IsBound)
             return Operations.GrantCreditsOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.");
         if (amount < 1 || amount > 500)
             return Operations.GrantCreditsOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "Parameter 'amount' must be in the inclusive range 1..=500; no host callback was invoked.");
         ExtensionContext? context = DomainOperationRuntime.ResolveContext();
         if (context is null)
             return Operations.GrantCreditsOpReceipt.Refused(Operations.OperationStatus.Unavailable, "No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.");
-        if (!house.IsBoundTo(context))
+        if (!IsBoundTo(context))
             return Operations.GrantCreditsOpReceipt.Refused(Operations.OperationStatus.InvalidArgument, "House handle is not bound to the resolved runtime context; the operation was not queued.");
-        return Operations.ReplicatedCommandProxy.SubmitGrantCredits(context.ReplicatedCommandHost, new Bindings.HouseId(unchecked((ulong)house.PackedReference)), amount);
+        return Operations.ReplicatedCommandProxy.SubmitGrantCredits(context.ReplicatedCommandHost, new Bindings.HouseId(unchecked((ulong)PackedReference)), amount);
     }
 
 }

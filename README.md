@@ -60,16 +60,23 @@ packs.
 > `HouseId`, `MapCell`, `AnimTypeId`, ...), never raw wire integers; write
 > `tank.SetMission(MissionType.AreaGuard)`, not `tank.SetMission(11)`
 > (R28/G14). Raw numeric ids belong only in generated Raw ABI/wire codecs.
-> **Implemented primary-handle slice (Wave 3):** generated extension methods
-> `Techno.SetMission(MissionType)`, `Techno.SetOwner(HouseId)` /
-> `SetOwner(House)` and `House.GrantCredits(int)` live in `Oreo.Extensions`,
-> resolve the host from the ambient operation/read scope (closed, unbound,
-> foreign or ambiguous scopes return typed `Refused` receipts without a host
-> callback), and return the generated typed receipts. Generated
+> **Implemented primary-handle slice (Wave 4):** `Oreo.Extensions.Techno` and
+> `Oreo.Extensions.House` are partial primary handles whose generated read-only
+> live properties (`tank.Health`, `tank.Cell`, `tank.Owner`, `tank.Mission`,
+> `tank.Rank`, `house.Credits`, ...) and generated typed-receipt instance
+> methods live in the SDK (`Generated/Operations/DomainOperations.g.cs`).
+> Normal mod code imports `Oreo.Extensions` only and writes `tank.Heal(50)`,
+> `tank.Damage(10)`, `tank.SetMission(MissionType.AreaGuard)`,
+> `tank.SetOwner(house)`, `house.AddMoney(100)`, `house.GrantCredits(100)` etc
+> with no host, port or proxy argument. Generated operations resolve the host
+> from the ambient operation/read scope (closed, unbound, foreign or ambiguous
+> scopes return typed `Refused` receipts without a host callback). Generated
 > `Bindings.*` handles and `LocalActionProxy` / `ReplicatedCommandProxy` /
-> `ReadQueryProxy` are marked `[EditorBrowsable(Never)]` low-level plumbing;
-> legacy handwritten verbs such as `Heal`, `Damage` and `AddMoney` keep their
-> existing wrappers until migrated (see `docs/generated/operation-model-coverage.md`).
+> `ReadQueryProxy` are marked `[EditorBrowsable(Never)]` low-level plumbing.
+> The three `ExtensionContext`-level actions (`SetVariable`, `CreateObject`,
+> `DetonateWarhead`) remain handwritten wrappers, and `ObjectType` live reads
+> are not yet a primary handle; see
+> `docs/generated/operation-model-coverage.md` for the exact surface and audit.
 > See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).

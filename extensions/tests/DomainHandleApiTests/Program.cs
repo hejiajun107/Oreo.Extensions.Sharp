@@ -115,62 +115,133 @@ internal static class Program
     private static void TestApiShape()
     {
         Assembly sdk = typeof(Techno).Assembly;
-        Type extensions = sdk.GetType("Oreo.Extensions.TechnoOperationExtensions", throwOnError: false)!;
-        Check(extensions is not null && extensions.IsPublic && extensions.IsAbstract && extensions.IsSealed,
-            "generated TechnoOperationExtensions is public static in the SDK assembly");
+        const BindingFlags instance = BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        const BindingFlags statics = BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly;
 
-        MethodInfo? setMission = extensions!.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .SingleOrDefault(m => m.Name == "SetMission");
-        Check(setMission is not null, "TechnoOperationExtensions exposes generated SetMission");
+        // No second extension surface: all mod-facing members are generated onto the primary partial handles.
+        Check(sdk.GetType("Oreo.Extensions.TechnoOperationExtensions", throwOnError: false) is null
+                && sdk.GetType("Oreo.Extensions.HouseOperationExtensions", throwOnError: false) is null,
+            "generated operations are instance members on primary handles, not a parallel extension-class surface");
+
+        MethodInfo? setMission = typeof(Techno).GetMethod("SetMission", instance);
+        Check(setMission is not null, "generated SetMission is an instance method directly on Oreo.Extensions.Techno");
         ParameterInfo[] missionParams = setMission!.GetParameters();
-        Check(missionParams.Length == 2
-                && missionParams[0].ParameterType == typeof(Techno)
-                && missionParams[1].ParameterType == typeof(MissionType)
-                && setMission.IsDefined(typeof(ExtensionAttribute), false),
-            "SetMission is an extension method on Oreo.Extensions.Techno taking only semantic Oreo.Extensions.MissionType");
-        Check(missionParams[1].ParameterType != typeof(byte) && missionParams[1].ParameterType.IsEnum
+        Check(missionParams.Length == 1 && missionParams[0].ParameterType == typeof(MissionType)
+                && !setMission.IsDefined(typeof(ExtensionAttribute), false),
+            "Techno.SetMission takes only semantic Oreo.Extensions.MissionType");
+        Check(missionParams[0].ParameterType != typeof(byte) && missionParams[0].ParameterType.IsEnum
                 && Enum.GetUnderlyingType(typeof(MissionType)) == typeof(byte),
-            "generated SetMission has no raw byte parameter: it uses the SDK MissionType enum");
-        Check(!missionParams.Any(p => p.ParameterType == typeof(Operations.IDirectHostActionHost)
-                || p.ParameterType == typeof(Operations.ILocalActionHost)
-                || p.ParameterType.Name.Contains("Proxy", StringComparison.Ordinal)
-                || p.ParameterType.Name.Contains("Host", StringComparison.Ordinal)),
-            "generated SetMission takes no host/port/proxy argument");
+            "generated SetMission uses MissionType, not raw byte");
         Check(setMission.ReturnType == typeof(Operations.SetMissionOpReceipt),
-            "generated SetMission returns the generated queued-only SetMissionOpReceipt");
+            "generated Techno.SetMission returns the generated queued-only SetMissionOpReceipt");
 
-        MethodInfo[] setOwner = extensions.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(m => m.Name == "SetOwner").ToArray();
+        MethodInfo[] setOwner = typeof(Techno).GetMethods(instance).Where(m => m.Name == "SetOwner").ToArray();
         Check(setOwner.Length == 2
-                && setOwner.All(m => m.GetParameters()[0].ParameterType == typeof(Techno)
-                    && m.GetParameters().Length == 2
-                    && m.ReturnType == typeof(Operations.SetOwnerOpReceipt)
-                    && m.IsDefined(typeof(ExtensionAttribute), false)),
-            "generated SetOwner overloads are extensions on Techno returning SetOwnerOpReceipt");
-        Check(setOwner.Any(m => m.GetParameters()[1].ParameterType == typeof(Bindings.HouseId)),
-            "generated SetOwner exposes the semantic generated Oreo.Extensions.Bindings.HouseId signature");
-        Check(setOwner.Any(m => m.GetParameters()[1].ParameterType == typeof(House)),
-            "generated SetOwner exposes the primary Oreo.Extensions.House handle overload for using-only consumers");
+                && setOwner.All(m => m.GetParameters().Length == 1
+                    && m.ReturnType == typeof(Operations.SetOwnerOpReceipt)),
+            "generated Techno.SetOwner has two instance overloads returning SetOwnerOpReceipt");
+        Check(setOwner.Any(m => m.GetParameters()[0].ParameterType == typeof(Bindings.HouseId)),
+            "generated Techno.SetOwner exposes the semantic generated Oreo.Extensions.Bindings.HouseId signature");
+        Check(setOwner.Any(m => m.GetParameters()[0].ParameterType == typeof(House)),
+            "generated Techno.SetOwner exposes the primary Oreo.Extensions.House handle overload for using-only consumers");
         Check(!setOwner.SelectMany(m => m.GetParameters()).Any(p => p.ParameterType == typeof(ulong)
                 || p.ParameterType == typeof(long) || p.ParameterType == typeof(int)),
             "generated SetOwner exposes no raw handle/integer parameter");
 
-        Type houseExtensions = sdk.GetType("Oreo.Extensions.HouseOperationExtensions", throwOnError: false)!;
-        MethodInfo? grant = houseExtensions?.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .SingleOrDefault(m => m.Name == "GrantCredits");
-        Check(grant is not null && grant.IsDefined(typeof(ExtensionAttribute), false)
-                && grant.GetParameters()[0].ParameterType == typeof(House)
-                && grant.GetParameters()[1].ParameterType == typeof(int)
-                && grant.ReturnType == typeof(Operations.GrantCreditsOpReceipt),
-            "generated House.GrantCredits(int) returns the AcceptedTentative GrantCreditsOpReceipt with no host argument");
-        Check(typeof(Operations.GrantCreditsOpReceipt).GetField("IsTentative")?.IsLiteral == true
-                && typeof(Operations.SetMissionOpReceipt).GetField("IsQueuedOnly")?.IsLiteral == true,
-            "generated receipts carry their queued-only/tentative semantics");
+        // All supported primary-handle operations are generated typed-receipt instance methods.
+        (string Name, Type Return)[] technoOps =
+        {
+            ("FireWeapon", typeof(Operations.FireWeaponOpReceipt)),
+            ("PlayAnimation", typeof(Operations.PlayAnimationOpReceipt)),
+            ("AttachAnimation", typeof(Operations.AttachAnimationOpReceipt)),
+            ("Remove", typeof(Operations.RemoveOpReceipt)),
+            ("Kill", typeof(Operations.KillOpReceipt)),
+            ("Damage", typeof(Operations.DamageOpReceipt)),
+            ("Heal", typeof(Operations.HealOpReceipt)),
+            ("Teleport", typeof(Operations.TeleportOpReceipt)),
+            ("ConvertTo", typeof(Operations.ConvertToOpReceipt)),
+            ("Modify", typeof(Operations.ModifyOpReceipt)),
+            ("SetMission", typeof(Operations.SetMissionOpReceipt)),
+        };
+        foreach ((string name, Type ret) in technoOps)
+        {
+            MethodInfo? m = typeof(Techno).GetMethod(name, instance);
+            Check(m is not null && m.ReturnType == ret
+                    && !m.GetParameters().Any(p => p.ParameterType == typeof(Operations.IDirectHostActionHost)
+                        || p.ParameterType == typeof(Operations.ILocalActionHost)
+                        || p.ParameterType.Name.Contains("Proxy", StringComparison.Ordinal)
+                        || p.ParameterType.Name.Contains("Host", StringComparison.Ordinal)),
+                $"Techno.{name} is a generated instance method returning {ret.Name} with no host/proxy argument");
+        }
+        (string Name, Type Return)[] houseOps =
+        {
+            ("AddMoney", typeof(Operations.AddMoneyOpReceipt)),
+            ("LaunchSuperWeapon", typeof(Operations.LaunchSuperWeaponOpReceipt)),
+            ("AllowType", typeof(Operations.AllowTypeOpReceipt)),
+            ("GrantCredits", typeof(Operations.GrantCreditsOpReceipt)),
+        };
+        foreach ((string name, Type ret) in houseOps)
+        {
+            MethodInfo? m = typeof(House).GetMethod(name, instance);
+            Check(m is not null && m.ReturnType == ret
+                    && !m.GetParameters().Any(p => p.ParameterType == typeof(Operations.IReplicatedCommandHost)
+                        || p.ParameterType == typeof(Operations.ILocalActionHost)
+                        || p.ParameterType.Name.Contains("Proxy", StringComparison.Ordinal)
+                        || p.ParameterType.Name.Contains("Host", StringComparison.Ordinal)),
+                $"House.{name} is a generated instance method returning {ret.Name} with no host/proxy argument");
+        }
 
-        // Single primary handle: no competing handwritten instance SetMission/SetOwner on the SDK Techno.
-        Check(!typeof(Techno).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-                .Any(m => m.Name is "SetMission" or "SetOwner"),
-            "handwritten Oreo.Extensions.Techno declares no competing instance SetMission/SetOwner");
+        // Semantic primary method signatures preserve existing SDK handles/enums.
+        Check(typeof(Techno).GetMethod("Heal", instance)!.GetParameters()[0].ParameterType == typeof(int),
+            "Techno.Heal takes int amount");
+        Check(typeof(Techno).GetMethod("PlayAnimation", instance)!.GetParameters()[0].ParameterType == typeof(AnimType)
+                && typeof(Techno).GetMethod("Teleport", instance)!.GetParameters()[0].ParameterType == typeof(MapCell)
+                && typeof(Techno).GetMethod("ConvertTo", instance)!.GetParameters()[0].ParameterType == typeof(ObjectType),
+            "Techno.PlayAnimation/Teleport/ConvertTo take semantic AnimType/MapCell/ObjectType handles");
+        ParameterInfo[] modifyLegacy = typeof(Techno).GetMethod("Modify", instance)!.GetParameters();
+        Check(modifyLegacy.Select(p => p.ParameterType).SequenceEqual(new[]
+                { typeof(ModifierStat), typeof(ModifierOp), typeof(long), typeof(int), typeof(int), typeof(Techno?) })
+                && modifyLegacy[3].DefaultValue!.Equals(-1) && modifyLegacy[4].DefaultValue!.Equals(0) && modifyLegacy[5].DefaultValue is null,
+            "Techno.Modify takes ModifierStat/ModifierOp and preserves legacy defaults/source binding");
+        ParameterInfo[] weapon = typeof(Techno).GetMethod("FireWeapon", instance)!.GetParameters();
+        Check(weapon.Length == 1 && weapon[0].ParameterType == typeof(int) && weapon[0].DefaultValue!.Equals(0),
+            "Techno.FireWeapon(int weaponSlot = 0) preserves legacy signature");
+        Check(typeof(House).GetMethod("AddMoney", instance)!.GetParameters()[0].ParameterType == typeof(int)
+                && typeof(House).GetMethod("AllowType", instance)!.GetParameters()[0].ParameterType == typeof(ObjectType)
+                && typeof(House).GetMethod("LaunchSuperWeapon", instance)!.GetParameters()[0].ParameterType == typeof(int)
+                && typeof(House).GetMethod("GrantCredits", instance)!.GetParameters()[0].ParameterType == typeof(int),
+            "House generated operations preserve semantic AddMoney/AllowType/LaunchSuperWeapon/GrantCredits signatures");
+
+        // Generated read-only live properties live on the primary handles.
+        string[] technoProps =
+        {
+            "Health", "HealthPercent", "Strength", "Category", "X", "Y", "Z", "Cloaked",
+            "TargetReference", "TypeReference", "TypeNameHash", "Experience", "Storage",
+            "TransportSubject", "PassengerCount", "TransportSpaceLeft", "DisguiseTypeReference",
+            "DisguiseOwner", "Facing", "TurretFacing", "ArmorType", "DoorOpen", "Animating",
+            "PassengerCapacity", "SizeLimit", "TypeInsignificant", "TypeDontScore", "Cell",
+            "Owner", "Mission", "Rank", "Ammo",
+        };
+        Check(technoProps.All(n => typeof(Techno).GetProperty(n, instance)?.GetMethod?.IsPublic == true),
+            "all generated ReadModel properties are public live getters directly on Techno");
+        PropertyInfo health = typeof(Techno).GetProperty("Health", instance)!;
+        Check(health.PropertyType == typeof(int) && health.GetMethod!.IsPublic
+                && health.SetMethod is { IsPublic: true },
+            "Techno.Health is a generated public int getter (legacy-compatible queued setter shim)");
+        Check(typeof(Techno).GetProperty("Mission", instance)!.PropertyType == typeof(MissionType)
+                && typeof(Techno).GetProperty("Rank", instance)!.PropertyType == typeof(VeterancyRank)
+                && typeof(Techno).GetProperty("Owner", instance)!.PropertyType == typeof(House)
+                && typeof(Techno).GetProperty("Cell", instance)!.PropertyType == typeof(MapCell),
+            "generated read properties expose semantic MissionType/VeterancyRank/House/MapCell types");
+        PropertyInfo credits = typeof(House).GetProperty("Credits", instance)!;
+        Check(credits.PropertyType == typeof(int) && credits.GetMethod!.IsPublic && credits.SetMethod is null,
+            "House.Credits is a generated read-only live property directly on House");
+
+        Check(typeof(Operations.GrantCreditsOpReceipt).GetField("IsTentative")?.IsLiteral == true
+                && typeof(Operations.SetMissionOpReceipt).GetField("IsQueuedOnly")?.IsLiteral == true
+                && typeof(Operations.HealOpReceipt).GetField("IsQueuedOnly")?.IsLiteral == true
+                && typeof(Operations.AddMoneyOpReceipt).GetField("IsQueuedOnly")?.IsLiteral == true,
+            "generated receipts carry their queued-only/tentative semantics");
 
         // Low-level plumbing is hidden from normal IntelliSense.
         Check(IsNever(typeof(Operations.LocalActionProxy))
@@ -182,10 +253,13 @@ internal static class Program
         Check(IsNever(typeof(Bindings.Techno)) && IsNever(typeof(Bindings.House))
                 && IsNever(typeof(Bindings.ObjectType)),
             "generated Bindings.Techno/House/ObjectType handles are marked [EditorBrowsable(Never)] low-level plumbing");
-        Check(!IsNever(typeof(Techno)) && !IsNever(typeof(House)),
-            "primary Oreo.Extensions.Techno/House handles remain normally browsable");
+        Check(!IsNever(typeof(Techno)) && !IsNever(typeof(House)) && !IsNever(typeof(ObjectType)),
+            "primary Oreo.Extensions.Techno/House/ObjectType handles remain normally browsable");
+        Check(!typeof(Techno).GetMethods(statics).Any(m => !m.IsSpecialName)
+                && !typeof(House).GetMethods(statics).Any(m => !m.IsSpecialName),
+            "primary handles expose no static proxy methods; generated operations are instance members");
 
-        MethodInfo lowMission = typeof(Operations.LocalActionProxy).GetMethod("SetMission", BindingFlags.Public | BindingFlags.Static)!;
+        MethodInfo lowMission = typeof(Operations.LocalActionProxy).GetMethod("SetMission", statics)!;
         ParameterInfo[] lowParams = lowMission.GetParameters();
         Check(lowParams.Length == 3
                 && lowParams[0].ParameterType == typeof(Operations.IDirectHostActionHost)
@@ -197,7 +271,7 @@ internal static class Program
         Check(typeof(MissionType).Assembly.GetName().Name == "Oreo.Extensions.Bindings"
                 && sdk.GetType("Oreo.Extensions.MissionType", throwOnError: false) is null
                 && sdk.GetType("Oreo.Extensions.Bindings.Operations.MissionType", throwOnError: false) is null
-                && lowParams[2].ParameterType == missionParams[1].ParameterType,
+                && lowParams[2].ParameterType == missionParams[0].ParameterType,
             "MissionType is one shared CLR enum in the generated Bindings assembly (no SDK/Bindings.Operations duplicate)");
         Check(typeof(MissionType).GetEnumNames().Contains("AreaGuard")
                 && typeof(MissionType).GetEnumNames().Contains("None")
@@ -496,6 +570,78 @@ internal static class Program
         }
     }
 
+    private static unsafe void TestGeneratedPrimaryOperationEncoding(OreoHostApi* apiA)
+    {
+        ResetRaw();
+        var ctx = new ExtensionContext(apiA);
+        Techno tank = ctx.Techno(TargetHandle);
+        House house = ctx.House(7);
+        using (ReadModelBridgeScope.Enter(ctx))
+        {
+            Operations.HealOpReceipt heal = tank.Heal(50);
+            Check(heal.Kind == Operations.ReceiptKind.Accepted && heal.Status == Operations.OperationStatus.Ok
+                    && RawCalls.Count == 1 && RawCalls[0] == new RawCall(CtxA, 1007, TargetHandle, 50L),
+                "generated Techno.Heal(50) encodes Host.Action 1007/heal amount 50 via the ambient host");
+
+            Operations.AddMoneyOpReceipt money = house.AddMoney(100);
+            Check(money.Kind == Operations.ReceiptKind.Accepted && RawCalls.Count == 2
+                    && RawCalls[1] == new RawCall(CtxA, 1015, unchecked((ulong)PackedOwner), 100L),
+                "generated House.AddMoney(100) encodes Host.Action 1015/packed target/100 via the ambient host");
+
+            Operations.DamageOpReceipt damage = tank.Damage(10);
+            Operations.KillOpReceipt kill = tank.Kill();
+            Operations.RemoveOpReceipt remove = tank.Remove();
+            Operations.FireWeaponOpReceipt fire = tank.FireWeapon(1);
+            Operations.AttachAnimationOpReceipt attach = tank.AttachAnimation(AnimType.FromIndex(2));
+            Operations.TeleportOpReceipt teleport = tank.Teleport(MapCell.At(3, 4));
+            Operations.ConvertToOpReceipt convert = tank.ConvertTo(ObjectType.FromIndex(1));
+            Operations.LaunchSuperWeaponOpReceipt launch = house.LaunchSuperWeapon(2);
+            Operations.AllowTypeOpReceipt allow = house.AllowType(ObjectType.FromIndex(3));
+            Check(new[]
+                {
+                    damage.Kind, kill.Kind, remove.Kind, fire.Kind, attach.Kind,
+                    teleport.Kind, convert.Kind, launch.Kind, allow.Kind,
+                }.All(k => k == Operations.ReceiptKind.Accepted),
+                "all generated primary-handle verbs return typed Accepted queued-only receipts");
+            Check(RawCalls.Count == 11
+                    && RawCalls[2] == new RawCall(CtxA, 1006, TargetHandle, 10L)
+                    && RawCalls[3] == new RawCall(CtxA, 1005, TargetHandle, 0L)
+                    && RawCalls[4] == new RawCall(CtxA, 1004, TargetHandle, 0L)
+                    && RawCalls[5] == new RawCall(CtxA, 1000, TargetHandle, 1L)
+                    && RawCalls[6] == new RawCall(CtxA, 1003, TargetHandle, 2L)
+                    && RawCalls[7].Ctx == CtxA && RawCalls[7].Action == 1010 && RawCalls[7].Target == TargetHandle
+                        && RawCalls[7].Value != 0L
+                    && RawCalls[8] == new RawCall(CtxA, 1035, TargetHandle, 1L)
+                    && RawCalls[9] == new RawCall(CtxA, 1001, unchecked((ulong)PackedOwner), 2L)
+                    && RawCalls[10] == new RawCall(CtxA, 1016, unchecked((ulong)PackedOwner), 3L),
+                "generated verbs encode the existing Host.Action ids/targets/value words unchanged");
+
+            int before = RawCalls.Count;
+            Operations.HealOpReceipt badHeal = tank.Heal(0);
+            Operations.FireWeaponOpReceipt badSlot = tank.FireWeapon(2);
+            Operations.HealOpReceipt unboundTank = default(Techno).Heal(5);
+            Operations.AddMoneyOpReceipt unboundHouse = default(House).AddMoney(5);
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify((ModifierStat)999, ModifierOp.Add, 1),
+                "generated Techno.Modify rejects undefined ModifierStat cast with ArgumentOutOfRangeException");
+            Throws<ArgumentOutOfRangeException>(() => tank.Modify(ModifierStat.FirepowerMultiplier, (ModifierOp)99, 1),
+                "generated Techno.Modify rejects undefined ModifierOp cast with ArgumentOutOfRangeException");
+            Check(badHeal.Kind == Operations.ReceiptKind.Refused && badHeal.Status == Operations.OperationStatus.InvalidArgument
+                    && badSlot.Kind == Operations.ReceiptKind.Refused && badSlot.Status == Operations.OperationStatus.InvalidArgument
+                    && unboundTank.Kind == Operations.ReceiptKind.Refused && unboundTank.Status == Operations.OperationStatus.InvalidArgument
+                    && unboundHouse.Kind == Operations.ReceiptKind.Refused && unboundHouse.Status == Operations.OperationStatus.InvalidArgument
+                    && RawCalls.Count == before,
+                "generated verbs fail closed as typed InvalidArgument for invalid/unbound arguments with zero host callbacks");
+
+            bool unboundReadThrew = false;
+            try { _ = default(Techno).Health; } catch (InvalidOperationException) { unboundReadThrew = true; }
+            bool unboundHouseReadThrew = false;
+            try { _ = default(House).Credits; } catch (InvalidOperationException) { unboundHouseReadThrew = true; }
+            Check(unboundReadThrew && unboundHouseReadThrew,
+                "generated read properties on unbound handles keep the legacy InvalidOperationException read rejection");
+        }
+        ReadModelBridge.Release(ctx);
+    }
+
     private static int Main()
     {
         TestApiShape();
@@ -508,6 +654,7 @@ internal static class Program
             TestAmbientResolutionAndLifecycle(&apiA, &apiB);
             TestClosedHostlessAndDisposedScopes(&apiA, &apiB);
             TestValidationAndReceiptMapping(&apiA);
+            TestGeneratedPrimaryOperationEncoding(&apiA);
         }
 
         Console.WriteLine($"DOMAIN-HANDLE-API passed={_passed} failed={_failed} total={_passed + _failed}");

@@ -38,7 +38,7 @@ public readonly struct AnimType : IEquatable<AnimType>
 }
 
 /// <summary>A rule-table object type index accepted by ConvertTo/CreateObject.</summary>
-public readonly struct ObjectType : IEquatable<ObjectType>
+public readonly partial struct ObjectType : IEquatable<ObjectType>
 {
     public int Index { get; }
 
@@ -108,7 +108,7 @@ public readonly record struct TypeReference(long Value)
 /// A strongly typed house reference (registration index). Obtain instances from
 /// <see cref="ExtensionContext.Houses"/> or <see cref="Techno.Owner"/>.
 /// </summary>
-public readonly struct House : IEquatable<House>
+public readonly partial struct House : IEquatable<House>
 {
     private readonly ExtensionContext? _context;
     public int Index { get; }
@@ -130,85 +130,9 @@ public readonly struct House : IEquatable<House>
     internal static House FromPackedReference(ExtensionContext context, long reference) =>
         new House(context, OreoRawEncoding.DecodeHouseIndex(reference));
 
-    /// <summary>
-    /// Read-only house credits. Returns the authoritative current balance;
-    /// AddMoney commands queued in the current callback are visible only in a
-    /// later callback after the safe-point drain.
-    /// </summary>
-    /// <remarks>
-    /// Forwards live to the generated canonical <c>Oreo.Extensions.Bindings.House</c>
-    /// handle built from <see cref="Index"/> (read through the generated
-    /// <c>ReadState()</c> / <c>Status</c> and <c>Credits</c> fields). A non-Present
-    /// canonical status throws <see cref="InvalidOperationException"/> with the
-    /// frozen legacy rejection message, and a non-Int32 credits value throws the
-    /// frozen out-of-range message. No manual property id is mapped here.
-    /// </remarks>
-    public int Credits
-    {
-        get
-        {
-            // Preserve the legacy unbound-House failure (default House) before
-            // the canonical read, which has no per-context handle binding.
-            _ = Context;
-            // The generated House handle rejects a zero HouseId. Legacy House(0)
-            // is constructible and its old reader sent the packed reference for
-            // registration index 0; the canonical bridge accepts that same packed
-            // reference, so preserve the historical edge case.
-            Bindings.HouseId houseId = Index == 0
-                ? new Bindings.HouseId(unchecked((ulong)PackedReference))
-                : new Bindings.HouseId((ulong)Index);
-            Bindings.HouseRecord state = new Bindings.House(houseId).ReadState();
-            if (state.Status != Bindings.ReadStatus.Present)
-                throw new InvalidOperationException(
-                    "House.Credits failed: the host rejected the read (subject unavailable or property unsupported).");
-            long value = state.Credits;
-            if (value < int.MinValue || value > int.MaxValue)
-                throw new InvalidOperationException($"House.Credits value {value} is outside Int32.");
-            return (int)value;
-        }
-    }
-
-    /// <summary>
-    /// Queues AddMoney for this house (1C deferred command). Forwards through
-    /// the generated <c>LocalActionProxy.AddMoney</c>; the returned receipt is
-    /// queued-only and a host refusal throws the frozen legacy rejection.
-    /// </summary>
-    public void AddMoney(int amount)
-    {
-        Operations.AddMoneyOpReceipt receipt = Operations.LocalActionProxy.AddMoney(
-            Context.LocalActionHost, LocalActionHandles.PackedHouse(PackedReference), amount);
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("House.AddMoney failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues LaunchSuperWeapon for this house/order index through the
-    /// generated <c>LocalActionProxy.LaunchSuperWeapon</c>; queued-only, and a
-    /// host refusal throws the frozen legacy rejection.
-    /// </summary>
-    public void LaunchSuperWeapon(int orderIndex)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(orderIndex);
-        Operations.LaunchSuperWeaponOpReceipt receipt = Operations.LocalActionProxy.LaunchSuperWeapon(
-            Context.LocalActionHost, LocalActionHandles.PackedHouse(PackedReference), orderIndex);
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("House.LaunchSuperWeapon failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues AllowType for this house through the generated
-    /// <c>LocalActionProxy.AllowType</c>; queued-only, and a host refusal
-    /// throws the frozen legacy rejection.
-    /// </summary>
-    public void AllowType(ObjectType type)
-    {
-        Operations.AllowTypeOpReceipt receipt = Operations.LocalActionProxy.AllowType(
-            Context.LocalActionHost,
-            LocalActionHandles.PackedHouse(PackedReference),
-            LocalActionHandles.Type(type.Index));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("House.AllowType failed: the host rejected the queued action (invalid target, argument or state).");
-    }
+    // House.Credits and the generated AddMoney/LaunchSuperWeapon/AllowType/
+    // GrantCredits typed-receipt instance methods live in the generated partial
+    // (Generated/Operations/DomainOperations.g.cs, RFC 0002 R27/G13).
 
     public bool Equals(House other) => ReferenceEquals(_context, other._context) && Index == other.Index;
     public override bool Equals(object? obj) => obj is House other && Equals(other);
@@ -246,7 +170,7 @@ public readonly struct HouseCollection
 /// <see cref="ExtensionContext"/>.
 /// </para>
 /// </summary>
-public readonly struct Techno : IEquatable<Techno>
+public readonly partial struct Techno : IEquatable<Techno>
 {
     private readonly ExtensionContext? _context;
     public ulong Subject { get; }
@@ -300,250 +224,58 @@ public readonly struct Techno : IEquatable<Techno>
         new InvalidOperationException(
             $"{operation} failed: the host rejected the read (subject unavailable or property unsupported).");
 
-    /// <summary>
-    /// Forwards the read-only getter to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c>; the setter remains a legacy
-    /// queued write.
-    /// </summary>
-    public int Health
+    // ---- Generated primary-handle members (RFC 0002 R27/G13) ------------
+    // The generated read-only live properties (Health, Strength, Category, X/Y/Z,
+    // ... Cell, Owner, Mission, Rank, Ammo) and the generated typed-receipt
+    // instance methods (Heal, Damage, Kill, Remove, Teleport, FireWeapon,
+    // ConvertTo, PlayAnimation, AttachAnimation, Modify and the two pilot verbs)
+    // live in Generated/Operations/DomainOperations.g.cs. The private helpers
+    // below preserve the historical setter behavior of the few fields existing
+    // samples still assign; getters and operations are generated.
+
+    private void LegacySetHealth(int value)
     {
-        get => ReadBindings("Techno.Health").Health;
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
-            Set(OreoProperty.Health, value, "Techno.Health");
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        Set(OreoProperty.Health, value, "Techno.Health");
     }
 
-    /// <summary>
-    /// Health as a percentage of Strength. Returned as Int64 because a legal
-    /// extreme Health value can exceed Int32 when Strength is small. Assigning
-    /// a negative value throws ArgumentOutOfRangeException.
-    /// </summary>
-    /// <remarks>
-    /// Forwards the read-only getter to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c>; the setter remains a legacy
-    /// queued write.
-    /// </remarks>
-    public long HealthPercent
+    private void LegacySetHealthPercent(long value)
     {
-        get => ReadBindings("Techno.HealthPercent").HealthPercent;
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
-            Set(OreoProperty.HealthPercent, value, "Techno.HealthPercent");
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        Set(OreoProperty.HealthPercent, value, "Techno.HealthPercent");
     }
 
-    /// <summary>Resolved type's maximum Strength in hit points; 0 when the type cannot be resolved. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
-    public int Strength => ReadBindings("Techno.Strength").Strength;
-
-    /// <summary>Object category code of the resolved type. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
-    // Legacy Host `Category` (Reader 2) reports the live entity's
-    // EntityCategory (Unit 0, Infantry 1, Structure 2, Aircraft 3), while the
-    // canonical generated binding `category` is the resolved ObjectType classification
-    // (Infantry 0, Vehicle 1, Aircraft 2, Building 3). The two enums are
-    // adjacent-transposed, so the legacy bootstrap getter converts the
-    // canonical value to keep its pre-RFC0002 observable behavior; canonical
-    // Bindings.Techno.Category remains the resolved-type code.
-    public int Category => ReadBindings("Techno.Category").Category ^ 1;
-
-    /// <summary>World X coordinate in leptons as Host property <c>X</c>: cell X * 256 plus the sub-cell offset. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>X</c>.</summary>
-    public long X => ReadBindings("Techno.X").X;
-
-    /// <summary>World Y coordinate in leptons as Host property <c>Y</c>: cell Y * 256 plus the sub-cell offset. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>Y</c>.</summary>
-    public long Y => ReadBindings("Techno.Y").Y;
-
-    /// <summary>Exact stored Z coordinate in leptons as Host property <c>Z</c>, or 0 when the position retains none. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>Z</c>.</summary>
-    public long Z => ReadBindings("Techno.Z").Z;
-
-    /// <summary>True while the object's cloak is active (cloaked or cloaking). Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
-    public bool Cloaked => ReadBindings("Techno.Cloaked").Cloaked;
-
-    /// <summary>Attack target reference as Host property <c>Target</c>: 0 for none, a raw subject id for an entity target, or a packed cell reference for a cell target. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>TargetReference</c>.</summary>
-    public long TargetReference => ReadBindings("Techno.TargetReference").TargetReference;
-
-    /// <summary>Opaque packed TechnoType reference as Host property <c>Type</c> (0 when no type handle resolves). Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>TypeReference</c>.</summary>
-    public TypeReference TypeReference => new TypeReference(ReadBindings("Techno.TypeReference").TypeReference);
-
-    /// <summary>FNV-1a 64-bit hash of the interned type name. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
-    public ulong TypeNameHash => ReadBindings("Techno.TypeNameHash").TypeNameHash;
-
-    /// <summary>
-    /// Read-only experience: the object's veterancy value in percent (100 is
-    /// veteran, 200 is elite). Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> field <c>ExperiencePercent</c>
-    /// (the frozen SDK member name is unchanged).
-    /// </summary>
-    public long Experience => ReadBindings("Techno.Experience").ExperiencePercent;
-
-    /// <summary>
-    /// Read-only storage: the miner's hold, or a slave's cargo, in bales.
-    /// Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public long Storage => ReadBindings("Techno.Storage").Storage;
-
-    /// <summary>
-    /// Read-only transport relation: the raw carrier subject id, 0 when this
-    /// object is not inside a transport, or the inside-transport subject id
-    /// (the transport or garrisoned building). The value is a raw subject id,
-    /// not a bound <see cref="Techno"/>. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> (<c>TransportSubject</c> handle).
-    /// </summary>
-    public long TransportSubject => (long)ReadBindings("Techno.TransportSubject").TransportSubject.Value;
-
-    /// <summary>
-    /// Read-only passenger count: the loaded cargo count plus any building's
-    /// garrison occupants. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public long PassengerCount => ReadBindings("Techno.PassengerCount").PassengerCount;
-
-    /// <summary>
-    /// Read-only transport space left: <c>Passengers=</c> less the loaded
-    /// cargo's total <c>Size=</c>, or a garrison's <c>MaxNumberOccupants=</c>
-    /// less its occupants; never negative. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public long TransportSpaceLeft => ReadBindings("Techno.TransportSpaceLeft").TransportSpaceLeft;
-
-    /// <summary>
-    /// Read-only generic host property <c>DisguiseType</c> (property 23) as an
-    /// unsigned raw value, 0 when undisguised. The host returns the disguised
-    /// type's packed type reference (the same encoding family as
-    /// <see cref="TypeReference"/>), not property 26's FNV-1a name hash.
-    /// Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field
-    /// <c>DisguiseTypeReference</c>: the value is returned only when
-    /// <c>DisguiseTypeReferenceStatus</c> is Present; any other status (for
-    /// example Unsupported for a Mirage disguised as terrain) throws
-    /// <see cref="InvalidOperationException"/> like the old refused host read,
-    /// never a silent 0.
-    /// </summary>
-    public ulong DisguiseTypeReference
+    private void LegacySetTechnoOwner(House value)
     {
-        get
-        {
-            Bindings.TechnoRecord state = ReadBindings("Techno.DisguiseTypeReference");
-            RequirePresent(state.DisguiseTypeReferenceStatus, "Techno.DisguiseTypeReference");
-            return state.DisguiseTypeReference;
-        }
+        if (!value.IsBoundTo(Context))
+            throw new ArgumentException("House must be bound to the same ExtensionContext (default/foreign House is rejected).", nameof(value));
+        Set(OreoProperty.Owner, value.PackedReference, "Techno.Owner");
     }
 
-    /// <summary>
-    /// Read-only generic host property <c>DisguiseOwner</c> (property 24): the
-    /// house the current disguise belongs to. Undisguised (a zero reference)
-    /// decodes like <see cref="Owner"/>, to registration index 0. Forwards to
-    /// the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> handle
-    /// field <c>DisguiseOwner</c> and decodes it with the frozen raw house
-    /// reference mapping.
-    /// </summary>
-    public House DisguiseOwner =>
-        House.FromPackedReference(Context, (long)ReadBindings("Techno.DisguiseOwner").DisguiseOwner.Value);
-
-    /// <summary>
-    /// Read-only body facing byte (0..255, as map facings store it). Forwards
-    /// to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public long Facing => ReadBindings("Techno.Facing").Facing;
-
-    /// <summary>
-    /// Read-only turret facing byte (0..255); a building reports its body
-    /// facing. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field: the value is
-    /// returned only when <c>TurretFacingStatus</c> is Present; any other
-    /// status (for example Unsupported when the type has no turret) throws
-    /// <see cref="InvalidOperationException"/> like the old refused host read,
-    /// never a silent 0.
-    /// </summary>
-    public long TurretFacing
+    private void LegacySetTechnoMission(MissionType value)
     {
-        get
-        {
-            Bindings.TechnoRecord state = ReadBindings("Techno.TurretFacing");
-            RequirePresent(state.TurretFacingStatus, "Techno.TurretFacing");
-            return state.TurretFacing;
-        }
+        if (value == MissionType.None || !Enum.IsDefined(typeof(MissionType), value))
+            throw new ArgumentOutOfRangeException(nameof(value), $"Mission {value} cannot be assigned.");
+        Set(OreoProperty.Mission, (byte)value, "Techno.Mission");
     }
 
-    /// <summary>
-    /// Read-only bound armor index of the type (not an armor multiplier).
-    /// Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public int ArmorType => ReadBindings("Techno.ArmorType").ArmorType;
-
-    /// <summary>
-    /// Read-only door state: true while the object's door is not closed (a
-    /// <c>WeaponsFactory=</c> or <c>Gate=</c> building, or a vehicle with
-    /// <c>Passengers=</c>). Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field: the value is
-    /// returned only when <c>DoorOpenStatus</c> is Present; any other status
-    /// throws <see cref="InvalidOperationException"/> like the old refused host
-    /// read, never a silent false.
-    /// </summary>
-    public bool DoorOpen
+    private void LegacySetRank(VeterancyRank value)
     {
-        get
+        int raw = value switch
         {
-            Bindings.TechnoRecord state = ReadBindings("Techno.DoorOpen");
-            RequirePresent(state.DoorOpenStatus, "Techno.DoorOpen");
-            return state.DoorOpen;
-        }
+            VeterancyRank.Rookie => 0,
+            VeterancyRank.Veteran => 1,
+            VeterancyRank.Elite => 2,
+            _ => throw new ArgumentOutOfRangeException(nameof(value), $"Unknown rank {value}."),
+        };
+        Set(OreoProperty.Rank, raw, "Techno.Rank");
     }
 
-    /// <summary>
-    /// Read-only animation state: true for a building whose working body
-    /// animation is active. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> optional field: the value is
-    /// returned only when <c>AnimatingStatus</c> is Present; any other status
-    /// (for example Unsupported for a non-structure) throws
-    /// <see cref="InvalidOperationException"/> like the old refused host read,
-    /// never a silent false.
-    /// </summary>
-    public bool Animating
+    private void LegacySetAmmo(int value)
     {
-        get
-        {
-            Bindings.TechnoRecord state = ReadBindings("Techno.Animating");
-            RequirePresent(state.AnimatingStatus, "Techno.Animating");
-            return state.Animating;
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(value);
+        Set(OreoProperty.Ammo, value, "Techno.Ammo");
     }
-
-    /// <summary>
-    /// Read-only transport hold capacity: the resolved type's raw signed
-    /// <c>Passengers=</c> value. Negative and zero native values are preserved
-    /// as authored; this is the type capacity, not the loaded rider count
-    /// reported by <see cref="PassengerCount"/>. Forwards to the generated
-    /// canonical <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public int PassengerCapacity => ReadBindings("Techno.PassengerCapacity").PassengerCapacity;
-
-    /// <summary>
-    /// Read-only resolved type's <c>SizeLimit=</c> binary64 value, decoded from
-    /// the raw IEEE-754 bits returned by the host. The host returns 0 (+0.0)
-    /// when the object's type cannot be resolved. Forwards to the generated
-    /// canonical <c>Oreo.Extensions.Bindings.Techno</c>.
-    /// </summary>
-    public double SizeLimit => ReadBindings("Techno.SizeLimit").SizeLimit;
-
-    /// <summary>
-    /// Read-only type insignificance: true when the resolved type authors
-    /// <c>Insignificant=yes</c>. This reads type metadata, not a per-object
-    /// flag. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> field <c>Insignificant</c> (the
-    /// frozen SDK member name is unchanged).
-    /// </summary>
-    public bool TypeInsignificant => ReadBindings("Techno.TypeInsignificant").Insignificant;
-
-    /// <summary>
-    /// Read-only type scoring exclusion: true when the resolved type authors
-    /// <c>DontScore=yes</c>. This reads type metadata, not end-of-match score
-    /// state. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> field <c>DontScore</c> (the
-    /// frozen SDK member name is unchanged).
-    /// </summary>
-    public bool TypeDontScore => ReadBindings("Techno.TypeDontScore").DontScore;
 
     /// <summary>
     /// Reads one loaded passenger or garrison occupant of this object by roster
@@ -633,247 +365,8 @@ public readonly struct Techno : IEquatable<Techno>
         return passengers.AsReadOnly();
     }
 
-    /// <summary>
-    /// Current map cell. Forwards to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> packed <c>CellReference</c>
-    /// field and decodes it with the frozen raw cell reference mapping.
-    /// </summary>
-    public MapCell Cell => MapCell.FromReference(ReadBindings("Techno.Cell").CellReference);
-
-    /// <summary>
-    /// Owning house. The getter forwards live to the generated canonical
-    /// <c>Oreo.Extensions.Bindings.Techno</c> owner handle and decodes it to a
-    /// bound <see cref="House"/>; the setter remains a legacy queued write.
-    /// </summary>
-    public House Owner
-    {
-        get => House.FromPackedReference(Context, (long)ReadBindings("Techno.Owner").Owner.Value);
-        set
-        {
-            if (!value.IsBoundTo(Context))
-                throw new ArgumentException("House must be bound to the same ExtensionContext (default/foreign House is rejected).", nameof(value));
-            Set(OreoProperty.Owner, value.PackedReference, "Techno.Owner");
-        }
-    }
-
-    /// <summary>
-    /// Semantic current mission (<see cref="MissionType"/>). The getter reads the
-    /// generated canonical binding and returns the validated enum member; an
-    /// unknown raw engine mission id throws <see cref="InvalidOperationException"/>
-    /// instead of being cast. The setter rejects <see cref="MissionType.None"/>
-    /// and undefined members.
-    /// </summary>
-    public MissionType Mission
-    {
-        get
-        {
-            Bindings.TechnoRecord state = ReadBindings("Techno.Mission");
-            if (state.MissionStatus != Bindings.ReadStatus.Present)
-                throw new InvalidOperationException(
-                    $"Engine returned an unknown mission id (read status {state.MissionStatus}).");
-            return state.Mission;
-        }
-        set
-        {
-            if (value == MissionType.None || !Enum.IsDefined(typeof(MissionType), value))
-                throw new ArgumentOutOfRangeException(nameof(value), $"Mission {value} cannot be assigned.");
-            Set(OreoProperty.Mission, (byte)value, "Techno.Mission");
-        }
-    }
-
-    /// <summary>
-    /// Semantic veterancy rank (<see cref="VeterancyRank"/>: Rookie=0,
-    /// Veteran=100, Elite=200). The getter returns the validated enum member;
-    /// an unknown raw engine rank value throws <see cref="InvalidOperationException"/>
-    /// instead of being cast. Assignment maps to the Host Set Rank codes 0/1/2.
-    /// </summary>
-    public VeterancyRank Rank
-    {
-        get
-        {
-            Bindings.TechnoRecord state = ReadBindings("Techno.Rank");
-            if (state.RankStatus != Bindings.ReadStatus.Present)
-                throw new InvalidOperationException(
-                    $"Engine returned an unknown rank id (read status {state.RankStatus}).");
-            return state.Rank;
-        }
-        set
-        {
-            int raw = value switch
-            {
-                VeterancyRank.Rookie => 0,
-                VeterancyRank.Veteran => 1,
-                VeterancyRank.Elite => 2,
-                _ => throw new ArgumentOutOfRangeException(nameof(value), $"Unknown rank {value}."),
-            };
-            Set(OreoProperty.Rank, raw, "Techno.Rank");
-        }
-    }
-
-    /// <summary>
-    /// Current ammo. Reading returns 0 for an object without an ammo store.
-    /// Assignment requires an object with an ammo store and is clamped by the
-    /// host to the current maximum at drain (assigning 999 with max 20 stores
-    /// 20); a host refusal (for example a no-ammo object) throws
-    /// InvalidOperationException even when assigning 0.
-    /// </summary>
-    public int Ammo
-    {
-        get => checked((int)ReadBindings("Techno.Ammo").Ammo);
-        set
-        {
-            ArgumentOutOfRangeException.ThrowIfNegative(value);
-            Set(OreoProperty.Ammo, value, "Techno.Ammo");
-        }
-    }
-
-    /// <summary>
-    /// Queues Heal (positive amount) through the generated
-    /// <c>LocalActionProxy.Heal</c>; queued-only, and a host refusal throws the
-    /// frozen legacy rejection.
-    /// </summary>
-    public void Heal(int amount)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(amount);
-        Operations.HealOpReceipt receipt = Operations.LocalActionProxy.Heal(
-            Context.LocalActionHost, LocalActionHandles.Object(Subject), amount);
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.Heal failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues Damage (non-negative amount; real warhead/armor settlement
-    /// happens at drain) through the generated <c>LocalActionProxy.Damage</c>;
-    /// queued-only, and a host refusal throws the frozen legacy rejection.
-    /// </summary>
-    public void Damage(int amount)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(amount);
-        Operations.DamageOpReceipt receipt = Operations.LocalActionProxy.Damage(
-            Context.LocalActionHost, LocalActionHandles.Object(Subject), amount);
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.Damage failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>Queues Kill (C4Warhead direct damage) through the generated <c>LocalActionProxy.Kill</c>; queued-only.</summary>
-    public void Kill()
-    {
-        Operations.KillOpReceipt receipt = Operations.LocalActionProxy.Kill(
-            Context.LocalActionHost, LocalActionHandles.Object(Subject));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.Kill failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>Queues Remove (UnInit at the safe point) through the generated <c>LocalActionProxy.Remove</c>; queued-only.</summary>
-    public void Remove()
-    {
-        Operations.RemoveOpReceipt receipt = Operations.LocalActionProxy.Remove(
-            Context.LocalActionHost, LocalActionHandles.Object(Subject));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.Remove failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>Queues Teleport to a map cell through the generated <c>LocalActionProxy.Teleport</c>; queued-only.</summary>
-    public void Teleport(MapCell destination)
-    {
-        Operations.TeleportOpReceipt receipt = Operations.LocalActionProxy.Teleport(
-            Context.LocalActionHost,
-            LocalActionHandles.Object(Subject),
-            LocalActionHandles.PackedCell(destination.PackedReference));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.Teleport failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues FireWeapon at the current attack target (weapon slot 0 or 1)
-    /// through the generated <c>LocalActionProxy.FireWeapon</c>; queued-only,
-    /// and a host refusal throws the frozen legacy rejection.
-    /// </summary>
-    public void FireWeapon(int weaponSlot = 0)
-    {
-        if (weaponSlot is not (0 or 1))
-            throw new ArgumentOutOfRangeException(nameof(weaponSlot), "Weapon slot must be 0 or 1.");
-        Operations.FireWeaponOpReceipt receipt = Operations.LocalActionProxy.FireWeapon(
-            Context.LocalActionHost, LocalActionHandles.Object(Subject), weaponSlot);
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.FireWeapon failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues Convert to another rule-table object type index through the
-    /// generated <c>LocalActionProxy.ConvertTo</c>; queued-only, and a host
-    /// refusal throws the frozen legacy rejection.
-    /// </summary>
-    public void ConvertTo(ObjectType type)
-    {
-        Operations.ConvertToOpReceipt receipt = Operations.LocalActionProxy.ConvertTo(
-            Context.LocalActionHost,
-            LocalActionHandles.Object(Subject),
-            LocalActionHandles.Type(type.Index));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.ConvertTo failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues a new animation at the techno's current cell (SpawnAnim) through
-    /// the generated <c>LocalActionProxy.PlayAnimation</c>. The host-backed
-    /// bridge preserves the legacy enqueue-time cell read: a rejected cell read
-    /// throws the frozen read-rejection message, a rejected enqueue the frozen
-    /// queued-action rejection. Queued-only (never executed synchronously).
-    /// </summary>
-    public void PlayAnimation(AnimType animation)
-    {
-        Operations.PlayAnimationOpReceipt receipt = Operations.LocalActionProxy.PlayAnimation(
-            Context.LocalActionHost,
-            LocalActionHandles.Object(Subject),
-            LocalActionHandles.Animation(animation.Index));
-        if (receipt.Kind == Operations.ReceiptKind.Accepted) return;
-        if (receipt.Status == Operations.OperationStatus.Unavailable)
-            throw new InvalidOperationException("Techno.PlayAnimation failed: the host rejected the read (subject unavailable or property unsupported).");
-        throw new InvalidOperationException("Techno.PlayAnimation failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues an animation attached to this techno (AttachAnim) through the
-    /// generated <c>LocalActionProxy.AttachAnimation</c>; queued-only, and a
-    /// host refusal throws the frozen legacy rejection.
-    /// </summary>
-    public void AttachAnimation(AnimType animation)
-    {
-        Operations.AttachAnimationOpReceipt receipt = Operations.LocalActionProxy.AttachAnimation(
-            Context.LocalActionHost,
-            LocalActionHandles.Object(Subject),
-            LocalActionHandles.Animation(animation.Index));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException("Techno.AttachAnimation failed: the host rejected the queued action (invalid target, argument or state).");
-    }
-
-    /// <summary>
-    /// Queues a timed stat modifier (former Modify action/TryModify) through
-    /// the generated <c>LocalActionProxy.Modify</c>; queued-only, the real
-    /// modifier handle is not returned to scripts. Use frames/group to manage
-    /// it; a host refusal throws the frozen legacy rejection. Validation of
-    /// the enum members and of the optional source binding keeps the frozen
-    /// legacy messages; frames/group values are forwarded as authored.
-    /// </summary>
-    public void Modify(ModifierStat stat, ModifierOp op, long value, int frames = -1, int group = 0, Techno? source = null)
-    {
-        if (!Enum.IsDefined(stat)) throw new ArgumentOutOfRangeException(nameof(stat), $"Unknown modifier stat {stat}.");
-        if (!Enum.IsDefined(op)) throw new ArgumentOutOfRangeException(nameof(op), $"Unknown modifier operation {op}.");
-        if (source is { } src && !src.IsBoundTo(Context))
-            throw new ArgumentException("Modifier source Techno must be bound to the same ExtensionContext.", nameof(source));
-        Operations.ModifyOpReceipt receipt = Operations.LocalActionProxy.Modify(
-            Context.LocalActionHost,
-            LocalActionHandles.Object(Subject),
-            stat,
-            op,
-            value,
-            frames,
-            group,
-            LocalActionHandles.OptionalObject(source?.Subject ?? 0UL));
-        if (receipt.Kind != Operations.ReceiptKind.Accepted)
-            throw new InvalidOperationException($"Techno.Modify({stat}, {op}) was rejected by the host.");
-    }
+    // Remaining Techno properties/methods (Cell, Owner, Mission, Rank, Ammo,
+    // Heal..Modify) are generated into this partial by readmodel_gen.py.
 
     /// <summary>
     /// Round 55: returns (creating on first access) the automatically owned

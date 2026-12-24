@@ -76,11 +76,14 @@ public partial class AttachEffectTracerComponent : OreoExtensionBase
     }
 
     /// <summary>
-    /// RFC 0002 consumer proof: read the generated canonical live handles
-    /// (<c>Oreo.Extensions.Bindings.Techno</c>, <c>Transport</c> and, when the
-    /// snapshot has an owner, <c>House</c>) from this real NativeAOT pack.
-    /// Every value and status is logged as returned; failures are logged, never
-    /// faked. Bounded to the first few distinct subjects so the log stays small.
+    /// RFC 0002 advanced canonical-read diagnostic (not the normal mod-author
+    /// API): probe the low-level generated <c>Oreo.Extensions.Bindings.*</c>
+    /// snapshot handles (Techno/Transport/House) from this real NativeAOT pack.
+    /// Normal mod code imports <c>Oreo.Extensions</c> only and reads the primary
+    /// <c>Techno</c>/<c>House</c> live properties and generated operations; this
+    /// probe is kept because it logs every raw canonical field/status as returned
+    /// for RFC 0002 evidence. Failures are logged, never faked. Bounded to the
+    /// first few distinct subjects so the log stays small.
     /// </summary>
     private void LogCanonicalReads(ExtensionContext context, ulong subject)
     {

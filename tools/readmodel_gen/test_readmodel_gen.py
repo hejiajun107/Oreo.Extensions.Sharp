@@ -1046,10 +1046,14 @@ class DirectHostActionPilotTests(unittest.TestCase):
         # RFC 0002 R27/G13/R28/G14: generated primary-handle extensions are the
         # mod-facing surface; the handwritten bridge and TypedApi stay pilot-free.
         domain_ops = (ROOT / SDK_DOMAIN_OPS).read_text(encoding="utf-8")
-        self.assertIn("public static Operations.SetMissionOpReceipt SetMission(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.MissionType mission)", domain_ops)
-        self.assertIn("public static Operations.SetOwnerOpReceipt SetOwner(this global::Oreo.Extensions.Techno techno, Bindings.HouseId owner)", domain_ops)
-        self.assertIn("public static Operations.SetOwnerOpReceipt SetOwner(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.House owner)", domain_ops)
-        self.assertIn("public static Operations.GrantCreditsOpReceipt GrantCredits(this global::Oreo.Extensions.House house, int amount)", domain_ops)
+        self.assertIn("public readonly partial struct Techno", domain_ops)
+        self.assertIn("public readonly partial struct House", domain_ops)
+        self.assertIn("public Operations.SetMissionOpReceipt SetMission(MissionType mission)", domain_ops)
+        self.assertIn("public Operations.SetOwnerOpReceipt SetOwner(Bindings.HouseId owner)", domain_ops)
+        self.assertIn("public Operations.SetOwnerOpReceipt SetOwner(House owner)", domain_ops)
+        self.assertIn("public Operations.GrantCreditsOpReceipt GrantCredits(int amount)", domain_ops)
+        self.assertIn("public int Health", domain_ops)
+        self.assertIn("public int Credits", domain_ops)
         self.assertNotIn("byte mission", domain_ops)
         self.assertIn("EditorBrowsable(EditorBrowsableState.Never)", generated)
 
@@ -1883,12 +1887,18 @@ class ArchitectureGuardTests(unittest.TestCase):
             self.assertEqual(symbolic, [], "ext_native.rs host_get gained a symbolic manual property arm; use ReadModel instead")
 
     def test_phase2_readonly_getters_forward_to_generated_bindings(self) -> None:
-        """RFC 0002 Phase 2 slices: covered legacy getters delegate to canonical Bindings and keep no manual ids."""
+        """RFC 0002 R27/G13: generated read-only live properties on primary partial handles forward to canonical Bindings and keep no manual ids."""
         typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
+        generated = (ROOT / SDK_DOMAIN_OPS).read_text(encoding="utf-8")
         self.assertIn("using Bindings = Oreo.Extensions.Bindings;", typed_api)
+        self.assertIn("public readonly partial struct Techno : IEquatable<Techno>", typed_api)
+        self.assertIn("public readonly partial struct House : IEquatable<House>", typed_api)
+        self.assertIn("public readonly partial struct ObjectType : IEquatable<ObjectType>", typed_api)
 
-        techno_header = "public readonly struct Techno : IEquatable<Techno>"
-        house_header = "public readonly struct House : IEquatable<House>"
+        techno_header = "public readonly partial struct Techno : IEquatable<Techno>"
+        house_header = "public readonly partial struct House : IEquatable<House>"
+        gen_techno_header = "public readonly partial struct Techno"
+        gen_house_header = "public readonly partial struct House"
         # Legacy member -> (generated canonical field, so the forwarding check is not just a name grep).
         techno_migrated = {
             "Health": "Health",
@@ -1912,7 +1922,6 @@ class ArchitectureGuardTests(unittest.TestCase):
             "TypeInsignificant": "Insignificant",
             "TypeDontScore": "DontScore",
             "Owner": "Owner",
-            # Residual scalar slice: Host Get semantics through the generated model.
             "X": "X",
             "Y": "Y",
             "Z": "Z",
@@ -1931,12 +1940,14 @@ class ArchitectureGuardTests(unittest.TestCase):
             "Animating": "AnimatingStatus",
             "DisguiseTypeReference": "DisguiseTypeReferenceStatus",
         }
-        # The generated canonical handle, its ObjectId creation and status gate.
+        # The handwritten canonical read helpers remain in TypedApi; generated properties call them.
         self.assertIn("new Bindings.Techno(new Bindings.ObjectId(Subject)).ReadState()", typed_api)
         self.assertIn("if (state.Status != Bindings.ReadStatus.Present)", typed_api)
         self.assertIn("throw ReadRejected(operation);", typed_api)
+        # Generated properties call the handwritten ReadBindings/RequirePresent helpers; the canonical
+        # handle construction lives once in TypedApi (checked above) and every property forwards to it.
         for legacy_name, canonical_field in techno_migrated.items():
-            member = _typed_api_member(typed_api, techno_header, legacy_name)
+            member = _typed_api_member(generated, gen_techno_header, legacy_name)
             getter = _getter_of(member)
             self.assertIn(f'ReadBindings("Techno.{legacy_name}")', getter, legacy_name)
             self.assertNotIn("OreoProperty.", getter, f"{legacy_name} getter must not map a manual OreoProperty id")
@@ -1947,9 +1958,11 @@ class ArchitectureGuardTests(unittest.TestCase):
                 status_field = optional_status[legacy_name]
                 self.assertIn(f"RequirePresent(state.{status_field}, ", getter, legacy_name)
                 self.assertRegex(getter, r"state\.Status\s*!=\s*Bindings\.ReadStatus\.Present|ReadBindings\(", legacy_name)
+        self.assertEqual(generated.count("Generated read-only live property"), len(techno_migrated) + 1,
+                         "every migrated Techno property plus House.Credits carries generated-property docs")
 
         # House.Credits: generated House handle from Index, canonical status gate and frozen Int32 range check.
-        credits = _getter_of(_typed_api_member(typed_api, house_header, "Credits"))
+        credits = _getter_of(_typed_api_member(generated, gen_house_header, "Credits"))
         self.assertIn("new Bindings.House(houseId).ReadState()", credits)
         self.assertIn("state.Status != Bindings.ReadStatus.Present", credits)
         self.assertIn("state.Credits", credits)
@@ -1958,7 +1971,7 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertNotIn("OreoProperty.", credits)
         self.assertNotIn("GetRaw", credits)
         self.assertNotRegex(credits, r"\bGet\(")
-        self.assertNotIn("OreoProperty.Money", typed_api)
+        self.assertNotIn("OreoProperty.Money", typed_api + generated)
 
         # Frozen legacy rejection message/type is shared by required and optional forwarding paths.
         self.assertIn(
@@ -1966,50 +1979,50 @@ class ArchitectureGuardTests(unittest.TestCase):
             typed_api,
         )
         # Optional failures are never silent defaults.
-        self.assertRegex(typed_api, r"RequirePresent\(state\.TurretFacingStatus, \"Techno\.TurretFacing\"\);\s*return state\.TurretFacing;")
-        self.assertRegex(typed_api, r"RequirePresent\(state\.DoorOpenStatus, \"Techno\.DoorOpen\"\);\s*return state\.DoorOpen;")
-        self.assertRegex(typed_api, r"RequirePresent\(state\.AnimatingStatus, \"Techno\.Animating\"\);\s*return state\.Animating;")
+        self.assertRegex(generated, r"RequirePresent\(state\.TurretFacingStatus, \"Techno\.TurretFacing\"\);\s*return state\.TurretFacing;")
+        self.assertRegex(generated, r"RequirePresent\(state\.DoorOpenStatus, \"Techno\.DoorOpen\"\);\s*return state\.DoorOpen;")
+        self.assertRegex(generated, r"RequirePresent\(state\.AnimatingStatus, \"Techno\.Animating\"\);\s*return state\.Animating;")
         self.assertRegex(
-            typed_api,
+            generated,
             r'ReadBindings\("Techno\.DisguiseTypeReference"\);\s*'
             r'RequirePresent\(state\.DisguiseTypeReferenceStatus, "Techno\.DisguiseTypeReference"\);\s*'
             r"return state\.DisguiseTypeReference;",
         )
         # Mappings that are more than a straight field pass-through keep their frozen conversions.
-        self.assertIn("new TypeReference(ReadBindings(\"Techno.TypeReference\").TypeReference)", typed_api)
-        self.assertIn("MapCell.FromReference(ReadBindings(\"Techno.Cell\").CellReference)", typed_api)
+        self.assertIn("new TypeReference(ReadBindings(\"Techno.TypeReference\").TypeReference)", generated)
+        self.assertIn("MapCell.FromReference(ReadBindings(\"Techno.Cell\").CellReference)", generated)
         self.assertIn(
             "House.FromPackedReference(Context, (long)ReadBindings(\"Techno.DisguiseOwner\").DisguiseOwner.Value)",
-            typed_api,
+            generated,
         )
-        # R28/G14: Mission/Rank getters consume the generated semantic enum and its
-        # per-field optional status; unknown raw values throw, never silently cast.
-        mission_getter = _getter_of(_typed_api_member(typed_api, techno_header, "Mission"))
+        # R28/G14: generated Mission/Rank properties consume the shared semantic
+        # enum and its per-field status; unknown raw values throw, never silently cast.
+        mission_getter = _getter_of(_typed_api_member(generated, gen_techno_header, "Mission"))
         self.assertIn('Bindings.TechnoRecord state = ReadBindings("Techno.Mission");', mission_getter)
         self.assertIn("if (state.MissionStatus != Bindings.ReadStatus.Present)", mission_getter)
         self.assertIn("return state.Mission;", mission_getter)
         self.assertNotRegex(mission_getter, r"\(int\)|\(byte\)|Enum\.IsDefined|checked\(")
-        rank_getter = _getter_of(_typed_api_member(typed_api, techno_header, "Rank"))
+        rank_getter = _getter_of(_typed_api_member(generated, gen_techno_header, "Rank"))
         self.assertIn('Bindings.TechnoRecord state = ReadBindings("Techno.Rank");', rank_getter)
         self.assertIn("if (state.RankStatus != Bindings.ReadStatus.Present)", rank_getter)
         self.assertIn("return state.Rank;", rank_getter)
         self.assertNotRegex(rank_getter, r"\(int\)|\(byte\)|Enum\.IsDefined|checked\(")
-        self.assertIn('Engine returned an unknown mission id (read status {state.MissionStatus}).', typed_api)
-        self.assertIn('Engine returned an unknown rank id (read status {state.RankStatus}).', typed_api)
-        self.assertNotIn('Engine returned unknown mission id {raw}.', typed_api)
-        self.assertNotIn('Engine returned unknown rank id {raw}.', typed_api)
+        self.assertIn('Engine returned an unknown mission id (read status {state.MissionStatus}).', generated)
+        self.assertIn('Engine returned an unknown rank id (read status {state.RankStatus}).', generated)
+        self.assertNotIn('Engine returned unknown mission id {raw}.', generated)
+        self.assertNotIn('Engine returned unknown rank id {raw}.', generated)
         # The handwritten SDK declares no duplicate mod-facing semantic enums:
         # they are generated once into the Bindings assembly under Oreo.Extensions.
         for enum_name in ("MissionType", "VeterancyRank", "ModifierStat", "ModifierOp"):
             self.assertNotIn(f"public enum {enum_name}", typed_api)
             self.assertIn(f"public enum {enum_name}", (ROOT / gen.SEMANTIC_ENUMS_RELPATH).read_text(encoding="utf-8"))
-        self.assertIn("get => checked((int)ReadBindings(\"Techno.Ammo\").Ammo);", typed_api)
+        self.assertIn("get => checked((int)ReadBindings(\"Techno.Ammo\").Ammo);", generated)
 
-        # Remaining handwritten write surface stays explicit and explained.
-        for residual in (
-            "Mission", "Rank", "Ammo",
-        ):
-            self.assertRegex(typed_api, rf"OreoProperty\.{residual}\b", f"residual legacy member {residual} unexpectedly disappeared")
+        # Legacy writable setters survive only as private handwritten shims called by generated setters.
+        for residual in ("Health", "HealthPercent", "Owner", "Mission", "Rank", "Ammo"):
+            self.assertRegex(typed_api, rf"OreoProperty\.{residual}\b", f"legacy setter shim {residual} unexpectedly disappeared")
+            shim = {"Owner": "LegacySetTechnoOwner", "Mission": "LegacySetTechnoMission"}.get(residual, f"LegacySet{residual}")
+            self.assertRegex(generated, rf"set => {shim}\(value\);", f"generated {residual} setter must call legacy shim")
         # Final read-only roster residual: primary TypedApi members forward to
         # the generated PassengerRoster binding and contain no manual slot ids.
         self.assertNotIn("OreoProperty.PassengerSlotFirst", typed_api)
@@ -2023,50 +2036,73 @@ class ArchitectureGuardTests(unittest.TestCase):
         self.assertIn("roster.GetPassengers()", roster_list_member)
         self.assertNotIn("OreoProperty.", roster_list_member)
         self.assertNotRegex(roster_list_member, r"\bGet\(")
-        self.assertIn("public void PlayAnimation(AnimType animation)", typed_api)
+        self.assertIn("public Operations.PlayAnimationOpReceipt PlayAnimation(AnimType animation)", generated)
 
     def test_phase2_typed_verbs_forward_to_generated_operations(self) -> None:
-        """RFC 0002 Phase 2: every handwritten public typed verb/action is a thin forwarder to generated OperationModel proxies."""
+        """RFC 0002 R27/G13: all primary-handle operations are generated typed-receipt instance members; only ExtContext-level actions remain handwritten wrappers."""
         typed_api = (ROOT / "extensions/src/Oreo.Extensions.Sdk/TypedApi.cs").read_text(encoding="utf-8")
+        generated = (ROOT / SDK_DOMAIN_OPS).read_text(encoding="utf-8")
         bridge = (ROOT / "extensions/src/Oreo.Extensions.Sdk/HostActionBridge.cs").read_text(encoding="utf-8")
-        house_header = "public readonly struct House : IEquatable<House>"
-        techno_header = "public readonly struct Techno : IEquatable<Techno>"
+        house_header = "public readonly partial struct House"
+        techno_header = "public readonly partial struct Techno"
         context_header = "public sealed unsafe partial class ExtensionContext"
-        # Legacy public member -> (generated proxy method, generated queued-only receipt, frozen rejection text used on host refusal).
-        migrated = {
-            (house_header, "AddMoney"): ("AddMoney", "AddMoneyOpReceipt", "House.AddMoney failed: the host rejected the queued action (invalid target, argument or state)."),
-            (house_header, "LaunchSuperWeapon"): ("LaunchSuperWeapon", "LaunchSuperWeaponOpReceipt", "House.LaunchSuperWeapon failed: the host rejected the queued action (invalid target, argument or state)."),
-            (house_header, "AllowType"): ("AllowType", "AllowTypeOpReceipt", "House.AllowType failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "Heal"): ("Heal", "HealOpReceipt", "Techno.Heal failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "Damage"): ("Damage", "DamageOpReceipt", "Techno.Damage failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "Kill"): ("Kill", "KillOpReceipt", "Techno.Kill failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "Remove"): ("Remove", "RemoveOpReceipt", "Techno.Remove failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "Teleport"): ("Teleport", "TeleportOpReceipt", "Techno.Teleport failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "FireWeapon"): ("FireWeapon", "FireWeaponOpReceipt", "Techno.FireWeapon failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "ConvertTo"): ("ConvertTo", "ConvertToOpReceipt", "Techno.ConvertTo failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "PlayAnimation"): ("PlayAnimation", "PlayAnimationOpReceipt", "Techno.PlayAnimation failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "AttachAnimation"): ("AttachAnimation", "AttachAnimationOpReceipt", "Techno.AttachAnimation failed: the host rejected the queued action (invalid target, argument or state)."),
-            (techno_header, "Modify"): ("Modify", "ModifyOpReceipt", "Techno.Modify("),
-            (context_header, "SetVariable"): ("SetVar", "SetVarOpReceipt", "ExtensionContext.SetVariable failed: the host rejected the queued action (invalid target, argument or state)."),
-            (context_header, "CreateObject"): ("CreateObject", "CreateObjectOpReceipt", "ExtensionContext.CreateObject failed: the host rejected the queued action (invalid target, argument or state)."),
-            (context_header, "DetonateWarhead"): ("DetonateWarhead", "DetonateWarheadOpReceipt", "ExtensionContext.DetonateWarhead failed: the host rejected the queued action (invalid target, argument or state)."),
+        migrated_primary = {
+            (techno_header, "Heal"): ("LocalActionProxy", "Heal", "HealOpReceipt"),
+            (techno_header, "Damage"): ("LocalActionProxy", "Damage", "DamageOpReceipt"),
+            (techno_header, "Kill"): ("LocalActionProxy", "Kill", "KillOpReceipt"),
+            (techno_header, "Remove"): ("LocalActionProxy", "Remove", "RemoveOpReceipt"),
+            (techno_header, "Teleport"): ("LocalActionProxy", "Teleport", "TeleportOpReceipt"),
+            (techno_header, "FireWeapon"): ("LocalActionProxy", "FireWeapon", "FireWeaponOpReceipt"),
+            (techno_header, "ConvertTo"): ("LocalActionProxy", "ConvertTo", "ConvertToOpReceipt"),
+            (techno_header, "PlayAnimation"): ("LocalActionProxy", "PlayAnimation", "PlayAnimationOpReceipt"),
+            (techno_header, "AttachAnimation"): ("LocalActionProxy", "AttachAnimation", "AttachAnimationOpReceipt"),
+            (techno_header, "Modify"): ("LocalActionProxy", "Modify", "ModifyOpReceipt"),
+            (techno_header, "SetMission"): ("LocalActionProxy", "SetMission", "SetMissionOpReceipt"),
+            (techno_header, "SetOwner"): ("LocalActionProxy", "SetOwner", "SetOwnerOpReceipt"),
+            (house_header, "AddMoney"): ("LocalActionProxy", "AddMoney", "AddMoneyOpReceipt"),
+            (house_header, "LaunchSuperWeapon"): ("LocalActionProxy", "LaunchSuperWeapon", "LaunchSuperWeaponOpReceipt"),
+            (house_header, "AllowType"): ("LocalActionProxy", "AllowType", "AllowTypeOpReceipt"),
+            (house_header, "GrantCredits"): ("ReplicatedCommandProxy", "SubmitGrantCredits", "GrantCreditsOpReceipt"),
         }
-        self.assertEqual(len(migrated), 16, "all 16 generated LocalDeferredAction operations have a typed verb forwarder")
-        self.assertIn("using Operations = Oreo.Extensions.Bindings.Operations;", typed_api)
-        self.assertNotIn("OreoAction", typed_api, "TypedApi.cs must not hand-code raw action ids after verb migration")
-        self.assertNotIn("QueueAction", typed_api, "TypedApi.cs must not hand-write action queue wrappers after verb migration")
-        for (header, member_name), (proxy_method, receipt_type, refusal_text) in migrated.items():
-            body = _typed_api_member(typed_api, header, member_name)
-            self.assertIn(f"Operations.LocalActionProxy.{proxy_method}(", body, f"{member_name} must forward through generated LocalActionProxy.{proxy_method}")
-            self.assertIn(f"Operations.{receipt_type} receipt", body, f"{member_name} must consume the generated queued-only receipt type")
-            self.assertIn("Operations.ReceiptKind.Accepted", body, f"{member_name} must check the accepted enqueue outcome explicitly")
-            self.assertIn(refusal_text, body, f"{member_name} must keep the frozen legacy rejection message/type")
-            self.assertNotIn("OreoAction.", body, f"{member_name} must not hand-code a raw OreoAction id")
-            self.assertNotIn("OreoProperty.", body, f"{member_name} must not hand-code a raw OreoProperty id")
-            self.assertNotIn("QueueAction", body, f"{member_name} must not call the removed legacy QueueAction helper")
-            self.assertNotIn("TryAction(", body, f"{member_name} must not call the raw host Action callback directly")
-            self.assertNotIn("TryModify(", body, f"{member_name} must not call the raw host Modify callback directly")
-            self.assertNotIn("OreoRawEncoding", body, f"{member_name} must leave raw packing to the handwritten host bridge")
+        self.assertEqual(len(migrated_primary), 16, "15 primary local actions + House.GrantCredits are generated instance members")
+        self.assertIn("using Operations = global::Oreo.Extensions.Bindings.Operations;", generated)
+        generated_code = "\n".join(line for line in generated.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("OreoAction", typed_api, "no hand-coded raw action ids in the primary handle layer")
+        self.assertNotIn("OreoAction", generated_code, "generated executable code must not hand-code raw action ids; doc comments may name provenance")
+        for rel in (typed_api, generated_code):
+            self.assertNotIn("QueueAction", rel, "no hand-written action queue wrappers")
+        for (header, member_name), (proxy_class, proxy_method, receipt_type) in migrated_primary.items():
+            body = _typed_api_member(generated, header, member_name)
+            self.assertIn(f"public Operations.{receipt_type} {member_name}(", body)
+            self.assertIn(f"Operations.{proxy_class}.{proxy_method}(", body, f"{member_name} must forward through generated {proxy_class}.{proxy_method}")
+            self.assertIn("DomainOperationRuntime.ResolveContext()", body, f"{member_name} must resolve its host ambiently")
+            self.assertIn("Operations.OperationStatus.InvalidArgument", body, f"{member_name} must fail closed typed")
+            self.assertIn("Operations.OperationStatus.Unavailable", body, f"{member_name} must fail closed typed when no runtime")
+            self.assertNotIn("OreoProperty.", body)
+            self.assertNotIn("TryAction(", body)
+            self.assertNotIn("TryModify(", body)
+            self.assertNotIn("OreoRawEncoding", body, f"{member_name} leaves raw packing to the handwritten host bridge")
+            self.assertNotIn(f"public void {member_name}(", typed_api, f"handwritten void {member_name} must be removed from TypedApi")
+        # SetOwner retains a House-handle convenience overload and target House verbs add semantic enum adapters.
+        self.assertIn("public Operations.SetOwnerOpReceipt SetOwner(House owner)", generated)
+        self.assertIn("LocalActionHandles.Animation(animation.Index)", generated)
+        self.assertIn("LocalActionHandles.Type(objectType.Index)", generated)
+        self.assertIn("LocalActionHandles.PackedCell(destination.PackedReference)", generated)
+        self.assertIn("Operations.OperationGuards.RequireAssignableEnum(stat, 38L, 43L, nameof(stat));", generated)
+        self.assertIn("Operations.OperationGuards.RequireAssignableEnum(op, 0L, 2L, nameof(op));", generated)
+        self.assertIn("Operations.LocalActionProxy.Modify(context.LocalActionHost, new Bindings.ObjectId(Subject), stat, op, value, frames, group, LocalActionHandles.OptionalObject(source?.Subject ?? 0UL));", generated)
+        # Three ExtensionContext-target actions remain handwritten legacy wrappers in this slice.
+        legacy_context = {
+            "SetVariable": ("SetVar", "SetVarOpReceipt"),
+            "CreateObject": ("CreateObject", "CreateObjectOpReceipt"),
+            "DetonateWarhead": ("DetonateWarhead", "DetonateWarheadOpReceipt"),
+        }
+        for member_name, (proxy_method, receipt_type) in legacy_context.items():
+            body = _typed_api_member(typed_api, context_header, member_name)
+            self.assertIn(f"Operations.LocalActionProxy.{proxy_method}(", body)
+            self.assertIn(f"Operations.{receipt_type} receipt", body)
+            self.assertIn("Operations.ReceiptKind.Accepted", body)
+            self.assertIn("Operations.OperationStatus.Unavailable" if member_name == "PlayAnimation" else "InvalidOperationException", body)
         # The handwritten host bridge is the single raw engine mapping point; it must implement the generated boundary and cover every operation once.
         self.assertIn("internal sealed class HostLocalActionBridge : ILocalActionHost", bridge)
         self.assertIn("internal static class LocalActionHandles", bridge)
@@ -2077,12 +2113,14 @@ class ArchitectureGuardTests(unittest.TestCase):
             "EnqueueDetonateWarhead", "EnqueueConvertTo",
         ):
             self.assertEqual(bridge.count(f" {host_method}("), 1, f"host bridge must implement generated {host_method} exactly once")
-        # PlayAnimation keeps both frozen legacy failure messages through the bridge's read-refusal status.
-        play_animation = _typed_api_member(typed_api, techno_header, "PlayAnimation")
-        self.assertIn("Techno.PlayAnimation failed: the host rejected the read (subject unavailable or property unsupported).", play_animation)
+        # PlayAnimation read-refusal status remains mapped by the bridge; generated method returns the typed receipt.
+        # PlayAnimation's enqueue-time cell read refusal is surfaced as the generated receipt's
+        # typed operation status/detail from the bridge (no throwing legacy void wrapper remains).
+        self.assertIn("EnqueuePlayAnimation", bridge)
+        self.assertIn("public Operations.PlayAnimationOpReceipt PlayAnimation(AnimType animation)", generated)
         self.assertIn("OperationStatus.Unavailable", bridge)
         self.assertIn("OreoProperty.Cell", bridge)
-        # Modify's legacy optional source/frames/group forwarding is declared in the OperationModel request, not re-packed in TypedApi.
+        # Modify's optional source/frames/group forwarding is declared in the OperationModel request, not re-packed in generated code.
         self.assertIn("public sealed record ModifyOpRequest(ObjectId Target, ModifierStat Stat, ModifierOp Op, long Value, int Frames, int Group, ObjectId Source);", (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Actions.g.cs").read_text(encoding="utf-8"))
         self.assertIn("public sealed record CreateObjectOpRequest(CellRef Target, TypeId ObjectType, HouseId House);", (ROOT / "extensions/src/Oreo.Extensions.Bindings/Generated/Operations/Actions.g.cs").read_text(encoding="utf-8"))
 

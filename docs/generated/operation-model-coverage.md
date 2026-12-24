@@ -23,30 +23,94 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 
 ## Mod-facing primary-handle API (RFC 0002 R27/G13/R28/G14)
 
-Normal mod code imports `Oreo.Extensions` and calls generated extension methods
-directly on the single approved primary domain handles (`Oreo.Extensions.Techno`,
-`Oreo.Extensions.House`, ...). No host, port or static proxy argument is passed:
-the generated method resolves the live runtime ambiently (innermost live
-`ReadModelBridgeScope`, else the unique active runtime; unbound/closed/foreign/
-ambiguous scopes fail closed with typed `Refused` receipts) and returns the
-generated typed receipt/result. Enum-backed parameters use semantic enum names
-(`MissionType.AreaGuard`); `None`, undefined and out-of-range enum casts are
-rejected before the internal wire codec.
+Normal mod code imports `Oreo.Extensions` only and uses the single approved primary
+domain handles `Oreo.Extensions.Techno` and `Oreo.Extensions.House` (declared `partial`
+in the SDK). The generator emits their read-only live properties (from the canonical
+ReadModel fields) and generated instance operations (from the OperationModel) directly
+into the SDK assembly (`Generated/Operations/DomainOperations.g.cs`). No host, port
+or static proxy argument is accepted or needed: generated operations resolve the live
+runtime ambiently (innermost live `ReadModelBridgeScope`, else the unique active
+runtime; unbound/closed/foreign/ambiguous scopes fail closed with typed `Refused`
+receipts and no host callback) and return generated typed receipts/results.
 
-| Primary handle | Generated operation | Returns |
+| Primary handle | Generated instance operation | Returns |
 | --- | --- | --- |
+| `Oreo.Extensions.Techno` | `FireWeapon(int weaponSlot = 0)` | `FireWeaponOpReceipt` |
+| `Oreo.Extensions.Techno` | `PlayAnimation(AnimType animation)` | `PlayAnimationOpReceipt` |
+| `Oreo.Extensions.Techno` | `AttachAnimation(AnimType animation)` | `AttachAnimationOpReceipt` |
+| `Oreo.Extensions.Techno` | `Remove()` | `RemoveOpReceipt` |
+| `Oreo.Extensions.Techno` | `Kill()` | `KillOpReceipt` |
+| `Oreo.Extensions.Techno` | `Damage(int amount)` | `DamageOpReceipt` |
+| `Oreo.Extensions.Techno` | `Heal(int amount)` | `HealOpReceipt` |
+| `Oreo.Extensions.Techno` | `Teleport(MapCell destination)` | `TeleportOpReceipt` |
+| `Oreo.Extensions.Techno` | `Modify(ModifierStat stat, ModifierOp op, long value, int frames = -1, int group = 0, Techno? source = null)` | `ModifyOpReceipt` |
+| `Oreo.Extensions.Techno` | `ConvertTo(ObjectType objectType)` | `ConvertToOpReceipt` |
 | `Oreo.Extensions.Techno` | `SetMission(MissionType mission)` | `SetMissionOpReceipt` |
-| `Oreo.Extensions.Techno` | `SetOwner(HouseId owner)` | `SetOwnerOpReceipt` |
+| `Oreo.Extensions.Techno` | `SetOwner(Bindings.HouseId owner)` | `SetOwnerOpReceipt` |
 | `Oreo.Extensions.Techno` | `SetOwner(House owner)` (primary-handle convenience overload) | `SetOwnerOpReceipt` |
+| `Oreo.Extensions.House` | `LaunchSuperWeapon(int orderIndex)` | `LaunchSuperWeaponOpReceipt` |
+| `Oreo.Extensions.House` | `AddMoney(int amount)` | `AddMoneyOpReceipt` |
+| `Oreo.Extensions.House` | `AllowType(ObjectType objectType)` | `AllowTypeOpReceipt` |
 | `Oreo.Extensions.House` | `GrantCredits(int amount)` | `GrantCreditsOpReceipt` |
+
+### Generated read-only live properties (ReadModel projection)
+
+| Primary handle | Generated property | C# type | Canonical field | Legacy write compatibility |
+| --- | --- | --- | --- | --- |
+| `Oreo.Extensions.Techno` | `Health` | `int` | `health` | queued-setter shim (existing samples only) |
+| `Oreo.Extensions.Techno` | `HealthPercent` | `long` | `health_percent` | queued-setter shim (existing samples only) |
+| `Oreo.Extensions.Techno` | `Strength` | `int` | `strength` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Category` | `int` | `category` | none (read-only) |
+| `Oreo.Extensions.Techno` | `X` | `long` | `x` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Y` | `long` | `y` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Z` | `long` | `z` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Cloaked` | `bool` | `cloaked` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TargetReference` | `long` | `target_reference` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TypeReference` | `TypeReference` | `type_reference` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TypeNameHash` | `ulong` | `type_name_hash` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Experience` | `long` | `experience_percent` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Storage` | `long` | `storage` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TransportSubject` | `long` | `transport_subject` | none (read-only) |
+| `Oreo.Extensions.Techno` | `PassengerCount` | `long` | `passenger_count` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TransportSpaceLeft` | `long` | `transport_space_left` | none (read-only) |
+| `Oreo.Extensions.Techno` | `DisguiseTypeReference` | `ulong` | `disguise_type_reference` | none (read-only) |
+| `Oreo.Extensions.Techno` | `DisguiseOwner` | `House` | `disguise_owner` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Facing` | `long` | `facing` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TurretFacing` | `long` | `turret_facing` | none (read-only) |
+| `Oreo.Extensions.Techno` | `ArmorType` | `int` | `armor_type` | none (read-only) |
+| `Oreo.Extensions.Techno` | `DoorOpen` | `bool` | `door_open` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Animating` | `bool` | `animating` | none (read-only) |
+| `Oreo.Extensions.Techno` | `PassengerCapacity` | `int` | `passenger_capacity` | none (read-only) |
+| `Oreo.Extensions.Techno` | `SizeLimit` | `double` | `size_limit` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TypeInsignificant` | `bool` | `insignificant` | none (read-only) |
+| `Oreo.Extensions.Techno` | `TypeDontScore` | `bool` | `dont_score` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Cell` | `MapCell` | `cell` | none (read-only) |
+| `Oreo.Extensions.Techno` | `Owner` | `House` | `owner` | queued-setter shim (existing samples only) |
+| `Oreo.Extensions.Techno` | `Mission` | `MissionType` | `mission` | queued-setter shim (existing samples only) |
+| `Oreo.Extensions.Techno` | `Rank` | `VeterancyRank` | `rank` | queued-setter shim (existing samples only) |
+| `Oreo.Extensions.Techno` | `Ammo` | `int` | `ammo` | queued-setter shim (existing samples only) |
+| `Oreo.Extensions.House` | `Credits` | `int` | `credits` | none (read-only) |
+
+### Low-level plumbing and remaining legacy surface
 
 Low-level generated plumbing — the `Oreo.Extensions.Bindings.*` handles and the
 static `LocalActionProxy` / `ReplicatedCommandProxy` / `ReadQueryProxy` classes
 with explicit `host` parameters — is marked `[EditorBrowsable(EditorBrowsableState.Never)]`
 and documented as `[EditorBrowsable(Never)]` advanced runtime/host/test plumbing; it is
-not the normal mod-author API. Operations listed below without a primary-handle row
-are still forwarded by existing handwritten primary-handle wrappers (kept for legacy
-compatibility in this slice) and are not yet regenerated as primary-handle methods.
+not the normal mod-author API.
+
+* All 15 LocalDeferredAction operations whose target is Techno or House, plus the
+  `GrantCredits` ReplicatedPlayerCommand on House, are generated typed-receipt
+  instance methods on the primary handles above; the old handwritten `void` verb
+  methods were removed from `TypedApi.cs` (callers ignoring the receipt still compile).
+* The three theme/context-level operations `SetVar`, `CreateObject` and
+  `DetonateWarhead` remain handwritten legacy wrappers on `ExtensionContext`
+  (`SetVariable`/`CreateObject`/`DetonateWarhead`, plus the variables indexer).
+* `ObjectType` (rule-table index handle) and `AnimType` remain legacy semantic
+  value wrappers; `ObjectType` has no live ReadModel-backed primary handle in this
+  slice. The generated canonical `Bindings.ObjectType` read handle is hidden plumbing.
+* `Techno` retains handwritten roster helpers (`TryGetPassenger`, `GetPassengers`),
+  `Ext<T>`, `TypeExt<T>`, `TryReadTypeText`; `House` retains index/equality only.
 
 ### Remaining semantic-type audit (RFC 0002 R28/G14)
 
@@ -54,30 +118,33 @@ The shared mod-facing semantic enums (`MissionType`, `VeterancyRank`,
 `ModifierStat`, `ModifierOp`) are declared once in the ReadModel contract and
 emitted once into the generated Bindings assembly under `Oreo.Extensions`
 (`Generated/Types/SemanticEnums.g.cs`). Generated Bindings records/operations
-and the SDK therefore use the same CLR enum types; there is no duplicate
-`Bindings.Operations.MissionType` or handwritten `TypedApi` enum.
+and the SDK generated primary-handle members therefore use the same CLR enum
+types; there is no duplicate `Bindings.Operations.MissionType` or handwritten
+`TypedApi` enum.
 
 Migrated semantic surfaces:
 
 | Surface | Semantic type | Rejection / unknown-value behavior |
 | --- | --- | --- |
-| `Techno.SetMission(...)` primary extension | `Oreo.Extensions.MissionType` | `None`=255, undefined casts (32/100/254) and out-of-range values return typed `Refused/InvalidArgument` before any host callback |
+| `Techno.SetMission(...)` generated primary-handle instance method | `Oreo.Extensions.MissionType` | `None`=255, undefined casts (32/100/254) and out-of-range values return typed `Refused/InvalidArgument` before any host callback |
 | `LocalActionProxy.SetMission`, `SetMissionOpRequest.Mission` | `Oreo.Extensions.MissionType` | generated `RequireAssignableEnum(mission, 0..=31)` throws `ArgumentOutOfRangeException`; only the internal `Unsigned8` codec casts to byte |
-| `Techno.Modify(...)` primary handwritten method | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | undefined enum casts throw `ArgumentOutOfRangeException` before the host bridge |
-| `LocalActionProxy.Modify`, `ModifyOpRequest.Stat/Op` | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | generated guards require defined members in `38..=43` / `0..=2`; the handwritten bridge re-checks and maps to raw stat/op ids only at the host boundary |
-| `Techno.Mission` / `TechnoRecord.Mission` / generated `Bindings.Techno.Mission` | `Oreo.Extensions.MissionType` | raw Host selector is validated against defined members; unknown raw (e.g. -1/32/254) yields `MissionStatus = InvalidArgument` with default `Sleep`, never a cast; SDK getter throws `InvalidOperationException` |
-| `Techno.Rank` / `TechnoRecord.Rank` / generated `Bindings.Techno.Rank` | `Oreo.Extensions.VeterancyRank` | raw Host rank is validated against 0/100/200; unknown raw yields `RankStatus = InvalidArgument` with default `Rookie`, never a cast; SDK getter throws `InvalidOperationException` |
+| `Techno.Modify(...)` generated primary-handle instance method | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | undefined/out-of-range enum casts return typed `Refused/InvalidArgument` before the low-level proxy/host bridge |
+| `LocalActionProxy.Modify`, `ModifyOpRequest.Stat/Op` | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | generated guards require defined members in `38..=43` / `0..=2`; the handwritten bridge maps to raw stat/op ids only at the host boundary |
+| `Techno.Mission` / `TechnoRecord.Mission` / generated `Bindings.Techno.Mission` | `Oreo.Extensions.MissionType` | raw Host selector is validated against defined members; unknown raw (e.g. -1/32/254) yields `MissionStatus = InvalidArgument` with default `Sleep`, never a cast; SDK generated getter throws `InvalidOperationException` |
+| `Techno.Rank` / `TechnoRecord.Rank` / generated `Bindings.Techno.Rank` | `Oreo.Extensions.VeterancyRank` | raw Host rank is validated against 0/100/200; unknown raw yields `RankStatus = InvalidArgument` with default `Rookie`, never a cast; SDK generated getter throws `InvalidOperationException` |
 
 The following already-modeled surfaces are not yet migrated and remain
 documented debt for a later semantic-type slice:
 
-| Surface | Current generated/handwritten type | Semantic type available |
+| Surface | Current type | Note |
 | --- | --- | --- |
+| `ObjectType` live read properties (`PassengerCapacity`, `Cost`, `Strength`, ...) | no primary live handle | canonical `Bindings.ObjectType` is hidden `[EditorBrowsable(Never)]` plumbing; future primary-handle slice |
+| `ExtensionContext.SetVariable`/`CreateObject`/`DetonateWarhead` | handwritten legacy wrappers | accept semantic `MapCell`/`ObjectType`/`House`; no generated receipt surface yet |
 | `FireWeapon.weapon_slot` | `int` selector 0 primary / 1 secondary | no enum (documented slot selector) |
-| `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.Techno` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |
-| `House.AddMoney`/`LaunchSuperWeapon`/`AllowType` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.House` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |
-| `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten wrappers on `ExtensionContext` taking SDK `MapCell`/`ObjectType`/`House` handles | generated `CellRef`/`TypeId`/`HouseId` handles mapped in generated extensions |
-| Remaining ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `MapCell.LandType`, `ZoneType`, ...) | raw `byte`/`int` in generated `Bindings.*` handles/records and SDK getters | not yet modeled as shared semantic enums; listed here honestly as remaining debt |
+| `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` | generated primary-handle instance methods | typed queued-only receipts; numeric amounts/coordinates remain numeric by contract |
+| `House.AddMoney`/`LaunchSuperWeapon`/`AllowType`/`GrantCredits` | generated primary-handle instance methods | typed receipts (`QueuedOnly` / `AcceptedTentative`) |
+| `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten legacy wrappers on `ExtensionContext` | SDK `MapCell`/`ObjectType`/`House` handles; no generated receipt surface yet |
+| Remaining ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `MapCell.LandType`, `ZoneType`, ...) | raw `byte`/`int` in generated `Bindings.*` handles/records and generated primary properties | not yet modeled as shared semantic enums; listed here honestly as remaining debt |
 | Remaining numeric read fields (`Techno.Health`, `Ammo`, coordinates, percentages, ...) | numeric primitives (`int`/`long`/`uint`) | numeric by contract; not enum-backed |
 | Remaining operation numeric parameters (`Damage.amount`, `Heal.amount`, `SetVar.variable_id`, ...) | numeric primitives (`int`/`long`) | numeric by contract; not enum-backed |
 
@@ -145,6 +212,7 @@ Queues FireWeapon for the target Techno's current attack target (existing OreoAc
 | Result | `FireWeaponOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueFireWeapon` |
 | Typed proxy | `LocalActionProxy.FireWeapon` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.FireWeapon(...)` (generated) |
 | Parameter descriptors | `FireWeaponOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -165,6 +233,7 @@ Queues LaunchSuperWeapon for the target house and one of its superweapon order i
 | Result | `LaunchSuperWeaponOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueLaunchSuperWeapon` |
 | Typed proxy | `LocalActionProxy.LaunchSuperWeapon` |
+| Mod-facing primary-handle method | `Oreo.Extensions.House.LaunchSuperWeapon(...)` (generated) |
 | Parameter descriptors | `LaunchSuperWeaponOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -185,6 +254,7 @@ Queues a new animation at the target Techno's current cell (existing OreoAction.
 | Result | `PlayAnimationOpResult` |
 | Host boundary | `ILocalActionHost.EnqueuePlayAnimation` |
 | Typed proxy | `LocalActionProxy.PlayAnimation` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.PlayAnimation(...)` (generated) |
 | Parameter descriptors | `PlayAnimationOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -205,6 +275,7 @@ Queues an animation attached to the target Techno (existing OreoAction.AttachAni
 | Result | `AttachAnimationOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueAttachAnimation` |
 | Typed proxy | `LocalActionProxy.AttachAnimation` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.AttachAnimation(...)` (generated) |
 | Parameter descriptors | `AttachAnimationOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -225,6 +296,7 @@ Queues Remove for the target Techno (existing OreoAction.Remove = 1004); UnInit 
 | Result | `RemoveOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueRemove` |
 | Typed proxy | `LocalActionProxy.Remove` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.Remove(...)` (generated) |
 | Parameter descriptors | `RemoveOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -244,6 +316,7 @@ Queues Kill for the target Techno (existing OreoAction.Kill = 1005; C4Warhead di
 | Result | `KillOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueKill` |
 | Typed proxy | `LocalActionProxy.Kill` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.Kill(...)` (generated) |
 | Parameter descriptors | `KillOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -263,6 +336,7 @@ Queues Damage against the target Techno (existing OreoAction.Damage = 1006). Rea
 | Result | `DamageOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueDamage` |
 | Typed proxy | `LocalActionProxy.Damage` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.Damage(...)` (generated) |
 | Parameter descriptors | `DamageOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -283,6 +357,7 @@ Queues Heal for the target Techno (existing OreoAction.Heal = 1007). Amount must
 | Result | `HealOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueHeal` |
 | Typed proxy | `LocalActionProxy.Heal` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.Heal(...)` (generated) |
 | Parameter descriptors | `HealOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -324,6 +399,7 @@ Queues Teleport of the target Techno to a destination map cell (existing OreoAct
 | Result | `TeleportOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueTeleport` |
 | Typed proxy | `LocalActionProxy.Teleport` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.Teleport(...)` (generated) |
 | Parameter descriptors | `TeleportOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -344,6 +420,7 @@ Queues AddMoney for the target house (existing OreoAction.AddMoney = 1015). Sign
 | Result | `AddMoneyOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueAddMoney` |
 | Typed proxy | `LocalActionProxy.AddMoney` |
+| Mod-facing primary-handle method | `Oreo.Extensions.House.AddMoney(...)` (generated) |
 | Parameter descriptors | `AddMoneyOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -364,6 +441,7 @@ Queues AllowType for the target house (existing OreoAction.AllowType = 1016). Qu
 | Result | `AllowTypeOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueAllowType` |
 | Typed proxy | `LocalActionProxy.AllowType` |
+| Mod-facing primary-handle method | `Oreo.Extensions.House.AllowType(...)` (generated) |
 | Parameter descriptors | `AllowTypeOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -384,6 +462,7 @@ Queues a timed stat modifier for the target Techno (existing OreoAction.Modify =
 | Result | `ModifyOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueModify` |
 | Typed proxy | `LocalActionProxy.Modify` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.Modify(...)` (generated) |
 | Parameter descriptors | `ModifyOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -449,6 +528,7 @@ Queues Convert of the target Techno to another resolved object type (existing Or
 | Result | `ConvertToOpResult` |
 | Host boundary | `ILocalActionHost.EnqueueConvertTo` |
 | Typed proxy | `LocalActionProxy.ConvertTo` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.ConvertTo(...)` (generated) |
 | Parameter descriptors | `ConvertToOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |

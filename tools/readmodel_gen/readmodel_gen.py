@@ -5501,26 +5501,31 @@ def emit_generated_sdk_hooks(full: OperationModel) -> str:
 
 
 # ---------------------------------------------------------------------------
-# RFC 0002 R27/G13/R28/G14: generated mod-facing operations on primary handles
+# RFC 0002 R27/G13/R28/G14: generated primary-handle members (Wave 4)
 # ---------------------------------------------------------------------------
 #
-# The handwritten SDK value structs `Oreo.Extensions.Techno`, `.House`, ...
-# cannot be partial across assemblies (and the generated Bindings assembly sits
-# below the SDK), so primary-handle operations are emitted as generated C#
-# extension methods in `namespace Oreo.Extensions` into the SDK project. They
-# expose the generated request/receipt/result types and semantic parameter types
-# directly on the existing handles. Host/context/port resolution is ambient:
-# the generated method never takes a host and resolves the live runtime through
-# the SDK `DomainOperationRuntime` accessor (same scope + unique-active-runtime
-# and closed/ambiguous fail-closed rules as canonical read handles).
+# The handwritten SDK value structs `Oreo.Extensions.Techno`, `.House` and
+# `.ObjectType` are declared `partial`; this generator emits the mod-facing
+# generated read-only live properties (projected from the canonical ReadModel
+# fields) and generated instance operations (from the OperationModel) directly
+# into the SDK assembly. Mod code imports `Oreo.Extensions` only and calls
+# `tank.Health`, `tank.Heal(50)`, `tank.SetMission(MissionType.AreaGuard)`,
+# `house.AddMoney(100)` etc directly on the primary handles. No host, port or
+# static proxy argument is accepted or needed.
 #
-# Operations that still have a handwritten instance method on the handle are
-# not emitted a second time (the instance method would win overload resolution
-# and define a competing surface). That closed legacy set shrinks as each old
-# void wrapper is migrated; new operations automatically use this emitter.
-PRIMARY_HANDLE_TARGETS: dict[str, tuple[str, str, str]] = {
-    "Techno": ("TechnoOperationExtensions", "global::Oreo.Extensions.Techno", "techno"),
-    "House": ("HouseOperationExtensions", "global::Oreo.Extensions.House", "house"),
+# Host/context/port resolution is ambient: generated methods call the SDK
+# `DomainOperationRuntime.ResolveContext()` accessor (same innermost scope /
+# unique-active-runtime and closed/ambiguous/foreign fail-closed rules as
+# canonical read handles). Invalid semantic arguments and unavailable/closed
+# scopes return typed Refused receipts without invoking a host callback.
+#
+# The generated `Oreo.Extensions.Bindings.*` handles and the static
+# `LocalActionProxy` / `ReplicatedCommandProxy` / `ReadQueryProxy` classes are
+# low-level [EditorBrowsable(Never)] runtime/host/test plumbing, not the normal
+# mod-facing API.
+PRIMARY_HANDLE_TARGETS: dict[str, tuple[str, str]] = {
+    "Techno": ("Techno", "techno"),
+    "House": ("House", "house"),
 }
 SDK_SEMANTIC_ENUMS: dict[str, str] = {
     "MissionType": "global::Oreo.Extensions.MissionType",
@@ -5528,49 +5533,137 @@ SDK_SEMANTIC_ENUMS: dict[str, str] = {
     "ModifierOp": "global::Oreo.Extensions.ModifierOp",
     "VeterancyRank": "global::Oreo.Extensions.VeterancyRank",
 }
-LEGACY_HANDWRITTEN_PRIMARY_METHODS: dict[str, set[str]] = {
-    "Techno": {
-        "Heal", "Damage", "Kill", "Remove", "Teleport", "FireWeapon",
-        "ConvertTo", "PlayAnimation", "AttachAnimation", "Modify",
-    },
-    "House": {"AddMoney", "LaunchSuperWeapon", "AllowType"},
+# The three World/Cell-target operations (`SetVar`, `CreateObject`,
+# `DetonateWarhead`) stay on their existing handwritten ExtensionContext
+# wrappers in this slice; they have no primary domain handle target.
+CONTEXT_LEVEL_LEGACY_OPERATIONS = {"SetVar", "CreateObject", "DetonateWarhead"}
+
+# Generated primary-handle read-only live properties (projected from the
+# canonical ReadModel). Each entry: (member, C# type, canonical field,
+# getter expr or None, optional-field name or None, getter block or None,
+# legacy setter helper or None, legacy-write note or None).
+SDK_PRIMARY_PROPERTY_SPECS: dict[str, list[tuple]] = {
+    "Techno": [
+        ("Health", "int", "health", 'ReadBindings("Techno.Health").Health', None, None, "LegacySetHealth", "legacy queued write compat"),
+        ("HealthPercent", "long", "health_percent", 'ReadBindings("Techno.HealthPercent").HealthPercent', None, None, "LegacySetHealthPercent", "legacy queued write compat"),
+        ("Strength", "int", "strength", 'ReadBindings("Techno.Strength").Strength', None, None, None, None),
+        ("Category", "int", "category", 'ReadBindings("Techno.Category").Category ^ 1', None, None, None, None),
+        ("X", "long", "x", 'ReadBindings("Techno.X").X', None, None, None, None),
+        ("Y", "long", "y", 'ReadBindings("Techno.Y").Y', None, None, None, None),
+        ("Z", "long", "z", 'ReadBindings("Techno.Z").Z', None, None, None, None),
+        ("Cloaked", "bool", "cloaked", 'ReadBindings("Techno.Cloaked").Cloaked', None, None, None, None),
+        ("TargetReference", "long", "target_reference", 'ReadBindings("Techno.TargetReference").TargetReference', None, None, None, None),
+        ("TypeReference", "TypeReference", "type_reference", 'new TypeReference(ReadBindings("Techno.TypeReference").TypeReference)', None, None, None, None),
+        ("TypeNameHash", "ulong", "type_name_hash", 'ReadBindings("Techno.TypeNameHash").TypeNameHash', None, None, None, None),
+        ("Experience", "long", "experience_percent", 'ReadBindings("Techno.Experience").ExperiencePercent', None, None, None, None),
+        ("Storage", "long", "storage", 'ReadBindings("Techno.Storage").Storage', None, None, None, None),
+        ("TransportSubject", "long", "transport_subject", '(long)ReadBindings("Techno.TransportSubject").TransportSubject.Value', None, None, None, None),
+        ("PassengerCount", "long", "passenger_count", 'ReadBindings("Techno.PassengerCount").PassengerCount', None, None, None, None),
+        ("TransportSpaceLeft", "long", "transport_space_left", 'ReadBindings("Techno.TransportSpaceLeft").TransportSpaceLeft', None, None, None, None),
+        ("DisguiseTypeReference", "ulong", "disguise_type_reference", None, "DisguiseTypeReference", None, None, None),
+        ("DisguiseOwner", "House", "disguise_owner", 'House.FromPackedReference(Context, (long)ReadBindings("Techno.DisguiseOwner").DisguiseOwner.Value)', None, None, None, None),
+        ("Facing", "long", "facing", 'ReadBindings("Techno.Facing").Facing', None, None, None, None),
+        ("TurretFacing", "long", "turret_facing", None, "TurretFacing", None, None, None),
+        ("ArmorType", "int", "armor_type", 'ReadBindings("Techno.ArmorType").ArmorType', None, None, None, None),
+        ("DoorOpen", "bool", "door_open", None, "DoorOpen", None, None, None),
+        ("Animating", "bool", "animating", None, "Animating", None, None, None),
+        ("PassengerCapacity", "int", "passenger_capacity", 'ReadBindings("Techno.PassengerCapacity").PassengerCapacity', None, None, None, None),
+        ("SizeLimit", "double", "size_limit", 'ReadBindings("Techno.SizeLimit").SizeLimit', None, None, None, None),
+        ("TypeInsignificant", "bool", "insignificant", 'ReadBindings("Techno.TypeInsignificant").Insignificant', None, None, None, None),
+        ("TypeDontScore", "bool", "dont_score", 'ReadBindings("Techno.TypeDontScore").DontScore', None, None, None, None),
+        ("Cell", "MapCell", "cell", 'MapCell.FromReference(ReadBindings("Techno.Cell").CellReference)', None, None, None, None),
+        ("Owner", "House", "owner", 'House.FromPackedReference(Context, (long)ReadBindings("Techno.Owner").Owner.Value)', None, None, "LegacySetTechnoOwner", "legacy queued write compat"),
+        ("Mission", "MissionType", "mission", None, None, [
+            'Bindings.TechnoRecord state = ReadBindings("Techno.Mission");',
+            "if (state.MissionStatus != Bindings.ReadStatus.Present)",
+            '    throw new InvalidOperationException($"Engine returned an unknown mission id (read status {state.MissionStatus}).");',
+            "return state.Mission;",
+        ], "LegacySetTechnoMission", "legacy queued write compat"),
+        ("Rank", "VeterancyRank", "rank", None, None, [
+            'Bindings.TechnoRecord state = ReadBindings("Techno.Rank");',
+            "if (state.RankStatus != Bindings.ReadStatus.Present)",
+            '    throw new InvalidOperationException($"Engine returned an unknown rank id (read status {state.RankStatus}).");',
+            "return state.Rank;",
+        ], "LegacySetRank", "legacy queued write compat"),
+        ("Ammo", "int", "ammo", 'checked((int)ReadBindings("Techno.Ammo").Ammo)', None, None, "LegacySetAmmo", "legacy queued write compat"),
+    ],
+    "House": [
+        ("Credits", "int", "credits", None, None, [
+            "_ = Context;",
+            "Bindings.HouseId houseId = Index == 0",
+            "    ? new Bindings.HouseId(unchecked((ulong)PackedReference))",
+            "    : new Bindings.HouseId((ulong)Index);",
+            "Bindings.HouseRecord state = new Bindings.House(houseId).ReadState();",
+            "if (state.Status != Bindings.ReadStatus.Present)",
+            '    throw new InvalidOperationException("House.Credits failed: the host rejected the read (subject unavailable or property unsupported).");',
+            "long value = state.Credits;",
+            "if (value < int.MinValue || value > int.MaxValue)",
+            '    throw new InvalidOperationException($"House.Credits value {value} is outside Int32.");',
+            "return (int)value;",
+        ], None, None),
+    ],
 }
 
 
 def _primary_operations(full: OperationModel) -> dict[str, list[Operation]]:
-    """Operations eligible for generated primary-handle extension emission."""
+    """All supported operations targeting the primary Techno/House handles."""
     result: dict[str, list[Operation]] = {target: [] for target in PRIMARY_HANDLE_TARGETS}
     for o in full.operations:
         if o.target not in PRIMARY_HANDLE_TARGETS:
             continue
         if o.cls not in ("LocalDeferredAction", "ReplicatedPlayerCommand"):
             continue
-        if o.name in LEGACY_HANDWRITTEN_PRIMARY_METHODS.get(o.target, set()):
-            continue
         result[o.target].append(o)
     return result
 
 
-def _sdk_param_type(p: OpParam) -> str:
+def _primary_method_name(o: Operation) -> str:
+    return o.name
+
+
+def _primary_param_type(p: OpParam) -> str:
     if p.type in SDK_SEMANTIC_ENUMS:
-        return SDK_SEMANTIC_ENUMS[p.type]
-    if p.type in ("ObjectId", "HouseId", "TypeId", "AnimTypeId"):
-        # §handle newtypes live in Oreo.Extensions.Bindings (Ids.g.cs).
-        return f"Bindings.{p.csharp_type}"
-    if p.type in ("CellRef", "WarheadRef"):
-        return f"Operations.{p.csharp_type}"
+        return p.type
+    if p.type == "AnimTypeId":
+        return "AnimType"
+    if p.type == "TypeId":
+        return "ObjectType"
+    if p.type == "CellRef":
+        return "MapCell"
+    if p.name == "stat":
+        return "ModifierStat"
+    if p.name == "op":
+        return "ModifierOp"
+    if p.name == "source":
+        return "Techno?"
+    if p.type == "HouseId":
+        return "Bindings.HouseId"
     return p.csharp_type
 
 
-def _sdk_param_default(p: OpParam) -> str:
+def _primary_param_default(p: OpParam) -> str:
     if p.default is None:
         return ""
+    if p.name == "source":
+        return " = null"
     return f" = {p.default}"
 
 
-def _sdk_arg_expr(p: OpParam) -> str:
+def _primary_arg_expr(o: Operation, p: OpParam) -> str:
     if p.type in SDK_SEMANTIC_ENUMS:
-        return f"({SDK_SEMANTIC_ENUMS[p.type]}){p.param_name}"
+        # RFC 0002 R28/G14: shared semantic enums are the same CLR types at the
+        # primary-handle boundary and at the generated low-level proxy, so the
+        # semantic parameter (MissionType/ModifierStat/ModifierOp) passes through
+        # unchanged. Raw integers never appear here.
+        return p.param_name
+    if p.type == "AnimTypeId":
+        return f"LocalActionHandles.Animation({p.param_name}.Index)"
+    if p.type == "TypeId":
+        return f"LocalActionHandles.Type({p.param_name}.Index)"
+    if p.type == "CellRef":
+        return f"LocalActionHandles.PackedCell({p.param_name}.PackedReference)"
+    if p.name == "source":
+        return f"LocalActionHandles.OptionalObject({p.param_name}?.Subject ?? 0UL)"
     return p.param_name
 
 
@@ -5578,22 +5671,36 @@ def _refused_expr(o: Operation, status: str, detail: str) -> str:
     return f"Operations.{o.receipt_type}.Refused(Operations.OperationStatus.{status}, {_cs_string(detail)});"
 
 
-def _emit_primary_prechecks(o: Operation, target_param: str) -> list[str]:
-    """Typed fail-closed validation before any ambient/host access."""
+def _emit_primary_prechecks(o: Operation, target_param: str, in_context: bool = False) -> list[str]:
+    """Typed fail-closed validation before any host callback is invoked."""
+    ind = "            " if in_context else "        "
+    ret = "                " if in_context else "            "
     lines: list[str] = []
     if o.target == "Techno":
         lines += [
-            "        if (techno.Subject == 0UL)",
-            f"            return {_refused_expr(o, 'InvalidArgument', 'Techno handle is unbound (the default value has no subject); no host callback was invoked.')}",
+            f"{ind}if (Subject == 0UL)",
+            f"{ret}return {_refused_expr(o, 'InvalidArgument', 'Techno handle is unbound (the default value has no subject); no host callback was invoked.')}",
         ]
     elif o.target == "House":
         lines += [
-            "        if (!house.IsBound)",
-            f"            return {_refused_expr(o, 'InvalidArgument', 'House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.')}",
+            f"{ind}if (!IsBound)",
+            f"{ret}return {_refused_expr(o, 'InvalidArgument', 'House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.')}",
         ]
     for p in o.params:
         arg = p.param_name
-        if p.type in SDK_SEMANTIC_ENUMS:
+        if p.type in ("ModifierStat", "ModifierOp"):
+            # G14 shared semantic enums on Modify: keep the frozen mechanical
+            # ArgumentOutOfRangeException contract for undefined/out-of-range
+            # casts (the low-level proxy enforces the same guards).
+            if "..=" in p.range:
+                low, high = p.range.split("..=")
+                lo_expr, hi_expr = f"{low}L", f"{high}L"
+            else:
+                lo_expr, hi_expr = "null", "null"
+            lines += [
+                f"{ind}Operations.OperationGuards.RequireAssignableEnum({arg}, {lo_expr}, {hi_expr}, nameof({arg}));",
+            ]
+        elif p.type in SDK_SEMANTIC_ENUMS:
             if "..=" in p.range:
                 low, high = p.range.split("..=")
                 lo_expr, hi_expr = f"{low}L", f"{high}L"
@@ -5606,36 +5713,47 @@ def _emit_primary_prechecks(o: Operation, target_param: str) -> list[str]:
                 "(None/undefined/out-of-range casts are rejected); no host callback was invoked."
             )
             lines += [
-                f"        if (!Operations.OperationGuards.IsAssignableEnum({arg}, {lo_expr}, {hi_expr}))",
-                f"            return {_refused_expr(o, 'InvalidArgument', detail)}",
+                f"{ind}if (!Operations.OperationGuards.IsAssignableEnum({arg}, {lo_expr}, {hi_expr}))",
+                f"{ret}return {_refused_expr(o, 'InvalidArgument', detail)}",
             ]
-        elif p.type in ("ObjectId", "HouseId", "TypeId", "AnimTypeId", "CellRef", "WarheadRef") and p.range == "nonzero":
-            detail = f"A zero value is not valid for parameter '{p.name}'; no host callback was invoked."
+        elif p.name == "source":
+            # Optional source binding is validated after ambient context resolution.
+            pass
+        elif p.type in ("ObjectId", "HouseId") and p.range == "nonzero":
             lines += [
-                f"        if ({arg}.Value == 0UL)",
-                f"            return {_refused_expr(o, 'InvalidArgument', detail)}",
+                f"{ind}if ({arg}.Value == 0UL)",
+                f"{ret}return {_refused_expr(o, 'InvalidArgument', f'A zero value is not valid for parameter {p.name}; no host callback was invoked.')}",
             ]
+        elif p.type == "CellRef" and p.range == "nonzero":
+            lines += [
+                f"{ind}if ({arg}.PackedReference == 0L)",
+                f"{ret}return {_refused_expr(o, 'InvalidArgument', f'Parameter {p.name} is not a valid map cell; no host callback was invoked.')}",
+            ]
+        elif p.type in ("TypeId", "AnimTypeId") and p.range == "nonzero":
+            # Primary-handle semantic wrappers (ObjectType/AnimType) already
+            # enforce non-negative rule-table indices; the internal handle is
+            # index+1 so it is nonzero for every constructible value.
+            pass
         elif p.type in INT_BOUNDS and "..=" in p.range:
             low, high = p.range.split("..=")
             detail = f"Parameter '{p.name}' must be in the inclusive range {low}..={high}; no host callback was invoked."
             lines += [
-                f"        if ({arg} < {low} || {arg} > {high})",
-                f"            return {_refused_expr(o, 'InvalidArgument', detail)}",
+                f"{ind}if ({arg} < {low} || {arg} > {high})",
+                f"{ret}return {_refused_expr(o, 'InvalidArgument', detail)}",
             ]
         elif p.type in INT_BOUNDS and p.range == "nonzero":
-            detail = f"A zero value is not valid for parameter '{p.name}'; no host callback was invoked."
             lines += [
-                f"        if ({arg} == 0)",
-                f"            return {_refused_expr(o, 'InvalidArgument', detail)}",
+                f"{ind}if ({arg} == 0)",
+                f"{ret}return {_refused_expr(o, 'InvalidArgument', f'A zero value is not valid for parameter {p.name}; no host callback was invoked.')}",
             ]
     return lines
 
 
 def _emit_primary_target_expr(o: Operation) -> str:
     if o.target == "Techno":
-        return "new Bindings.ObjectId(techno.Subject)"
+        return "new Bindings.ObjectId(Subject)"
     if o.target == "House":
-        return "new Bindings.HouseId(unchecked((ulong)house.PackedReference))"
+        return "new Bindings.HouseId(unchecked((ulong)PackedReference))"
     raise GeneratorError(f"operation {o.name}: unsupported primary-handle target {o.target}")
 
 
@@ -5649,23 +5767,23 @@ def _emit_primary_host_expr(o: Operation) -> str:
 
 def _emit_primary_proxy_call(o: Operation) -> str:
     args = [_emit_primary_host_expr(o), _emit_primary_target_expr(o)]
-    args += [_sdk_arg_expr(p) for p in o.params]
+    args += [_primary_arg_expr(o, p) for p in o.params]
     proxy = "ReplicatedCommandProxy" if o.cls == "ReplicatedPlayerCommand" else "LocalActionProxy"
     return f"return Operations.{proxy}.{o.proxy_method}({', '.join(args)});"
 
 
-def _emit_primary_method(o: Operation, sdk_type: str, target_param: str) -> list[str]:
-    method_name = o.name
-    params = [f"this {sdk_type} {target_param}"]
+def _emit_primary_method(o: Operation, target_param: str) -> list[str]:
+    method_name = _primary_method_name(o)
+    params: list[str] = []
     for p in o.params:
-        params.append(f"{_sdk_param_type(p)} {p.param_name}{_sdk_param_default(p)}")
+        params.append(f"{_primary_param_type(p)} {p.param_name}{_primary_param_default(p)}")
     lines = [
         f"    /// <summary>{_xml(o.doc)}</summary>",
-        f"    /// <remarks>Generated primary-handle operation (RFC 0002 R27/G13), op id {o.id}, capability {_xml(o.capability)}. "
+        f"    /// <remarks>Generated primary-handle instance operation (RFC 0002 R27/G13), op id {o.id}, capability {_xml(o.capability)}. "
         "Call it directly on the domain handle with no host/proxy argument: the host is resolved from the ambient operation/read scope "
         "(innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). "
         f"{_xml(_op_receipt_semantics_text(o))}</remarks>",
-        f"    public static Operations.{o.receipt_type} {method_name}({', '.join(params)})",
+        f"    public Operations.{o.receipt_type} {method_name}({', '.join(params)})",
         "    {",
     ]
     lines += _emit_primary_prechecks(o, target_param)
@@ -5673,8 +5791,16 @@ def _emit_primary_method(o: Operation, sdk_type: str, target_param: str) -> list
         "        ExtensionContext? context = DomainOperationRuntime.ResolveContext();",
         "        if (context is null)",
         f"            return {_refused_expr(o, 'Unavailable', 'No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.')}",
-        f"        if (!{target_param}.IsBoundTo(context))",
+        "        if (!IsBoundTo(context))",
         f"            return {_refused_expr(o, 'InvalidArgument', f'{o.target} handle is not bound to the resolved runtime context; the operation was not queued.')}",
+    ]
+    for p in o.params:
+        if p.name == "source":
+            lines += [
+                f"        if ({p.param_name} is {{ }} src && (!src.IsBound || !src.IsBoundTo(context)))",
+                f"            return {_refused_expr(o, 'InvalidArgument', 'Modifier source Techno must be bound to the resolved runtime context; the operation was not queued.')}",
+            ]
+    lines += [
         f"        {_emit_primary_proxy_call(o)}",
         "    }",
         "",
@@ -5683,36 +5809,78 @@ def _emit_primary_method(o: Operation, sdk_type: str, target_param: str) -> list
 
 
 def _emit_primary_house_handle_overload(o: Operation) -> list[str]:
-    """Convenience `SetOwner(House)` overload over the canonical primary House handle.
-
-    The owner is converted from the bound domain handle to the generated packed
-    HouseId reference without exposing wire bits to mod code. Both the target
-    and owner must belong to the same resolved runtime context."""
     receipt = f"Operations.{o.receipt_type}"
     lines = [
         "    /// <summary>Queues SetOwner for this Techno using a bound primary <c>House</c> handle as the new owner (RFC 0002 R27/G13/R28).</summary>",
-        "    /// <remarks>Generated primary-handle overload; resolves the host ambiently like the <c>HouseId</c> overload and maps the semantic House handle to the canonical packed house reference. "
+        "    /// <remarks>Generated primary-handle instance overload; resolves the host ambiently like the <c>HouseId</c> overload and maps the semantic House handle to the canonical packed house reference. "
         f"{_xml(_op_receipt_semantics_text(o))}</remarks>",
-        f"    public static {receipt} SetOwner(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.House owner)",
+        f"    public {receipt} SetOwner(House owner)",
         "    {",
-        "        if (techno.Subject == 0UL)",
+        "        if (Subject == 0UL)",
         f"            return {_refused_expr(o, 'InvalidArgument', 'Techno handle is unbound (the default value has no subject); no host callback was invoked.')}",
         "        if (!owner.IsBound)",
         f"            return {_refused_expr(o, 'InvalidArgument', 'House handle is unbound (the default value belongs to no ExtensionContext); no host callback was invoked.')}",
         "        ExtensionContext? context = DomainOperationRuntime.ResolveContext();",
         "        if (context is null)",
         f"            return {_refused_expr(o, 'Unavailable', 'No live ambient operation scope or unique active runtime is available; the operation was not queued and no host callback was invoked.')}",
-        "        if (!techno.IsBoundTo(context) || !owner.IsBoundTo(context))",
+        "        if (!IsBoundTo(context) || !owner.IsBoundTo(context))",
         f"            return {_refused_expr(o, 'InvalidArgument', 'Techno and House handles must both be bound to the resolved runtime context; the operation was not queued.')}",
-        "        return Operations.LocalActionProxy.SetOwner(context.DirectHostActionHost, new Bindings.ObjectId(techno.Subject), new Bindings.HouseId(unchecked((ulong)owner.PackedReference)));",
+        "        return Operations.LocalActionProxy.SetOwner(context.DirectHostActionHost, new Bindings.ObjectId(Subject), new Bindings.HouseId(unchecked((ulong)owner.PackedReference)));",
         "    }",
         "",
     ]
     return lines
 
 
+def _emit_primary_properties(target: str) -> list[str]:
+    lines: list[str] = []
+    for name, ctype, field, expr, optional, block, setter, write_note in SDK_PRIMARY_PROPERTY_SPECS.get(target, []):
+        lines += [
+            f"    /// <summary>Generated read-only live property from canonical ReadModel field <c>{field}</c> (RFC 0002 R27/G13). "
+            "The value is read live at the access point and is never cached.</summary>",
+        ]
+        if write_note:
+            lines.append(f"    /// <remarks>The setter is a {_xml(write_note)} shim forwarding to the existing legacy queued write; new code should use the generated operations/commands.</remarks>")
+        if setter is None:
+            lines.append(f"    public {ctype} {name}")
+            lines.append("    {")
+            if optional is not None:
+                lines += [
+                    "        get",
+                    "        {",
+                    f'            Bindings.{target}Record state = ReadBindings("{target}.{optional}");',
+                    f'            RequirePresent(state.{optional}Status, "{target}.{optional}");',
+                    f"            return state.{optional};",
+                    "        }",
+                ]
+            elif block is not None:
+                lines += ["        get", "        {"]
+                lines += [f"            {b}" for b in block]
+                lines.append("        }")
+            else:
+                lines.append(f"        get => {expr};")
+            lines.append("    }")
+        else:
+            lines += [
+                f"    public {ctype} {name}",
+                "    {",
+            ]
+            if block is not None:
+                lines += ["        get", "        {"]
+                lines += [f"            {b}" for b in block]
+                lines.append("        }")
+            else:
+                lines.append(f"        get => {expr};")
+            lines += [
+                f"        set => {setter}(value);",
+                "    }",
+            ]
+        lines.append("")
+    return lines
+
+
 def emit_sdk_domain_operations(full: OperationModel) -> str:
-    """Emits generated mod-facing primary-handle operations into the SDK assembly."""
+    """Emits generated primary-handle properties + instance operations into the SDK partial structs."""
     by_target = _primary_operations(full)
     lines = [
         _header("operation_model/primary_handles"), "#nullable enable", "",
@@ -5722,27 +5890,25 @@ def emit_sdk_domain_operations(full: OperationModel) -> str:
         "",
         "namespace Oreo.Extensions;",
         "",
-        "// Generated mod-facing domain operations on the primary handles (RFC 0002 R27/G13/R28/G14).",
-        "// These extension methods are the normal mod-author surface: call them on Oreo.Extensions.Techno,",
-        "// Oreo.Extensions.House, etc. with no explicit host/port/proxy argument. The generated",
-        "// Bindings.* handles and LocalActionProxy/ReplicatedCommandProxy/ReadQueryProxy classes are",
-        "// low-level [EditorBrowsable(Never)] plumbing for runtime/host wiring and contract tests.",
-        "// Host resolution is ambient and fail-closed: an unbound handle, a binding to a foreign or",
-        "// closed context, no scope with zero/multiple active runtimes, or an invalid semantic argument",
-        "// returns a typed Refused receipt and invokes no host callback.",
+        "// Generated mod-facing primary-handle members (RFC 0002 R27/G13/R28/G14).",
+        "// Read-only live properties are projected from canonical ReadModel fields; operations are",
+        "// generated instance methods on Oreo.Extensions.Techno/House returning typed receipts/results.",
+        "// Hosts are resolved ambiently by DomainOperationRuntime.ResolveContext(); no host/port/proxy",
+        "// argument is accepted. Low-level Oreo.Extensions.Bindings.* handles and the static",
+        "// LocalActionProxy/ReplicatedCommandProxy/ReadQueryProxy are [EditorBrowsable(Never)] plumbing.",
         "",
     ]
-    for target, (class_name, sdk_type, target_param) in PRIMARY_HANDLE_TARGETS.items():
-        ops = by_target.get(target, [])
-        if not ops:
-            continue
+    for target in ("Techno", "House"):
+        struct_name = PRIMARY_HANDLE_TARGETS[target][0]
+        target_param = PRIMARY_HANDLE_TARGETS[target][1]
         lines += [
-            f"/// <summary>Generated mod-facing operations for <see cref=\"{sdk_type}\"/> (RFC 0002 R27/G13). Import <c>Oreo.Extensions</c> and call these methods directly on the handle; no host or static proxy is passed.</summary>",
-            f"public static class {class_name}",
+            f"/// <summary>Generated primary-handle members for <see cref=\"global::Oreo.Extensions.{struct_name}\"/> (RFC 0002 R27/G13/R28/G14).</summary>",
+            f"public readonly partial struct {struct_name}",
             "{",
         ]
-        for o in ops:
-            lines += _emit_primary_method(o, sdk_type, target_param)
+        lines += _emit_primary_properties(target)
+        for o in by_target.get(target, []):
+            lines += _emit_primary_method(o, target_param)
             if o.name == "SetOwner" and target == "Techno":
                 lines += _emit_primary_house_handle_overload(o)
         lines += ["}", ""]
@@ -6080,36 +6246,61 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
         "",
         "## Mod-facing primary-handle API (RFC 0002 R27/G13/R28/G14)",
         "",
-        "Normal mod code imports `Oreo.Extensions` and calls generated extension methods",
-        "directly on the single approved primary domain handles (`Oreo.Extensions.Techno`,",
-        "`Oreo.Extensions.House`, ...). No host, port or static proxy argument is passed:",
-        "the generated method resolves the live runtime ambiently (innermost live",
-        "`ReadModelBridgeScope`, else the unique active runtime; unbound/closed/foreign/",
-        "ambiguous scopes fail closed with typed `Refused` receipts) and returns the",
-        "generated typed receipt/result. Enum-backed parameters use semantic enum names",
-        "(`MissionType.AreaGuard`); `None`, undefined and out-of-range enum casts are",
-        "rejected before the internal wire codec.",
+        "Normal mod code imports `Oreo.Extensions` only and uses the single approved primary",
+        "domain handles `Oreo.Extensions.Techno` and `Oreo.Extensions.House` (declared `partial`",
+        "in the SDK). The generator emits their read-only live properties (from the canonical",
+        "ReadModel fields) and generated instance operations (from the OperationModel) directly",
+        "into the SDK assembly (`Generated/Operations/DomainOperations.g.cs`). No host, port",
+        "or static proxy argument is accepted or needed: generated operations resolve the live",
+        "runtime ambiently (innermost live `ReadModelBridgeScope`, else the unique active",
+        "runtime; unbound/closed/foreign/ambiguous scopes fail closed with typed `Refused`",
+        "receipts and no host callback) and return generated typed receipts/results.",
         "",
-        "| Primary handle | Generated operation | Returns |",
+        "| Primary handle | Generated instance operation | Returns |",
         "| --- | --- | --- |",
     ]
     for target in ("Techno", "House"):
         handle = primary_handles[target]
         for o in primary_by_target.get(target, []):
-            args = [f"{primary_param_type(p)} {p.param_name}" for p in o.params]
+            args = [f"{_primary_param_type(p)} {p.param_name}{_primary_param_default(p)}" for p in o.params]
             ret = o.result_type if o.synchronous else o.receipt_type
             lines.append(f"| `{handle}` | `{o.name}({', '.join(args)})` | `{ret}` |")
             if target == "Techno" and o.name == "SetOwner":
                 lines.append(f"| `{handle}` | `SetOwner(House owner)` (primary-handle convenience overload) | `{ret}` |")
     lines += [
         "",
+        "### Generated read-only live properties (ReadModel projection)",
+        "",
+        "| Primary handle | Generated property | C# type | Canonical field | Legacy write compatibility |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for target in ("Techno", "House"):
+        handle = primary_handles[target]
+        for name, ctype, field, _expr, _optional, _block, setter, _note in SDK_PRIMARY_PROPERTY_SPECS.get(target, []):
+            compat = "queued-setter shim (existing samples only)" if setter else "none (read-only)"
+            lines.append(f"| `{handle}` | `{name}` | `{ctype}` | `{field}` | {compat} |")
+    lines += [
+        "",
+        "### Low-level plumbing and remaining legacy surface",
+        "",
         "Low-level generated plumbing — the `Oreo.Extensions.Bindings.*` handles and the",
         "static `LocalActionProxy` / `ReplicatedCommandProxy` / `ReadQueryProxy` classes",
         "with explicit `host` parameters — is marked `[EditorBrowsable(EditorBrowsableState.Never)]`",
         "and documented as `[EditorBrowsable(Never)]` advanced runtime/host/test plumbing; it is",
-        "not the normal mod-author API. Operations listed below without a primary-handle row",
-        "are still forwarded by existing handwritten primary-handle wrappers (kept for legacy",
-        "compatibility in this slice) and are not yet regenerated as primary-handle methods.",
+        "not the normal mod-author API.",
+        "",
+        "* All 15 LocalDeferredAction operations whose target is Techno or House, plus the",
+        "  `GrantCredits` ReplicatedPlayerCommand on House, are generated typed-receipt",
+        "  instance methods on the primary handles above; the old handwritten `void` verb",
+        "  methods were removed from `TypedApi.cs` (callers ignoring the receipt still compile).",
+        "* The three theme/context-level operations `SetVar`, `CreateObject` and",
+        "  `DetonateWarhead` remain handwritten legacy wrappers on `ExtensionContext`",
+        "  (`SetVariable`/`CreateObject`/`DetonateWarhead`, plus the variables indexer).",
+        "* `ObjectType` (rule-table index handle) and `AnimType` remain legacy semantic",
+        "  value wrappers; `ObjectType` has no live ReadModel-backed primary handle in this",
+        "  slice. The generated canonical `Bindings.ObjectType` read handle is hidden plumbing.",
+        "* `Techno` retains handwritten roster helpers (`TryGetPassenger`, `GetPassengers`),",
+        "  `Ext<T>`, `TypeExt<T>`, `TryReadTypeText`; `House` retains index/equality only.",
         "",
         "### Remaining semantic-type audit (RFC 0002 R28/G14)",
         "",
@@ -6117,30 +6308,33 @@ def emit_operation_coverage(full: OperationModel, schema: dict) -> str:
         "`ModifierStat`, `ModifierOp`) are declared once in the ReadModel contract and",
         "emitted once into the generated Bindings assembly under `Oreo.Extensions`",
         "(`Generated/Types/SemanticEnums.g.cs`). Generated Bindings records/operations",
-        "and the SDK therefore use the same CLR enum types; there is no duplicate",
-        "`Bindings.Operations.MissionType` or handwritten `TypedApi` enum.",
+        "and the SDK generated primary-handle members therefore use the same CLR enum",
+        "types; there is no duplicate `Bindings.Operations.MissionType` or handwritten",
+        "`TypedApi` enum.",
         "",
         "Migrated semantic surfaces:",
         "",
         "| Surface | Semantic type | Rejection / unknown-value behavior |",
         "| --- | --- | --- |",
-        "| `Techno.SetMission(...)` primary extension | `Oreo.Extensions.MissionType` | `None`=255, undefined casts (32/100/254) and out-of-range values return typed `Refused/InvalidArgument` before any host callback |",
+        "| `Techno.SetMission(...)` generated primary-handle instance method | `Oreo.Extensions.MissionType` | `None`=255, undefined casts (32/100/254) and out-of-range values return typed `Refused/InvalidArgument` before any host callback |",
         "| `LocalActionProxy.SetMission`, `SetMissionOpRequest.Mission` | `Oreo.Extensions.MissionType` | generated `RequireAssignableEnum(mission, 0..=31)` throws `ArgumentOutOfRangeException`; only the internal `Unsigned8` codec casts to byte |",
-        "| `Techno.Modify(...)` primary handwritten method | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | undefined enum casts throw `ArgumentOutOfRangeException` before the host bridge |",
-        "| `LocalActionProxy.Modify`, `ModifyOpRequest.Stat/Op` | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | generated guards require defined members in `38..=43` / `0..=2`; the handwritten bridge re-checks and maps to raw stat/op ids only at the host boundary |",
-        "| `Techno.Mission` / `TechnoRecord.Mission` / generated `Bindings.Techno.Mission` | `Oreo.Extensions.MissionType` | raw Host selector is validated against defined members; unknown raw (e.g. -1/32/254) yields `MissionStatus = InvalidArgument` with default `Sleep`, never a cast; SDK getter throws `InvalidOperationException` |",
-        "| `Techno.Rank` / `TechnoRecord.Rank` / generated `Bindings.Techno.Rank` | `Oreo.Extensions.VeterancyRank` | raw Host rank is validated against 0/100/200; unknown raw yields `RankStatus = InvalidArgument` with default `Rookie`, never a cast; SDK getter throws `InvalidOperationException` |",
+        "| `Techno.Modify(...)` generated primary-handle instance method | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | undefined/out-of-range enum casts return typed `Refused/InvalidArgument` before the low-level proxy/host bridge |",
+        "| `LocalActionProxy.Modify`, `ModifyOpRequest.Stat/Op` | `Oreo.Extensions.ModifierStat`, `Oreo.Extensions.ModifierOp` | generated guards require defined members in `38..=43` / `0..=2`; the handwritten bridge maps to raw stat/op ids only at the host boundary |",
+        "| `Techno.Mission` / `TechnoRecord.Mission` / generated `Bindings.Techno.Mission` | `Oreo.Extensions.MissionType` | raw Host selector is validated against defined members; unknown raw (e.g. -1/32/254) yields `MissionStatus = InvalidArgument` with default `Sleep`, never a cast; SDK generated getter throws `InvalidOperationException` |",
+        "| `Techno.Rank` / `TechnoRecord.Rank` / generated `Bindings.Techno.Rank` | `Oreo.Extensions.VeterancyRank` | raw Host rank is validated against 0/100/200; unknown raw yields `RankStatus = InvalidArgument` with default `Rookie`, never a cast; SDK generated getter throws `InvalidOperationException` |",
         "",
         "The following already-modeled surfaces are not yet migrated and remain",
         "documented debt for a later semantic-type slice:",
         "",
-        "| Surface | Current generated/handwritten type | Semantic type available |",
+        "| Surface | Current type | Note |",
         "| --- | --- | --- |",
+        "| `ObjectType` live read properties (`PassengerCapacity`, `Cost`, `Strength`, ...) | no primary live handle | canonical `Bindings.ObjectType` is hidden `[EditorBrowsable(Never)]` plumbing; future primary-handle slice |",
+        "| `ExtensionContext.SetVariable`/`CreateObject`/`DetonateWarhead` | handwritten legacy wrappers | accept semantic `MapCell`/`ObjectType`/`House`; no generated receipt surface yet |",
         "| `FireWeapon.weapon_slot` | `int` selector 0 primary / 1 secondary | no enum (documented slot selector) |",
-        "| `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.Techno` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |",
-        "| `House.AddMoney`/`LaunchSuperWeapon`/`AllowType` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.House` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |",
-        "| `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten wrappers on `ExtensionContext` taking SDK `MapCell`/`ObjectType`/`House` handles | generated `CellRef`/`TypeId`/`HouseId` handles mapped in generated extensions |",
-        "| Remaining ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `MapCell.LandType`, `ZoneType`, ...) | raw `byte`/`int` in generated `Bindings.*` handles/records and SDK getters | not yet modeled as shared semantic enums; listed here honestly as remaining debt |",
+        "| `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` | generated primary-handle instance methods | typed queued-only receipts; numeric amounts/coordinates remain numeric by contract |",
+        "| `House.AddMoney`/`LaunchSuperWeapon`/`AllowType`/`GrantCredits` | generated primary-handle instance methods | typed receipts (`QueuedOnly` / `AcceptedTentative`) |",
+        "| `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten legacy wrappers on `ExtensionContext` | SDK `MapCell`/`ObjectType`/`House` handles; no generated receipt surface yet |",
+        "| Remaining ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `MapCell.LandType`, `ZoneType`, ...) | raw `byte`/`int` in generated `Bindings.*` handles/records and generated primary properties | not yet modeled as shared semantic enums; listed here honestly as remaining debt |",
         "| Remaining numeric read fields (`Techno.Health`, `Ammo`, coordinates, percentages, ...) | numeric primitives (`int`/`long`/`uint`) | numeric by contract; not enum-backed |",
         "| Remaining operation numeric parameters (`Damage.amount`, `Heal.amount`, `SetVar.variable_id`, ...) | numeric primitives (`int`/`long`) | numeric by contract; not enum-backed |",
         "",
