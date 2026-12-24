@@ -400,7 +400,7 @@ public readonly struct Techno : IEquatable<Techno>
     /// <summary>Object category code of the resolved type. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
     // Legacy Host `Category` (Reader 2) reports the live entity's
     // EntityCategory (Unit 0, Infantry 1, Structure 2, Aircraft 3), while the
-    // canonical ReadModel `category` is the resolved ObjectType classification
+    // canonical generated binding `category` is the resolved ObjectType classification
     // (Infantry 0, Vehicle 1, Aircraft 2, Building 3). The two enums are
     // adjacent-transposed, so the legacy bootstrap getter converts the
     // canonical value to keep its pre-RFC0002 observable behavior; canonical
