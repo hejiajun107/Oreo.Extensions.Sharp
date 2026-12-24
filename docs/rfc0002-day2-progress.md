@@ -126,3 +126,91 @@ bridge `521e6f93…`.
   WASM build/new-target frozen fixture; `ext_native.rs` modularization.
 - GP-B general primitives require separate engine API/ABI review; full Mars
   UI/Kratos/preview.3 are follow-up product work per R26/G12.
+
+## Final update — canonical provider live + G13/G14 first slice (21:08)
+
+The S1–S3 notes above are now superseded by landed, real-client-verified work:
+
+- **ABI append approved by user and implemented:** Oreo `fb3da55`, public
+  `477ff58`. `OreoHostApi` grew only by the tail `ReadModel` callback at offset
+  144 (StructSize 144→152, ABI 1.0 prefix unchanged; capability `ReadModelV1`);
+  `OreoReadModelRequest` 72 B / result 16 B; generated C# Raw, ext-native,
+  ext-coreclr-bridge and readmodel-host wire layouts; append-only ABI lock.
+- **One cross-language provider + batch live:** `extensions/readmodel-host`
+  (extension-layer glue only; semantic reads stay in real public-API
+  `OreoPort`) linked into `vera20k.exe` at startup; generic `host_read_model`
+  seam in Oreo (no per-field logic); public **`41e2246`** S3 cutover:
+  SDK `HostReadModelBatchPort` calls the appended callback once per generated
+  chunk; generated canonical live handles and `ReadModelBatch.Read*` share the
+  same batch port. Legacy `HostReadModelPort` per-field/string/money/roster
+  maps were removed from the live SDK; stale/closed scopes fail closed with
+  zero callbacks; old hosts without the callback return `HostUnavailable`.
+  S3 harness: Techno live handle 1 callback/32 requests; 100-Techno batch 1
+  callback/3200 requests; 129 Technos 2 callbacks/4128 requests; roster 131
+  requests; old 144-byte host fail-closed without reading past offset 143.
+- **Final exes/bridge:** debug
+  `62ae76657d32cded25927cca0df104687251514ebf93474abf1c209ab4e97181`
+  (143,080,960 B @20:21:48); release
+  `87daf6cbe764f8cf3c909b8bc1597b225d933e74256682c9a8bb54513bbab227`
+  (133,219,840 B @20:26:14); bridge
+  `039221f905fc257865d69da3468663248d862430c85659e3af26cce58538c075`
+  (200,704 B @20:04:12).
+- **Real muted canonical-provider probes:** republished final BindingsProbe
+  `d566dc30…` and AttachEffectDemo `d89eb814…`. Release `87daf6cb…`:
+  BindingsProbe run-20261224-202714 exit0/180 frames/audio0/clean unload,
+  `Found HelloMars`, `Count=7`, `Empty`, `Missing` plus real canonical object
+  values (CAPOWR/AMCV/SMCV/NACNST type metadata/armor/health/capacity); the
+  same probe passed on debug `baa72a41…` (earlier final rebuild hash
+  `62ae7665…` built afterwards). AttachEffectDemo release run-20261224-202725
+  exit0/120/audio0/clean unload; canonical `Techno` snapshot/live + `Transport`
+  + `House` lines **16/16 Present** through the new ABI callback.
+- **Category parity finding:** comparing legacy-Host-provider and Rust-provider
+  canonical output showed only `category` differed (legacy EntityCategory
+  Unit0/Structure2 vs canonical spec ObjectCategory Vehicle1/Building3; all
+  other canonical/live/transport/house fields identical). Canonical
+  `Bindings.Techno.Category` keeps the spec/ObjectType codes (`d5d120d`);
+  legacy `TypedApi.Techno.Category` maps back (XOR 1) to preserve pre-RFC0002
+  observable behavior. OreoPort tests still expect Vehicle=1.
+- **R27/G13 + R28/G14 first slice (`feffdf2`, merged main `7cdb6cc`):**
+  generator emits SDK `DomainOperations.g.cs`; normal mod code uses
+  `tank.SetMission(MissionType)` / `tank.SetOwner(HouseId|House)` /
+  `house.GrantCredits(100)` over the canonical `Oreo.Extensions.Techno`/`House`
+  handles with **no host/proxy argument**, ambient scope resolved by the same
+  router/lifecycle and typed receipts; `SetMission` uses semantic
+  `MissionType` (Generate enum validation rejects None/undefined/out-of-range),
+  no raw byte in public signatures; low-level Bindings handles and
+  LocalActionProxy/ReplicatedCommandProxy/ReadQueryProxy are marked
+  `[EditorBrowsable(Never)]` advanced plumbing. `DomainHandleApiTests`
+  **45/45** (compile probes import only `Oreo.Extensions`, reflection shape,
+  semantic enum signature/rejections, raw fake host receipt parity, ambient
+  unique/nested/ambiguous/closed/foreign/unbound lifecycle); `OpsOaHarness`
+  updated to **63/63**. Limits: legacy handwritten `Techno.Heal/Damage/Kill/
+  Remove/Teleport/FireWeapon/ConvertTo/PlayAnimation/AttachAnimation/Modify`,
+  `House.AddMoney/LaunchSuperWeapon/AllowType`, `ExtensionContext.SetVariable/
+  CreateObject/DetonateWarhead` remain compatibility wrappers; `CanEnter` has
+  no primary-handle method; `Modify.stat/op` and some enum-like read fields
+  still raw in generated layers; `GrantCredits` primary-handle path tested
+  against a host lacking the UI table (typed refusal) not a new real muted
+  probe.
+- **Gate evidence:** natural `r86-canonical-final` on frozen root `58f4168` /
+  Oreo `fb3da55`: **PASS**, 34/34, wall1514.34s; core **6591/11/605=7207**
+  unchanged; integration **11/11** (new
+  `host_read_model_forwards_to_installed_provider_only_inside_world_guard`);
+  merged **6602/11/605=7218**; Pack.All **55/0/7152**; failed-name diff0,
+  removed0, parity identical; stamps clean. G13 is managed-only on top of that
+  root. Strict `-RequireFreshHost` full fastloop with final release
+  `87daf6cb…` + bridge `039221f9…`: default **19/19 FRESH**, AllPacks
+  **42/42 FRESH**, 0 warning/error diagnostic lines on lead's final AllPacks
+  run; probe checks 27/116/94/98/305/**452**. An initial default failure was
+  only the stale artifact UiAbi harness asserting `sizeof(OreoHostApi)==144`;
+  updating that artifact harness to assert the approved 152-byte layout made
+  UiAbi **452/452** and both strict fastloop modes green. This harness edit
+  is in ignored `artifacts/ui-abi-r60/csharp-tests/Program.cs`, not product
+  source.
+- **Still open:** remaining R27/G14 handwritten method/enum debt above; all
+  GP-B general primitives (selection/drawing/input/replicated command/generic
+  read/SuperWeapon handle/anim lifecycle); GP-A02 ReadModel string/array/
+  nullable/composite schema breadth; C1 epoch/revalidation; WASM build/new
+  target fixture; `ext_native.rs` modularization; remaining auto-relay events
+  8–11/13 and decisions 22/23; D21 wider matrix; preview.3/nuget/history
+  decisions. G2–G14 are **not yet declared fully closed** by this checkpoint.
