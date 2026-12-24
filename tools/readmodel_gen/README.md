@@ -93,6 +93,7 @@ stubs used to prove that boundary.
 | `.../Generated/<domain>/<Canonical>Record.g.cs` | Public explicit point-in-time DTO (`TechnoRecord`, ...) + `internal` `<Record>Fields` id table |
 | `.../Generated/ReadModelProvider.g.cs` | `internal` generic port `IReadModelPort`, closed `ReadTarget`/`ValueSlot` types, runtime registry `ReadModelRuntime`, `FakeReadModelPort`, `HostUnavailable` record factories |
 | `.../Generated/ReadModelFillers.g.cs` | `internal` generic source router `ReadModelPortRouter`, typed slot decoders and generated per-model snapshot fillers |
+| `.../Generated/ReadModelBatch.g.cs` | S0 additive batch foundation: closed numeric `ReadSourceFamily` / `ReadConversion` / `ReadValueKind` / target/field route descriptors, optional `IBatchReadModelPort.ReadBatch`, `FakeBatchReadModelPort`, generated `ReadModelBatch` point-in-time API and chunked request builders/decoders. Existing `IReadModelPort` paths stay untouched; no host ABI/SDK wiring yet. |
 | `.../Generated/ModelDescriptors.g.cs` | `internal` `FieldDescriptor` / `ModelDescriptor` tables for every field |
 | `.../Generated/ReadModelContractStubs.g.cs` | `internal` ReadModel + Operation contract checks, fake read/operation hosts |
 | `.../Generated/Operations/Common.g.cs` | Shared operation enums, descriptors, argument guards |

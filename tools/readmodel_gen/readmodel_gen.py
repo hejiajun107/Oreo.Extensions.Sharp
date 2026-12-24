@@ -209,6 +209,53 @@ FIELD_SOURCE_TABLES = {
     "map_cell_field": MAP_CELL_FIELDS,
 }
 CONSTANT_FIELDS = {"roster_slot_first", "roster_slot_count"}
+# S0 additive batch foundation (RFC 0002 R25/G11). These are GENERATOR-owned
+# numeric wire codes for the future S1 host callback. They are emitted into
+# generated Bindings descriptors/batch code and must match the Rust provider
+# enums in extensions/readmodel/src/provider.rs. Source families only grow by
+# appending a new reviewed general primitive; fields never add codes.
+BATCH_FAMILIES = (
+    ("reader", 1, "Reader"),
+    ("type_field", 2, "TypeField"),
+    ("weapon_field", 3, "WeaponField"),
+    ("warhead_field", 4, "WarheadField"),
+    ("projectile_field", 5, "ProjectileField"),
+    ("anim_field", 6, "AnimField"),
+    ("map_cell_field", 7, "MapCellField"),
+    ("art_presence", 8, "ArtPresence"),
+    ("house_credits", 9, "HouseCredits"),
+    ("constant", 10, "Constant"),
+    ("roster_slot", 11, "RosterSlot"),
+    ("custom", 12, "Custom"),
+)
+BATCH_CONVERSIONS = (
+    ("identity", 1, "Identity"),
+    ("raw_i64", 2, "RawI64"),
+    ("raw_u64", 3, "RawU64"),
+    ("handle_u64", 4, "HandleU64"),
+    ("f64_bits", 5, "F64Bits"),
+    ("bool_nonzero", 6, "BoolNonzero"),
+    ("narrow_u8", 7, "NarrowU8"),
+    ("narrow_u16", 8, "NarrowU16"),
+    ("narrow_u32", 9, "NarrowU32"),
+    ("narrow_i32", 10, "NarrowI32"),
+)
+BATCH_TARGET_FIELDS = (
+    ("subject", 0, "Subject"),
+    ("type_name_hash", 1, "TypeNameHash"),
+    ("house_id", 2, "HouseId"),
+    ("cell_x", 3, "CellX"),
+    ("cell_y", 4, "CellY"),
+    ("section_name_hash", 5, "SectionNameHash"),
+)
+BATCH_VALUE_KINDS = (
+    ("None", 0, "None"),
+    ("I64", 1, "I64"),
+    ("U64", 2, "U64"),
+    ("F64", 3, "F64"),
+    ("Bool", 4, "Bool"),
+)
+BATCH_MAX_REQUESTS_PER_CALL = 4096
 # Bounded fixed-size list support (RFC 0002 Phase 2 final roster residual).
 # A list field is declared `[ObjectId; N]` with `@source roster_slot(<family>)
 # handle_u64`; N is bounded by the documented 128-slot native roster window.
@@ -3363,6 +3410,611 @@ def emit_csharp_fillers(full: ReadModel, schema: dict) -> str:
     return _finish(lines)
 
 
+# Keep this order in lock-step with emit_readmodel_provider's art_fields tuple.
+_BATCH_ART_ORDER = (
+    "cameo", "alt_cameo", "cameo_pcx", "alt_cameo_pcx", "cameo_picture",
+    "alt_cameo_picture",
+)
+_BATCH_CONSTANT_ORDER = ("roster_slot_first", "roster_slot_count")
+_BATCH_ROSTER_ORDER = ("passenger",)
+
+
+def _batch_family_info(kind: str) -> tuple[int, str]:
+    for snake, code, cs_name in BATCH_FAMILIES:
+        if snake == kind:
+            return code, cs_name
+    raise GeneratorError(f"batch foundation has no wire family for source kind '{kind}'")
+
+
+def _batch_conversion_info(kind: str) -> tuple[int, str]:
+    for snake, code, cs_name in BATCH_CONVERSIONS:
+        if snake == kind:
+            return code, cs_name
+    raise GeneratorError(f"batch foundation has no wire conversion for '{kind}'")
+
+
+def _batch_target_field_info(name: str) -> tuple[int, str]:
+    for snake, code, cs_name in BATCH_TARGET_FIELDS:
+        if snake == name:
+            return code, cs_name
+    raise GeneratorError(f"batch foundation has no target field for '{name}'")
+
+
+def _batch_family_field_id(field: Field) -> int:
+    """Stable family-local numeric field id for one provider-backed source."""
+    source = field.source
+    kind = source.kind
+    arg = source.arg
+    if kind == "reader":
+        return int(arg)
+    if kind == "type_field":
+        return list(TYPE_FIELDS).index(arg)
+    if kind in FIELD_SOURCE_TABLES:
+        return list(FIELD_SOURCE_TABLES[kind]).index(arg)
+    if kind == "art_presence":
+        return _BATCH_ART_ORDER.index(arg)
+    if kind == "house_credits":
+        return 0
+    if kind == "constant":
+        return _BATCH_CONSTANT_ORDER.index(arg)
+    if kind == "roster_slot":
+        return _BATCH_ROSTER_ORDER.index(arg)
+    if kind == "custom":
+        return source.custom_id
+    raise GeneratorError(f"batch foundation cannot map {field.name} @source {source.canonical}")
+
+
+def _batch_route(field: Field) -> dict:
+    """Numeric route for one declared field; target/deferred/computed have no family."""
+    source = field.source
+    kind = source.kind
+    if kind == "target":
+        code, name = _batch_target_field_info(source.arg)
+        return {
+            "category": "Target", "target_code": code, "target_name": name,
+            "family_code": 0, "family_name": "None",
+            "field_id": 0, "conversion_code": 0, "conversion_name": "None",
+        }
+    if kind in ("deferred", "computed"):
+        return {
+            "category": "Deferred" if kind == "deferred" else "Computed",
+            "target_code": 0, "target_name": "Subject",
+            "family_code": 0, "family_name": "None",
+            "field_id": 0, "conversion_code": 0, "conversion_name": "None",
+        }
+    family_code, family_name = _batch_family_info(kind)
+    conversion_code, conversion_name = _batch_conversion_info(source.conversion)
+    return {
+        "category": "Provider",
+        "target_code": 0, "target_name": "Subject",
+        "family_code": family_code, "family_name": family_name,
+        "field_id": _batch_family_field_id(field),
+        "conversion_code": conversion_code, "conversion_name": conversion_name,
+    }
+
+
+def _batch_routes(full: ReadModel, model: Model) -> list[tuple[Field, dict]]:
+    return [(field, _batch_route(field)) for field in model.fields]
+
+
+def _batch_decode_expr(field: Field, full: ReadModel, slot_expr: str) -> str:
+    """Decode one already-converted final ValueSlot; C# never reapplies conversion."""
+    primitive_readers = {
+        "u8": "ReadU8", "u16": "ReadU16", "u32": "ReadU32", "u64": "ReadU64",
+        "i8": "ReadI8", "i16": "ReadI16", "i32": "ReadI32", "i64": "ReadI64",
+        "f32": "ReadF32", "f64": "ReadF64", "bool": "ReadBool",
+    }
+    if field.type in primitive_readers:
+        return f"ReadSlotReader.{primitive_readers[field.type]}({slot_expr})"
+    newtypes = {nt.name: nt for nt in full.newtypes}
+    if field.type in newtypes:
+        underlying = primitive_readers[newtypes[field.type].rust_type]
+        return f"new {field.type}(ReadSlotReader.{underlying}({slot_expr}))"
+    raise GeneratorError(f"batch foundation cannot decode field type '{field.type}' on {field.name}")
+
+
+def _batch_unavailable_args(model: Model) -> str:
+    """Arguments for ReadModelRuntime.Unavailable<Canonical> derived from a ReadTarget."""
+    prop = {
+        "subject": "Subject", "type_name_hash": "TypeNameHash", "house_id": "HouseId",
+        "cell_x": "CellX", "cell_y": "CellY", "section_name_hash": "SectionNameHash",
+    }
+    args: list[str] = []
+    for field in _handle_fields(model):
+        target_prop = prop[field.source.arg]
+        if field.type in PRIMITIVES:
+            args.append(f"targets[index].{target_prop}")
+        else:
+            args.append(f"new {field.type}(targets[index].{target_prop})")
+    return ", ".join(args)
+
+
+def _batch_public_signature(model: Model) -> tuple[str, str]:
+    """Public ReadModelBatch parameter list and per-index target construction."""
+    handles = _handle_fields(model)
+    names = [field.name for field in handles]
+    if names == ["subject"]:
+        return "ReadOnlySpan<ObjectId> subjects", "new ReadTarget(subject: subjects[index].Value)"
+    if names == ["type_name_hash"]:
+        return "ReadOnlySpan<ulong> typeNameHashes", "new ReadTarget(typeNameHash: typeNameHashes[index])"
+    if names == ["house_id"]:
+        return "ReadOnlySpan<HouseId> houses", "new ReadTarget(houseId: houses[index].Value)"
+    if names == ["cell_x", "cell_y"]:
+        return "ReadOnlySpan<(ushort X, ushort Y)> cells", "new ReadTarget(cellX: cells[index].X, cellY: cells[index].Y)"
+    if names == ["section_name_hash"]:
+        return "ReadOnlySpan<ulong> sectionNameHashes", "new ReadTarget(sectionNameHash: sectionNameHashes[index])"
+    raise GeneratorError(f"batch foundation has no public batch shape for {model.name} handles {names}")
+
+
+def emit_csharp_batch(full: ReadModel, schema: dict) -> str:
+    """Additive S0 batch foundation over generated Bindings.
+
+    This file is intentionally separate from ReadModelProvider/Fillers and
+    leaves IReadModelPort, ReadModelRuntime.Port, HostReadModelPort and all
+    existing canonical handle/fake-port/lifecycle behavior byte-for-byte
+    untouched. It emits closed numeric wire enums, numeric field routes, the
+    optional IBatchReadModelPort/ReadBatch carrier, a fake batch port and the
+    public point-in-time ReadModelBatch API. No native ABI or SDK change.
+    """
+    lines = [
+        _header("ReadModelBatch"), "#nullable enable", "",
+        "using System;", "using Oreo.Extensions.Bindings;", "",
+        "namespace Oreo.Extensions.Bindings.Generated", "{",
+        "    /// <summary>Closed numeric wire family for provider-backed read sources (S1 ABI vocabulary; not yet a host callback). Target/deferred/computed are never sent.</summary>",
+        "    internal enum ReadSourceFamily : uint",
+        "    {",
+        "        /// <summary>Not a provider request (target/computed/deferred descriptor).</summary>",
+        "        None = 0,",
+    ]
+    for snake, code, cs_name in BATCH_FAMILIES:
+        lines.append(f"        /// <summary>Wire family '{snake}'.</summary>")
+        lines.append(f"        {cs_name} = {code},")
+    lines += [
+        "    }",
+        "",
+        "    /// <summary>Closed numeric conversion applied once by the provider before a result reaches C#.</summary>",
+        "    internal enum ReadConversion : uint",
+        "    {",
+        "        /// <summary>No conversion (target/deferred/computed descriptor).</summary>",
+        "        None = 0,",
+    ]
+    for snake, code, cs_name in BATCH_CONVERSIONS:
+        lines.append(f"        /// <summary>Conversion '{snake}'.</summary>")
+        lines.append(f"        {cs_name} = {code},")
+    lines += [
+        "    }",
+        "",
+        "    /// <summary>Typed payload kind carried by a final batch result.</summary>",
+        "    internal enum ReadValueKind : uint",
+        "    {",
+    ]
+    for snake, code, _ in BATCH_VALUE_KINDS:
+        lines.append(f"        /// <summary>Payload kind '{snake}'.</summary>")
+        lines.append(f"        {snake} = {code},")
+    lines += [
+        "    }",
+        "",
+        "    /// <summary>Numeric target member used by target-sourced descriptors.</summary>",
+        "    internal enum ReadTargetField : uint",
+        "    {",
+    ]
+    for snake, code, cs_name in BATCH_TARGET_FIELDS:
+        lines.append(f"        /// <summary>Target member '{snake}'.</summary>")
+        lines.append(f"        {cs_name} = {code},")
+    lines += [
+        "    }",
+        "",
+        "    /// <summary>Descriptor category; only Provider routes produce a batch request.</summary>",
+        "    internal enum ReadFieldCategory : byte",
+        "    {",
+        "        /// <summary>Value comes from the read target itself.</summary>",
+        "        Target = 0,",
+        "        /// <summary>Value is read from one provider source family.</summary>",
+        "        Provider = 1,",
+        "        /// <summary>Field is declared deferred and reports Unsupported locally.</summary>",
+        "        Deferred = 2,",
+        "        /// <summary>Field is computed/synthesized locally (for example aggregate status).</summary>",
+        "        Computed = 3,",
+        "    }",
+        "",
+        "    /// <summary>Numeric route for one declared field (generator-owned descriptor; not public SDK surface).</summary>",
+        "    internal readonly struct ReadFieldRoute",
+        "    {",
+        "        /// <summary>Creates one numeric field route.</summary>",
+        "        public ReadFieldRoute(ReadFieldCategory category, ReadTargetField targetField, ReadSourceFamily family, uint familyFieldId, ReadConversion conversion)",
+        "        {",
+        "            Category = category;",
+        "            TargetField = targetField;",
+        "            Family = family;",
+        "            FamilyFieldId = familyFieldId;",
+        "            Conversion = conversion;",
+        "        }",
+        "",
+        "        /// <summary>Descriptor category.</summary>",
+        "        public ReadFieldCategory Category { get; }",
+        "        /// <summary>Numeric target member for Target routes; zero otherwise.</summary>",
+        "        public ReadTargetField TargetField { get; }",
+        "        /// <summary>Closed provider wire family for Provider routes; None otherwise.</summary>",
+        "        public ReadSourceFamily Family { get; }",
+        "        /// <summary>Family-local field id, Reader property id, constant id or custom id.</summary>",
+        "        public uint FamilyFieldId { get; }",
+        "        /// <summary>Conversion applied once by the provider before the result is returned.</summary>",
+        "        public ReadConversion Conversion { get; }",
+        "        /// <summary>True when this route produces a ReadSlotRequest.</summary>",
+        "        public bool IsProvider => Category == ReadFieldCategory.Provider;",
+        "    }",
+        "",
+        "    /// <summary>One generic provider request in a batch. All members are generated numeric descriptors; no model/field code names.</summary>",
+        "    internal readonly struct ReadSlotRequest",
+        "    {",
+        "        private ReadSlotRequest(ReadTarget target, ReadSourceFamily family, uint fieldId, ReadConversion conversion, uint auxIndex, string? customArg)",
+        "        {",
+        "            Target = target;",
+        "            Family = family;",
+        "            FieldId = fieldId;",
+        "            Conversion = conversion;",
+        "            AuxIndex = auxIndex;",
+        "            CustomArg = customArg;",
+        "        }",
+        "",
+        "        /// <summary>Creates a provider request for one source field.</summary>",
+        "        public static ReadSlotRequest Provider(ReadTarget target, ReadSourceFamily family, uint fieldId, ReadConversion conversion, uint auxIndex = 0u, string? customArg = null) =>",
+        "            new ReadSlotRequest(target, family, fieldId, conversion, auxIndex, customArg);",
+        "",
+        "        /// <summary>Read target (identity/coordinates).</summary>",
+        "        public ReadTarget Target { get; }",
+        "        /// <summary>Closed provider family.</summary>",
+        "        public ReadSourceFamily Family { get; }",
+        "        /// <summary>Family-local numeric field id.</summary>",
+        "        public uint FieldId { get; }",
+        "        /// <summary>Conversion the provider applies exactly once.</summary>",
+        "        public ReadConversion Conversion { get; }",
+        "        /// <summary>Roster element index for RosterSlot; zero otherwise.</summary>",
+        "        public uint AuxIndex { get; }",
+        "        /// <summary>Optional custom-source argument; null for built-in families.</summary>",
+        "        public string? CustomArg { get; }",
+        "    }",
+        "",
+        "    /// <summary>Final typed batch result. A native adapter returns this same status/kind/payload shape; C# performs no second conversion.</summary>",
+        "    internal readonly struct ReadBatchResult",
+        "    {",
+        "        private ReadBatchResult(ReadStatus status, ReadValueKind kind, ulong payload)",
+        "        {",
+        "            Status = status;",
+        "            Kind = kind;",
+        "            Payload = payload;",
+        "        }",
+        "",
+        "        /// <summary>Per-request semantic outcome; failed results carry kind None and payload zero.</summary>",
+        "        public ReadStatus Status { get; }",
+        "        /// <summary>Final typed payload kind.</summary>",
+        "        public ReadValueKind Kind { get; }",
+        "        /// <summary>Raw payload bits: two's-complement I64, U64 bits, IEEE-754 F64 bits or Bool 0/1.</summary>",
+        "        public ulong Payload { get; }",
+        "        /// <summary>Creates a present signed 64-bit result.</summary>",
+        "        public static ReadBatchResult PresentI64(long value) => new ReadBatchResult(ReadStatus.Present, ReadValueKind.I64, unchecked((ulong)value));",
+        "        /// <summary>Creates a present unsigned 64-bit/handle result.</summary>",
+        "        public static ReadBatchResult PresentU64(ulong value) => new ReadBatchResult(ReadStatus.Present, ReadValueKind.U64, value);",
+        "        /// <summary>Creates a present binary64 result.</summary>",
+        "        public static ReadBatchResult PresentF64(double value) => new ReadBatchResult(ReadStatus.Present, ReadValueKind.F64, unchecked((ulong)BitConverter.DoubleToInt64Bits(value)));",
+        "        /// <summary>Creates a present boolean result.</summary>",
+        "        public static ReadBatchResult PresentBool(bool value) => new ReadBatchResult(ReadStatus.Present, ReadValueKind.Bool, value ? 1UL : 0UL);",
+        "        /// <summary>Creates a failed result with no payload.</summary>",
+        "        public static ReadBatchResult FromStatus(ReadStatus status) => new ReadBatchResult(status, ReadValueKind.None, 0UL);",
+        "",
+        "        /// <summary>Adapts a final result to the internal typed slot decoder; malformed Present payloads become InvalidArgument.</summary>",
+        "        internal ValueSlot AsValueSlot()",
+        "        {",
+        "            if (Status != ReadStatus.Present) return ValueSlot.FromStatus(Status);",
+        "            switch (Kind)",
+        "            {",
+        "                case ReadValueKind.I64: return ValueSlot.PresentI64(unchecked((long)Payload));",
+        "                case ReadValueKind.U64: return ValueSlot.PresentU64(Payload);",
+        "                case ReadValueKind.F64: return ValueSlot.PresentF64(BitConverter.Int64BitsToDouble(unchecked((long)Payload)));",
+        "                case ReadValueKind.Bool when Payload <= 1UL: return ValueSlot.PresentBool(Payload != 0UL);",
+        "                default: return ValueSlot.FromStatus(ReadStatus.InvalidArgument);",
+        "            }",
+        "        }",
+        "    }",
+        "",
+        "    /// <summary>Internal helpers shared by generated batch decoders.</summary>",
+        "    internal static class ReadBatchReader",
+        "    {",
+        "        /// <summary>Fails a locally deferred/computed field inside the generated fallback path.</summary>",
+        "        internal static T Fail<T>(ReadStatus status) => throw new ReadSlotException(status);",
+        "    }",
+        "",
+        "    /// <summary>Handler shape for <see cref=\"FakeBatchReadModelPort\"/>; takes final results, not raw wire values.</summary>",
+        "    internal delegate void ReadBatchHandler(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results);",
+        "",
+        "    /// <summary>Additive optional generic batch port alongside the existing per-field port (which remains unchanged). One call receives a contiguous request vector and writes final typed results in order; the port applies conversion exactly once.</summary>",
+        "    internal interface IBatchReadModelPort",
+        "    {",
+        "        /// <summary>Reads every request synchronously into the same-index result; lengths must match. A resolved port writes every entry (failed entries use FromStatus).</summary>",
+        "        void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results);",
+        "    }",
+        "",
+        "    /// <summary>Generated fake batch port for contract tests. With no handler (or after a partial handler) unset results are HostUnavailable, never fake Present values.</summary>",
+        "    internal sealed class FakeBatchReadModelPort : IBatchReadModelPort",
+        "    {",
+        "        /// <summary>Optional scripted handler; receives the request slice and writes final results.</summary>",
+        "        public ReadBatchHandler? OnReadBatch { get; set; }",
+        "        /// <summary>Number of physical ReadBatch calls.</summary>",
+        "        public int BatchCalls { get; private set; }",
+        "        /// <summary>Request count of the most recent physical call.</summary>",
+        "        public int LastRequestCount { get; private set; }",
+        "        /// <summary>Total request count across physical calls.</summary>",
+        "        public int TotalRequests { get; private set; }",
+        "        /// <summary>Resets call counters without clearing the handler.</summary>",
+        "        public void ResetCounters() { BatchCalls = 0; LastRequestCount = 0; TotalRequests = 0; }",
+        "        /// <inheritdoc />",
+        "        public void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results)",
+        "        {",
+        "            if (results.Length != requests.Length) throw new ArgumentException(\"Batch result length must equal request length.\", nameof(results));",
+        "            BatchCalls++;",
+        "            LastRequestCount = requests.Length;",
+        "            TotalRequests += requests.Length;",
+        "            results.Fill(ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));",
+        "            OnReadBatch?.Invoke(requests, results);",
+        "        }",
+        "    }",
+        "",
+        "    /// <summary>Generator-owned numeric routes for every declared field, in declaration order. These are the S0 descriptor source for S1/S2 wire packing.</summary>",
+        "    internal static class ReadModelBatchDescriptors",
+        "    {",
+        "        /// <summary>Maximum requests per physical batch call; the generated carrier chunks larger requests on the same synchronous path.</summary>",
+        f"        internal const int MaxRequestsPerCall = {BATCH_MAX_REQUESTS_PER_CALL};",
+        "",
+    ]
+    for model in full.models:
+        lines.append(f"        /// <summary>Numeric routes for every field of {model.name} in stable field-id order.</summary>")
+        lines.append(f"        internal static readonly ReadFieldRoute[] {model.name}Fields = new ReadFieldRoute[]")
+        lines.append("        {")
+        for field, route in _batch_routes(full, model):
+            lines.append(
+                f"            new ReadFieldRoute(ReadFieldCategory.{route['category']}, "
+                f"ReadTargetField.{route['target_name']}, ReadSourceFamily.{route['family_name']}, "
+                f"{route['field_id']}u, ReadConversion.{route['conversion_name']}),"
+            )
+        lines.append("        };")
+        lines.append("")
+    lines += [
+        "    }",
+        "",
+        "    /// <summary>Generated batch request builders and final-result decoders. This is additive S0 machinery; existing per-field filler paths are untouched.</summary>",
+        "    internal static class ReadModelBatchFillers",
+        "    {",
+    ]
+    for model_index, model in enumerate(full.models):
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        handle_names = set(handle_field_names(model))
+        routes = _batch_routes(full, model)
+        provider_entries = [(field, route) for field, route in routes if route["category"] == "Provider"]
+        stride = sum(field.array_len if _is_array(field) else 1 for field, _ in provider_entries)
+        unavailable_args = _batch_unavailable_args(model)
+        lines.append(f"        /// <summary>Provider-backed request count for one {canonical} target.</summary>")
+        lines.append(f"        internal const int {canonical}RequestCount = {stride};")
+        lines.append("")
+        # Build requests for one or more targets.
+        lines.append(f"        /// <summary>Builds the contiguous generic provider requests for {canonical} targets in input order.</summary>")
+        lines.append(f"        internal static ReadSlotRequest[] Build{canonical}Requests(ReadOnlySpan<ReadTarget> targets)")
+        lines.append("        {")
+        if stride == 0:
+            lines.append("            return Array.Empty<ReadSlotRequest>();")
+            lines.append("        }")
+        else:
+            lines.append(f"            var requests = new ReadSlotRequest[targets.Length * {stride}];")
+            lines.append("            var write = 0;")
+            lines.append("            for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)")
+            lines.append("            {")
+            lines.append("                var target = targets[targetIndex];")
+            for field, route in provider_entries:
+                if _is_array(field):
+                    lines += [
+                        f"                for (uint slotIndex = 0u; slotIndex < {field.array_len}u; slotIndex++)",
+                        "                {",
+                        f"                    requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.{route['family_name']}, {route['field_id']}u, ReadConversion.{route['conversion_name']}, slotIndex);",
+                        "                }",
+                    ]
+                elif field.source.kind == "custom":
+                    lines.append(
+                        f"                requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.{route['family_name']}, {route['field_id']}u, ReadConversion.{route['conversion_name']}, 0u, {_cs_string(field.source.arg)});"
+                    )
+                else:
+                    lines.append(
+                        f"                requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.{route['family_name']}, {route['field_id']}u, ReadConversion.{route['conversion_name']});"
+                    )
+            lines += [
+                "            }",
+                "            return requests;",
+                "        }",
+            ]
+        lines.append("")
+        # Public-ish carrier Read<Canonical>s.
+        lines.append(f"        /// <summary>Reads point-in-time {record} values in input order using one logical batch (chunked only above MaxRequestsPerCall).</summary>")
+        lines.append(f"        internal static {record}[] Read{canonical}s(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)")
+        lines.append("        {")
+        lines.append("            var count = targets.Length;")
+        lines.append(f"            if (count == 0) return Array.Empty<{record}>();")
+        lines.append("            if (port is null)")
+        lines.append("            {")
+        lines.append(f"                var unavailable = new {record}[count];")
+        lines.append("                for (var index = 0; index < count; index++)")
+        lines.append("                {")
+        lines.append(f"                    unavailable[index] = ReadModelRuntime.Unavailable{canonical}({unavailable_args});")
+        lines.append("                }")
+        lines.append("                return unavailable;")
+        lines.append("            }")
+        lines.append(f"            var requests = Build{canonical}Requests(targets);")
+        lines.append("            var results = new ReadBatchResult[requests.Length];")
+        lines.append("            Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));")
+        lines.append("            for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)")
+        lines.append("            {")
+        lines.append("                var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);")
+        lines.append("                port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));")
+        lines.append("            }")
+        lines.append(f"            var records = new {record}[count];")
+        lines.append("            for (var index = 0; index < count; index++)")
+        lines.append("            {")
+        lines.append(f"                records[index] = Decode{canonical}(targets[index], results.AsSpan(index * {canonical}RequestCount, {canonical}RequestCount));")
+        lines.append("            }")
+        lines.append("            return records;")
+        lines.append("        }")
+        lines.append("")
+        # Decoder.
+        lines.append(f"        /// <summary>Decodes one {record} from its pre-sliced final typed results; required failures fall back and @optional failures keep their companion status.</summary>")
+        lines.append(f"        internal static {record} Decode{canonical}(ReadTarget target, ReadOnlySpan<ReadBatchResult> results)")
+        lines.append("        {")
+        if stride > 0:
+            lines.append("            var resultIndex = 0;")
+        lines.append("            try")
+        lines.append("            {")
+        for field in model.fields:
+            if field.type == "ReadStatus":
+                continue
+            if _is_array(field):
+                length = field.array_len
+                status_param = _array_status_param(field)
+                p = field.param_name
+                lines += [
+                    f"                var {p} = new {field.type}[{length}];",
+                    f"                var {status_param} = new ReadStatus[{length}];",
+                    "                uint rosterReadLimit = passengerCount;",
+                    "                if (slotCount < rosterReadLimit) rosterReadLimit = slotCount;",
+                    f"                if (rosterReadLimit > {length}U) rosterReadLimit = {length}U;",
+                    f"                for (uint rosterIndex = 0U; rosterIndex < {length}U; rosterIndex++)",
+                    "                {",
+                    "                    var rosterResult = results[resultIndex + (int)rosterIndex];",
+                    f"                    {p}[rosterIndex] = default;",
+                    "                    if (rosterIndex >= rosterReadLimit)",
+                    "                    {",
+                    f"                        {status_param}[rosterIndex] = ReadStatus.Missing;",
+                    "                        continue;",
+                    "                    }",
+                    f"                    {status_param}[rosterIndex] = rosterResult.Status;",
+                    "                    if (rosterResult.Status != ReadStatus.Present) continue;",
+                    "                    try",
+                    "                    {",
+                    f"                        {p}[rosterIndex] = new {field.type}(ReadSlotReader.ReadU64(rosterResult.AsValueSlot()));",
+                    f"                        {status_param}[rosterIndex] = ReadStatus.Present;",
+                    "                    }",
+                    "                    catch (ReadSlotException rosterFailure)",
+                    "                    {",
+                    f"                        {status_param}[rosterIndex] = rosterFailure.Status;",
+                    "                    }",
+                    "                }",
+                    f"                resultIndex += {length};",
+                ]
+                continue
+            route = _batch_route(field)
+            if route["category"] == "Target":
+                lines.append(f"                var {field.param_name} = {_cs_fallback_expr(field, handle_names)};")
+                continue
+            if route["category"] == "Provider":
+                read_expr = _batch_decode_expr(field, full, f"results[resultIndex++].AsValueSlot()")
+            else:
+                read_expr = f"ReadBatchReader.Fail<{field.csharp_type}>(ReadStatus.Unsupported)"
+            if field.optional:
+                status_param = _optional_status_param(field)
+                lines += [
+                    f"                {field.csharp_type} {field.param_name} = default;",
+                    f"                ReadStatus {status_param};",
+                    "                try",
+                    "                {",
+                    f"                    {field.param_name} = {read_expr};",
+                    f"                    {status_param} = ReadStatus.Present;",
+                    "                }",
+                    "                catch (ReadSlotException optionalFailure)",
+                    "                {",
+                    f"                    {field.param_name} = default;",
+                    f"                    {status_param} = optionalFailure.Status;",
+                    "                }",
+                ]
+            else:
+                lines.append(f"                var {field.param_name} = {read_expr};")
+        ctor_try: list[str] = []
+        for member in _csharp_record_members(model):
+            if member["optional_status"]:
+                ctor_try.append(member["param_name"])
+            elif member["field"].type == "ReadStatus":
+                ctor_try.append("ReadStatus.Present")
+            else:
+                ctor_try.append(member["param_name"])
+        lines.append(f"                return new {record}({', '.join(ctor_try)});")
+        lines.append("            }")
+        lines.append("            catch (ReadSlotException failure)")
+        lines.append("            {")
+        ctor_fail: list[str] = []
+        for member in _csharp_record_members(model):
+            if member["optional_status"]:
+                ctor_fail.append("failure.Status")
+            elif member.get("array_status"):
+                ctor_fail.append(
+                    f"ReadModelFillers.FilledStatuses({member['field'].array_len}, failure.Status)"
+                )
+            elif _is_array(member["field"]):
+                ctor_fail.append(f"new {member['field'].type}[{member['field'].array_len}]")
+            else:
+                ctor_fail.append(_cs_fallback_expr(member["field"], handle_names))
+        lines.append(f"                return new {record}({', '.join(ctor_fail)});")
+        lines.append("            }")
+        lines.append("        }")
+        lines.append("")
+    lines += [
+        "    }",
+        "",
+        "    /// <summary>Additive optional batch-port slot. Separate from the existing per-field runtime slot so existing per-field lifecycles and host bridge are untouched; SDK wiring sets BatchPort in S3.</summary>",
+        "    internal static class ReadModelBatchRuntime",
+        "    {",
+        "        private static IBatchReadModelPort? _batchPort;",
+        "",
+        "        /// <summary>Bound optional batch port; null means generated ReadModelBatch calls return HostUnavailable records without calling anything.</summary>",
+        "        internal static IBatchReadModelPort? BatchPort { get => _batchPort; set => _batchPort = value; }",
+        "",
+    ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        lines.append(f"        internal static {record}[] Read{canonical}s(ReadOnlySpan<ReadTarget> targets) => ReadModelBatchFillers.Read{canonical}s(_batchPort, targets);")
+    lines += [
+        "    }",
+        "}",
+        "",
+        "namespace Oreo.Extensions.Bindings",
+        "{",
+        "    using Oreo.Extensions.Bindings.Generated;",
+        "",
+        "    /// <summary>Generated point-in-time batch snapshot API over the additive optional batch port (RFC 0002 R25/G11 S0). Each method performs one logical generic batch call; records are frozen copies and preserve input order. When no batch port is bound, records report HostUnavailable with handle identity preserved and no provider is called.</summary>",
+        "    public static class ReadModelBatch",
+        "    {",
+    ]
+    for model in full.models:
+        canonical = canonical_type_name(model.name)
+        record = record_type_name(model.name)
+        signature, target_expr = _batch_public_signature(model)
+        lines += [
+            f"        /// <summary>Reads point-in-time <see cref=\"{record}\"/> values in input order through one logical generic batch call. Empty input returns an empty array without a provider call; absent batch port yields HostUnavailable records.</summary>",
+            f"        public static {record}[] Read{canonical}s({signature})",
+            "        {",
+            f"            if (" + signature.split()[-1] + ".Length == 0) return Array.Empty<" + record + ">();",
+            f"            var targets = new ReadTarget[" + signature.split()[-1] + ".Length];",
+            f"            for (var index = 0; index < targets.Length; index++)",
+            "            {",
+            f"                targets[index] = {target_expr};",
+            "            }",
+            f"            return ReadModelBatchRuntime.Read{canonical}s(targets);",
+            "        }",
+            "",
+        ]
+    lines += [
+        "    }",
+        "}",
+        "",
+    ]
+    return _finish(lines)
+
+
 def emit_descriptors(full: ReadModel, schema: dict) -> str:
     lines = [
         _header("ModelDescriptors"), "#nullable enable", "",
@@ -4989,6 +5641,7 @@ def render_outputs(full: ReadModel, operations: OperationModel) -> dict[str, str
     outputs[f"{GENERATED_RELDIR}/Status.g.cs"] = emit_status(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelProvider.g.cs"] = emit_readmodel_provider(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelFillers.g.cs"] = emit_csharp_fillers(full, schema)
+    outputs[f"{GENERATED_RELDIR}/ReadModelBatch.g.cs"] = emit_csharp_batch(full, schema)
     outputs[f"{GENERATED_RELDIR}/ModelDescriptors.g.cs"] = emit_descriptors(full, schema)
     outputs[f"{GENERATED_RELDIR}/ReadModelContractStubs.g.cs"] = emit_contract_stubs(full, schema, operations, operation_schema)
     for model in full.models:
