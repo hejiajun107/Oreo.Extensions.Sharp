@@ -736,6 +736,34 @@ None values are typed-rejected; Raw wire codecs are the only raw layer.
   worktree; real-runtime validation remains a separate release gate.
 - Documentation, samples and migration notes for extension authors.
 
+### Verification cadence — consolidated, tiered gates
+
+Validation is batched by risk and milestone; it is NOT re-run in full after
+every edit, generator regeneration, docs change or sample push.
+
+| Tier | When | Runs |
+|---|---|---|
+| **T0 — inner loop (seconds–minutes)** | every edit | generator `--check` + Python generator tests for changed fixtures; targeted Rust adapter/unit tests (not full engine); Bindings/SDK/Generators Release build; managed fake-host/harness tests; docs/link check for docs-only changes. No Rust exe rebuild, no natural full run. |
+| **T1 — debug host integration** | only after a batch of ABI/host/provider/native changes | one debug exe rebuild; targeted muted SPAWN probes (BindingsProbe, AttachEffect pilot, new family/query evidence); CoreCLR bridge rebuild only if bridge/ABI changed. No release rebuild or full matrix per slice. |
+| **T2 — release + dual backend** | at integration freeze before claiming a milestone | one release exe rebuild; NativeAOT + CoreCLR muted probes/parity; strict FRESH managed fastloop default/AllPacks (`~42s`/`~118s`, excluding native Rust build); targeted contract/host tests. |
+| **T3 — consolidated full gate** | once at a frozen milestone/release candidate, not every sub-slice | natural `test-engine.ps1 -Full` (core+integration+Pack.All), strict `-RequireFreshHost` full fastloop default+AllPacks, complete muted probe set and hash/package pins; compare failed-name diff to waived baseline. |
+
+Rules:
+
+- Freeze ABI/host layout between milestones; batch engine-side changes so Rust
+  core/exe rebuilds happen once, not once per field/operation/C# change.
+- T0 failures block immediately. T1/T2/T3 run on the frozen batch; if a higher
+  tier fails, fix and rerun only affected tiers, then one final T3 at the end.
+- Avoid parallel cargo jobs sharing one target directory (target-lock wait has
+  consumed ~11 minutes); isolate target dirs or serialize native builds.
+- Evidence reports must name the tier, exact commit, host/bridge hashes and
+  scope; scoped T1/T2 proof is valid but must not be described as T3/full pass.
+- Docs-only changes require no native/C# full rebuild; generated-file changes
+  require T0 `--check` and only the affected build/tests.
+- T3 is a release/milestone gate, not the per-iteration default; C#/generator
+  work should stay on T0 with existing pinned host until an ABI/native batch
+  is ready.
+
 ## Explicitly out of scope for the extension platform
 
 - Direct arbitrary mutation of authoritative simulation fields or private
