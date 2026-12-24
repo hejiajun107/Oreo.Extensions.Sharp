@@ -849,3 +849,29 @@ Rules:
 - Feature-named engine APIs for one extension (e.g. batch-boarding-specific or
   AttachEffect-specific host functions).
 - Distribution of retail game assets or engine binaries through this repository.
+
+### Final Wave4 natural gate and post-review calibration (01:18, 2026-12-25)
+
+- **Natural `r86-wave4-final8` PASS exit0, 34/34 sections** on frozen root
+  `1b0509b` / Oreo `bf7c89f`: integration **11/11**, core **6591/11 known
+  baseline/605 = 7207**, Pack.All **55/0/7152**, 35/39a/39b pass, failed-name
+  diff0, parity identical, stamps clean. This closes the real-pack gate after
+  calibrating sample/tests to Wave4 typed receipts and same-runtime context
+  semantics; earlier sections24/25/29/30 failures were diagnostic test/probe
+  integration issues, not engine regressions (fixes `cac7414`,`1b0509b`,
+  Oreo cfg(test)-only test provider `88f7274`,`1050589`,`bf7c89f`).
+- **Gate B scope on final HEAD:** earlier strict `-RequireFreshHost` fastloop
+  was green on `a8091b3`/exes95fa/bridge039 (default19/19, AllPacks42/42).
+  After cfg(test)-only Oreo edits and managed SDK `1b0509b`, strict preflight
+  reports mechanical `exe=[ext_native.rs]` STALE (exes intentionally not
+  rebuilt; production source unchanged since `fb3da55`). Full AllPacks was
+  rerun without SkipBuild as **host=STALE managed rebuild/probe parity only:
+  42/42 PASS, 0 warnings/errors across 36 logs**, explicitly not native-host
+  revalidation. Real muted evidence remains pinned to exes
+  `4997683a…`/`95fa0f72…` and packs at those runs.
+- Named R27/G13/R28/G14 requirements are landed and real-muted proven as
+  described above; full G13 (ObjectType live ReadModel properties, other
+  primary siblings/context-level legacy verbs, Bindings still public CLR
+  hidden types), full G14 (remaining raw enum-like fields), and **R29/G15
+  source-extracted bulk model (not started)** remain open. Do not mark
+  G2–G15 closed.

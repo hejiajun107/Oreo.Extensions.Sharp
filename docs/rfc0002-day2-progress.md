@@ -406,3 +406,47 @@ and on user-docs `4f280d5`):
   deleting hand-authored domain models, GP-A02 schema breadth, remaining
   auto-relay hooks/decisions, WASM verification and ext_native split remain
   open. G2–G15 are **not** declared closed.
+
+## 01:18 final natural gate PASS after real-pack SDK calibrations
+
+- **Natural `r86-wave4-final8` PASS exit0, 34/34 sections** on frozen root
+  `1b0509b` clean / Oreo `bf7c89f` clean (wall57.19s, fresh test binaries):
+  integration **11/11** (`cb24efe3…`), core **6591 passed / 11 known WAIVED /
+  605 ignored = 7207** (`e2a8f2f2…`, raw exit101 accepted baseline11 only),
+  Pack.All **55/0/7152**, 35 1/1, 39a/39b 1/1 (native/CoreCLR byte parity),
+  failed-name diff0 vs all prior baselines, parity identical
+  `00990811…`/`036d98ef…`, stamps start=afterBuild=end clean.
+- **Real-pack regressions found by this gate were test/tooling integration
+  issues, not engine semantic regressions**, and were fixed green:
+  1. Core unit-test host lacked the S3 canonical ReadModel capability that the
+     game exe installs at startup, so Wave4 packs' generated property reads
+     (ActionProbe tank.Owner/Cell, ScriptsDemo tank.Owner) failed. Added a
+     **cfg(test)-only generic test provider** in Oreo `ext_native`
+     (`action_probe_test_read_model`, installed automatically in
+     `new_runtime_host_api` for core unit-test hosts only; production never
+     compiles it): Reader family via legacy host_get + closed conversions,
+     plus HouseCredits family9 normalizing raw registration index to packed
+     Money reference. Oreo commits `88f7274`,`1050589`,`bf7c89f`.
+  2. SafeDispatchProbeComponent still caught legacy Remove exception; Wave4
+     returns typed `Refused` receipt. Public `cac7414` inspects typed
+     Accepted/Refused receipts; nested AddMoney7 path restored (targeted test +
+     natural section24 PASS).
+  3. Generated primary operations from component context and auto-script/
+     object-extension sibling contexts of the same runtime were rejected by
+     strict `ReferenceEquals` handle binding. Public `1b0509b` adds
+     `ExtensionContext.IsSameRuntime` (live lease same runtime entry) for
+     Techno/House handles; foreign runtimes/closed/hostless still rejected.
+     ScriptsCategories auto-host payments and ObjectExt heartbeat ledgers now
+     pass (sections29/30/31).
+- **Final managed rebuild/probe parity:** after these public SDK/Oreo
+  test-only changes the strict `-RequireFreshHost` preflight mechanically
+  reports the older exe mtime vs cfg(test)-only `ext_native.rs` edits
+  (`exe=[ext_native.rs]`, `bridge=[]`; production Oreo source unchanged since
+  `fb3da55`; exes `4997683a…`/`95fa0f72…` intentionally not rebuilt). FULL
+  AllPacks without RequireFreshHost/SkipBuild therefore ran as
+  **`host=STALE` managed rebuild/probe parity only**: **42/42 PASS**, SDK +18
+  native +11 CoreCLR +6 probes rebuilt/ran (checks 27/116/94/98/305/452),
+  **0 diagnostic warning/error lines across 36 logs**. Earlier strict-FRESH
+  full fastloop on `a8091b3`/exes95fa/bridge039 remains green (default19/19,
+  AllPacks42/42). Real muted evidence remains pinned to exes
+  `4997683a…`/`95fa0f72…` and the packs at those runs.
