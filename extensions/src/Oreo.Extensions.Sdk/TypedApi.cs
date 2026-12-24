@@ -186,6 +186,8 @@ public readonly struct House : IEquatable<House>
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This House value is not bound to an ExtensionContext.");
     internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
+    /// <summary>True when this House was obtained from an <see cref="ExtensionContext"/> (not the default value).</summary>
+    internal bool IsBound => _context != null;
     internal long PackedReference => OreoRawEncoding.HouseReference((uint)Index);
 
     internal static House FromPackedReference(ExtensionContext context, long reference) =>
@@ -322,6 +324,8 @@ public readonly struct Techno : IEquatable<Techno>
 
     internal ExtensionContext Context => _context ?? throw new InvalidOperationException("This Techno value is not bound to an ExtensionContext.");
     internal bool IsBoundTo(ExtensionContext context) => _context != null && ReferenceEquals(_context, context);
+    /// <summary>True when this Techno was obtained from an <see cref="ExtensionContext"/> (not the default value).</summary>
+    internal bool IsBound => _context != null;
 
     private long Get(int property, string operation) => Context.GetRaw((long)Subject, property, operation);
 

@@ -7,6 +7,7 @@ using System.Runtime.InteropServices;
 using Oreo.Extensions;
 using Oreo.Extensions.Bindings;
 using Oreo.Extensions.Bindings.Operations;
+using Mission = Oreo.Extensions.Bindings.Operations.MissionType;
 
 namespace OpsOaHarness;
 
@@ -143,8 +144,11 @@ internal static class Program
         MethodInfo setOwner = proxy.GetMethod("SetOwner", BindingFlags.Public | BindingFlags.Static)!;
         Check(setMission is not null && setOwner is not null, "generated LocalActionProxy exposes SetMission and SetOwner");
         Check(setMission!.GetParameters().Select(p => p.ParameterType).SequenceEqual(
-                new[] { typeof(IDirectHostActionHost), typeof(ObjectId), typeof(byte) }),
-            "SetMission public signature is (IDirectHostActionHost, ObjectId, byte)");
+                new[] { typeof(IDirectHostActionHost), typeof(ObjectId), typeof(Mission) }),
+            "SetMission public signature is (IDirectHostActionHost, ObjectId, semantic MissionType enum)");
+        Check(setMission.GetParameters()[2].ParameterType != typeof(byte)
+                && setMission.GetParameters()[2].ParameterType.IsEnum,
+            "SetMission has no raw byte parameter; the generated semantic enum is the public parameter type");
         Check(setOwner!.GetParameters().Select(p => p.ParameterType).SequenceEqual(
                 new[] { typeof(IDirectHostActionHost), typeof(ObjectId), typeof(HouseId) }),
             "SetOwner public signature is (IDirectHostActionHost, ObjectId, HouseId)");
@@ -165,12 +169,12 @@ internal static class Program
         Check(ReferenceEquals(typeof(LocalActionProxy).Assembly.GetType("Oreo.Extensions.Bindings.Operations.LocalActionProxy"), proxy),
             "pilot proxies are generated into the bindings assembly");
 
-        SetMissionOpReceipt missionReceipt = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), 11);
+        SetMissionOpReceipt missionReceipt = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), Mission.AreaGuard);
         Check(host.EnqueueCalls == 1 && host.Calls.Count == 1, "SetMission invokes the one generic transport once");
         DirectHostActionInvocation m = host.Calls[0];
         Check(m.RawActionId == 1009u, "SetMission encodes raw engine action id 1009");
         Check(m.Target == TargetHandle, "SetMission target encodes the ObjectId handle unchanged");
-        Check(m.Value == 11L, "SetMission mission byte zero-extends to raw value 11");
+        Check(m.Value == 11L, "SetMission semantic MissionType.AreaGuard (11) zero-extends to raw value 11 only inside the internal codec");
         Check(missionReceipt.Sequence == 1UL && missionReceipt.Kind == ReceiptKind.Accepted && missionReceipt.Status == OperationStatus.Ok,
             "SetMission default accepted maps generic receipt to typed Accepted sequence 1 Ok");
         Check(SetMissionOpReceipt.IsQueuedOnly && typeof(SetMissionOpReceipt).GetField("IsQueuedOnly")!.IsLiteral,
@@ -196,25 +200,27 @@ internal static class Program
     private static void TestGuardsAndNullHost()
     {
         var host = new RecordingDirectActionHost();
-        Throws<ArgumentNullException>(() => LocalActionProxy.SetMission(null!, new ObjectId(TargetHandle), 11),
+        Throws<ArgumentNullException>(() => LocalActionProxy.SetMission(null!, new ObjectId(TargetHandle), Mission.AreaGuard),
             "SetMission null transport rejected");
         Throws<ArgumentNullException>(() => LocalActionProxy.SetOwner(null!, new ObjectId(TargetHandle), new HouseId(PackedOwner)),
             "SetOwner null transport rejected");
-        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, default, 11),
+        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, default, Mission.AreaGuard),
             "SetMission zero target rejected mechanically");
         Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetOwner(host, default, new HouseId(PackedOwner)),
             "SetOwner zero target rejected mechanically");
-        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), (byte)32),
-            "SetMission mission 32 above declared 0..=31 range rejected mechanically");
-        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), (byte)255),
+        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), (Mission)32),
+            "SetMission undefined cast 32 above declared 0..=31 range rejected mechanically");
+        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), Mission.None),
             "SetMission None/idle 255 cannot be assigned");
+        Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), (Mission)100),
+            "SetMission undefined/in-range hole cast 100 rejected mechanically, never silently encoded");
         Throws<ArgumentOutOfRangeException>(() => LocalActionProxy.SetOwner(host, new ObjectId(TargetHandle), default),
             "SetOwner zero HouseId rejected mechanically");
         Check(host.EnqueueCalls == 0, "rejected mechanical arguments invoke no transport callback");
 
         // Boundary values the engine accepts are preserved verbatim.
-        LocalActionProxy.SetMission(host, new ObjectId(1), 0);
-        LocalActionProxy.SetMission(host, new ObjectId(ulong.MaxValue), 31);
+        LocalActionProxy.SetMission(host, new ObjectId(1), Mission.Sleep);
+        LocalActionProxy.SetMission(host, new ObjectId(ulong.MaxValue), Mission.SpyplaneOverfly);
         LocalActionProxy.SetOwner(host, new ObjectId(1), new HouseId(1UL << 47));
         Check(host.EnqueueCalls == 3, "boundary valid mission 0/31 and packed owner bit reach generic transport");
         Check(host.Calls[0].Value == 0L && host.Calls[1].Value == 31L
@@ -226,7 +232,7 @@ internal static class Program
     {
         var host = new RecordingDirectActionHost();
         host.Respond = _ => DirectHostActionReceipt.Refused(OperationStatus.Refused, "engine-enqueue-refused");
-        SetMissionOpReceipt r1 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), 5);
+        SetMissionOpReceipt r1 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), Mission.Guard);
         Check(r1.Kind == ReceiptKind.Refused && r1.Status == OperationStatus.Refused && r1.Sequence == 0UL
             && r1.Detail == "engine-enqueue-refused", "Refused generic receipt maps to typed Refused sequence 0 with detail");
 
@@ -236,12 +242,12 @@ internal static class Program
             && r2.Detail == "generic-limit-detail", "typed refusal preserves non-default generic status/detail");
 
         host.Respond = _ => DirectHostActionReceipt.Accepted(0x1234UL);
-        SetMissionOpReceipt r3 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), 5);
+        SetMissionOpReceipt r3 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), Mission.Guard);
         Check(r3.Kind == ReceiptKind.Accepted && r3.Status == OperationStatus.Ok && r3.Sequence == 0x1234UL,
             "generic Accepted maps sequence/kind/status explicitly");
 
         host.Respond = _ => new DirectHostActionReceipt(99UL, ReceiptKind.Executed, OperationStatus.Ok, "malformed-executed");
-        SetMissionOpReceipt r4 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), 5);
+        SetMissionOpReceipt r4 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), Mission.Guard);
         Check(r4.Kind == ReceiptKind.Refused && r4.Status == OperationStatus.Refused && r4.Sequence == 0UL
             && r4.Detail == "malformed-executed", "malformed Executed transport receipt fails closed as Refused");
 
@@ -251,7 +257,7 @@ internal static class Program
             "Accepted with non-Ok transport status fails closed but preserves typed status");
 
         host.Respond = _ => new DirectHostActionReceipt(0UL, ReceiptKind.Refused, OperationStatus.Ok, "refused-ok");
-        SetMissionOpReceipt r6 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), 5);
+        SetMissionOpReceipt r6 = LocalActionProxy.SetMission(host, new ObjectId(TargetHandle), Mission.Guard);
         Check(r6.Kind == ReceiptKind.Refused && r6.Status == OperationStatus.Refused && r6.Sequence == 0UL,
             "Refused with Ok transport status normalizes to Refused/Refused");
 
@@ -280,7 +286,7 @@ internal static class Program
         Check(!transport!.GetType().Name.Contains("SetMission") && !transport.GetType().Name.Contains("SetOwner"),
             "SDK transport type is operation-agnostic");
 
-        SetMissionOpReceipt mission = LocalActionProxy.SetMission(transport, new ObjectId(TargetHandle), 11);
+        SetMissionOpReceipt mission = LocalActionProxy.SetMission(transport, new ObjectId(TargetHandle), Mission.AreaGuard);
         Check(_rawCalls == 1 && _rawLastCtx == Ctx && _rawLastAction == 1009, "real SDK transport forwards raw ctx/action 1009 to Host.Action");
         Check(_rawLastTarget == TargetHandle && _rawLastValue == 11L, "Host.Action receives exact SetMission target and widened value words");
         Check(mission.Kind == ReceiptKind.Accepted && mission.Status == OperationStatus.Ok && mission.Sequence == 1UL,
@@ -297,7 +303,7 @@ internal static class Program
         foreach (int status in new[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, -1 })
         {
             _rawStatus = status;
-            SetMissionOpReceipt refused = LocalActionProxy.SetMission(transport, new ObjectId(TargetHandle), 11);
+            SetMissionOpReceipt refused = LocalActionProxy.SetMission(transport, new ObjectId(TargetHandle), Mission.AreaGuard);
             Check(refused.Kind == ReceiptKind.Refused && refused.Status == OperationStatus.Refused
                     && refused.Sequence == 0UL && refused.Detail == "The host rejected the queued action at the enqueue gate (callback unavailable or host status non-zero).",
                 $"Host.Action non-zero status {status} maps like legacy bridge to Refused/Refused seq0");

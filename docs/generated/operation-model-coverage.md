@@ -13,13 +13,58 @@ safe-point placement, authorization, replication/transport and hook callsite/tim
 | Property | Value |
 | --- | --- |
 | OperationModel version | `1.0.0` (major `1`) |
-| Schema SHA-256 | `d1dd26644541ff6091a27229477ca7966639939aac4000464c24920155bafb87` |
+| Schema SHA-256 | `fb53eb721f6c9955e1d410dd1f0173aa8d5f8f5425495c94025d41ab73d4fe5d` |
 | Operations | 20 |
 | LocalDeferredAction | 18 |
 | ReplicatedPlayerCommand | 1 |
 | ReadQuery | 1 |
 | Hooks/events/decisions | 14 |
 | Machine schema | `specs/readmodel/operation-model.v1.json` |
+
+## Mod-facing primary-handle API (RFC 0002 R27/G13/R28/G14)
+
+Normal mod code imports `Oreo.Extensions` and calls generated extension methods
+directly on the single approved primary domain handles (`Oreo.Extensions.Techno`,
+`Oreo.Extensions.House`, ...). No host, port or static proxy argument is passed:
+the generated method resolves the live runtime ambiently (innermost live
+`ReadModelBridgeScope`, else the unique active runtime; unbound/closed/foreign/
+ambiguous scopes fail closed with typed `Refused` receipts) and returns the
+generated typed receipt/result. Enum-backed parameters use semantic enum names
+(`MissionType.AreaGuard`); `None`, undefined and out-of-range enum casts are
+rejected before the internal wire codec.
+
+| Primary handle | Generated operation | Returns |
+| --- | --- | --- |
+| `Oreo.Extensions.Techno` | `SetMission(MissionType mission)` | `SetMissionOpReceipt` |
+| `Oreo.Extensions.Techno` | `SetOwner(HouseId owner)` | `SetOwnerOpReceipt` |
+| `Oreo.Extensions.Techno` | `SetOwner(House owner)` (primary-handle convenience overload) | `SetOwnerOpReceipt` |
+| `Oreo.Extensions.House` | `GrantCredits(int amount)` | `GrantCreditsOpReceipt` |
+
+Low-level generated plumbing — the `Oreo.Extensions.Bindings.*` handles and the
+static `LocalActionProxy` / `ReplicatedCommandProxy` / `ReadQueryProxy` classes
+with explicit `host` parameters — is marked `[EditorBrowsable(EditorBrowsableState.Never)]`
+and documented as `[EditorBrowsable(Never)]` advanced runtime/host/test plumbing; it is
+not the normal mod-author API. Operations listed below without a primary-handle row
+are still forwarded by existing handwritten primary-handle wrappers (kept for legacy
+compatibility in this slice) and are not yet regenerated as primary-handle methods.
+
+### Remaining semantic-type audit (RFC 0002 R28/G14)
+
+`SetMission` is fully semantic: the mod-facing extension, the low-level generated
+proxy and the request record take the generated `MissionType` enum (mirroring the
+SDK `MissionType`), and `None`/undefined/out-of-range casts are rejected before the
+internal `Unsigned8` wire codec. The following already-modeled surfaces are not yet
+migrated and remain documented debt for the next semantic-type slice:
+
+| Surface | Current generated/handwritten type | Semantic type available |
+| --- | --- | --- |
+| `Modify.stat` | `int` in OperationModel proxy/request and `TypedApi.Techno.Modify` | SDK `ModifierStat` enum |
+| `Modify.op` | `int` in OperationModel proxy/request and `TypedApi.Techno.Modify` | SDK `ModifierOp` enum |
+| `FireWeapon.weapon_slot` | `int` selector 0 primary / 1 secondary | no enum (documented slot selector) |
+| `FireWeapon`/`Heal`/`Damage`/`Teleport`/`ConvertTo`/`PlayAnimation`/`AttachAnimation`/`Remove`/`Kill` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.Techno` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |
+| `House.AddMoney`/`LaunchSuperWeapon`/`AllowType` primary-handle calls | handwritten `void` wrappers on `Oreo.Extensions.House` | generated typed receipts emitted by this generator once the legacy wrappers are migrated |
+| `CreateObject`/`DetonateWarhead`/`SetVar` primary calls | handwritten wrappers on `ExtensionContext` taking SDK `MapCell`/`ObjectType`/`House` handles | generated `CellRef`/`TypeId`/`HouseId` handles mapped in generated extensions |
+| ReadModel enum-like fields (`Techno.Category`, `ArmorType`, `Facing`, `TurretFacing`, `Mission`, `Rank`, ...) | raw `byte`/`long` in low-level generated `Bindings.*` handles; legacy SDK getters validate/cast (`MissionType`, `VeterancyRank`) | semantic SDK enums/generated canonical enums (future read-model slice) |
 
 ## Operations
 
@@ -71,7 +116,7 @@ Receipt semantics: Synchronous and side-effect free: the call returns a typed re
 | 1024 | `SetVar` | World | 1 | QueuedOnly | LocalWorld | `local-action.SetVar` | `LocalActionProxy.SetVar` | handwritten host bridge | Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result. |
 | 1026 | `DetonateWarhead` | Cell | 1 | QueuedOnly | LocalWorld | `local-action.DetonateWarhead` | `LocalActionProxy.DetonateWarhead` | handwritten host bridge | Queues DetonateWarhead at the target map cell (existing OreoAction.DetonateWarhead = 1026). Queued-only; damage settlement happens at the safe-point drain. |
 | 1035 | `ConvertTo` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.ConvertTo` | `LocalActionProxy.ConvertTo` | handwritten host bridge | Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain. |
-| 1009 | `SetMission` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.SetMission` | `LocalActionProxy.SetMission` | `DirectHostAction` raw action 1009: target→`ObjectHandle`, mission→`Unsigned8` | Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned. |
+| 1009 | `SetMission` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.SetMission` | `LocalActionProxy.SetMission` | `DirectHostAction` raw action 1009: target→`ObjectHandle`, mission→`Unsigned8` | Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned. |
 | 1017 | `SetOwner` | Techno | 1 | QueuedOnly | LocalWorld | `local-action.SetOwner` | `LocalActionProxy.SetOwner` | `DirectHostAction` raw action 1017: target→`ObjectHandle`, owner→`HouseReference` | Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain. |
 
 #### `FireWeapon` (op id 1000)
@@ -400,7 +445,7 @@ Receipt semantics: Queued-only: Accepted means the request was accepted at the e
 
 #### `SetMission` (op id 1009)
 
-Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.
+Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.
 
 | Binding | Generated member |
 | --- | --- |
@@ -409,6 +454,7 @@ Queues SetMission for the target Techno through the existing engine Host.Action 
 | Result | `SetMissionOpResult` |
 | Host boundary | `IDirectHostActionHost.Enqueue` |
 | Typed proxy | `LocalActionProxy.SetMission` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.SetMission(...)` (generated) |
 | Parameter descriptors | `SetMissionOpParams.All` |
 
 Mechanism binding: `1009` (`DirectHostAction`); raw target `target` encoded as `ObjectHandle`; raw value `mission` encoded as `Unsigned8`.
@@ -416,7 +462,7 @@ Mechanism binding: `1009` (`DirectHostAction`); raw target `target` encoded as `
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `target` | `target` | `ObjectId` | `ObjectId` | `nonzero` | yes |  | Implicit target: stable handle of the target Techno; zero is not a valid subject. |
-| `mission` | `mission` | `u8` | `byte` | `0..=31` | yes |  | Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value). |
+| `mission` | `mission` | `MissionType` | `MissionType` | `0..=31` | yes |  | Semantic mission to assign from the `MissionType` table (assignable values 0..=31; `None` = 255 is not an assignable operation value and is rejected mechanically). |
 
 Receipt semantics: Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.
 
@@ -431,6 +477,7 @@ Queues SetOwner for the target Techno through the existing engine Host.Action id
 | Result | `SetOwnerOpResult` |
 | Host boundary | `IDirectHostActionHost.Enqueue` |
 | Typed proxy | `LocalActionProxy.SetOwner` |
+| Mod-facing primary-handle method | `Oreo.Extensions.Techno.SetOwner(...)` (generated) |
 | Parameter descriptors | `SetOwnerOpParams.All` |
 
 Mechanism binding: `1017` (`DirectHostAction`); raw target `target` encoded as `ObjectHandle`; raw value `owner` encoded as `HouseReference`.
@@ -459,6 +506,7 @@ D21 GrantCredits seed: requests one engine-owned grant of authoritative credits 
 | Result | `GrantCreditsOpResult` |
 | Host boundary | `IReplicatedCommandHost.SubmitGrantCredits` |
 | Typed proxy | `ReplicatedCommandProxy.SubmitGrantCredits` |
+| Mod-facing primary-handle method | `Oreo.Extensions.House.GrantCredits(...)` (generated) |
 | Parameter descriptors | `GrantCreditsOpParams.All` |
 
 | Param | Rust field | Type | C# type | Range | Required | Default | Documentation |
@@ -711,6 +759,7 @@ Dispatch: generated `@dispatch generic` event runtime (raw wire struct `BulletDe
 | --- | --- | --- | --- | --- |
 | `CellRef` | value newtype | `u64` | `ulong` | Stable reference to one map cell in the operation wire vocabulary. Zero is not a valid cell. |
 | `WarheadRef` | value newtype | `u64` | `ulong` | Opaque warhead reference supplied by an engine hook callsite. Zero means no warhead reference. |
+| `MissionType` | enum | `u8` | `byte` | Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast. |
 | `ExecutionClass` | enum | `i32` | `int` | Execution and network class of a public operation (RFC 0002 R14). |
 | `ReceiptSemantics` | enum | `i32` | `int` | What a generated call returns and when execution becomes authoritative (RFC 0002 R17). |
 | `AuthorityKind` | enum | `i32` | `int` | Authority/ownership boundary that decides whether an operation may run (RFC 0002 R14). |
@@ -721,6 +770,44 @@ Dispatch: generated `@dispatch generic` event runtime (raw wire struct `BulletDe
 | `HookCategory` | enum | `i32` | `int` | Subject category supported by an EventModel hook. |
 
 ### Enum values
+
+#### `MissionType`
+
+| Value | Numeric | Documentation |
+| --- | ---: | --- |
+| `Sleep` | 0 | Sleep / idle mission (0). |
+| `Attack` | 1 | Attack the current target (1). |
+| `Move` | 2 | Move to the current destination (2). |
+| `QMove` | 3 | Queued move (3). |
+| `Retreat` | 4 | Retreat from the current target (4). |
+| `Guard` | 5 | Guard the current position (5). |
+| `Sticky` | 6 | Sticky guard (6). |
+| `Enter` | 7 | Enter a transport or building (7). |
+| `Capture` | 8 | Capture the target (8). |
+| `Eaten` | 9 | Being eaten by a mind-control style effect (9). |
+| `Harvest` | 10 | Harvest resources (10). |
+| `AreaGuard` | 11 | Area guard a region (11). |
+| `Return` | 12 | Return to the refinery or rally point (12). |
+| `Stop` | 13 | Stop and hold (13). |
+| `Ambush` | 14 | Ambush from cover (14). |
+| `Hunt` | 15 | Hunt enemy targets (15). |
+| `Unload` | 16 | Unload passengers (16). |
+| `Sabotage` | 17 | Sabotage the target (17). |
+| `Construction` | 18 | Construction yard build mission (18). |
+| `Selling` | 19 | Selling the building (19). |
+| `Repair` | 20 | Repair the target (20). |
+| `Rescue` | 21 | Rescue a friendly target (21). |
+| `Missile` | 22 | Missile flight mission (22). |
+| `Harmless` | 23 | Harmless idle mission (23). |
+| `Open` | 24 | Open the structure (24). |
+| `Patrol` | 25 | Patrol between waypoints (25). |
+| `ParadropApproach` | 26 | Paradrop approach (26). |
+| `ParadropOverfly` | 27 | Paradrop overfly (27). |
+| `Deliberate` | 28 | Deliberate attack move (28). |
+| `AttackMove` | 29 | Attack-move (29). |
+| `SpyplaneApproach` | 30 | Spyplane approach (30). |
+| `SpyplaneOverfly` | 31 | Spyplane overfly (31). |
+| `None` | 255 | Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`. |
 
 #### `ExecutionClass`
 

@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions.Bindings.Operations;
@@ -55,6 +56,8 @@ public sealed record GrantCreditsOpResult(ulong Sequence, ReceiptKind Kind, Oper
 }
 
 /// <summary>Handwritten host boundary for replicated player command operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods.</summary>
+/// <remarks>Low-level generated runtime/host plumbing (RFC 0002 R27/G13). Normal mod code uses the primary handles in <c>Oreo.Extensions</c>, never this interface directly.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public interface IReplicatedCommandHost
 {
     /// <summary>Handwritten replicated player command entry for <see cref="ReplicatedCommandProxy.SubmitGrantCredits"/> (op id 1, schema 1, capability ui-commands.GrantCredits). Accepted is tentative and NOT proof of execution: the intent is queued for the engine-owned command path. Executed or Refused are reported later by the authoritative path; never infer success from an Accepted receipt.</summary>
@@ -62,6 +65,8 @@ public interface IReplicatedCommandHost
 }
 
 /// <summary>Generated typed proxy for replicated player command operations. Each method validates mechanical argument ranges, builds the typed request and calls the handwritten host boundary. Accepted is tentative and NOT proof of execution: the intent is queued for the engine-owned command path. Executed or Refused are reported later by the authoritative path; never infer success from an Accepted receipt.</summary>
+/// <remarks>Low-level generated plumbing for runtime/host wiring and contract tests (RFC 0002 R27/G13); hidden from normal IntelliSense. Mod code uses the generated extension operations on the primary <c>Oreo.Extensions</c> domain handles instead of passing a host or calling this proxy directly.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class ReplicatedCommandProxy
 {
     /// <summary>D21 GrantCredits seed: requests one engine-owned grant of authoritative credits to the local issuing house. Amount must be in 1..=500. An Accepted receipt is tentative: the intent is queued for the post-dispatch OutList drain and is NOT yet executed. Executed/Refused are reported later by the authoritative command path; observe actual credits through HouseSnapshot.Credits in a later callback, never by an optimistic local write. The handwritten engine keeps authorization, issuer, dedupe/cap, replication, checksum and replay rules.</summary>

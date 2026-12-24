@@ -2,6 +2,7 @@
 #nullable enable
 
 using System;
+using System.ComponentModel;
 using System.Collections.Generic;
 using Oreo.Extensions.Bindings.Generated;
 
@@ -9,10 +10,12 @@ namespace Oreo.Extensions.Bindings;
 
 /// <summary>Live read-only handle for one PassengerRoster: Bounded passenger roster for one transport or garrison building. The roster mirrors the authoritative passenger state behind [`TransportSnapshot::passenger_count`]: cargo passengers first in `CargoClass` list order, then building garrison occupants in vector order. It is one fixed-size list field rather than 128 scalar model fields: the generated filler reads at most the occupied prefix of the 128-slot host roster window and records an explicit per-slot status for every slot.</summary>
 /// <remarks>
+/// <para><b>Low-level generated read plumbing (RFC 0002 R27/G13).</b> This type is hidden from normal IntelliSense and is not the mod-facing domain handle. Normal mod code uses the single approved primary handle <c>Oreo.Extensions.PassengerRoster</c> (or an approved sibling returned by <c>ExtensionContext</c>), which exposes live reads and generated operations together. This generated handle is kept for host/runtime wiring and contract tests.</para>
 /// <para>Read-only describes this C# handle's authority to observe, not immutable engine state: the engine mutates health, ammo, mission, transport, timers and cached metadata continuously. Every non-handle property performs a live read of the current authoritative value at the access point and is never cached.</para>
 /// <para>Use <see cref="ReadState"/> or <see cref="ToRecord"/> for an explicit point-in-time <see cref="PassengerRosterRecord"/> copy; a record does not auto-update. C# writes must go through generated operations/commands or hook decision results; this handle exposes no setters and no raw pointers into engine state.</para>
 /// <para>Reads go through the single internal generic <c>IBatchReadModelPort</c> / generated batch fillers (RFC 0002 R25/R26): a single-record batch over the native <c>ReadModel</c> callback. There are no per-field provider methods and no legacy per-field host routing on this handle. When no provider is bound or the host lacks the appended callback (old host), live reads return a record whose status is <see cref="ReadStatus.HostUnavailable"/>.</para>
 /// </remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public readonly struct PassengerRoster : IEquatable<PassengerRoster>
 {
     private readonly ObjectId _subject;

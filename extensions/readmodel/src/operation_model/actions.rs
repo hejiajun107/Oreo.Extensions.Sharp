@@ -259,11 +259,11 @@ pub struct ConvertToOp {
 /// @rawAction 1009
 /// @rawTarget target:ObjectHandle
 /// @rawValue mission:Unsigned8
-/// Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.
+/// Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.
 pub struct SetMissionOp {
     /// @param 0..=31 required
-    /// Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value).
-    pub mission: u8,
+    /// Semantic mission to assign from the `MissionType` table (assignable values 0..=31; `None` = 255 is not an assignable operation value and is rejected mechanically).
+    pub mission: MissionType,
 }
 
 /// @op OP_SET_OWNER SetOwner

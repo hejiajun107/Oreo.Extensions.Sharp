@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 
 namespace Oreo.Extensions.Bindings.Operations;
 
@@ -68,6 +69,77 @@ public readonly struct WarheadRef : IEquatable<WarheadRef>
 
     /// <summary>Returns true when both values differ.</summary>
     public static bool operator !=(WarheadRef left, WarheadRef right) => !left.Equals(right);
+}
+
+/// <summary>Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast.</summary>
+public enum MissionType : byte
+{
+    /// <summary>Sleep / idle mission (0).</summary>
+    Sleep = 0,
+    /// <summary>Attack the current target (1).</summary>
+    Attack = 1,
+    /// <summary>Move to the current destination (2).</summary>
+    Move = 2,
+    /// <summary>Queued move (3).</summary>
+    QMove = 3,
+    /// <summary>Retreat from the current target (4).</summary>
+    Retreat = 4,
+    /// <summary>Guard the current position (5).</summary>
+    Guard = 5,
+    /// <summary>Sticky guard (6).</summary>
+    Sticky = 6,
+    /// <summary>Enter a transport or building (7).</summary>
+    Enter = 7,
+    /// <summary>Capture the target (8).</summary>
+    Capture = 8,
+    /// <summary>Being eaten by a mind-control style effect (9).</summary>
+    Eaten = 9,
+    /// <summary>Harvest resources (10).</summary>
+    Harvest = 10,
+    /// <summary>Area guard a region (11).</summary>
+    AreaGuard = 11,
+    /// <summary>Return to the refinery or rally point (12).</summary>
+    Return = 12,
+    /// <summary>Stop and hold (13).</summary>
+    Stop = 13,
+    /// <summary>Ambush from cover (14).</summary>
+    Ambush = 14,
+    /// <summary>Hunt enemy targets (15).</summary>
+    Hunt = 15,
+    /// <summary>Unload passengers (16).</summary>
+    Unload = 16,
+    /// <summary>Sabotage the target (17).</summary>
+    Sabotage = 17,
+    /// <summary>Construction yard build mission (18).</summary>
+    Construction = 18,
+    /// <summary>Selling the building (19).</summary>
+    Selling = 19,
+    /// <summary>Repair the target (20).</summary>
+    Repair = 20,
+    /// <summary>Rescue a friendly target (21).</summary>
+    Rescue = 21,
+    /// <summary>Missile flight mission (22).</summary>
+    Missile = 22,
+    /// <summary>Harmless idle mission (23).</summary>
+    Harmless = 23,
+    /// <summary>Open the structure (24).</summary>
+    Open = 24,
+    /// <summary>Patrol between waypoints (25).</summary>
+    Patrol = 25,
+    /// <summary>Paradrop approach (26).</summary>
+    ParadropApproach = 26,
+    /// <summary>Paradrop overfly (27).</summary>
+    ParadropOverfly = 27,
+    /// <summary>Deliberate attack move (28).</summary>
+    Deliberate = 28,
+    /// <summary>Attack-move (29).</summary>
+    AttackMove = 29,
+    /// <summary>Spyplane approach (30).</summary>
+    SpyplaneApproach = 30,
+    /// <summary>Spyplane overfly (31).</summary>
+    SpyplaneOverfly = 31,
+    /// <summary>Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`.</summary>
+    None = 255
 }
 
 /// <summary>Execution and network class of a public operation (RFC 0002 R14).</summary>
@@ -238,6 +310,23 @@ internal static class OperationGuards
             throw new ArgumentOutOfRangeException(paramName, value, $"Value must be in the inclusive range {min}..={max}.");
         }
     }
+
+    /// <summary>Returns true when an enum value is a defined member inside the optional assignable numeric range.</summary>
+    public static bool IsAssignableEnum<TEnum>(TEnum value, long? min, long? max) where TEnum : struct, Enum
+    {
+        if (!Enum.IsDefined(value)) return false;
+        long numeric = Convert.ToInt64(value);
+        return (!min.HasValue || numeric >= min.Value) && (!max.HasValue || numeric <= max.Value);
+    }
+
+    /// <summary>Throws ArgumentOutOfRangeException when an enum-backed parameter is undefined, None or outside its declared assignable numeric range.</summary>
+    public static void RequireAssignableEnum<TEnum>(TEnum value, long? min, long? max, string paramName) where TEnum : struct, Enum
+    {
+        if (!IsAssignableEnum(value, min, max))
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, "Value must be a defined, assignable member of the semantic enum.");
+        }
+    }
 }
 
 /// <summary>Engine-neutral invocation envelope for the generic direct Host.Action transport. The raw action id and encoded operands were produced by a generated typed proxy from OperationModel mechanism metadata; callers normally use that proxy rather than construct this directly.</summary>
@@ -264,6 +353,8 @@ public sealed record DirectHostActionReceipt(ulong Sequence, ReceiptKind Kind, O
 }
 
 /// <summary>The single generic direct-action host boundary. A generated typed proxy validates its public arguments, encodes them using generated codecs and calls this one method; the SDK implements it once over the existing Host.Action callback.</summary>
+/// <remarks>Low-level generated runtime/host plumbing (RFC 0002 R27/G13), hidden from normal IntelliSense; mod code uses the generated operations on the primary <c>Oreo.Extensions</c> handles.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public interface IDirectHostActionHost
 {
     /// <summary>Enqueues one already-encoded direct action invocation and returns its generic queued-only receipt.</summary>

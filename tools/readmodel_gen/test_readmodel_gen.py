@@ -76,6 +76,7 @@ OP_COMMANDS = f"{GENERATED}/Operations/Commands.g.cs"
 OP_QUERIES = f"{GENERATED}/Operations/Queries.g.cs"
 OP_HOOKS = f"{GENERATED}/Events/Hooks.g.cs"
 SDK_HOOK_DISPATCH = f"{gen.SDK_GENERATED_RELDIR}/Events/HookDispatch.g.cs"
+SDK_DOMAIN_OPS = f"{gen.SDK_GENERATED_RELDIR}/Operations/DomainOperations.g.cs"
 
 
 def run_cli(*args: object) -> subprocess.CompletedProcess[str]:
@@ -163,7 +164,7 @@ class BaselineTests(unittest.TestCase):
 
     def test_committed_outputs_match_generator_byte_for_byte(self) -> None:
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
-        self.assertEqual(len(outputs), 47)
+        self.assertEqual(len(outputs), 48)
         for rel, content in outputs.items():
             path = ROOT / rel
             self.assertTrue(path.is_file(), f"missing committed generated file {rel}")
@@ -384,7 +385,7 @@ class FixtureReadFieldTests(unittest.TestCase):
             first = gen.generate_outputs(source)
             second = gen.generate_outputs(source)
             self.assertEqual(first, second)
-            self.assertEqual(len(first), 25)
+            self.assertEqual(len(first), 26)
             gen.write_outputs(first, tmp / "out-a")
             self.assertEqual(gen.check_outputs(first, tmp / "out-a"), [])
             prod = gen.generate_outputs(PROD_MODEL_DIR)
@@ -725,7 +726,7 @@ class FixtureOperationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             new = gen.generate_outputs(source)
             self.assertEqual(set(new), set(base))
-            self.assertEqual(changed_paths(base, new), {OP_ACTIONS, CONTRACT_STUBS, OPERATION_SCHEMA, OPERATION_DOCS})
+            self.assertEqual(changed_paths(base, new), {OP_ACTIONS, CONTRACT_STUBS, OPERATION_SCHEMA, OPERATION_DOCS, SDK_DOMAIN_OPS})
             for rel in changed_paths(base, new):
                 self.assertEqual((out_root / rel).read_bytes(), new[rel].encode("utf-8"), rel)
             for rel in (READMODEL_SCHEMA, READMODEL_DOCS, NAMING_MAP_DOCS, READ_TECHNO, READ_TECHNO_LIVE, READ_DESCRIPTORS, READ_PROVIDER,
@@ -866,8 +867,8 @@ class DirectHostActionPilotTests(unittest.TestCase):
             "capability": "local-action.SetMission", "synchronous": False, "returns": None,
             "doc": operations["SetMission"]["doc"],
             "params": [
-                {"name": "mission", "field": "Mission", "type": "u8", "csharp_type": "byte", "range": "0..=31",
-                 "required": True, "default": None, "doc": "Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value)."},
+                {"name": "mission", "field": "Mission", "type": "MissionType", "csharp_type": "MissionType", "range": "0..=31",
+                 "required": True, "default": None, "doc": "Semantic mission to assign from the `MissionType` table (assignable values 0..=31; `None` = 255 is not an assignable operation value and is rejected mechanically)."},
             ],
             "request_type": "SetMissionOpRequest", "receipt_type": "SetMissionOpReceipt", "result_type": "SetMissionOpResult",
             "host_interface": "IDirectHostActionHost", "host_method": "Enqueue",
@@ -900,13 +901,13 @@ class DirectHostActionPilotTests(unittest.TestCase):
         for snippet in [
             "public const uint SetMission = 1009u;",
             "public const uint SetOwner = 1017u;",
-            "public sealed record SetMissionOpRequest(ObjectId Target, byte Mission);",
+            "public sealed record SetMissionOpRequest(ObjectId Target, MissionType Mission);",
             "public sealed record SetMissionOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
             "public sealed record SetOwnerOpRequest(ObjectId Target, HouseId Owner);",
             "public sealed record SetOwnerOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)",
-            "public static SetMissionOpReceipt SetMission(IDirectHostActionHost host, ObjectId target, byte mission)",
-            "OperationGuards.RequireRange((long)mission, 0L, 31L, nameof(mission));",
-            "var invocation = new DirectHostActionInvocation(1009u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.Unsigned8(mission));",
+            "public static SetMissionOpReceipt SetMission(IDirectHostActionHost host, ObjectId target, MissionType mission)",
+            "OperationGuards.RequireAssignableEnum(mission, 0L, 31L, nameof(mission));",
+            "var invocation = new DirectHostActionInvocation(1009u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.Unsigned8((byte)mission));",
             "DirectHostActionReceipt receipt = host.Enqueue(invocation);",
             "return SetMissionOpReceipt.Accepted(receipt.Sequence);",
             "return SetMissionOpReceipt.Refused(refusal, receipt.Detail);",
@@ -938,6 +939,14 @@ class DirectHostActionPilotTests(unittest.TestCase):
             "public static long HouseReference(HouseId owner) => unchecked((long)owner.Value);",
         ]:
             self.assertIn(snippet, common)
+        for snippet in [
+            "public enum MissionType : byte",
+            "    AreaGuard = 11,",
+            "    None = 255",
+            "public static bool IsAssignableEnum<TEnum>(TEnum value, long? min, long? max) where TEnum : struct, Enum",
+            "public static void RequireAssignableEnum<TEnum>(TEnum value, long? min, long? max, string paramName) where TEnum : struct, Enum",
+        ]:
+            self.assertIn(snippet, common)
         self.assertEqual(common.count("public interface IDirectHostActionHost"), 1)
         interface = common[common.index("public interface IDirectHostActionHost"):common.index("internal static class DirectHostActionCodec")]
         self.assertEqual(interface.count(" Enqueue("), 1)
@@ -965,7 +974,7 @@ class DirectHostActionPilotTests(unittest.TestCase):
             ("/// @rawValue mission:Unsigned8", "/// @rawValue mission:Signed16", "unsupported DirectHostAction value encoding 'Signed16'"),
             ("/// @rawValue mission:Unsigned8", "/// @rawValue mandate:Unsigned8", "DirectHostAction v1 binds exactly one explicit value parameter"),
             ("/// @rawTarget target:ObjectHandle", "/// @rawTarget mission:Unsigned8", "target operand must be the implicit Techno target"),
-            ("pub mission: u8,", "pub mission: u32,", "value encoding Unsigned8 requires u8/byte, got u32/uint"),
+            ("pub mission: MissionType,", "pub mission: u32,", "value encoding Unsigned8 requires u8/byte, got u32/uint"),
             ("/// @mechanism DirectHostAction\n", "", "missing required tag '@mechanism'"),
         ]
         for old, new, expected in cases:
@@ -1006,7 +1015,8 @@ class DirectHostActionPilotTests(unittest.TestCase):
             self.assertNotIn(pilot_name, typed_api, pilot_name)
         # No handwritten SDK source other than the generic transport owns a pilot name or raw id.
         for path in sorted(sdk.rglob("*.cs")):
-            if path.name == "HostDirectActionBridge.cs" or "obj" in path.parts or "bin" in path.parts:
+            if (path.name == "HostDirectActionBridge.cs" or "obj" in path.parts or "bin" in path.parts
+                    or "Generated" in path.parts):
                 continue
             text = path.read_text(encoding="utf-8")
             for pilot_name in ("SetMission", "SetOwner", "EnqueueSetMission", "EnqueueSetOwner"):
@@ -1016,6 +1026,15 @@ class DirectHostActionPilotTests(unittest.TestCase):
         self.assertEqual(generated.count("new DirectHostActionInvocation(1017u"), 1)
         self.assertIn("new DirectHostActionInvocation(1009u", generated)
         self.assertIn("new DirectHostActionInvocation(1017u", generated)
+        # RFC 0002 R27/G13/R28/G14: generated primary-handle extensions are the
+        # mod-facing surface; the handwritten bridge and TypedApi stay pilot-free.
+        domain_ops = (ROOT / SDK_DOMAIN_OPS).read_text(encoding="utf-8")
+        self.assertIn("public static Operations.SetMissionOpReceipt SetMission(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.MissionType mission)", domain_ops)
+        self.assertIn("public static Operations.SetOwnerOpReceipt SetOwner(this global::Oreo.Extensions.Techno techno, Bindings.HouseId owner)", domain_ops)
+        self.assertIn("public static Operations.SetOwnerOpReceipt SetOwner(this global::Oreo.Extensions.Techno techno, global::Oreo.Extensions.House owner)", domain_ops)
+        self.assertIn("public static Operations.GrantCreditsOpReceipt GrantCredits(this global::Oreo.Extensions.House house, int amount)", domain_ops)
+        self.assertNotIn("byte mission", domain_ops)
+        self.assertIn("EditorBrowsable(EditorBrowsableState.Never)", generated)
 
 
 class CheckModeTests(unittest.TestCase):
@@ -1354,7 +1373,7 @@ class ArchitectureGuardTests(unittest.TestCase):
         outputs = gen.generate_outputs(PROD_MODEL_DIR)
         csharp = [rel for rel in outputs if rel.endswith(".cs")]
         docs = [rel for rel in outputs if rel.endswith(".md")]
-        self.assertEqual(len(csharp), 39)
+        self.assertEqual(len(csharp), 40)
         self.assertEqual(len(docs), 3)
         for rel in csharp:
             self.assertTrue(outputs[rel].startswith("// <auto-generated> DO NOT EDIT."), rel)
@@ -1802,8 +1821,11 @@ class ArchitectureGuardTests(unittest.TestCase):
         )
         self.assertEqual(action_refs, [], "TypedApi.cs must not reference manual OreoAction ids; typed verbs forward through generated OperationModel proxies")
         self.assertEqual(re.findall(r"QueueAction\(", typed_api), [], "TypedApi.cs must not keep a hand-written QueueAction wrapper; forward through generated OperationModel proxies")
-        self.assertNotIn("ReadModel", typed_api, "TypedApi.cs must not hand-bind generated ReadModel ids")
-        self.assertNotIn("OperationModel", typed_api, "TypedApi.cs must not hand-bind generated OperationModel ids")
+        # Documentation comments may mention the model names as provenance; only
+        # executable code must stay free of generated ReadModel/OperationModel ids.
+        typed_api_code = "\n".join(line for line in typed_api.splitlines() if not line.lstrip().startswith("//"))
+        self.assertNotIn("ReadModel", typed_api_code, "TypedApi.cs must not hand-bind generated ReadModel ids")
+        self.assertNotIn("OperationModel", typed_api_code, "TypedApi.cs must not hand-bind generated OperationModel ids")
 
         # Generated bindings never reference the frozen manual property/action enums.
         outputs = gen.generate_outputs(PROD_MODEL_DIR)

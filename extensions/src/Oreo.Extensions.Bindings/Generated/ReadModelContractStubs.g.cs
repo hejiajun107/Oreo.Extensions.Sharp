@@ -1893,7 +1893,7 @@ internal static class OperationContract
     /// <summary>Breaking-change major of the Operation/EventModel contract.</summary>
     public const int ModelMajor = 1;
     /// <summary>SHA-256 of the canonical normalized Operation/EventModel schema.</summary>
-    public const string SchemaHash = "d1dd26644541ff6091a27229477ca7966639939aac4000464c24920155bafb87";
+    public const string SchemaHash = "fb53eb721f6c9955e1d410dd1f0173aa8d5f8f5425495c94025d41ab73d4fe5d";
     /// <summary>Total number of declared operations.</summary>
     public const int OperationCount = 20;
     /// <summary>Number of declared LocalDeferredAction operations.</summary>

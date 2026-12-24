@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions.Bindings.Operations;
@@ -651,12 +652,12 @@ internal static class SetMissionOpParams
     public static IReadOnlyList<ParamDescriptor> All { get; } = new ParamDescriptor[]
     {
         new ParamDescriptor("target", "ObjectId", "ObjectId", "nonzero", true, null, "Implicit target: stable handle of the target Techno; zero is not a valid subject."),
-        new ParamDescriptor("mission", "u8", "byte", "0..=31", true, null, "Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value)."),
+        new ParamDescriptor("mission", "MissionType", "MissionType", "0..=31", true, null, "Semantic mission to assign from the `MissionType` table (assignable values 0..=31; `None` = 255 is not an assignable operation value and is rejected mechanically)."),
     };
 }
 
 /// <summary>Typed request for <see cref="LocalActionProxy.SetMission"/> (op id 1009, LocalDeferredAction, target Techno, schema 1). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
-public sealed record SetMissionOpRequest(ObjectId Target, byte Mission);
+public sealed record SetMissionOpRequest(ObjectId Target, MissionType Mission);
 
 /// <summary>Queued-only receipt for <see cref="LocalActionProxy.SetMission"/> (op id 1009). Accepted means enqueued at the enqueue gate for the next safe-point drain, never executed synchronously; Refused carries a typed failure. The call never returns Executed.</summary>
 public sealed record SetMissionOpReceipt(ulong Sequence, ReceiptKind Kind, OperationStatus Status, string Detail)
@@ -719,6 +720,8 @@ public sealed record SetOwnerOpResult(ulong Sequence, ReceiptKind Kind, Operatio
 }
 
 /// <summary>Handwritten host boundary for legacy local deferred 1C action operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods. Operations bound to DirectHostAction use the generic IDirectHostActionHost boundary instead and are not members of this interface.</summary>
+/// <remarks>Low-level generated runtime/host plumbing (RFC 0002 R27/G13). Normal mod code uses the primary handles in <c>Oreo.Extensions</c>, never this interface directly.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public interface ILocalActionHost
 {
     /// <summary>Handwritten local deferred 1C action entry for <see cref="LocalActionProxy.FireWeapon"/> (op id 1000, schema 1, capability local-action.FireWeapon). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
@@ -756,6 +759,8 @@ public interface ILocalActionHost
 }
 
 /// <summary>Generated typed proxy for local deferred 1C action operations. Each method validates mechanical argument ranges, builds the typed request and calls its generated host boundary (the legacy handwritten boundary, or for DirectHostAction the one generic transport). Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</summary>
+/// <remarks>Low-level generated plumbing for runtime/host wiring and contract tests (RFC 0002 R27/G13); hidden from normal IntelliSense. Mod code uses the generated extension operations on the primary <c>Oreo.Extensions</c> domain handles instead of passing a host or calling this proxy directly.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class LocalActionProxy
 {
     /// <summary>Queues FireWeapon for the target Techno's current attack target (existing OreoAction.FireWeapon = 1000). Weapon slot 0 is primary and 1 is secondary; defaults to 0. Queued-only; no synchronous result.</summary>
@@ -916,14 +921,14 @@ public static class LocalActionProxy
         return host.EnqueueConvertTo(new ConvertToOpRequest(target, objectType));
     }
 
-    /// <summary>Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.</summary>
+    /// <summary>Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.</summary>
     /// <remarks>Op id 1009, class LocalDeferredAction, target Techno, schema 1, authority LocalWorld, capability local-action.SetMission. Queued-only: Accepted means the request was accepted at the enqueue gate for the next safe-point drain and is NOT executed. The call never returns Executed; Refused is a typed rejection. Observe authoritative state through ReadModel snapshots in a later callback.</remarks>
-    public static SetMissionOpReceipt SetMission(IDirectHostActionHost host, ObjectId target, byte mission)
+    public static SetMissionOpReceipt SetMission(IDirectHostActionHost host, ObjectId target, MissionType mission)
     {
         ArgumentNullException.ThrowIfNull(host);
         OperationGuards.RequireNonZero(target.Value, nameof(target));
-        OperationGuards.RequireRange((long)mission, 0L, 31L, nameof(mission));
-        var invocation = new DirectHostActionInvocation(1009u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.Unsigned8(mission));
+        OperationGuards.RequireAssignableEnum(mission, 0L, 31L, nameof(mission));
+        var invocation = new DirectHostActionInvocation(1009u, DirectHostActionCodec.ObjectHandle(target), DirectHostActionCodec.Unsigned8((byte)mission));
         DirectHostActionReceipt receipt = host.Enqueue(invocation);
         if (receipt is null)
         {
@@ -986,7 +991,7 @@ internal static class LocalActionDescriptors
         new OperationDescriptor(1024u, "SetVar", ExecutionClass.LocalDeferredAction, TargetKind.World, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetVar", false, "SetVarOpRequest", "SetVarOpReceipt", "SetVarOpResult", "ILocalActionHost", "LocalActionProxy.SetVar", SetVarOpParams.All, "Queues SetVar for a script variable (existing OreoAction.SetVar = 1024; ExtensionContext.SetVariable). Queued-only; no synchronous result."),
         new OperationDescriptor(1026u, "DetonateWarhead", ExecutionClass.LocalDeferredAction, TargetKind.Cell, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.DetonateWarhead", false, "DetonateWarheadOpRequest", "DetonateWarheadOpReceipt", "DetonateWarheadOpResult", "ILocalActionHost", "LocalActionProxy.DetonateWarhead", DetonateWarheadOpParams.All, "Queues DetonateWarhead at the target map cell (existing OreoAction.DetonateWarhead = 1026). Queued-only; damage settlement happens at the safe-point drain."),
         new OperationDescriptor(1035u, "ConvertTo", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.ConvertTo", false, "ConvertToOpRequest", "ConvertToOpReceipt", "ConvertToOpResult", "ILocalActionHost", "LocalActionProxy.ConvertTo", ConvertToOpParams.All, "Queues Convert of the target Techno to another resolved object type (existing OreoAction.Convert = 1035; SDK verb ConvertTo). Queued-only; conversion happens at the safe-point drain."),
-        new OperationDescriptor(1009u, "SetMission", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetMission", false, "SetMissionOpRequest", "SetMissionOpReceipt", "SetMissionOpResult", "IDirectHostActionHost", "LocalActionProxy.SetMission", SetMissionOpParams.All, "Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned."),
+        new OperationDescriptor(1009u, "SetMission", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetMission", false, "SetMissionOpRequest", "SetMissionOpReceipt", "SetMissionOpResult", "IDirectHostActionHost", "LocalActionProxy.SetMission", SetMissionOpParams.All, "Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned."),
         new OperationDescriptor(1017u, "SetOwner", ExecutionClass.LocalDeferredAction, TargetKind.Techno, AuthorityKind.LocalWorld, 1u, ReceiptSemantics.QueuedOnly, "local-action.SetOwner", false, "SetOwnerOpRequest", "SetOwnerOpReceipt", "SetOwnerOpResult", "IDirectHostActionHost", "LocalActionProxy.SetOwner", SetOwnerOpParams.All, "Queues SetOwner for the target Techno through the existing engine Host.Action id 1017. The HouseId parameter carries the canonical packed owner reference returned by generated read models (house reference bit 47 plus registration index); its bits are preserved in the raw value word. Queued-only: the engine validates the subject and live house at enqueue and changes ownership at the safe-point drain."),
     };
 }

@@ -2,7 +2,7 @@
   "schema": "oreo.operation-model.v1",
   "version": "1.0.0",
   "major": 1,
-  "schema_hash": "d1dd26644541ff6091a27229477ca7966639939aac4000464c24920155bafb87",
+  "schema_hash": "fb53eb721f6c9955e1d410dd1f0173aa8d5f8f5425495c94025d41ab73d4fe5d",
   "ids": {
     "HOOK_BULLET_DETONATE": 19,
     "HOOK_FRAME_END": 1,
@@ -63,6 +63,13 @@
       "doc": "Opaque warhead reference supplied by an engine hook callsite. Zero means no warhead reference."
     },
     {
+      "name": "MissionType",
+      "kind": "enum",
+      "rust_type": "u8",
+      "csharp_type": "byte",
+      "doc": "Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast."
+    },
+    {
       "name": "ExecutionClass",
       "kind": "enum",
       "rust_type": "i32",
@@ -120,6 +127,179 @@
     }
   ],
   "enums": [
+    {
+      "name": "MissionType",
+      "rust_repr": "u8",
+      "csharp_underlying": "byte",
+      "doc": "Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast.",
+      "values": [
+        {
+          "name": "Sleep",
+          "value": 0,
+          "doc": "Sleep / idle mission (0)."
+        },
+        {
+          "name": "Attack",
+          "value": 1,
+          "doc": "Attack the current target (1)."
+        },
+        {
+          "name": "Move",
+          "value": 2,
+          "doc": "Move to the current destination (2)."
+        },
+        {
+          "name": "QMove",
+          "value": 3,
+          "doc": "Queued move (3)."
+        },
+        {
+          "name": "Retreat",
+          "value": 4,
+          "doc": "Retreat from the current target (4)."
+        },
+        {
+          "name": "Guard",
+          "value": 5,
+          "doc": "Guard the current position (5)."
+        },
+        {
+          "name": "Sticky",
+          "value": 6,
+          "doc": "Sticky guard (6)."
+        },
+        {
+          "name": "Enter",
+          "value": 7,
+          "doc": "Enter a transport or building (7)."
+        },
+        {
+          "name": "Capture",
+          "value": 8,
+          "doc": "Capture the target (8)."
+        },
+        {
+          "name": "Eaten",
+          "value": 9,
+          "doc": "Being eaten by a mind-control style effect (9)."
+        },
+        {
+          "name": "Harvest",
+          "value": 10,
+          "doc": "Harvest resources (10)."
+        },
+        {
+          "name": "AreaGuard",
+          "value": 11,
+          "doc": "Area guard a region (11)."
+        },
+        {
+          "name": "Return",
+          "value": 12,
+          "doc": "Return to the refinery or rally point (12)."
+        },
+        {
+          "name": "Stop",
+          "value": 13,
+          "doc": "Stop and hold (13)."
+        },
+        {
+          "name": "Ambush",
+          "value": 14,
+          "doc": "Ambush from cover (14)."
+        },
+        {
+          "name": "Hunt",
+          "value": 15,
+          "doc": "Hunt enemy targets (15)."
+        },
+        {
+          "name": "Unload",
+          "value": 16,
+          "doc": "Unload passengers (16)."
+        },
+        {
+          "name": "Sabotage",
+          "value": 17,
+          "doc": "Sabotage the target (17)."
+        },
+        {
+          "name": "Construction",
+          "value": 18,
+          "doc": "Construction yard build mission (18)."
+        },
+        {
+          "name": "Selling",
+          "value": 19,
+          "doc": "Selling the building (19)."
+        },
+        {
+          "name": "Repair",
+          "value": 20,
+          "doc": "Repair the target (20)."
+        },
+        {
+          "name": "Rescue",
+          "value": 21,
+          "doc": "Rescue a friendly target (21)."
+        },
+        {
+          "name": "Missile",
+          "value": 22,
+          "doc": "Missile flight mission (22)."
+        },
+        {
+          "name": "Harmless",
+          "value": 23,
+          "doc": "Harmless idle mission (23)."
+        },
+        {
+          "name": "Open",
+          "value": 24,
+          "doc": "Open the structure (24)."
+        },
+        {
+          "name": "Patrol",
+          "value": 25,
+          "doc": "Patrol between waypoints (25)."
+        },
+        {
+          "name": "ParadropApproach",
+          "value": 26,
+          "doc": "Paradrop approach (26)."
+        },
+        {
+          "name": "ParadropOverfly",
+          "value": 27,
+          "doc": "Paradrop overfly (27)."
+        },
+        {
+          "name": "Deliberate",
+          "value": 28,
+          "doc": "Deliberate attack move (28)."
+        },
+        {
+          "name": "AttackMove",
+          "value": 29,
+          "doc": "Attack-move (29)."
+        },
+        {
+          "name": "SpyplaneApproach",
+          "value": 30,
+          "doc": "Spyplane approach (30)."
+        },
+        {
+          "name": "SpyplaneOverfly",
+          "value": 31,
+          "doc": "Spyplane overfly (31)."
+        },
+        {
+          "name": "None",
+          "value": 255,
+          "doc": "Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`."
+        }
+      ]
+    },
     {
       "name": "ExecutionClass",
       "rust_repr": "i32",
@@ -965,17 +1145,17 @@
       "capability": "local-action.SetMission",
       "synchronous": false,
       "returns": null,
-      "doc": "Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The typed mission byte is zero-extended into the raw value word. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.",
+      "doc": "Queues SetMission for the target Techno through the existing engine Host.Action id 1009. The parameter is the semantic `MissionType` enum (assignable values 0..=31; `None` = 255 and undefined casts are rejected before the wire codec). The generated proxy converts the checked enum to the raw mission byte only in the internal codec. Queued-only: the engine validates the subject and mission id at enqueue and applies the mission at the safe-point drain; no synchronous result or execution promise is returned.",
       "params": [
         {
           "name": "mission",
           "field": "Mission",
-          "type": "u8",
-          "csharp_type": "byte",
+          "type": "MissionType",
+          "csharp_type": "MissionType",
           "range": "0..=31",
           "required": true,
           "default": null,
-          "doc": "Engine mission id to queue (the numeric MissionType table values 0..=31; None=255 is not an assignable operation value)."
+          "doc": "Semantic mission to assign from the `MissionType` table (assignable values 0..=31; `None` = 255 is not an assignable operation value and is rejected mechanically)."
         }
       ],
       "request_type": "SetMissionOpRequest",

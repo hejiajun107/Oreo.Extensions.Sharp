@@ -1,0 +1,395 @@
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
+using Oreo.Extensions;
+using Bindings = Oreo.Extensions.Bindings;
+using Operations = Oreo.Extensions.Bindings.Operations;
+
+namespace DomainHandleApiTests;
+
+internal static class Program
+{
+    private const ulong TargetHandle = 0x0000_0001_2345_6789UL;
+    private const ulong OtherTarget = 0x0000_0000_0000_00AAUL;
+    private const ulong PackedOwner = (1UL << 47) | 7UL;
+    private const ulong PackedOwnerOther = (1UL << 47) | 9UL;
+
+    private static int _passed;
+    private static int _failed;
+    private static readonly List<string> Failures = new();
+
+    private readonly record struct RawCall(nint Ctx, int Action, ulong Target, long Value);
+
+    private static readonly List<RawCall> RawCalls = new();
+    private static int _rawStatus;
+    private static long _rawReceipt = 1;
+    private static readonly nint CtxA = new(0x1111);
+    private static readonly nint CtxB = new(0x2222);
+
+    private static void Check(bool condition, string name)
+    {
+        if (condition)
+        {
+            _passed++;
+            Console.WriteLine($"PASS {name}");
+        }
+        else
+        {
+            _failed++;
+            Failures.Add(name);
+            Console.WriteLine($"FAIL {name}");
+        }
+    }
+
+    private static void ResetRaw()
+    {
+        RawCalls.Clear();
+        _rawStatus = 0;
+        _rawReceipt = 1;
+    }
+
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static unsafe int RawAction(nint ctx, int action, ulong target, long value, long* result)
+    {
+        RawCalls.Add(new RawCall(ctx, action, target, value));
+        if (_rawStatus == 0 && result is not null)
+        {
+            *result = _rawReceipt;
+        }
+        return _rawStatus;
+    }
+
+    private static unsafe OreoHostApi MakeApi(nint ctx)
+    {
+        OreoHostApi api = default;
+        api.AbiVersion = 0x00010000u;
+        api.StructSize = (uint)sizeof(OreoHostApi);
+        api.Ctx = ctx;
+        api.Action = &RawAction;
+        return api;
+    }
+
+    private static bool IsNever(Type type) =>
+        type.GetCustomAttribute<EditorBrowsableAttribute>()?.State == EditorBrowsableState.Never;
+
+    private static void TestApiShape()
+    {
+        Assembly sdk = typeof(Techno).Assembly;
+        Type extensions = sdk.GetType("Oreo.Extensions.TechnoOperationExtensions", throwOnError: false)!;
+        Check(extensions is not null && extensions.IsPublic && extensions.IsAbstract && extensions.IsSealed,
+            "generated TechnoOperationExtensions is public static in the SDK assembly");
+
+        MethodInfo? setMission = extensions!.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .SingleOrDefault(m => m.Name == "SetMission");
+        Check(setMission is not null, "TechnoOperationExtensions exposes generated SetMission");
+        ParameterInfo[] missionParams = setMission!.GetParameters();
+        Check(missionParams.Length == 2
+                && missionParams[0].ParameterType == typeof(Techno)
+                && missionParams[1].ParameterType == typeof(MissionType)
+                && setMission.IsDefined(typeof(ExtensionAttribute), false),
+            "SetMission is an extension method on Oreo.Extensions.Techno taking only semantic Oreo.Extensions.MissionType");
+        Check(missionParams[1].ParameterType != typeof(byte) && missionParams[1].ParameterType.IsEnum
+                && Enum.GetUnderlyingType(typeof(MissionType)) == typeof(byte),
+            "generated SetMission has no raw byte parameter: it uses the SDK MissionType enum");
+        Check(!missionParams.Any(p => p.ParameterType == typeof(Operations.IDirectHostActionHost)
+                || p.ParameterType == typeof(Operations.ILocalActionHost)
+                || p.ParameterType.Name.Contains("Proxy", StringComparison.Ordinal)
+                || p.ParameterType.Name.Contains("Host", StringComparison.Ordinal)),
+            "generated SetMission takes no host/port/proxy argument");
+        Check(setMission.ReturnType == typeof(Operations.SetMissionOpReceipt),
+            "generated SetMission returns the generated queued-only SetMissionOpReceipt");
+
+        MethodInfo[] setOwner = extensions.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name == "SetOwner").ToArray();
+        Check(setOwner.Length == 2
+                && setOwner.All(m => m.GetParameters()[0].ParameterType == typeof(Techno)
+                    && m.GetParameters().Length == 2
+                    && m.ReturnType == typeof(Operations.SetOwnerOpReceipt)
+                    && m.IsDefined(typeof(ExtensionAttribute), false)),
+            "generated SetOwner overloads are extensions on Techno returning SetOwnerOpReceipt");
+        Check(setOwner.Any(m => m.GetParameters()[1].ParameterType == typeof(Bindings.HouseId)),
+            "generated SetOwner exposes the semantic generated Oreo.Extensions.Bindings.HouseId signature");
+        Check(setOwner.Any(m => m.GetParameters()[1].ParameterType == typeof(House)),
+            "generated SetOwner exposes the primary Oreo.Extensions.House handle overload for using-only consumers");
+        Check(!setOwner.SelectMany(m => m.GetParameters()).Any(p => p.ParameterType == typeof(ulong)
+                || p.ParameterType == typeof(long) || p.ParameterType == typeof(int)),
+            "generated SetOwner exposes no raw handle/integer parameter");
+
+        Type houseExtensions = sdk.GetType("Oreo.Extensions.HouseOperationExtensions", throwOnError: false)!;
+        MethodInfo? grant = houseExtensions?.GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .SingleOrDefault(m => m.Name == "GrantCredits");
+        Check(grant is not null && grant.IsDefined(typeof(ExtensionAttribute), false)
+                && grant.GetParameters()[0].ParameterType == typeof(House)
+                && grant.GetParameters()[1].ParameterType == typeof(int)
+                && grant.ReturnType == typeof(Operations.GrantCreditsOpReceipt),
+            "generated House.GrantCredits(int) returns the AcceptedTentative GrantCreditsOpReceipt with no host argument");
+        Check(typeof(Operations.GrantCreditsOpReceipt).GetField("IsTentative")?.IsLiteral == true
+                && typeof(Operations.SetMissionOpReceipt).GetField("IsQueuedOnly")?.IsLiteral == true,
+            "generated receipts carry their queued-only/tentative semantics");
+
+        // Single primary handle: no competing handwritten instance SetMission/SetOwner on the SDK Techno.
+        Check(!typeof(Techno).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+                .Any(m => m.Name is "SetMission" or "SetOwner"),
+            "handwritten Oreo.Extensions.Techno declares no competing instance SetMission/SetOwner");
+
+        // Low-level plumbing is hidden from normal IntelliSense.
+        Check(IsNever(typeof(Operations.LocalActionProxy))
+                && IsNever(typeof(Operations.ReplicatedCommandProxy))
+                && IsNever(typeof(Operations.ReadQueryProxy))
+                && IsNever(typeof(Operations.IDirectHostActionHost))
+                && IsNever(typeof(Operations.ILocalActionHost)),
+            "generated proxies and host interfaces are marked [EditorBrowsable(Never)]");
+        Check(IsNever(typeof(Bindings.Techno)) && IsNever(typeof(Bindings.House))
+                && IsNever(typeof(Bindings.ObjectType)),
+            "generated Bindings.Techno/House/ObjectType handles are marked [EditorBrowsable(Never)] low-level plumbing");
+        Check(!IsNever(typeof(Techno)) && !IsNever(typeof(House)),
+            "primary Oreo.Extensions.Techno/House handles remain normally browsable");
+
+        MethodInfo lowMission = typeof(Operations.LocalActionProxy).GetMethod("SetMission", BindingFlags.Public | BindingFlags.Static)!;
+        ParameterInfo[] lowParams = lowMission.GetParameters();
+        Check(lowParams.Length == 3
+                && lowParams[0].ParameterType == typeof(Operations.IDirectHostActionHost)
+                && lowParams[1].ParameterType == typeof(Bindings.ObjectId)
+                && lowParams[2].ParameterType == typeof(Operations.MissionType)
+                && lowParams[2].ParameterType != typeof(byte)
+                && lowParams[2].ParameterType.IsEnum,
+            "low-level LocalActionProxy.SetMission also takes the generated semantic enum, not raw byte");
+        Check(typeof(Operations.MissionType).GetEnumNames().Contains("AreaGuard")
+                && typeof(Operations.MissionType).GetEnumNames().Contains("None")
+                && (byte)Operations.MissionType.AreaGuard == 11
+                && (byte)MissionType.AreaGuard == 11
+                && (byte)MissionType.None == 255,
+            "SDK and generated MissionType enums agree on AreaGuard=11/None=255");
+    }
+
+    private static unsafe void TestAmbientResolutionAndLifecycle(OreoHostApi* apiA, OreoHostApi* apiB)
+    {
+        ResetRaw();
+        var ctxA = new ExtensionContext(apiA);
+        var ctxB = new ExtensionContext(apiB);
+        Techno tankA = ctxA.Techno(TargetHandle);
+        Techno tankB = ctxB.Techno(OtherTarget);
+        House houseA = ctxA.House(7);
+        House houseB = ctxB.House(9);
+
+        // Zero active runtimes is impossible here because both are live; test ambiguous first.
+        Operations.SetMissionOpReceipt ambiguous = tankA.SetMission(MissionType.AreaGuard);
+        Check(ambiguous.Kind == Operations.ReceiptKind.Refused
+                && ambiguous.Status == Operations.OperationStatus.Unavailable
+                && ambiguous.Sequence == 0UL && RawCalls.Count == 0,
+            "two active runtimes without an ambient scope fail closed as typed Unavailable with zero host callbacks");
+
+        // Explicit ambient scope selects the runtime even while several are active.
+        using (ReadModelBridgeScope.Enter(ctxA))
+        {
+            Operations.SetMissionOpReceipt accepted = tankA.SetMission(MissionType.AreaGuard);
+            Check(accepted.Kind == Operations.ReceiptKind.Accepted
+                    && accepted.Status == Operations.OperationStatus.Ok
+                    && accepted.Sequence == 1UL && Operations.SetMissionOpReceipt.IsQueuedOnly,
+                "tank.SetMission(MissionType.AreaGuard) resolves the ambient host and returns typed Accepted queued-only");
+            Check(RawCalls.Count == 1 && RawCalls[0] == new RawCall(CtxA, 1009, TargetHandle, 11L),
+                "ambient SetMission forwards ctx/action 1009/target/semantic value 11 to the scoped runtime only");
+
+            _rawReceipt = 17;
+            Operations.SetOwnerOpReceipt owner = tankA.SetOwner(houseA);
+            Check(owner.Kind == Operations.ReceiptKind.Accepted && owner.Status == Operations.OperationStatus.Ok
+                    && owner.Sequence == 17UL && Operations.SetOwnerOpReceipt.IsQueuedOnly,
+                "tank.SetOwner(house) returns typed Accepted carrying the raw host receipt value, never Executed");
+            Check(RawCalls.Count == 2 && RawCalls[1] == new RawCall(CtxA, 1017, TargetHandle, unchecked((long)PackedOwner)),
+                "SetOwner(House) preserves canonical packed house reference bits for the scoped runtime");
+            _rawReceipt = 1;
+
+            Operations.SetOwnerOpReceipt ownerId = tankA.SetOwner(new Bindings.HouseId(PackedOwner));
+            Check(ownerId.Kind == Operations.ReceiptKind.Accepted
+                    && RawCalls.Count == 3 && RawCalls[2] == new RawCall(CtxA, 1017, TargetHandle, unchecked((long)PackedOwner)),
+                "SetOwner(HouseId) passes semantic generated owner bits unchanged through the ambient transport");
+
+            // A handle bound to another runtime is not silently retargeted to the scope.
+            int beforeForeign = RawCalls.Count;
+            Operations.SetMissionOpReceipt foreign = tankB.SetMission(MissionType.Guard);
+            Operations.SetOwnerOpReceipt foreignOwner = tankA.SetOwner(houseB);
+            Check(foreign.Kind == Operations.ReceiptKind.Refused
+                    && foreign.Status == Operations.OperationStatus.InvalidArgument
+                    && foreignOwner.Kind == Operations.ReceiptKind.Refused
+                    && foreignOwner.Status == Operations.OperationStatus.InvalidArgument
+                    && RawCalls.Count == beforeForeign,
+                "foreign target/owner handles fail closed as typed InvalidArgument without host callbacks");
+
+            // Nested scope selects the inner runtime and restores the outer on Dispose.
+            using (ReadModelBridgeScope.Enter(ctxB))
+            {
+                Operations.SetMissionOpReceipt inner = tankB.SetMission(MissionType.Guard);
+                Check(inner.Kind == Operations.ReceiptKind.Accepted
+                        && RawCalls.Count == beforeForeign + 1
+                        && RawCalls[^1] == new RawCall(CtxB, 1009, OtherTarget, 5L),
+                    "nested ambient scope routes to the inner runtime's host");
+            }
+            Operations.SetMissionOpReceipt outer = tankA.SetMission(MissionType.Stop);
+            Check(outer.Kind == Operations.ReceiptKind.Accepted
+                    && RawCalls[^1] == new RawCall(CtxA, 1009, TargetHandle, 13L),
+                "disposing the nested scope restores the enclosing runtime scope");
+        }
+
+        // Zero active runtimes after releasing both: fail closed.
+        ReadModelBridge.Release(ctxA);
+        ReadModelBridge.Release(ctxB);
+        int afterRelease = RawCalls.Count;
+        Operations.SetMissionOpReceipt none = tankA.SetMission(MissionType.AreaGuard);
+        Check(none.Kind == Operations.ReceiptKind.Refused && none.Status == Operations.OperationStatus.Unavailable
+                && RawCalls.Count == afterRelease,
+            "released runtimes resolve to no host and fail closed typed Unavailable");
+    }
+
+    private static unsafe void TestClosedHostlessAndDisposedScopes(OreoHostApi* apiA, OreoHostApi* apiB)
+    {
+        ResetRaw();
+        var ctxA = new ExtensionContext(apiA);
+        var ctxB = new ExtensionContext(apiB);
+        Techno tankA = ctxA.Techno(TargetHandle);
+        Techno tankB = ctxB.Techno(OtherTarget);
+
+        // Closing the scoped runtime's lease invalidates an already-entered scope;
+        // it must not fall through to the other still-active runtime.
+        using (ReadModelBridgeScope.Enter(ctxA))
+        {
+            ReadModelBridge.Release(ctxA);
+            Operations.SetMissionOpReceipt closed = tankA.SetMission(MissionType.AreaGuard);
+            Check(closed.Kind == Operations.ReceiptKind.Refused
+                    && closed.Status == Operations.OperationStatus.Unavailable
+                    && RawCalls.Count == 0,
+                "closed/released scope fails closed typed Unavailable even while another runtime stays active");
+        }
+        Operations.SetMissionOpReceipt afterClosed = tankA.SetMission(MissionType.AreaGuard);
+        Check(afterClosed.Kind == Operations.ReceiptKind.Refused
+                && afterClosed.Status == Operations.OperationStatus.InvalidArgument
+                && RawCalls.Count == 0,
+            "after release, a stale handle cannot fall through to the remaining active runtime");
+        Operations.SetMissionOpReceipt liveB = tankB.SetMission(MissionType.AttackMove);
+        Check(liveB.Kind == Operations.ReceiptKind.Accepted && RawCalls.Count == 1
+                && RawCalls[0] == new RawCall(CtxB, 1009, OtherTarget, 29L),
+            "the remaining live runtime still resolves by unique active runtime fallback");
+
+        // Host-less context: its scope is explicitly unresolved and never falls back.
+        var hostless = new ExtensionContext((OreoHostApi*)null);
+        Techno tankHostless = hostless.Techno(TargetHandle);
+        int before = RawCalls.Count;
+        using (ReadModelBridgeScope.Enter(hostless))
+        {
+            Operations.SetMissionOpReceipt r = tankHostless.SetMission(MissionType.AreaGuard);
+            Check(r.Kind == Operations.ReceiptKind.Refused && r.Status == Operations.OperationStatus.Unavailable
+                    && RawCalls.Count == before,
+                "host-less scope fails closed typed Unavailable without falling through to an active runtime");
+        }
+
+        // Null scope behaves like an unresolved scope, not unique-runtime fallback.
+        using (ReadModelBridgeScope.Enter(null))
+        {
+            Operations.SetMissionOpReceipt r = tankB.SetMission(MissionType.AreaGuard);
+            Check(r.Kind == Operations.ReceiptKind.Refused && r.Status == Operations.OperationStatus.Unavailable
+                    && RawCalls.Count == before,
+                "Enter(null) scope fails closed and never falls through to an active runtime");
+        }
+
+        // A disposed outer frame is skipped defensively; proper nesting restores inner.
+        var outer = ReadModelBridgeScope.Enter(ctxB);
+        var inner = ReadModelBridgeScope.Enter(ctxB);
+        inner.Dispose();
+        Operations.SetMissionOpReceipt restored = tankB.SetMission(MissionType.Guard);
+        Check(restored.Kind == Operations.ReceiptKind.Accepted && RawCalls.Count == before + 1,
+            "disposing the inner scope restores the outer frame for ambient resolution");
+        outer.Dispose();
+        ReadModelBridge.Release(ctxB);
+    }
+
+    private static unsafe void TestValidationAndReceiptMapping(OreoHostApi* apiA)
+    {
+        ResetRaw();
+        var ctx = new ExtensionContext(apiA);
+        Techno tank = ctx.Techno(TargetHandle);
+        House house = ctx.House(7);
+        using (ReadModelBridgeScope.Enter(ctx))
+        {
+            foreach (MissionType invalid in new[] { MissionType.None, (MissionType)32, (MissionType)100, (MissionType)254 })
+            {
+                Operations.SetMissionOpReceipt r = tank.SetMission(invalid);
+                Check(r.Kind == Operations.ReceiptKind.Refused
+                        && r.Status == Operations.OperationStatus.InvalidArgument
+                        && r.Sequence == 0UL,
+                    $"tank.SetMission((MissionType){(byte)invalid}) returns typed Refused/InvalidArgument");
+            }
+            Check(RawCalls.Count == 0, "invalid semantic missions invoke no host callback (no silent cast or wire encode)");
+
+            Operations.SetMissionOpReceipt sleep = tank.SetMission(MissionType.Sleep);
+            Operations.SetMissionOpReceipt spy = tank.SetMission(MissionType.SpyplaneOverfly);
+            Check(sleep.Kind == Operations.ReceiptKind.Accepted && spy.Kind == Operations.ReceiptKind.Accepted
+                    && RawCalls.Count == 2 && RawCalls[0].Value == 0L && RawCalls[1].Value == 31L,
+                "assignable enum boundary values Sleep=0 and SpyplaneOverfly=31 encode to raw value words 0/31");
+
+            int before = RawCalls.Count;
+            Operations.SetMissionOpReceipt unbound = default(Techno).SetMission(MissionType.AreaGuard);
+            Operations.SetOwnerOpReceipt unboundOwner = default(Techno).SetOwner(house);
+            Operations.SetOwnerOpReceipt unboundHouse = tank.SetOwner(default(House));
+            Operations.SetOwnerOpReceipt zeroId = tank.SetOwner(default(Bindings.HouseId));
+            Check(unbound.Kind == Operations.ReceiptKind.Refused && unbound.Status == Operations.OperationStatus.InvalidArgument
+                    && unboundOwner.Kind == Operations.ReceiptKind.Refused && unboundOwner.Status == Operations.OperationStatus.InvalidArgument
+                    && unboundHouse.Kind == Operations.ReceiptKind.Refused && unboundHouse.Status == Operations.OperationStatus.InvalidArgument
+                    && zeroId.Kind == Operations.ReceiptKind.Refused && zeroId.Status == Operations.OperationStatus.InvalidArgument
+                    && RawCalls.Count == before,
+                "unbound Techno/House and zero HouseId fail closed typed InvalidArgument with no host callback");
+
+            Operations.GrantCreditsOpReceipt badLow = house.GrantCredits(0);
+            Operations.GrantCreditsOpReceipt badHigh = house.GrantCredits(501);
+            Operations.GrantCreditsOpReceipt unboundCredits = default(House).GrantCredits(100);
+            Check(badLow.Kind == Operations.ReceiptKind.Refused && badLow.Status == Operations.OperationStatus.InvalidArgument
+                    && badHigh.Kind == Operations.ReceiptKind.Refused && badHigh.Status == Operations.OperationStatus.InvalidArgument
+                    && unboundCredits.Kind == Operations.ReceiptKind.Refused && unboundCredits.Status == Operations.OperationStatus.InvalidArgument
+                    && RawCalls.Count == before,
+                "house.GrantCredits rejects out-of-range/unbound handles as typed InvalidArgument with no Host.Action call");
+            Operations.GrantCreditsOpReceipt noTable = house.GrantCredits(100);
+            Check(noTable.Kind == Operations.ReceiptKind.Refused && RawCalls.Count == before,
+                "house.GrantCredits maps a host without the UI command table to a typed refusal, never a throw or Executed");
+
+            _rawReceipt = 17;
+            Operations.SetMissionOpReceipt mapped = tank.SetMission(MissionType.AreaGuard);
+            Check(mapped.Kind == Operations.ReceiptKind.Accepted && mapped.Sequence == 17UL
+                    && mapped.Status == Operations.OperationStatus.Ok,
+                "typed receipt carries the raw host receipt value as queued-only Accepted sequence");
+            _rawReceipt = 1;
+
+            _rawStatus = 3;
+            Operations.SetMissionOpReceipt refused = tank.SetMission(MissionType.AreaGuard);
+            Check(refused.Kind == Operations.ReceiptKind.Refused && refused.Status == Operations.OperationStatus.Refused
+                    && refused.Sequence == 0UL,
+                "host Action refusal maps to typed Refused/Refused sequence 0 through the ambient path");
+            _rawStatus = 0;
+        }
+    }
+
+    private static int Main()
+    {
+        TestApiShape();
+
+        // Keep the host API structs on Main's stack frame alive for the contexts.
+        unsafe
+        {
+            OreoHostApi apiA = MakeApi(CtxA);
+            OreoHostApi apiB = MakeApi(CtxB);
+            TestAmbientResolutionAndLifecycle(&apiA, &apiB);
+            TestClosedHostlessAndDisposedScopes(&apiA, &apiB);
+            TestValidationAndReceiptMapping(&apiA);
+        }
+
+        Console.WriteLine($"DOMAIN-HANDLE-API passed={_passed} failed={_failed} total={_passed + _failed}");
+        if (_failed != 0)
+        {
+            Console.WriteLine("FAILED: " + string.Join(", ", Failures));
+            return 1;
+        }
+        Console.WriteLine("RESULT: PASS domain primary-handle API shape and ambient lifecycle");
+        return 0;
+    }
+}

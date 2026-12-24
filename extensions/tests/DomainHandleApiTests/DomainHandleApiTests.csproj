@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>DomainHandleApiTests</AssemblyName>
+    <RootNamespace>DomainHandleApiTests</RootNamespace>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <!-- RFC 0002 R27/G13/R28/G14 API-shape, compile-surface and ambient-lifecycle
+         tests for generated primary-handle operations. References only the real
+         SDK (which bundles the generated Bindings); uses a fake raw Host.Action
+         callback and no native host/engine. -->
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Sdk\Oreo.Extensions.Sdk.csproj" />
+  </ItemGroup>
+</Project>

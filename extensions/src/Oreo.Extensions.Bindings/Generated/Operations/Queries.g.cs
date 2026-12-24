@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using Oreo.Extensions.Bindings;
 
 namespace Oreo.Extensions.Bindings.Operations;
@@ -39,6 +40,8 @@ public sealed record CanEnterOpResult(bool Value, OperationStatus Status, string
 }
 
 /// <summary>Handwritten host boundary for semantic read query operations. The engine provider/effect implementation lives outside this generated assembly; generated proxies only validate, build typed requests and call these methods.</summary>
+/// <remarks>Low-level generated runtime/host plumbing (RFC 0002 R27/G13). Normal mod code uses the primary handles in <c>Oreo.Extensions</c>, never this interface directly.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public interface IReadQueryHost
 {
     /// <summary>Handwritten semantic read query entry for <see cref="ReadQueryProxy.CanEnter"/> (op id 2001, schema 1, capability query.CanEnter). Synchronous and side-effect free: the call returns a typed result with OperationStatus; no receipt and no deferred execution.</summary>
@@ -46,6 +49,8 @@ public interface IReadQueryHost
 }
 
 /// <summary>Generated typed proxy for semantic read query operations. Each method validates mechanical argument ranges, builds the typed request and calls the handwritten host boundary. Synchronous and side-effect free: the call returns a typed result with OperationStatus; no receipt and no deferred execution.</summary>
+/// <remarks>Low-level generated plumbing for runtime/host wiring and contract tests (RFC 0002 R27/G13); hidden from normal IntelliSense. Mod code uses the generated extension operations on the primary <c>Oreo.Extensions</c> domain handles instead of passing a host or calling this proxy directly.</remarks>
+[EditorBrowsable(EditorBrowsableState.Never)]
 public static class ReadQueryProxy
 {
     /// <summary>Evaluates the transport/passenger CanEnter relation for one pair of stable handles. Side-effect free; per-pair acceptance reasons are a later OperationModel/ReadModel extension.</summary>

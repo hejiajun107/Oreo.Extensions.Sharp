@@ -60,6 +60,16 @@ packs.
 > `HouseId`, `MapCell`, `AnimTypeId`, ...), never raw wire integers; write
 > `tank.SetMission(MissionType.AreaGuard)`, not `tank.SetMission(11)`
 > (R28/G14). Raw numeric ids belong only in generated Raw ABI/wire codecs.
+> **Implemented primary-handle slice (Wave 3):** generated extension methods
+> `Techno.SetMission(MissionType)`, `Techno.SetOwner(HouseId)` /
+> `SetOwner(House)` and `House.GrantCredits(int)` live in `Oreo.Extensions`,
+> resolve the host from the ambient operation/read scope (closed, unbound,
+> foreign or ambiguous scopes return typed `Refused` receipts without a host
+> callback), and return the generated typed receipts. Generated
+> `Bindings.*` handles and `LocalActionProxy` / `ReplicatedCommandProxy` /
+> `ReadQueryProxy` are marked `[EditorBrowsable(Never)]` low-level plumbing;
+> legacy handwritten verbs such as `Heal`, `Damage` and `AddMoney` keep their
+> existing wrappers until migrated (see `docs/generated/operation-model-coverage.md`).
 > See
 > [RFC 0002](docs/rfcs/0002-generated-read-models-and-binding-library.md) and
 > the P0 gate in [Roadmap](docs/ROADMAP.md).

@@ -13,6 +13,78 @@ pub struct CellRef(pub u64);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WarheadRef(pub u64);
 
+/// @enum Semantic mission assignment accepted by SetMission (RFC 0002 R28/G14). Values mirror the SDK `MissionType` rules mission table. `None = 255` is declared so the wire vocabulary is complete, but it is not an assignable operation value and the generated guards reject it as well as any out-of-range cast.
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum MissionType {
+    /// Sleep / idle mission (0).
+    Sleep = 0,
+    /// Attack the current target (1).
+    Attack = 1,
+    /// Move to the current destination (2).
+    Move = 2,
+    /// Queued move (3).
+    QMove = 3,
+    /// Retreat from the current target (4).
+    Retreat = 4,
+    /// Guard the current position (5).
+    Guard = 5,
+    /// Sticky guard (6).
+    Sticky = 6,
+    /// Enter a transport or building (7).
+    Enter = 7,
+    /// Capture the target (8).
+    Capture = 8,
+    /// Being eaten by a mind-control style effect (9).
+    Eaten = 9,
+    /// Harvest resources (10).
+    Harvest = 10,
+    /// Area guard a region (11).
+    AreaGuard = 11,
+    /// Return to the refinery or rally point (12).
+    Return = 12,
+    /// Stop and hold (13).
+    Stop = 13,
+    /// Ambush from cover (14).
+    Ambush = 14,
+    /// Hunt enemy targets (15).
+    Hunt = 15,
+    /// Unload passengers (16).
+    Unload = 16,
+    /// Sabotage the target (17).
+    Sabotage = 17,
+    /// Construction yard build mission (18).
+    Construction = 18,
+    /// Selling the building (19).
+    Selling = 19,
+    /// Repair the target (20).
+    Repair = 20,
+    /// Rescue a friendly target (21).
+    Rescue = 21,
+    /// Missile flight mission (22).
+    Missile = 22,
+    /// Harmless idle mission (23).
+    Harmless = 23,
+    /// Open the structure (24).
+    Open = 24,
+    /// Patrol between waypoints (25).
+    Patrol = 25,
+    /// Paradrop approach (26).
+    ParadropApproach = 26,
+    /// Paradrop overfly (27).
+    ParadropOverfly = 27,
+    /// Deliberate attack move (28).
+    Deliberate = 28,
+    /// Attack-move (29).
+    AttackMove = 29,
+    /// Spyplane approach (30).
+    SpyplaneApproach = 30,
+    /// Spyplane overfly (31).
+    SpyplaneOverfly = 31,
+    /// Not an assignable mission: the idle/unset sentinel (255). Generated SetMission guards reject it; it exists only so the semantic table mirrors the SDK `MissionType`.
+    None = 255,
+}
+
 /// @enum Execution and network class of a public operation (RFC 0002 R14).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
@@ -130,4 +202,3 @@ pub enum HookCategory {
     /// Superweapon subject hook.
     SuperWeapon = 5,
 }
-

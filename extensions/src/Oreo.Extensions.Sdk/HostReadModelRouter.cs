@@ -8,16 +8,19 @@ namespace Oreo.Extensions;
 
 /// <summary>
 /// Round 86 (single read-model provider): explicit ambient scope for canonical
-/// read-model handles. Generated pack dispatch enters a scope for its current
-/// runtime context so a read made from a hook routes to that runtime's host
-/// even while other runtimes are active in the same process. Scopes nest and
-/// restore on <see cref="Dispose"/>; they are <see cref="ThreadStaticAttribute"/>
-/// so parallel runtimes/hooks on different threads never share a current scope.
+/// read-model handles and generated primary-handle operations (RFC 0002
+/// R27/G13). Generated pack dispatch enters a scope for its current runtime
+/// context so reads and generated operations made from a hook route to that
+/// runtime's host even while other runtimes are active in the same process.
+/// Scopes nest and restore on <see cref="Dispose"/>; they are
+/// <see cref="ThreadStaticAttribute"/> so parallel runtimes/hooks on different
+/// threads never share a current scope.
 /// </summary>
 /// <remarks>
 /// Entering a scope for a closed, released, or host-less context records an
 /// unresolved scope; canonical reads inside it fail closed as
-/// <c>HostUnavailable</c> and never fall back to another runtime's port.
+/// <c>HostUnavailable</c>, generated operations inside it fail closed as typed
+/// <c>Unavailable</c> receipts, and neither ever falls back to another runtime.
 /// </remarks>
 public readonly struct ReadModelBridgeScope : IDisposable
 {
@@ -39,7 +42,7 @@ public readonly struct ReadModelBridgeScope : IDisposable
     /// </summary>
     public static ReadModelBridgeScope Enter(ExtensionContext? context)
     {
-        var frame = new ScopeFrame(HostReadModelBridge.LeaseForScope(context));
+        var frame = new ScopeFrame(HostReadModelBridge.LeaseForScope(context), context);
         frame.Previous = _current;
         _current = frame;
         return new ReadModelBridgeScope(frame);
@@ -98,12 +101,20 @@ public static class ReadModelBridge
 /// <summary>One linked scope frame; allocated per Enter so copies of the scope struct stay idempotent.</summary>
 internal sealed class ScopeFrame
 {
-    internal ScopeFrame(HostReadModelLease? lease)
+    internal ScopeFrame(HostReadModelLease? lease, ExtensionContext? context)
     {
         Lease = lease;
+        Context = context;
     }
 
     internal HostReadModelLease? Lease { get; }
+    /// <summary>
+    /// The context this scope was entered for (RFC 0002 R27/G13 ambient
+    /// operation routing). It is only usable while <see cref="Lease"/> and its
+    /// runtime entry are still active; a closed/foreign/host-less context's
+    /// lease is null/inactive and resolves to no operation host.
+    /// </summary>
+    internal ExtensionContext? Context { get; }
     internal ScopeFrame? Previous { get; set; }
     internal int Disposed;
 }
@@ -155,7 +166,8 @@ internal sealed class HostReadModelRouter : IBatchReadModelPort
                 entry = new HostRuntimeEntry(
                     context.HostIdentity,
                     ++_nextGeneration,
-                    new HostBatchReadModelPort(context));
+                    new HostBatchReadModelPort(context),
+                    context);
                 _entries.Add(entry.HostIdentity, entry);
                 entry.AddLease();
                 context.AttachReadModelLease(new HostReadModelLease(entry));
@@ -224,6 +236,31 @@ internal sealed class HostReadModelRouter : IBatchReadModelPort
         return null;
     }
 
+    /// <summary>
+    /// Resolves the live runtime context for a generated primary-handle
+    /// operation using exactly the same ambient lifecycle rules as canonical
+    /// reads: the innermost scope's context when its lease and runtime entry
+    /// are still active, otherwise the unique active runtime's context. Closed,
+    /// host-less, released or ambiguous scopes return null so the generated
+    /// operation answers a typed Unavailable refusal and invokes no host
+    /// callback. Never falls through from an invalid scope to another runtime.
+    /// </summary>
+    internal ExtensionContext? ResolveOperationContext()
+    {
+        ScopeFrame? frame = ReadModelBridgeScope.CurrentFrame;
+        if (frame is not null)
+        {
+            HostReadModelLease? lease = frame.Lease;
+            if (lease is not null && lease.TryGetPort(out _))
+                return frame.Context;
+            return null;
+        }
+        HostRuntimeEntry[] snapshot = Volatile.Read(ref _activeSnapshot);
+        if (snapshot.Length == 1 && Volatile.Read(ref snapshot[0].Active) != 0)
+            return snapshot[0].Context;
+        return null;
+    }
+
     /// <inheritdoc />
     public void ReadBatch(ReadOnlySpan<ReadSlotRequest> requests, Span<ReadBatchResult> results)
     {
@@ -243,16 +280,18 @@ internal sealed class HostRuntimeEntry
     private int _leaseCount;
     internal int Active = 1;
 
-    internal HostRuntimeEntry(nint hostIdentity, long generation, HostBatchReadModelPort port)
+    internal HostRuntimeEntry(nint hostIdentity, long generation, HostBatchReadModelPort port, ExtensionContext context)
     {
         HostIdentity = hostIdentity;
         Generation = generation;
         Port = port;
+        Context = context;
     }
 
     internal nint HostIdentity { get; }
     internal long Generation { get; }
     internal HostBatchReadModelPort Port { get; }
+    internal ExtensionContext Context { get; }
 
     /// <summary>Adds a lease while the registry lock is held.</summary>
     internal void AddLease() => _leaseCount++;
