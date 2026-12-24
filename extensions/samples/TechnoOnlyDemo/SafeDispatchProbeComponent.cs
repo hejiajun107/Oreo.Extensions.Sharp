@@ -70,13 +70,13 @@ public partial class SafeDispatchProbeComponent : OreoExtensionBase
             return;
         Ran = 1;
         Before = tank.Health;
-        // Typed writes throw on rejection and never return a projected value;
-        // they only queue a 1C command for the safe-point drain.
-        tank.Heal(7);
-        HealReceipt = 1;
+        // Generated typed-receipt operations never return a projected value;
+        // they only report whether the 1C command was queued for the drain.
+        var healReceipt = tank.Heal(7);
+        HealReceipt = healReceipt.Kind == Oreo.Extensions.Bindings.Operations.ReceiptKind.Accepted ? 1 : 0;
         SameCallbackAfterHeal = tank.Health;
-        tank.Remove();
-        RemoveReceipt = 1;
+        var removeReceipt = tank.Remove();
+        RemoveReceipt = removeReceipt.Kind == Oreo.Extensions.Bindings.Operations.ReceiptKind.Accepted ? 1 : 0;
     }
 
     public override void OnObjectDestroyed(ref ObjectDestroyedCall call)
@@ -100,17 +100,11 @@ public partial class SafeDispatchProbeComponent : OreoExtensionBase
         tank.Heal(5);
         NestedSameCallback = tank.Health;
         tank.Heal(1);
-        bool selfRemoveRejected = false;
-        try
-        {
-            tank.Remove();
-        }
-        catch (InvalidOperationException)
-        {
-            // Host status 9: the target is already inside UnInit, so a typed
-            // Remove throws instead of recursing into another removal hook pass.
-            selfRemoveRejected = true;
-        }
+        // Host status 9: the target is already inside UnInit, so the generated
+        // typed operation reports a Refused receipt (no recursion into another
+        // removal hook pass) instead of throwing like the legacy void verb.
+        var selfRemoveReceipt = tank.Remove();
+        bool selfRemoveRejected = selfRemoveReceipt.Kind == Oreo.Extensions.Bindings.Operations.ReceiptKind.Refused;
         if (selfRemoveRejected && NestedSameCallback == 257)
         {
             NestedHeals = 2;
