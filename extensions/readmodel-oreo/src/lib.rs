@@ -235,7 +235,10 @@ impl EngineReadPort for OreoPort<'_> {
                 None => ValueSlot::gone(),
             },
             // Category code of the resolved ObjectType: Infantry 0, Vehicle 1,
-            // Aircraft 2, Building 3 (same codes as Host `Category`).
+            // Aircraft 2, Building 3. This is the canonical ReadModel value;
+            // the legacy TypedApi.Category getter maps it back to the legacy
+            // Host EntityCategory codes (Unit 0, Infantry 1, Structure 2,
+            // Aircraft 3) for observable parity.
             2 => match self.object_type_for(entity) {
                 Some(object) => ValueSlot::i64(object.category as i64),
                 None => ValueSlot::missing(),

@@ -398,7 +398,14 @@ public readonly struct Techno : IEquatable<Techno>
     public int Strength => ReadBindings("Techno.Strength").Strength;
 
     /// <summary>Object category code of the resolved type. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c>.</summary>
-    public int Category => ReadBindings("Techno.Category").Category;
+    // Legacy Host `Category` (Reader 2) reports the live entity's
+    // EntityCategory (Unit 0, Infantry 1, Structure 2, Aircraft 3), while the
+    // canonical ReadModel `category` is the resolved ObjectType classification
+    // (Infantry 0, Vehicle 1, Aircraft 2, Building 3). The two enums are
+    // adjacent-transposed, so the legacy bootstrap getter converts the
+    // canonical value to keep its pre-RFC0002 observable behavior; canonical
+    // Bindings.Techno.Category remains the resolved-type code.
+    public int Category => ReadBindings("Techno.Category").Category ^ 1;
 
     /// <summary>World X coordinate in leptons as Host property <c>X</c>: cell X * 256 plus the sub-cell offset. Forwards to the generated canonical <c>Oreo.Extensions.Bindings.Techno</c> field <c>X</c>.</summary>
     public long X => ReadBindings("Techno.X").X;
