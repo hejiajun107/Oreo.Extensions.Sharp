@@ -14,7 +14,7 @@ use oreo_ext_readmodel::provider::{
     Adapter, AnimField, ArtField, ConstantName, EngineReadPort, MapCellField, ProjectileField,
     ReadTarget, TypeField, ValueSlot, WarheadField, WeaponField,
 };
-use oreo_ext_readmodel::{MissionType, VeterancyRank};
+use oreo_ext_readmodel::{MissionType, ReadStatus, VeterancyRank};
 use vera20k_core::map::entities::EntityCategory;
 use vera20k_core::map::resolved_terrain::{ResolvedTerrainCell, ResolvedTerrainGrid};
 use vera20k_core::rules::object_type::ObjectType;
@@ -175,13 +175,68 @@ impl<'a> OreoPort<'a> {
             (handle <= u64::from(u32::MAX)).then(|| handle as usize)
         }
     }
+
+    /// Generic read-only fallback for every non-negative Reader property id
+    /// that is not covered by the explicit public-API fast paths: delegates to
+    /// the engine's one-time registered read export (`host_get` semantics and
+    /// raw status). Entity subjects pass the raw subject handle; a house
+    /// target normalizes its handle to the native packed house reference, so
+    /// house-subject properties (Money 82) work through the same read.
+    fn read_generic_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot {
+        let subject = if target.subject != 0 {
+            target.subject
+        } else if target.house_id != 0 {
+            match Self::house_index(target.house_id) {
+                Some(index) => house_reference(index),
+                None => target.house_id,
+            }
+        } else {
+            target.subject
+        };
+        let (status, raw) = vera20k_core::sim::ext_native::read_registered_property(
+            self.sim,
+            self.rules,
+            subject,
+            property_id,
+        );
+        host_property_result(status, raw)
+    }
+}
+
+/// Maps the raw `host_get` status/raw payload to a ReadModel slot without ever
+/// turning a failure into a successful zero.
+///
+/// `host_get` returns 0 OK, 1 invalid argument, 2 host unavailable, 3 gone
+/// (missing entity/house/roster slot), 4 unsupported (unknown property or a
+/// semantic the engine declines), 5 for `Owner` when the entity's house has no
+/// registration index, and 7 (`HOST_WORLD_REFUSED`) over the reentrancy bound.
+/// 5 is an absent value (`Missing`), 7 is an access refusal, and any status the
+/// host contract does not define fails closed as `HostUnavailable`.
+fn host_property_result(status: i32, raw: i64) -> ValueSlot {
+    match status {
+        0 => ValueSlot::i64(raw),
+        1 => ValueSlot::invalid_argument(),
+        2 => ValueSlot::host_unavailable(),
+        3 => ValueSlot::gone(),
+        4 => ValueSlot::unsupported(),
+        5 => ValueSlot::missing(),
+        7 => ValueSlot::status(ReadStatus::AccessRefused),
+        _ => ValueSlot::host_unavailable(),
+    }
 }
 
 impl EngineReadPort for OreoPort<'_> {
     fn read_reader_property(&self, target: ReadTarget, property_id: i32) -> ValueSlot {
-        // 36 (DoorOpen) has no public door-state export; the legacy Reader reads
-        // private `GameEntity::door_phase`. It is unsupported regardless of the
-        // subject. Any id outside this closed set is unsupported as well.
+        // Explicit public-API fast paths for the established entity Reader ids.
+        // They keep the port's historical typed slots and exact semantics.
+        // Every other non-negative id is routed through the engine's generic
+        // registered read export instead of a closed unsupported allowlist;
+        // this includes 36 (DoorOpen, answered by host_get when the subject has
+        // a door and otherwise status 4), 82 (house Money) and the 300..=427
+        // passenger roster slots. Negative ids stay invalid/unsupported.
+        if property_id < 0 {
+            return ValueSlot::unsupported();
+        }
         if !matches!(
             property_id,
             0 | 1
@@ -215,7 +270,7 @@ impl EngineReadPort for OreoPort<'_> {
                 | 253
                 | 254
         ) {
-            return ValueSlot::unsupported();
+            return self.read_generic_reader_property(target, property_id);
         }
         let Some(entity) = self.entity(target.subject) else {
             return ValueSlot::gone();
@@ -946,15 +1001,17 @@ SizeLimit=-2.25\n";
             port.read_reader_property(subject, 3).status,
             ReadStatus::Gone
         );
-        // DoorOpen (36) has no public engine export; Animating (37) exists only
-        // for structures; unknown ids stay Unsupported.
+        // The generic host_get export checks the subject before the property:
+        // DoorOpen (36) and unknown ids on an absent subject report Gone, never
+        // a value. Unknown/unserved ids on a live subject stay Unsupported (the
+        // generic export test below covers the negative list).
         assert_eq!(
             port.read_reader_property(subject, 36).status,
-            ReadStatus::Unsupported
+            ReadStatus::Gone
         );
         assert_eq!(
             port.read_reader_property(subject, 999).status,
-            ReadStatus::Unsupported
+            ReadStatus::Gone
         );
         assert_eq!(
             port.read_house_credits(ReadTarget::house(0)).status,
@@ -1005,8 +1062,11 @@ SizeLimit=-2.25\n";
         assert_eq!(field(18).to_bool(), Ok(true), "DontScore=yes");
         assert_eq!(field(19).to_bool(), Ok(false), "no cloak runtime");
 
-        // Unsupported fields keep their failure status rather than a fake zero.
-        assert_eq!(field(20).status, ReadStatus::Unsupported, "DoorOpen (36)");
+        // DoorOpen (36) is now served by the generic engine export: this
+        // passenger-capable unit has a closed door, so it is Present false.
+        // Animating (37) stays Unsupported for a non-structure.
+        assert_eq!(field(20).status, ReadStatus::Present, "DoorOpen (36)");
+        assert_eq!(field(20).to_bool(), Ok(false), "closed door");
         assert_eq!(field(21).status, ReadStatus::Unsupported, "Animating on a vehicle");
         // Optional per-field statuses let the real Techno snapshot succeed on its
         // required fields without hiding the unsupported optional reads.
@@ -1034,7 +1094,7 @@ SizeLimit=-2.25\n";
         assert!(techno.dont_score);
         assert!(!techno.cloaked);
         assert!(!techno.door_open);
-        assert_eq!(techno.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(techno.door_open_status, ReadStatus::Present, "DoorOpen served generically");
         assert!(!techno.animating);
         assert_eq!(techno.animating_status, ReadStatus::Unsupported);
         // Scalar fields migrated from legacy Host Get / Reader semantics.
@@ -1312,11 +1372,15 @@ SizeLimit=-2.25\n";
         assert_eq!(techno.health, 150);
         assert_eq!(techno.turret_facing, 0xC0);
         assert_eq!(techno.turret_facing_status, ReadStatus::Present);
-        assert_eq!(techno.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(techno.door_open, false);
+        assert_eq!(techno.door_open_status, ReadStatus::Present, "Passenger-capable unit has a door");
         assert_eq!(techno.animating_status, ReadStatus::Unsupported);
 
         // Turreted vehicle without a barrel facing: required fields still
-        // Present, TurretFacing explicitly Unsupported with default 0.
+        // Present, TurretFacing explicitly Unsupported with default 0. The
+        // MTNK type is passenger-capable even while carried, so the generic
+        // host_get DoorOpen read is Present false; Animating stays Unsupported
+        // for a non-structure.
         let rider_snapshot = collect_techno(&adapter, ObjectId(rider));
         assert_eq!(rider_snapshot.status, ReadStatus::Present);
         assert_eq!(rider_snapshot.health, 100);
@@ -1325,7 +1389,8 @@ SizeLimit=-2.25\n";
         assert_eq!(rider_snapshot.transport_subject, ObjectId(4242));
         assert_eq!(rider_snapshot.turret_facing, 0);
         assert_eq!(rider_snapshot.turret_facing_status, ReadStatus::Unsupported);
-        assert_eq!(rider_snapshot.door_open_status, ReadStatus::Unsupported);
+        assert_eq!(rider_snapshot.door_open, false);
+        assert_eq!(rider_snapshot.door_open_status, ReadStatus::Present);
         assert_eq!(rider_snapshot.animating_status, ReadStatus::Unsupported);
 
         // Non-turret vehicle: all required fields Present; all three optional
@@ -2031,5 +2096,152 @@ Conventional=yes\n";
         assert_eq!((outside.cell_x, outside.cell_y), (9, 5));
         assert_eq!((outside.map_width, outside.land_type, outside.height_in_pixels), (0, 0, 0));
         assert!(!outside.has_bridge_deck);
+    }
+
+    #[test]
+    fn generic_export_serves_door_open_roster_slots_and_house_money() {
+        let (rules, mut sim, carrier, rider) = fixture();
+        let russians = sim.interner().get("Russians").expect("Russians interned");
+        // NEGV authors Passengers=-3, so it has no door and the host's
+        // DoorOpen read answers Unsupported rather than a fake false.
+        let mut negv = GameEntity::test_default(1003, "NEGV", "Russians", 10, 10);
+        negv.set_owner_for_test(russians);
+        negv.set_type_ref_for_test(sim.interner().get("NEGV").expect("NEGV interned"));
+        let negv = sim.entities_mut_for_test().insert(negv);
+
+        let port = OreoPort::new(&sim, &rules);
+        let carrier_target = ReadTarget::subject(carrier);
+        let rider_target = ReadTarget::subject(rider);
+
+        // DoorOpen (36), previously rejected by the closed OreoPort allowlist,
+        // is now answered by host_get for door-capable subjects. The fixture
+        // MTNK units have a closed door; NEGV has no door.
+        assert_eq!(
+            port.read_reader_property(carrier_target, 36),
+            ValueSlot::i64(0),
+            "DoorOpen carrier: closed door is a Present raw zero"
+        );
+        assert_eq!(
+            port.read_reader_property(rider_target, 36),
+            ValueSlot::i64(0),
+            "DoorOpen rider: passenger-capable MTNK even while carried"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(negv), 36).status,
+            ReadStatus::Unsupported,
+            "DoorOpen on a subject without a door stays Unsupported"
+        );
+
+        // Passenger roster slots 300..=427: cargo passengers in list order,
+        // then occupants; absent slots are Gone through the generic export.
+        assert_eq!(
+            port.read_reader_property(carrier_target, 300),
+            ValueSlot::i64(501),
+            "first cargo passenger"
+        );
+        assert_eq!(
+            port.read_reader_property(carrier_target, 301),
+            ValueSlot::i64(502),
+            "second cargo passenger"
+        );
+        assert_eq!(
+            port.read_reader_property(carrier_target, 302),
+            ValueSlot::gone(),
+            "no third passenger"
+        );
+        assert_eq!(
+            port.read_reader_property(carrier_target, 427),
+            ValueSlot::gone(),
+            "last roster slot is absent"
+        );
+        assert_eq!(
+            port.read_reader_property(rider_target, 300),
+            ValueSlot::gone(),
+            "rider carries no passengers"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(0xDEAD_BEEF), 300),
+            ValueSlot::gone(),
+            "absent subject is Gone for a roster slot"
+        );
+
+        // Money (82) is the host's house-subject special. It works through a
+        // house target (packed reference or plain registration index) and a
+        // raw packed house subject, while an entity subject stays Unsupported.
+        assert_eq!(
+            port.read_reader_property(ReadTarget::house(house_reference(1)), 82),
+            ValueSlot::i64(2500),
+            "Russians wallet through the packed house reference"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::house(1), 82),
+            ValueSlot::i64(2500),
+            "Russians wallet through the plain registration index"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::subject(house_reference(0)), 82),
+            ValueSlot::i64(5000),
+            "Americans wallet through a packed house subject"
+        );
+        assert_eq!(
+            port.read_reader_property(carrier_target, 82).status,
+            ReadStatus::Unsupported,
+            "Money82 on an entity subject is not a fake entity value"
+        );
+        assert_eq!(
+            port.read_reader_property(ReadTarget::house(house_reference(7)), 82).status,
+            ReadStatus::Gone,
+            "unregistered house is Gone"
+        );
+    }
+
+    #[test]
+    fn unsupported_reader_ids_and_unknown_ids_stay_unsupported_on_live_subjects() {
+        let (rules, sim, carrier, _rider) = fixture();
+        let port = OreoPort::new(&sim, &rules);
+        let target = ReadTarget::subject(carrier);
+        // host_get has no arm for these ids (including wasm-only IDs such as
+        // 21/22/30..35 and the ABI multipliers 38..43); a live subject maps the
+        // host's status 4 to Unsupported with no value. Negative ids never
+        // reach the host and stay Unsupported.
+        for property in [
+            10, 11, 21, 22, 30, 31, 32, 33, 34, 35, 38, 39, 65, 66, 128, 250, 255, 299, 428, 999,
+            -1, -2, i32::MIN, i32::MAX,
+        ] {
+            let slot = port.read_reader_property(target, property);
+            assert_eq!(
+                slot.status,
+                ReadStatus::Unsupported,
+                "property id {property} must stay Unsupported on a live subject"
+            );
+            assert_eq!(slot.value, None, "failed property id {property} carries no value");
+        }
+    }
+
+    #[test]
+    fn host_status_mapping_is_honest_for_every_numeric_code() {
+        // 0 is the only code that carries a value, including a negative raw
+        // payload or a successful zero.
+        assert_eq!(host_property_result(0, -7), ValueSlot::i64(-7));
+        assert_eq!(host_property_result(0, 0), ValueSlot::i64(0));
+        // 1 invalid argument, 2 host unavailable, 3 gone, 4 unsupported.
+        assert_eq!(host_property_result(1, 123), ValueSlot::invalid_argument());
+        assert_eq!(host_property_result(2, 123), ValueSlot::host_unavailable());
+        assert_eq!(host_property_result(3, 123), ValueSlot::gone());
+        assert_eq!(host_property_result(4, 123), ValueSlot::unsupported());
+        // 5 is the host's "owner house has no registration index" answer: an
+        // absent value, never a fake zero and never a present read.
+        assert_eq!(host_property_result(5, 123), ValueSlot::missing());
+        // 7 is HOST_WORLD_REFUSED (over-deep hook reentrancy).
+        assert_eq!(
+            host_property_result(7, 123),
+            ValueSlot::status(ReadStatus::AccessRefused)
+        );
+        // Undefined host codes fail closed as unavailable with no value.
+        for status in [6, 8, 9, -1, i32::MAX] {
+            let slot = host_property_result(status, 123);
+            assert_eq!(slot.status, ReadStatus::HostUnavailable, "undefined status {status}");
+            assert_eq!(slot.value, None);
+        }
     }
 }

@@ -3947,8 +3947,8 @@ class InventoryGeneratorTests(unittest.TestCase):
         bad["reader_bindings"][0]["property"] = "NotAProperty"
         cases.append(("unknown property", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "not in the wasm-ext Reader registry"))
         bad = copy.deepcopy(base)
-        bad["reader_bindings"].append({"property": "DoorOpen", "model": "Techno", "member": "armor", "conversion": "raw_i64"})
-        cases.append(("unsupported reader id", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "no executable public Reader read path"))
+        bad["reader_bindings"].append({"property": "Layer", "model": "Techno", "member": "armor", "conversion": "raw_i64"})
+        cases.append(("reader id not executable for entity target", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "no executable public Reader read path"))
         bad = copy.deepcopy(base)
         bad["reader_bindings"][0]["member"] = "not_an_extracted_member"
         cases.append(("unknown member", lambda b=bad: inventory_gen.build_inventory_model(self.inventory, b, "d", "d"), "not an auto-eligible extracted member"))

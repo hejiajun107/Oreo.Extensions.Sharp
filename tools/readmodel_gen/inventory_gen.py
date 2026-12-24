@@ -54,11 +54,16 @@ EXTRACTED_RUST_MODULE = "oreo_ext_readmodel::generated::inventory_model::extract
 # generated outputs remain a pure function of inventory + overlay + generator.
 EXECUTABLE_READER_IDS = frozenset({
     0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20,
-    23, 24, 25, 26, 27, 28, 29, 37, 251, 252, 253, 254,
+    23, 24, 25, 26, 27, 28, 29, 36, 37, 82, 251, 252, 253, 254,
+    *range(300, 428),
 })
-# Reader rows in the wasm-ext registry are ids 0..=250; 251..=254 are native
-# typed aliases and the wasm-ext registry has no row for them.
-UNSUPPORTED_READER_IDS = frozenset({36})
+# 82 (Money) is a house-subject read in native host_get; inventory models
+# currently target an entity subject/type, so it is executable in OreoPort but
+# not bindable as an entity-subject inventory field.
+ENTITY_EXECUTABLE_READER_IDS = EXECUTABLE_READER_IDS - frozenset({82})
+# Reader rows in the wasm-ext registry are ids 0..=250; 251..=254 and 300..=427
+# are native-only ids and the wasm-ext registry has no row for them.
+UNSUPPORTED_READER_IDS = frozenset()
 
 PRIMITIVES = {
     "u8": ("byte", "u8", "0"),
@@ -1163,8 +1168,8 @@ def build_inventory_model(
         row = reader_by_normal.get(prop_norm)
         _require(row is not None, f"overlay Reader binding property {binding['property']!r} is not in the wasm-ext Reader registry")
         rid = int(row["id"])
-        _require(rid in EXECUTABLE_READER_IDS,
-                 f"overlay Reader binding {binding['property']!r} (id {rid}) has no executable public Reader read path; it must stay deferred")
+        _require(rid in ENTITY_EXECUTABLE_READER_IDS,
+                 f"overlay Reader binding {binding['property']!r} (id {rid}) has no executable public Reader read path for an entity-subject inventory model; it must stay deferred")
         canonical = binding["model"]
         _require(canonical in model_by_canonical, f"overlay Reader binding names unknown model {canonical!r}")
         model = model_by_canonical[canonical]
@@ -1244,7 +1249,7 @@ def build_inventory_model(
             if row is None:
                 continue
             rid = int(row["id"])
-            if rid not in EXECUTABLE_READER_IDS:
+            if rid not in ENTITY_EXECUTABLE_READER_IDS:
                 deferred_member_reason[mid] = "reader-id-has-no-executable-public-read-path"
                 continue
             if mid in field_plans[canonical]:
@@ -1312,7 +1317,7 @@ def build_inventory_model(
                     "cs_read": cs_read,
                     "rust_accessor": rust_accessor,
                     "route": binding["route"],
-                    "executable": model["target"] == "subject" and binding["property_id"] in EXECUTABLE_READER_IDS,
+                    "executable": model["target"] == "subject" and binding["property_id"] in ENTITY_EXECUTABLE_READER_IDS,
                     "reason": None,
                     "doc": _doc(member.get("doc", "")),
                 }
@@ -1716,8 +1721,9 @@ def build_inventory_model(
         },
         "reader_runtime": {
             "executable_reader_ids": sorted(EXECUTABLE_READER_IDS),
+            "entity_executable_reader_ids": sorted(ENTITY_EXECUTABLE_READER_IDS),
             "unsupported_reader_ids": sorted(UNSUPPORTED_READER_IDS),
-            "note": "Reader routes use the existing ReadSourceFamily.Reader family and batch port; only ids in executable_reader_ids have a real public read path in OreoPort. Non-entity roots and Reader ids outside that set stay deferred/unbound.",
+            "note": "Reader routes use the existing ReadSourceFamily.Reader family and batch port. executable_reader_ids are the full 161 OreoPort ids: explicit fast paths plus the generic registered host_get export (36/82/300..427). Inventory targets are entity subject or type; house-only Money82 is executable in OreoPort but excluded from entity_executable_reader_ids. Non-entity roots stay structural only and ids without a public read path for the target stay deferred/unbound.",
         },
         "raw_registry_summary": raw_registry_summary,
         "scope": {

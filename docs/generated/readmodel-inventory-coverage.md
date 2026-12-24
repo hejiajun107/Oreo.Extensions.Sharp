@@ -6,7 +6,7 @@
 
 - Inventory schema: `oreo.readmodel.inventory.v1` version `1.0.0`, digest `483d2833d60f8e3a6fe41c9bbdc016d0111ce58498f522e2156adad95b883fd7`
 - Overlay schema: `oreo.readmodel.inventory-overlay.v1` version `1.0.0`, digest `13f7a9ce6a5e15bbc5eeb8462e780f823fe262805fb5f5082827c1fd545b19a2`
-- Generator: `inventory_gen` `1.1.0`; model schema `oreo.readmodel.inventory-model.v1` hash `463e22e5b04a9548ef461db609f5af6adbb5e5a8954d8fd0a64e11ec9d013c3b`
+- Generator: `inventory_gen` `1.1.0`; model schema `oreo.readmodel.inventory-model.v1` hash `d02a88d2c4656c28679476c04045306bced1675fb2831674ec430c0c966902ad`
 - Oreo commit (inventory source): `bf7c89fe6d373d47fc136e8431d9a3460af392bd`
 - Inventory scope `complete`: `false`
 - **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds. Two generated layers exist: (1) the overlay-selected runtime model layer, whose only executable routes are Reader-backed; and (2) the extracted structural contract layer for every extracted public type, which has zero executable routes. Every other facet is explicitly deferred below.
@@ -315,9 +315,9 @@ Every extracted structural property is optional/nullable (`T?` in C#, `Option<T>
 
 ## Runtime binding and honesty
 
-- Reader routes use the existing ReadSourceFamily.Reader family and batch port; only ids in executable_reader_ids have a real public read path in OreoPort. Non-entity roots and Reader ids outside that set stay deferred/unbound.
-- Executable Reader ids: `[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 37, 251, 252, 253, 254]`
-- Unsupported Reader ids present in the wasm-ext registry: `[36]`
+- Reader routes use the existing ReadSourceFamily.Reader family and batch port. executable_reader_ids are the full 161 OreoPort ids: explicit fast paths plus the generic registered host_get export (36/82/300..427). Inventory targets are entity subject or type; house-only Money82 is executable in OreoPort but excluded from entity_executable_reader_ids. Non-entity roots stay structural only and ids without a public read path for the target stay deferred/unbound.
+- Executable Reader ids: `[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 18, 19, 20, 23, 24, 25, 26, 27, 28, 29, 36, 37, 82, 251, 252, 253, 254, 300, 301, 302, 303, 304, 305, 306, 307, 308, 309, 310, 311, 312, 313, 314, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326, 327, 328, 329, 330, 331, 332, 333, 334, 335, 336, 337, 338, 339, 340, 341, 342, 343, 344, 345, 346, 347, 348, 349, 350, 351, 352, 353, 354, 355, 356, 357, 358, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 371, 372, 373, 374, 375, 376, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386, 387, 388, 389, 390, 391, 392, 393, 394, 395, 396, 397, 398, 399, 400, 401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427]`
+- Unsupported Reader ids present in the wasm-ext registry: `[]`
   - `Techno.body_facing` ← Reader `Facing` id 27 via `narrow_u8` (route: overlay)
   - `Techno.health` ← Reader `Health` id 3 via `narrow_i32` (route: refined)
   - `Techno.mission` ← Reader `Mission` id 12 via `raw_i64` (route: refined)
