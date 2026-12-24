@@ -53,6 +53,166 @@
           "value": 9
         }
       ]
+    },
+    "OreoReadSourceFamily": {
+      "backing": "uint",
+      "rust_name": "ReadSourceFamily",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "Reader",
+          "value": 1
+        },
+        {
+          "name": "TypeField",
+          "value": 2
+        },
+        {
+          "name": "WeaponField",
+          "value": 3
+        },
+        {
+          "name": "WarheadField",
+          "value": 4
+        },
+        {
+          "name": "ProjectileField",
+          "value": 5
+        },
+        {
+          "name": "AnimField",
+          "value": 6
+        },
+        {
+          "name": "MapCellField",
+          "value": 7
+        },
+        {
+          "name": "ArtPresence",
+          "value": 8
+        },
+        {
+          "name": "HouseCredits",
+          "value": 9
+        },
+        {
+          "name": "Constant",
+          "value": 10
+        },
+        {
+          "name": "RosterSlot",
+          "value": 11
+        },
+        {
+          "name": "Custom",
+          "value": 12
+        }
+      ]
+    },
+    "OreoReadConversion": {
+      "backing": "uint",
+      "rust_name": "ReadConversion",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "Identity",
+          "value": 1
+        },
+        {
+          "name": "RawI64",
+          "value": 2
+        },
+        {
+          "name": "RawU64",
+          "value": 3
+        },
+        {
+          "name": "HandleU64",
+          "value": 4
+        },
+        {
+          "name": "F64Bits",
+          "value": 5
+        },
+        {
+          "name": "BoolNonzero",
+          "value": 6
+        },
+        {
+          "name": "NarrowU8",
+          "value": 7
+        },
+        {
+          "name": "NarrowU16",
+          "value": 8
+        },
+        {
+          "name": "NarrowU32",
+          "value": 9
+        },
+        {
+          "name": "NarrowI32",
+          "value": 10
+        }
+      ]
+    },
+    "OreoReadValueKind": {
+      "backing": "uint",
+      "rust_name": "ReadValueKind",
+      "values": [
+        {
+          "name": "None",
+          "value": 0
+        },
+        {
+          "name": "I64",
+          "value": 1
+        },
+        {
+          "name": "U64",
+          "value": 2
+        },
+        {
+          "name": "F64",
+          "value": 3
+        },
+        {
+          "name": "Bool",
+          "value": 4
+        }
+      ]
+    },
+    "OreoReadModelCallStatus": {
+      "backing": "int",
+      "rust_name": "ReadModelCallStatus",
+      "values": [
+        {
+          "name": "Ok",
+          "value": 0
+        },
+        {
+          "name": "InvalidArgument",
+          "value": 1
+        },
+        {
+          "name": "HostUnavailable",
+          "value": 2
+        },
+        {
+          "name": "Limit",
+          "value": 6
+        },
+        {
+          "name": "AccessRefused",
+          "value": 7
+        }
+      ]
     }
   },
   "constants": {
@@ -217,6 +377,11 @@
           "name": "HostCapabilityUiV1",
           "type": "ulong",
           "expr": "1UL"
+        },
+        {
+          "name": "HostCapabilityReadModelV1",
+          "type": "ulong",
+          "expr": "2UL"
         }
       ]
     },
@@ -226,6 +391,11 @@
           "name": "UiV1",
           "type": "ulong",
           "expr": "1UL"
+        },
+        {
+          "name": "ReadModelV1",
+          "type": "ulong",
+          "expr": "2UL"
         }
       ]
     },
@@ -534,6 +704,20 @@
           "name": "Convert",
           "type": "int",
           "expr": "1035"
+        }
+      ]
+    },
+    "OreoReadModelLimits": {
+      "consts": [
+        {
+          "name": "MaxRequestsPerCall",
+          "type": "uint",
+          "expr": "4096"
+        },
+        {
+          "name": "MaxCustomArgBytes",
+          "type": "uint",
+          "expr": "1024"
         }
       ]
     }
@@ -1803,6 +1987,11 @@
           "name": "UiScreenInfo",
           "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoUiScreenInfo*, int>",
           "access": "public"
+        },
+        {
+          "name": "ReadModel",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoReadModelRequest*, uint, OreoReadModelResult*, uint, int>",
+          "access": "public"
         }
       ]
     },
@@ -1827,6 +2016,97 @@
         {
           "name": "Flags",
           "type": "uint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoReadModelRequest": {
+      "layout": "wire",
+      "unsafe": true,
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TypeNameHash",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "HouseId",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "SectionNameHash",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "CellX",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "CellY",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Family",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "FieldId",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "AuxIndex",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Conversion",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "ArgLen",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "ArgUtf8",
+          "type": "byte*",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoReadModelResult": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Status",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Kind",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Payload",
+          "type": "ulong",
           "access": "public"
         }
       ]
@@ -2629,7 +2909,7 @@
     },
     "OreoHostApi": {
       "rust_name": "OreoHostApi",
-      "size": 144,
+      "size": 152,
       "crates": [
         "ext-native",
         "oreo",
@@ -2749,6 +3029,12 @@
           "rust": "ui_screen_info",
           "offset": 136,
           "size": 8
+        },
+        {
+          "name": "ReadModel",
+          "rust": "read_model",
+          "offset": 144,
+          "size": 8
         }
       ]
     },
@@ -2784,6 +3070,126 @@
           "rust": "flags",
           "offset": 12,
           "size": 4
+        }
+      ]
+    },
+    "OreoReadModelRequest": {
+      "rust_name": "OreoReadModelRequest",
+      "size": 72,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge",
+        "readmodel-host"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "TypeNameHash",
+          "rust": "type_name_hash",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "HouseId",
+          "rust": "house_id",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "SectionNameHash",
+          "rust": "section_name_hash",
+          "offset": 24,
+          "size": 8
+        },
+        {
+          "name": "CellX",
+          "rust": "cell_x",
+          "offset": 32,
+          "size": 4
+        },
+        {
+          "name": "CellY",
+          "rust": "cell_y",
+          "offset": 36,
+          "size": 4
+        },
+        {
+          "name": "Family",
+          "rust": "family",
+          "offset": 40,
+          "size": 4
+        },
+        {
+          "name": "FieldId",
+          "rust": "field_id",
+          "offset": 44,
+          "size": 4
+        },
+        {
+          "name": "AuxIndex",
+          "rust": "aux_index",
+          "offset": 48,
+          "size": 4
+        },
+        {
+          "name": "Conversion",
+          "rust": "conversion",
+          "offset": 52,
+          "size": 4
+        },
+        {
+          "name": "ArgLen",
+          "rust": "arg_len",
+          "offset": 56,
+          "size": 4
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 60,
+          "size": 4
+        },
+        {
+          "name": "ArgUtf8",
+          "rust": "arg_utf8",
+          "offset": 64,
+          "size": 8
+        }
+      ]
+    },
+    "OreoReadModelResult": {
+      "rust_name": "OreoReadModelResult",
+      "size": 16,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge",
+        "readmodel-host"
+      ],
+      "fields": [
+        {
+          "name": "Status",
+          "rust": "status",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Kind",
+          "rust": "kind",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Payload",
+          "rust": "payload",
+          "offset": 8,
+          "size": 8
         }
       ]
     }
@@ -2955,7 +3361,9 @@
       "OreoHookCall",
       "OreoStateWriter",
       "OreoHostApi",
-      "OreoUiScreenInfo"
+      "OreoUiScreenInfo",
+      "OreoReadModelRequest",
+      "OreoReadModelResult"
     ],
     "public_crates": [
       "ext-native",
@@ -2989,6 +3397,16 @@
       ],
       "OreoUiScreenInfo": [
         "Default"
+      ],
+      "OreoReadModelRequest": [
+        "Debug",
+        "Clone",
+        "Copy"
+      ],
+      "OreoReadModelResult": [
+        "Debug",
+        "Clone",
+        "Copy"
       ]
     },
     "public_derives": [
@@ -2998,6 +3416,14 @@
     ],
     "public_all_crates": [
       "ext-native"
+    ],
+    "force_public_structs": [
+      "OreoReadModelRequest",
+      "OreoReadModelResult"
+    ],
+    "allow_dead_code": [
+      "OreoReadModelRequest",
+      "OreoReadModelResult"
     ]
   },
   "rust_aliases": {
@@ -3080,6 +3506,11 @@
       "oreo": "UiScreenInfoFn",
       "public": "OreoUiScreenInfoFn",
       "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut OreoUiScreenInfo) -> i32>"
+    },
+    "read_model": {
+      "oreo": "ReadModelFn",
+      "public": "OreoReadModelFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *const OreoReadModelRequest, u32, *mut OreoReadModelResult, u32) -> i32>"
     }
   }
 }

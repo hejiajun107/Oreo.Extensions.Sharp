@@ -4,21 +4,25 @@
 extension ABI. Do not add hand-written copies of these structs/constants to the
 SDK, the Rust engine crates, or samples.
 
-> **Round 61 freeze policy:** ABI 1.x is frozen at the Round 60 144-byte
-> `OreoHostApi` baseline; further change is append-only under explicit review.
-> See [`abi-1.x-compatibility-matrix.md`](abi-1.x-compatibility-matrix.md) for
-> the 104/112/144-byte host matrix, legacy pack behavior and rules for new
-> fields.
+> **Round 86 S1 append (user-approved):** ABI 1.0 remains the version. The
+> current `OreoHostApi` is **152 bytes**: the Round 60 144-byte baseline is
+> unchanged at offsets 0–143, and one tail callback `ReadModel@144` was
+> appended. Capability bit 1 is `HostCapabilityReadModelV1` /
+> `OreoHostCapabilities.ReadModelV1 = 2UL`. Any further change is append-only
+> under explicit review; see
+> [`abi-1.x-compatibility-matrix.md`](abi-1.x-compatibility-matrix.md).
 
 ## Contents of the schema
 
 - `version` / ABI 1.0 metadata and target assembly namespace.
-- `enums` (`OreoStatus`), `constants` (`OreoAbi`, `OreoHostCapabilities`,
-`OreoProperty`, `OreoAction`) → 101 numeric IDs.
-- `structs`: all 42 C# ABI declarations — 22 wire structs (`[StructLayout]`,
+- `enums` (`OreoStatus` plus the Round 86 read-model family/conversion/kind/
+  call-status enums), `constants` (`OreoAbi`, `OreoHostCapabilities`,
+  `OreoProperty`, `OreoAction`, `OreoReadModelLimits`) → 141 numeric IDs.
+- `structs`: all 44 C# ABI declarations — 24 wire structs (`[StructLayout]`,
   exact Rust↔C# layout) and 20 managed-only Hook Call views.
-- `rust_layout`: for the 20 Rust-present wire structs: Rust field names, sizes,
-  offsets and which crates define them (`oreo`, `ext-native`, `bridge`).
+- `rust_layout`: for the 22 Rust-present wire structs: Rust field names, sizes,
+  offsets and which crates define them (`oreo`, `ext-native`, `bridge`,
+  `readmodel-host`).
 - `rust_codegen`: per-struct derives, whether the five core ABI structs are
   public in the loader/bridge crates, and public derives.
 - `bit_encoding` / `bitpack_helpers`: reference/modify/create-object packing
@@ -44,6 +48,7 @@ hand-written `extensions/src/Oreo.Extensions.Sdk/Abi.cs` is present.
 | `extensions/src/Oreo.Extensions.Sdk.Raw/Raw/Abi.g.cs` | C# Raw assembly: enum, 4 constant classes, 42 structs, `OreoRawEncoding` bit-pack/encode/decode helpers, `OreoRawAbiLayout.Verify()` size/offset self-check |
 | `ext-native/src/abi_layout_generated.rs` | Rust wire definitions for all 20 Rust-present ABI structs (public fields in the standalone loader crate; reused by `ext_probe` for its 14 payload/result views) + 147 compile-time size/offset assertions |
 | `ext-coreclr-bridge/src/abi_layout_generated.rs` | The 6 core generated Rust wire definitions (`OreoRuntimeDescriptor`, `OreoHookCall`, `OreoStateWriter`, `OreoHostApi`, `OreoUiScreenInfo`, `OreoComponentInfo`) + their 56 assertions for the CoreCLR bridge |
+| `extensions/readmodel-host/src/abi_wire_generated.rs` | Standalone generated adapter wire module: read-model enums, `OreoReadModelRequest`/`OreoReadModelResult`, limits and 72/16 layout assertions |
 | `Oreo/src/sim/abi_layout_generated.rs` | All 20 generated Rust wire definitions (engine-side private fields, core derives) + 147 compile-time size/offset assertions |
 
 Generated Rust function-pointer aliases (Round 54, extended in Round 57 and
@@ -175,6 +180,82 @@ pointer aliases, constants and `ext_probe`'s payload/result views all come from
 the schema. `ext-native/tests/loader_fixtures.rs` intentionally embeds a tiny
 ABI mirror in an independently compiled cdylib fixture string (test-only,
 self-contained with its own size assertions).
+
+## Round 86 S1 append: canonical read-model batch callback (`ReadModel`)
+
+User-approved append-only extension of ABI 1.0 (`OreoHostApi` 144 → 152 bytes).
+No existing field, offset, enum value, constant, hook id, payload, struct or
+callback signature changed.
+
+- **Callback at offset 144:** `ReadModel`:
+  `int32_t (*)(void* ctx, const OreoReadModelRequest* requests, uint32_t
+  request_count, OreoReadModelResult* results, uint32_t result_capacity)`.
+  Rust alias `ReadModelFn = Option<unsafe extern "C" fn(*mut c_void, *const
+  OreoReadModelRequest, u32, *mut OreoReadModelResult, u32) -> i32>` (public
+  loader alias `OreoReadModelFn`).
+- **Capability bit 1:** `OreoAbi.HostCapabilityReadModelV1 = 2UL` /
+  `OreoHostCapabilities.ReadModelV1 = 2UL`; bit 0 (`UiV1`) is unchanged. The
+  native host sets bit 1 on a runtime's table only when the extension-layer
+  provider was installed before that table was built. The callback slot is
+  present on new hosts; consumers must still check `StructSize >= 152`, major
+  `1`, bit 1 and a non-null slot before calling. A 144-byte host never exposes
+  offset 144; 144-byte packs never read it.
+- **`OreoReadModelRequest` — 72 bytes, `#[repr(C)]`/`StructLayout.Sequential`:**
+
+  | Offset | Field | Type |
+  |---:|---|---|
+  | 0 | `subject` | `u64` |
+  | 8 | `type_name_hash` | `u64` |
+  | 16 | `house_id` | `u64` |
+  | 24 | `section_name_hash` | `u64` |
+  | 32 | `cell_x` | `u32` (must fit `u16`) |
+  | 36 | `cell_y` | `u32` (must fit `u16`) |
+  | 40 | `family` | `u32` (`OreoReadSourceFamily`) |
+  | 44 | `field_id` | `u32` (family-local id / Reader id / constant / custom id) |
+  | 48 | `aux_index` | `u32` (RosterSlot index; 0 otherwise) |
+  | 52 | `conversion` | `u32` (`OreoReadConversion`) |
+  | 56 | `arg_len` | `u32` (Custom UTF-8 bytes; ≤ 1024) |
+  | 60 | `flags` | `u32` (must be 0 in v1) |
+  | 64 | `arg_utf8` | `const byte*` (`*const u8`; synchronous-only) |
+
+- **`OreoReadModelResult` — 16 bytes:** `status: i32` @0 (`ReadStatus` 0..7 =
+  Present, Missing, Unsupported, InvalidArgument, Gone, Overflow,
+  AccessRefused, HostUnavailable); `kind: u32` @4 (`OreoReadValueKind`: None=0,
+  I64=1, U64=2, F64=3, Bool=4); `payload: u64` @8 (raw bits: I64 two's
+  complement, U64 bits, F64 IEEE-754 bits, Bool 0/1; 0 for failed results).
+- **Closed numeric vocabulary matching generated Bindings S0:**
+  `OreoReadSourceFamily` None=0, Reader=1, TypeField=2, WeaponField=3,
+  WarheadField=4, ProjectileField=5, AnimField=6, MapCellField=7,
+  ArtPresence=8, HouseCredits=9, Constant=10, RosterSlot=11, Custom=12;
+  `OreoReadConversion` None=0, Identity=1, RawI64=2, RawU64=3, HandleU64=4,
+  F64Bits=5, BoolNonzero=6, NarrowU8=7, NarrowU16=8, NarrowU32=9, NarrowI32=10;
+  `OreoReadValueKind` as above; `OreoReadModelCallStatus` Ok=0,
+  InvalidArgument=1, HostUnavailable=2, Limit=6, AccessRefused=7.
+  Target/Deferred/Computed are never sent; target/computed/deferred fields are
+  resolved locally by generated fillers. `OreoReadModelLimits` fixes
+  `MaxRequestsPerCall = 4096` and `MaxCustomArgBytes = 1024`.
+- **Return/callback contract:** `0` batch processed (per-result statuses
+  authoritative; zero requests is a valid no-op); `1` invalid batch/structural
+  arguments (count > 4096, capacity < count, null buffers, flags != 0,
+  arg_len > 1024, null arg pointer with nonzero length, cell > 65535), no
+  results promised; `2` host/world/rules/provider unavailable; `7` world access
+  refused. The provider applies conversion exactly once; results are final
+  typed slots. Invalid family/field/conversion is a per-result
+  `InvalidArgument` (Custom currently `Unsupported`), never a zero success.
+  Arguments are synchronous-only and never retained; no mutation is performed.
+- **S2 provider seam:** `Oreo/src/sim/ext_native.rs` adds only
+  `host_read_model` (buffer/count checks, `CURRENT_WORLD`/`CURRENT_RULES`,
+  `WorldGuard`/access guard, forward pointers) plus set-once
+  `install_read_model_provider`; it has no per-field reads. The
+  extension-layer `extensions/readmodel-host` crate decodes these descriptors
+  and calls the existing `OreoPort`/`Adapter`. It is statically linked and
+  installed from the top-level `vera20k` executable startup. The generated
+  CoreCLR bridge and `ext-native` layouts are regenerated; no semantic bridge
+  edit is required.
+- **Not yet live-cut-over:** the managed SDK (`HostReadModelBridge`) still
+  installs only the existing per-field `IReadModelPort`; canonical handles do
+  not call `ReadModel` yet. S3 wires the batch port and removes legacy maps
+  after this append merges.
 
 ## Raw isolation (review #12)
 

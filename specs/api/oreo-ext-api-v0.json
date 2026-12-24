@@ -550,7 +550,7 @@
     }
   ],
   "host_api": {
-    "host_struct_size": 144,
+    "host_struct_size": 152,
     "functions": [
       {
         "name": "frame",
@@ -733,6 +733,18 @@
         "returns": "status_i32",
         "status": "implemented",
         "notes": "Round 60 append at OreoHostApi offset 136. Returns 0 and fills all 16 bytes of the wire struct OreoUiScreenInfo { uint Width@0 frame-pixel viewport width; uint Height@4; uint Generation@8 host-owned reset/viewport/match generation; uint Flags@12, bit0 = Active }. While inactive Flags=0 and Width=Height=0, with the current Generation preserved. Returns 1 for a null/invalid out. Generation changes (first activation, reset, match teardown/new match, viewport size change, quarantine) tell the extension to discard local serial/frame state and resend the whole tree. C#: UiScreenInfo (Width, Height, Generation, Flags, Active, ActiveFlag=1) via TryGetScreenInfo/GetUiScreenInfo."
+      },
+      {
+        "name": "read_model",
+        "args": [
+          "requests:OreoReadModelRequest*",
+          "request_count:u32",
+          "results:OreoReadModelResult*",
+          "result_capacity:u32"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "Round 86 S1 append at OreoHostApi offset 144 (struct 144->152 bytes, ABI 1.0, capability bit 1 HostCapabilityReadModelV1/OreoHostCapabilities.ReadModelV1; prefix 0..143 unchanged). Generic canonical ReadModel batch: one synchronous callback processes 0..4096 OreoReadModelRequest (72 bytes: target identity/coordinates + closed family/field-id/aux/conversion + optional custom arg bytes) and writes one 16-byte OreoReadModelResult (int32 ReadStatus, uint32 ReadValueKind None/I64/U64/F64/Bool, uint64 payload bits) per request. Per-request Missing/Unsupported/InvalidArgument/Gone/Overflow/AccessRefused/HostUnavailable never abort other requests; conversion is applied once by the Rust provider. Callback return: 0 batch processed; 1 invalid arguments (count>4096, capacity<count, null buffers, flags!=0, arg_len>1024, null arg pointer with nonzero length, cell coordinate >u16::MAX); 2 host/world/rules/provider unavailable; 7 world access refused. Zero requests is a valid no-op. Arguments are synchronous-only and never retained; no world mutation is performed. 144-byte legacy hosts do not expose this slot; consumers must guard StructSize >= 152, ABI major 1, capability bit 1 and non-null callback, and fail closed when unavailable. S2 installs the extension-layer provider; S3 wires the managed SDK/canonical handles and removes legacy field maps."
       }
     ],
     "abi_version": 65536

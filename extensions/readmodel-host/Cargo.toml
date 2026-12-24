@@ -1,0 +1,18 @@
+[package]
+name = "oreo-ext-readmodel-host"
+version = "0.1.0"
+edition = "2024"
+description = "Extension-layer native host adapter for the canonical ReadModel provider and batch ABI (RFC 0002 R25/R26)."
+license = "MIT"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[dependencies]
+oreo-ext-readmodel = { path = "../readmodel" }
+oreo-ext-readmodel-oreo = { path = "../readmodel-oreo" }
+vera20k-core = { path = "../../Oreo/src" }
+
+[dev-dependencies]
+vera20k-core = { path = "../../Oreo/src", features = ["test-support"] }

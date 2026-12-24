@@ -1,13 +1,15 @@
 # Oreo Native ABI 1.x — freeze policy and compatibility matrix (Round 61)
 
-Status: **compatibility contract for ABI 1.x, frozen at the Round 60 baseline**
-(`specs/abi/native-abi.v1.json` version 1.0, `OreoHostApi` 144 bytes,
-`OreoUiScreenInfo` 16 bytes, `specs/api/oreo-ext-api-v0.json`
-`host_struct_size = 144`). This document adds **no ABI change** and changes no
-code; it records the rules and the host/pack compatibility matrix that the
-Round 61 C# fast loop and later rounds are expected to preserve. It is a
-specification for review and testing, not evidence that every cell in the
-matrix has been executed in Round 61.
+Status: **compatibility contract for ABI 1.x**, originally frozen at the
+Round 60 baseline (144-byte `OreoHostApi`). Round 86 S1 made the separately
+user-approved append-only change: `OreoHostApi` is now **152 bytes** with
+`ReadModel@144` and capability bit 1 `ReadModelV1 = 2UL`; the 144-byte prefix
+and `OreoUiScreenInfo` 16 bytes are unchanged, ABI stays 1.0, and
+`specs/api/oreo-ext-api-v0.json` now records `host_struct_size = 152`. The
+Round 61 104/112/144 matrix in §2 remains the historical baseline for packs
+and hosts through Round 86 S0; §5 records the S1 append rules. This document
+is a specification for review and testing, not evidence that every cell was
+executed.
 
 See also: [`specs/abi/README.md`](README.md) (single source, generator,
 append-only lock, Round 57/60 append details),
@@ -165,4 +167,56 @@ An allowed append must satisfy all of the following:
   against 144-byte packs (typed INI and UI surfaces), plus a legacy-pack load
   test against the 144-byte host.
 - Keep `specs/api/oreo-ext-api-v0.json` `host_struct_size` in sync with
-  `specs/abi/native-abi.v1.json`; `build-and-test.ps1` currently asserts 144.
+  `specs/abi/native-abi.v1.json`; `build-and-test.ps1` historically asserted
+  144 and, after the Round 86 S1 append in §5, asserts 152.
+
+## 5. Round 86 S1 append — current 152-byte host (`ReadModel@144`)
+
+This is the reviewed append-only exception to the 144-byte Round 60 freeze.
+ABI major/minor remain 1.0; all existing fields 0–143, enum values, constants,
+structs and hook ids are unchanged. `build-and-test.ps1` now asserts
+`host_struct_size = 152`.
+
+| Offset | Size | Field | Change |
+|---:|---:|---|---|
+| 144 | 8 | `ReadModel` | appended generic read-model batch callback |
+
+- **Capability:** bit 1 `OreoAbi.HostCapabilityReadModelV1` /
+  `OreoHostCapabilities.ReadModelV1 = 2UL`; historically bit 0 `UiV1` is
+  unchanged and still set by the current host because its four callbacks
+  remain non-null.
+- **New wire structs:** `OreoReadModelRequest` 72 bytes (target identity and
+  coordinates, closed family/field/conversion codes, roster aux index,
+  optional custom arg bytes/pointer) and `OreoReadModelResult` 16 bytes
+  (int32 ReadStatus, uint32 ReadValueKind, uint64 payload bits). Layouts and
+  assertions are generated for C# Raw, the engine, `ext-native`,
+  `ext-coreclr-bridge` and `extensions/readmodel-host`.
+- **Closed vocabularies:** `OreoReadSourceFamily` (None=0, Reader..Custom
+  1..12), `OreoReadConversion` (None=0, Identity..NarrowI32 1..10),
+  `OreoReadValueKind` (None=0, I64..Bool 1..4), `OreoReadModelCallStatus`
+  (Ok=0, InvalidArgument=1, HostUnavailable=2, Limit=6, AccessRefused=7).
+  Limits: 4096 requests per call, 1024 custom-arg bytes.
+- **Host side:** `Oreo/src/sim/ext_native.rs` sets `ReadModel` to the generic
+  forwarder; `new_runtime_host_api` sets capability bit 1 only when the
+  extension-layer provider was installed before building the table. With no
+  provider installed bit 1 stays clear. No per-field dispatcher was added to
+  `host_get` or the engine.
+- **Consumer guard (S3 cutover):** a managed consumer reads offset 144 only
+  after non-null host, `StructSize >= 152`, `(AbiVersion >> 16) == 1`,
+  `(Capabilities & ReadModelV1) != 0`, and non-null `ReadModel`. Failure
+  returns/fills `HostUnavailable` without calling or reading the appended
+  region. There is no fallback to `Get`/`IniValue` in the canonical path.
+- **Compatibility direction:**
+
+  | Pack / consumer | 144-byte old host | 152-byte new host |
+  |---|---|---|
+  | pre-Round-86 pack | unchanged: never reads ≥144; legacy raw callbacks work | unchanged prefix; never reads ≥144; legacy raw callbacks work |
+  | S3 new managed SDK | guard fails before offset 144 → `HostUnavailable` (no legacy fallback) | full canonical provider/batch path when provider installed and bit 1 set |
+  | S2 new host without provider installed | — | bit 1 clear; S3 guard fails closed `HostUnavailable`; legacy packs unaffected |
+
+- **Evidence required at S1/S2:** `abi_gen --check`, lock append-only diff,
+  generated size/offset assertions (152/72/16; `ReadModel@144`), focused Rust
+  seam/provider tests, ext-native/coreclr-bridge layout builds, debug compile
+  of the top-level `vera20k` host. A managed 144-byte `PAGE_NOACCESS` canary
+  for the S3 consumer guard remains required in the cutover slice; S1/S2 do
+  not claim that managed guard is implemented.
