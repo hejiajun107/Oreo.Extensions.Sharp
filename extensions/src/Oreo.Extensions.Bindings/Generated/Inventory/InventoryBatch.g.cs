@@ -59,6 +59,42 @@ internal static class InventoryBatchRuntime
         return InventoryBatchFillers.ReadArtEntryInventory(BatchPort, targets);
     }
 
+    /// <summary>Reads <see cref="ProjectileInventoryRecord"/> values for entity subjects in input order through the existing batch port.</summary>
+    internal static ProjectileInventoryRecord[] ReadProjectileInventory(ReadOnlySpan<ulong> subjects)
+    {
+        if (subjects.Length == 0) return Array.Empty<ProjectileInventoryRecord>();
+        var targets = new ReadTarget[subjects.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(subject: subjects[index]);
+        return InventoryBatchFillers.ReadProjectileInventory(BatchPort, targets);
+    }
+
+    /// <summary>Reads <see cref="AnimInventoryRecord"/> values for entity subjects in input order through the existing batch port.</summary>
+    internal static AnimInventoryRecord[] ReadAnimInventory(ReadOnlySpan<ulong> subjects)
+    {
+        if (subjects.Length == 0) return Array.Empty<AnimInventoryRecord>();
+        var targets = new ReadTarget[subjects.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(subject: subjects[index]);
+        return InventoryBatchFillers.ReadAnimInventory(BatchPort, targets);
+    }
+
+    /// <summary>Reads <see cref="MapCellInventoryRecord"/> values for packed cell coordinates (high 32 bits = cell X in bits 32..47, low 32 bits = cell Y in bits 0..15; pack as ((ulong)x shifted left 32) | y) in input order through the existing batch port.</summary>
+    internal static MapCellInventoryRecord[] ReadMapCellInventory(ReadOnlySpan<ulong> cells)
+    {
+        if (cells.Length == 0) return Array.Empty<MapCellInventoryRecord>();
+        var targets = new ReadTarget[cells.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(cellX: (ushort)((cells[index] >> 32) & 0xFFFFUL), cellY: (ushort)(cells[index] & 0xFFFFUL));
+        return InventoryBatchFillers.ReadMapCellInventory(BatchPort, targets);
+    }
+
+    /// <summary>Reads <see cref="TerrainInventoryRecord"/> values for packed cell coordinates (high 32 bits = cell X in bits 32..47, low 32 bits = cell Y in bits 0..15; pack as ((ulong)x shifted left 32) | y) in input order through the existing batch port.</summary>
+    internal static TerrainInventoryRecord[] ReadTerrainInventory(ReadOnlySpan<ulong> cells)
+    {
+        if (cells.Length == 0) return Array.Empty<TerrainInventoryRecord>();
+        var targets = new ReadTarget[cells.Length];
+        for (var index = 0; index < targets.Length; index++) targets[index] = new ReadTarget(cellX: (ushort)((cells[index] >> 32) & 0xFFFFUL), cellY: (ushort)(cells[index] & 0xFFFFUL));
+        return InventoryBatchFillers.ReadTerrainInventory(BatchPort, targets);
+    }
+
 }
 
 /// <summary>Generated inventory batch request builders, decoders and fail-closed fallbacks.</summary>
@@ -1951,12 +1987,13 @@ internal static class InventoryBatchFillers
     /// <summary>Builds the contiguous existing-family requests for vera20k_core::rules::warhead_type::WarheadType resolved type-name hash targets in input order.</summary>
     internal static ReadSlotRequest[] BuildWarheadTypeInventoryRequests(ReadOnlySpan<ReadTarget> targets)
     {
-        var requests = new ReadSlotRequest[targets.Length * 11];
+        var requests = new ReadSlotRequest[targets.Length * 12];
         var write = 0;
         for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
         {
             var target = targets[targetIndex];
             requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 0u, ReadConversion.F64Bits);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 1u, ReadConversion.F64Bits);
             requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 2u, ReadConversion.F64Bits);
             requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 4u, ReadConversion.BoolNonzero);
             requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.WarheadField, 5u, ReadConversion.BoolNonzero);
@@ -1979,7 +2016,7 @@ internal static class InventoryBatchFillers
         var records = new WarheadTypeInventoryRecord[count];
         if (port is null)
         {
-            var unavailable = new ReadBatchResult[11];
+            var unavailable = new ReadBatchResult[12];
             Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
             for (var index = 0; index < count; index++)
             {
@@ -1997,7 +2034,7 @@ internal static class InventoryBatchFillers
         }
         for (var index = 0; index < count; index++)
         {
-            records[index] = DecodeWarheadTypeInventory(results.AsSpan(index * 11, 11));
+            records[index] = DecodeWarheadTypeInventory(results.AsSpan(index * 12, 12));
         }
         return records;
     }
@@ -2020,9 +2057,19 @@ internal static class InventoryBatchFillers
             cellSpreadF64Status = failure.Status;
         }
         if (status == ReadStatus.Present && cellSpreadF64Status != ReadStatus.Present) status = cellSpreadF64Status;
-        float cellInsetF32 = 0.0f;
-        var cellInsetF32Status = ReadStatus.Unsupported;
-        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        double cellInsetF32 = 0.0;
+        ReadStatus cellInsetF32Status;
+        try
+        {
+            cellInsetF32 = ReadSlotReader.ReadF64(results[resultIndex++].AsValueSlot());
+            cellInsetF32Status = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            cellInsetF32 = 0.0;
+            cellInsetF32Status = failure.Status;
+        }
+        if (status == ReadStatus.Present && cellInsetF32Status != ReadStatus.Present) status = cellInsetF32Status;
         double percentAtMaxF64 = 0.0;
         ReadStatus percentAtMaxF64Status;
         try
@@ -2458,6 +2505,759 @@ internal static class InventoryBatchFillers
         var buildingDoubleThickStatus = ReadStatus.Unsupported;
         if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
         return new ArtEntryInventoryRecord(cameo, cameoStatus, altCameo, altCameoStatus, newTheater, newTheaterStatus, theater, theaterStatus, scorch, scorchStatus, crater, craterStatus, forceBigCraters, forceBigCratersStatus, frameWidth, frameWidthStatus, frameHeight, frameHeightStatus, voxel, voxelStatus, turretOffset, turretOffsetStatus, yDrawOffset, yDrawOffsetStatus, xDrawOffset, xDrawOffsetStatus, buildingGateStages, buildingGateStagesStatus, primaryFireDualOffset, primaryFireDualOffsetStatus, isAnimDelayedFire, isAnimDelayedFireStatus, siloDamage, siloDamageStatus, refineryUseNormalActiveAnim, refineryUseNormalActiveAnimStatus, delayedFireDelay, delayedFireDelayStatus, shpFacings, shpFacingsStatus, extraLight, extraLightStatus, terrainPalette, terrainPaletteStatus, useBuffer, useBufferStatus, disableVoxelCache, disableVoxelCacheStatus, disableShadowCache, disableShadowCacheStatus, canBeHidden, canBeHiddenStatus, height, heightStatus, normalZAdjust, normalZAdjustStatus, buildingDoubleThick, buildingDoubleThickStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::sim::projectile::Projectile entity subject targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildProjectileInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 4];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.ProjectileField, 13u, ReadConversion.RawU64);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.ProjectileField, 7u, ReadConversion.NarrowU16);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.ProjectileField, 15u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.ProjectileField, 14u, ReadConversion.BoolNonzero);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads ProjectileInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static ProjectileInventoryRecord[] ReadProjectileInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<ProjectileInventoryRecord>();
+        var records = new ProjectileInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[4];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeProjectileInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildProjectileInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeProjectileInventory(results.AsSpan(index * 4, 4));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one ProjectileInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static ProjectileInventoryRecord DecodeProjectileInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        ulong id = 0UL;
+        var idStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int nativeUniqueId = 0;
+        var nativeUniqueIdStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool inLogicVector = false;
+        var inLogicVectorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ulong sourceId = 0UL;
+        ReadStatus sourceIdStatus;
+        try
+        {
+            sourceId = ReadSlotReader.ReadU64(results[resultIndex++].AsValueSlot());
+            sourceIdStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            sourceId = 0UL;
+            sourceIdStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && sourceIdStatus != ReadStatus.Present) status = sourceIdStatus;
+        InventoryProjectileTarget target = default;
+        var targetStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ushort speedLeptonsPerFrame = 0;
+        ReadStatus speedLeptonsPerFrameStatus;
+        try
+        {
+            speedLeptonsPerFrame = ReadSlotReader.ReadU16(results[resultIndex++].AsValueSlot());
+            speedLeptonsPerFrameStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            speedLeptonsPerFrame = 0;
+            speedLeptonsPerFrameStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && speedLeptonsPerFrameStatus != ReadStatus.Present) status = speedLeptonsPerFrameStatus;
+        InventoryProjectileTrajectory trajectory = default;
+        var trajectoryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool rangedFuse = false;
+        var rangedFuseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int lastDistanceHalf = 0;
+        var lastDistanceHalfStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool tracksTarget = false;
+        ReadStatus tracksTargetStatus;
+        try
+        {
+            tracksTarget = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            tracksTargetStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            tracksTarget = false;
+            tracksTargetStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && tracksTargetStatus != ReadStatus.Present) status = tracksTargetStatus;
+        InventoryTargetExpiryPolicy targetExpiry = default;
+        var targetExpiryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool onBridge = false;
+        ReadStatus onBridgeStatus;
+        try
+        {
+            onBridge = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            onBridgeStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            onBridge = false;
+            onBridgeStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && onBridgeStatus != ReadStatus.Present) status = onBridgeStatus;
+        bool awaitingAnim = false;
+        var awaitingAnimStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new ProjectileInventoryRecord(id, idStatus, nativeUniqueId, nativeUniqueIdStatus, inLogicVector, inLogicVectorStatus, sourceId, sourceIdStatus, target, targetStatus, speedLeptonsPerFrame, speedLeptonsPerFrameStatus, trajectory, trajectoryStatus, rangedFuse, rangedFuseStatus, lastDistanceHalf, lastDistanceHalfStatus, tracksTarget, tracksTargetStatus, targetExpiry, targetExpiryStatus, onBridge, onBridgeStatus, awaitingAnim, awaitingAnimStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::sim::anim_class::object::AnimObject entity subject targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildAnimInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 5];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.AnimField, 12u, ReadConversion.NarrowU32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.AnimField, 11u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.AnimField, 9u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.AnimField, 10u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.AnimField, 15u, ReadConversion.BoolNonzero);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads AnimInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static AnimInventoryRecord[] ReadAnimInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<AnimInventoryRecord>();
+        var records = new AnimInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[5];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeAnimInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildAnimInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeAnimInventory(results.AsSpan(index * 5, 5));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one AnimInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static AnimInventoryRecord DecodeAnimInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        bool isPresentation = false;
+        var isPresentationStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ulong presentationOrder = 0UL;
+        var presentationOrderStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int nativeUniqueId = 0;
+        var nativeUniqueIdStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint drawFlags = 0;
+        ReadStatus drawFlagsStatus;
+        try
+        {
+            drawFlags = ReadSlotReader.ReadU32(results[resultIndex++].AsValueSlot());
+            drawFlagsStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            drawFlags = 0;
+            drawFlagsStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && drawFlagsStatus != ReadStatus.Present) status = drawFlagsStatus;
+        bool fullBrightWeaponFlash = false;
+        var fullBrightWeaponFlashStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int zAdjust = 0;
+        ReadStatus zAdjustStatus;
+        try
+        {
+            zAdjust = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            zAdjustStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            zAdjust = 0;
+            zAdjustStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && zAdjustStatus != ReadStatus.Present) status = zAdjustStatus;
+        int effectiveEnd = 0;
+        ReadStatus effectiveEndStatus;
+        try
+        {
+            effectiveEnd = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            effectiveEndStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            effectiveEnd = 0;
+            effectiveEndStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && effectiveEndStatus != ReadStatus.Present) status = effectiveEndStatus;
+        int effectiveLoopEnd = 0;
+        ReadStatus effectiveLoopEndStatus;
+        try
+        {
+            effectiveLoopEnd = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            effectiveLoopEndStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            effectiveLoopEnd = 0;
+            effectiveLoopEndStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && effectiveLoopEndStatus != ReadStatus.Present) status = effectiveLoopEndStatus;
+        bool useCellDrawer = false;
+        var useCellDrawerStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool terrainAttached = false;
+        var terrainAttachedStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool inLogicVector = false;
+        var inLogicVectorStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool startSoundActive = false;
+        var startSoundActiveStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool noEffects = false;
+        var noEffectsStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool completed = false;
+        ReadStatus completedStatus;
+        try
+        {
+            completed = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            completedStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            completed = false;
+            completedStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && completedStatus != ReadStatus.Present) status = completedStatus;
+        bool isBuildingAnim = false;
+        var isBuildingAnimStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool fromDeathUnit = false;
+        var fromDeathUnitStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool deathUnitHasTurret = false;
+        var deathUnitHasTurretStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new AnimInventoryRecord(isPresentation, isPresentationStatus, presentationOrder, presentationOrderStatus, nativeUniqueId, nativeUniqueIdStatus, drawFlags, drawFlagsStatus, fullBrightWeaponFlash, fullBrightWeaponFlashStatus, zAdjust, zAdjustStatus, effectiveEnd, effectiveEndStatus, effectiveLoopEnd, effectiveLoopEndStatus, useCellDrawer, useCellDrawerStatus, terrainAttached, terrainAttachedStatus, inLogicVector, inLogicVectorStatus, startSoundActive, startSoundActiveStatus, noEffects, noEffectsStatus, completed, completedStatus, isBuildingAnim, isBuildingAnimStatus, fromDeathUnit, fromDeathUnitStatus, deathUnitHasTurret, deathUnitHasTurretStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::map::resolved_terrain::ResolvedTerrainCell resolved map-cell coordinate pair targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildMapCellInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 19];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 19u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 20u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 7u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 2u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 4u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 5u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 6u, ReadConversion.NarrowI32);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 9u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 12u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 13u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 8u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 10u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 11u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 3u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 14u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 15u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 16u, ReadConversion.BoolNonzero);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 17u, ReadConversion.NarrowU8);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 18u, ReadConversion.NarrowU32);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads MapCellInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static MapCellInventoryRecord[] ReadMapCellInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<MapCellInventoryRecord>();
+        var records = new MapCellInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[19];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeMapCellInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildMapCellInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeMapCellInventory(results.AsSpan(index * 19, 19));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one MapCellInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static MapCellInventoryRecord DecodeMapCellInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        ushort rx = 0;
+        var rxStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ushort ry = 0;
+        var ryStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int sourceTileIndex = 0;
+        var sourceTileIndexStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte sourceSubTile = 0;
+        var sourceSubTileStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int finalTileIndex = 0;
+        ReadStatus finalTileIndexStatus;
+        try
+        {
+            finalTileIndex = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            finalTileIndexStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            finalTileIndex = 0;
+            finalTileIndexStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && finalTileIndexStatus != ReadStatus.Present) status = finalTileIndexStatus;
+        byte finalSubTile = 0;
+        ReadStatus finalSubTileStatus;
+        try
+        {
+            finalSubTile = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            finalSubTileStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            finalSubTile = 0;
+            finalSubTileStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && finalSubTileStatus != ReadStatus.Present) status = finalSubTileStatus;
+        bool isWoodBridgeRepairTile = false;
+        var isWoodBridgeRepairTileStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte level = 0;
+        ReadStatus levelStatus;
+        try
+        {
+            level = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            levelStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            level = 0;
+            levelStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && levelStatus != ReadStatus.Present) status = levelStatus;
+        byte legacyIceByte = 0;
+        var legacyIceByteStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool filledClear = false;
+        var filledClearStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte landType = 0;
+        ReadStatus landTypeStatus;
+        try
+        {
+            landType = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            landTypeStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            landType = 0;
+            landTypeStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && landTypeStatus != ReadStatus.Present) status = landTypeStatus;
+        byte slopeType = 0;
+        ReadStatus slopeTypeStatus;
+        try
+        {
+            slopeType = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            slopeTypeStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            slopeType = 0;
+            slopeTypeStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && slopeTypeStatus != ReadStatus.Present) status = slopeTypeStatus;
+        byte templateHeight = 0;
+        ReadStatus templateHeightStatus;
+        try
+        {
+            templateHeight = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            templateHeightStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            templateHeight = 0;
+            templateHeightStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && templateHeightStatus != ReadStatus.Present) status = templateHeightStatus;
+        int heightInPixels = 0;
+        ReadStatus heightInPixelsStatus;
+        try
+        {
+            heightInPixels = ReadSlotReader.ReadI32(results[resultIndex++].AsValueSlot());
+            heightInPixelsStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            heightInPixels = 0;
+            heightInPixelsStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && heightInPixelsStatus != ReadStatus.Present) status = heightInPixelsStatus;
+        int renderOffsetX = 0;
+        var renderOffsetXStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        int renderOffsetY = 0;
+        var renderOffsetYStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool acceptsSmudge = false;
+        var acceptsSmudgeStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool allowsTiberium = false;
+        var allowsTiberiumStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte variant = 0;
+        var variantStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasRamp = false;
+        var hasRampStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool groundWalkBlocked = false;
+        ReadStatus groundWalkBlockedStatus;
+        try
+        {
+            groundWalkBlocked = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            groundWalkBlockedStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            groundWalkBlocked = false;
+            groundWalkBlockedStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && groundWalkBlockedStatus != ReadStatus.Present) status = groundWalkBlockedStatus;
+        bool terrainObjectBlocks = false;
+        var terrainObjectBlocksStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool overlayBlocks = false;
+        ReadStatus overlayBlocksStatus;
+        try
+        {
+            overlayBlocks = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            overlayBlocksStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            overlayBlocks = false;
+            overlayBlocksStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && overlayBlocksStatus != ReadStatus.Present) status = overlayBlocksStatus;
+        bool outsidePlayfield = false;
+        ReadStatus outsidePlayfieldStatus;
+        try
+        {
+            outsidePlayfield = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            outsidePlayfieldStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            outsidePlayfield = false;
+            outsidePlayfieldStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && outsidePlayfieldStatus != ReadStatus.Present) status = outsidePlayfieldStatus;
+        byte zoneType = 0;
+        ReadStatus zoneTypeStatus;
+        try
+        {
+            zoneType = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            zoneTypeStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            zoneType = 0;
+            zoneTypeStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && zoneTypeStatus != ReadStatus.Present) status = zoneTypeStatus;
+        bool baseGroundWalkBlocked = false;
+        ReadStatus baseGroundWalkBlockedStatus;
+        try
+        {
+            baseGroundWalkBlocked = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            baseGroundWalkBlockedStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            baseGroundWalkBlocked = false;
+            baseGroundWalkBlockedStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && baseGroundWalkBlockedStatus != ReadStatus.Present) status = baseGroundWalkBlockedStatus;
+        bool baseBuildBlocked = false;
+        ReadStatus baseBuildBlockedStatus;
+        try
+        {
+            baseBuildBlocked = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            baseBuildBlockedStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            baseBuildBlocked = false;
+            baseBuildBlockedStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && baseBuildBlockedStatus != ReadStatus.Present) status = baseBuildBlockedStatus;
+        byte baseLandType = 0;
+        ReadStatus baseLandTypeStatus;
+        try
+        {
+            baseLandType = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            baseLandTypeStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            baseLandType = 0;
+            baseLandTypeStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && baseLandTypeStatus != ReadStatus.Present) status = baseLandTypeStatus;
+        bool hasBridgeDeck = false;
+        ReadStatus hasBridgeDeckStatus;
+        try
+        {
+            hasBridgeDeck = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            hasBridgeDeckStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            hasBridgeDeck = false;
+            hasBridgeDeckStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && hasBridgeDeckStatus != ReadStatus.Present) status = hasBridgeDeckStatus;
+        bool bridgeWalkable = false;
+        ReadStatus bridgeWalkableStatus;
+        try
+        {
+            bridgeWalkable = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            bridgeWalkableStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            bridgeWalkable = false;
+            bridgeWalkableStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && bridgeWalkableStatus != ReadStatus.Present) status = bridgeWalkableStatus;
+        bool bridgeTransition = false;
+        ReadStatus bridgeTransitionStatus;
+        try
+        {
+            bridgeTransition = ReadSlotReader.ReadBool(results[resultIndex++].AsValueSlot());
+            bridgeTransitionStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            bridgeTransition = false;
+            bridgeTransitionStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && bridgeTransitionStatus != ReadStatus.Present) status = bridgeTransitionStatus;
+        byte bridgeDeckLevel = 0;
+        ReadStatus bridgeDeckLevelStatus;
+        try
+        {
+            bridgeDeckLevel = ReadSlotReader.ReadU8(results[resultIndex++].AsValueSlot());
+            bridgeDeckLevelStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            bridgeDeckLevel = 0;
+            bridgeDeckLevelStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && bridgeDeckLevelStatus != ReadStatus.Present) status = bridgeDeckLevelStatus;
+        bool hasDamagedData = false;
+        var hasDamagedDataStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        byte highBridgeArtBaseLevel = 0;
+        var highBridgeArtBaseLevelStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        uint bridgeFlags = 0;
+        ReadStatus bridgeFlagsStatus;
+        try
+        {
+            bridgeFlags = ReadSlotReader.ReadU32(results[resultIndex++].AsValueSlot());
+            bridgeFlagsStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            bridgeFlags = 0;
+            bridgeFlagsStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && bridgeFlagsStatus != ReadStatus.Present) status = bridgeFlagsStatus;
+        bool isLowBridgeTubeCell = false;
+        var isLowBridgeTubeCellStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new MapCellInventoryRecord(rx, rxStatus, ry, ryStatus, sourceTileIndex, sourceTileIndexStatus, sourceSubTile, sourceSubTileStatus, finalTileIndex, finalTileIndexStatus, finalSubTile, finalSubTileStatus, isWoodBridgeRepairTile, isWoodBridgeRepairTileStatus, level, levelStatus, legacyIceByte, legacyIceByteStatus, filledClear, filledClearStatus, landType, landTypeStatus, slopeType, slopeTypeStatus, templateHeight, templateHeightStatus, heightInPixels, heightInPixelsStatus, renderOffsetX, renderOffsetXStatus, renderOffsetY, renderOffsetYStatus, acceptsSmudge, acceptsSmudgeStatus, allowsTiberium, allowsTiberiumStatus, variant, variantStatus, hasRamp, hasRampStatus, groundWalkBlocked, groundWalkBlockedStatus, terrainObjectBlocks, terrainObjectBlocksStatus, overlayBlocks, overlayBlocksStatus, outsidePlayfield, outsidePlayfieldStatus, zoneType, zoneTypeStatus, baseGroundWalkBlocked, baseGroundWalkBlockedStatus, baseBuildBlocked, baseBuildBlockedStatus, baseLandType, baseLandTypeStatus, hasBridgeDeck, hasBridgeDeckStatus, bridgeWalkable, bridgeWalkableStatus, bridgeTransition, bridgeTransitionStatus, bridgeDeckLevel, bridgeDeckLevelStatus, hasDamagedData, hasDamagedDataStatus, highBridgeArtBaseLevel, highBridgeArtBaseLevelStatus, bridgeFlags, bridgeFlagsStatus, isLowBridgeTubeCell, isLowBridgeTubeCellStatus, status);
+    }
+
+    /// <summary>Builds the contiguous existing-family requests for vera20k_core::map::resolved_terrain::ResolvedTerrainGrid resolved map-cell coordinate pair targets in input order.</summary>
+    internal static ReadSlotRequest[] BuildTerrainInventoryRequests(ReadOnlySpan<ReadTarget> targets)
+    {
+        var requests = new ReadSlotRequest[targets.Length * 2];
+        var write = 0;
+        for (var targetIndex = 0; targetIndex < targets.Length; targetIndex++)
+        {
+            var target = targets[targetIndex];
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 0u, ReadConversion.NarrowU16);
+            requests[write++] = ReadSlotRequest.Provider(target, ReadSourceFamily.MapCellField, 1u, ReadConversion.NarrowU16);
+        }
+        return requests;
+    }
+
+    /// <summary>Reads TerrainInventoryRecord values in input order; absent port and failed slots keep default values with non-Present statuses.</summary>
+    internal static TerrainInventoryRecord[] ReadTerrainInventory(IBatchReadModelPort? port, ReadOnlySpan<ReadTarget> targets)
+    {
+        var count = targets.Length;
+        if (count == 0) return Array.Empty<TerrainInventoryRecord>();
+        var records = new TerrainInventoryRecord[count];
+        if (port is null)
+        {
+            var unavailable = new ReadBatchResult[2];
+            Array.Fill(unavailable, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+            for (var index = 0; index < count; index++)
+            {
+                records[index] = DecodeTerrainInventory(unavailable);
+            }
+            return records;
+        }
+        var requests = BuildTerrainInventoryRequests(targets);
+        var results = new ReadBatchResult[requests.Length];
+        Array.Fill(results, ReadBatchResult.FromStatus(ReadStatus.HostUnavailable));
+        for (var offset = 0; offset < requests.Length; offset += ReadModelBatchDescriptors.MaxRequestsPerCall)
+        {
+            var chunk = Math.Min(ReadModelBatchDescriptors.MaxRequestsPerCall, requests.Length - offset);
+            port.ReadBatch(requests.AsSpan(offset, chunk), results.AsSpan(offset, chunk));
+        }
+        for (var index = 0; index < count; index++)
+        {
+            records[index] = DecodeTerrainInventory(results.AsSpan(index * 2, 2));
+        }
+        return records;
+    }
+
+    /// <summary>Decodes one TerrainInventoryRecord from its bound results; deferred fields report Unsupported and payload failures keep their status.</summary>
+    internal static TerrainInventoryRecord DecodeTerrainInventory(ReadOnlySpan<ReadBatchResult> results)
+    {
+        var resultIndex = 0;
+        var status = ReadStatus.Present;
+        ushort width = 0;
+        ReadStatus widthStatus;
+        try
+        {
+            width = ReadSlotReader.ReadU16(results[resultIndex++].AsValueSlot());
+            widthStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            width = 0;
+            widthStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && widthStatus != ReadStatus.Present) status = widthStatus;
+        ushort height = 0;
+        ReadStatus heightStatus;
+        try
+        {
+            height = ReadSlotReader.ReadU16(results[resultIndex++].AsValueSlot());
+            heightStatus = ReadStatus.Present;
+        }
+        catch (ReadSlotException failure)
+        {
+            height = 0;
+            heightStatus = failure.Status;
+        }
+        if (status == ReadStatus.Present && heightStatus != ReadStatus.Present) status = heightStatus;
+        int concreteBridgeSetBase = 0;
+        var concreteBridgeSetBaseStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        ulong mutationEpoch = 0UL;
+        var mutationEpochStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool usesBundledIce = false;
+        var usesBundledIceStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        InventoryCellGrid cellGrid = default;
+        var cellGridStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        bool hasTubes = false;
+        var hasTubesStatus = ReadStatus.Unsupported;
+        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;
+        return new TerrainInventoryRecord(width, widthStatus, height, heightStatus, concreteBridgeSetBase, concreteBridgeSetBaseStatus, mutationEpoch, mutationEpochStatus, usesBundledIce, usesBundledIceStatus, cellGrid, cellGridStatus, hasTubes, hasTubesStatus, status);
     }
 
 }

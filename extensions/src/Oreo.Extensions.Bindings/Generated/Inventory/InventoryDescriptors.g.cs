@@ -965,8 +965,7 @@ internal static class InventoryDescriptors
     internal static readonly ReadFieldRoute[] WarheadTypeInventoryRecordFields = new ReadFieldRoute[]
     {
         new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.TypeNameHash, ReadSourceFamily.WarheadField, 0u, ReadConversion.F64Bits),
-        // deferred: unbound:no-executable-public-inventory-read-route
-        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.TypeNameHash, ReadSourceFamily.WarheadField, 1u, ReadConversion.F64Bits),
         new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.TypeNameHash, ReadSourceFamily.WarheadField, 2u, ReadConversion.F64Bits),
         // deferred: unbound:no-executable-public-inventory-read-route
         new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
@@ -1076,7 +1075,7 @@ internal static class InventoryDescriptors
     };
 
     /// <summary>Request count per target for <see cref="WarheadTypeInventoryRecord"/>; only executable existing-family routes are requested.</summary>
-    internal const int WarheadTypeInventoryRequestCount = 11;
+    internal const int WarheadTypeInventoryRequestCount = 12;
 
     /// <summary>Routes for every field of <see cref="ArtEntryInventoryRecord"/> in stable generated field order.</summary>
     internal static readonly ReadFieldRoute[] ArtEntryInventoryRecordFields = new ReadFieldRoute[]
@@ -1141,5 +1140,153 @@ internal static class InventoryDescriptors
 
     /// <summary>Request count per target for <see cref="ArtEntryInventoryRecord"/>; only executable existing-family routes are requested.</summary>
     internal const int ArtEntryInventoryRequestCount = 2;
+
+    /// <summary>Routes for every field of <see cref="ProjectileInventoryRecord"/> in stable generated field order.</summary>
+    internal static readonly ReadFieldRoute[] ProjectileInventoryRecordFields = new ReadFieldRoute[]
+    {
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.ProjectileField, 13u, ReadConversion.RawU64),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.ProjectileField, 7u, ReadConversion.NarrowU16),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.ProjectileField, 15u, ReadConversion.BoolNonzero),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.ProjectileField, 14u, ReadConversion.BoolNonzero),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+    };
+
+    /// <summary>Request count per target for <see cref="ProjectileInventoryRecord"/>; only executable existing-family routes are requested.</summary>
+    internal const int ProjectileInventoryRequestCount = 4;
+
+    /// <summary>Routes for every field of <see cref="AnimInventoryRecord"/> in stable generated field order.</summary>
+    internal static readonly ReadFieldRoute[] AnimInventoryRecordFields = new ReadFieldRoute[]
+    {
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.AnimField, 12u, ReadConversion.NarrowU32),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.AnimField, 11u, ReadConversion.NarrowI32),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.AnimField, 9u, ReadConversion.NarrowI32),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.AnimField, 10u, ReadConversion.NarrowI32),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.Subject, ReadSourceFamily.AnimField, 15u, ReadConversion.BoolNonzero),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+    };
+
+    /// <summary>Request count per target for <see cref="AnimInventoryRecord"/>; only executable existing-family routes are requested.</summary>
+    internal const int AnimInventoryRequestCount = 5;
+
+    /// <summary>Routes for every field of <see cref="MapCellInventoryRecord"/> in stable generated field order.</summary>
+    internal static readonly ReadFieldRoute[] MapCellInventoryRecordFields = new ReadFieldRoute[]
+    {
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 19u, ReadConversion.NarrowI32),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 20u, ReadConversion.NarrowU8),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 7u, ReadConversion.NarrowU8),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 2u, ReadConversion.NarrowU8),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 4u, ReadConversion.NarrowU8),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 5u, ReadConversion.NarrowU8),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 6u, ReadConversion.NarrowI32),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 9u, ReadConversion.BoolNonzero),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 12u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 13u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 8u, ReadConversion.NarrowU8),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 10u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 11u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 3u, ReadConversion.NarrowU8),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 14u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 15u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 16u, ReadConversion.BoolNonzero),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 17u, ReadConversion.NarrowU8),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 18u, ReadConversion.NarrowU32),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+    };
+
+    /// <summary>Request count per target for <see cref="MapCellInventoryRecord"/>; only executable existing-family routes are requested.</summary>
+    internal const int MapCellInventoryRequestCount = 19;
+
+    /// <summary>Routes for every field of <see cref="TerrainInventoryRecord"/> in stable generated field order.</summary>
+    internal static readonly ReadFieldRoute[] TerrainInventoryRecordFields = new ReadFieldRoute[]
+    {
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 0u, ReadConversion.NarrowU16),
+        new ReadFieldRoute(ReadFieldCategory.Provider, ReadTargetField.CellX, ReadSourceFamily.MapCellField, 1u, ReadConversion.NarrowU16),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+        // deferred: unbound:no-executable-public-inventory-read-route
+        new ReadFieldRoute(ReadFieldCategory.Deferred, ReadTargetField.Subject, ReadSourceFamily.None, 0u, ReadConversion.None),
+    };
+
+    /// <summary>Request count per target for <see cref="TerrainInventoryRecord"/>; only executable existing-family routes are requested.</summary>
+    internal const int TerrainInventoryRequestCount = 2;
 
 }

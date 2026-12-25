@@ -5,6 +5,15 @@
 
 namespace Oreo.Extensions.Bindings.Inventory;
 
+/// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>vera20k_core::map::cell_index::CellGrid</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>
+internal enum InventoryCellGrid : int
+{
+    /// <summary>Extracted variant <c>Retail</c>.</summary>
+    Retail = 0,
+    /// <summary>Extracted variant <c>Extended</c>.</summary>
+    Extended = 1,
+}
+
 /// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>vera20k_core::map::entities::EntityCategory</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>
 internal enum InventoryEntityCategory : int
 {
@@ -212,6 +221,41 @@ internal enum InventoryPipScale : int
     Power = 4,
     /// <summary>Extracted variant <c>MindControl</c>.</summary>
     MindControl = 5,
+}
+
+/// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>vera20k_core::sim::projectile::ProjectileTarget</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>
+internal enum InventoryProjectileTarget : int
+{
+    /// <summary>Extracted variant <c>Entity</c>.</summary>
+    Entity = 0,
+    /// <summary>Extracted variant <c>Cell</c>.</summary>
+    Cell = 1,
+    /// <summary>Extracted variant <c>None</c>.</summary>
+    None = 2,
+    /// <summary>Extracted variant <c>DummyCell</c>.</summary>
+    DummyCell = 3,
+    /// <summary>Extracted variant <c>Terrain</c>.</summary>
+    Terrain = 4,
+}
+
+/// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>vera20k_core::sim::projectile::ProjectileTrajectory</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>
+internal enum InventoryProjectileTrajectory : int
+{
+    /// <summary>Extracted variant <c>Straight</c>.</summary>
+    Straight = 0,
+    /// <summary>Extracted variant <c>Ballistic</c>.</summary>
+    Ballistic = 1,
+    /// <summary>Extracted variant <c>Vertical</c>.</summary>
+    Vertical = 2,
+}
+
+/// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>vera20k_core::sim::projectile::TargetExpiryPolicy</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>
+internal enum InventoryTargetExpiryPolicy : int
+{
+    /// <summary>Extracted variant <c>Expire</c>.</summary>
+    Expire = 0,
+    /// <summary>Extracted variant <c>DetonateAtLastKnown</c>.</summary>
+    DetonateAtLastKnown = 1,
 }
 
 /// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>vera20k_core::rules::object_type::TargetZoneScanType</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>

@@ -41,6 +41,11 @@ public readonly struct AnimType : IEquatable<AnimType>
 public readonly partial struct ObjectType : IEquatable<ObjectType>
 {
     public int Index { get; }
+    // Set only by the generated ObjectType.FromTypeNameHash factory in
+    // Generated/PrimaryHandles/ObjectType.g.cs; stays 0 for FromIndex handles.
+    // Declared in this single declaration to keep partial-struct field order
+    // warning-free (CS0282).
+    private readonly ulong _typeNameHash;
 
     private ObjectType(int index)
     {
@@ -53,12 +58,15 @@ public readonly partial struct ObjectType : IEquatable<ObjectType>
         return new ObjectType(index);
     }
 
-    public bool Equals(ObjectType other) => Index == other.Index;
+    // Generated primary-handle hash identity: FromIndex handles keep _typeNameHash == 0
+    // (and therefore the original index-only equality/hash/format), while handles
+    // created by ObjectType.FromTypeNameHash compare equal only at the same hash.
+    public bool Equals(ObjectType other) => Index == other.Index && _typeNameHash == other._typeNameHash;
     public override bool Equals(object? obj) => obj is ObjectType other && Equals(other);
-    public override int GetHashCode() => Index;
+    public override int GetHashCode() => _typeNameHash != 0UL ? HashCode.Combine(Index, _typeNameHash) : Index;
     public static bool operator ==(ObjectType left, ObjectType right) => left.Equals(right);
     public static bool operator !=(ObjectType left, ObjectType right) => !left.Equals(right);
-    public override string ToString() => $"ObjectType({Index})";
+    public override string ToString() => _typeNameHash != 0UL ? $"ObjectType(0x{_typeNameHash:X16})" : $"ObjectType({Index})";
 }
 
 /// <summary>
@@ -67,7 +75,7 @@ public readonly partial struct ObjectType : IEquatable<ObjectType>
 /// <see cref="ExtensionContext.CreateObject"/> and
 /// <see cref="ExtensionContext.DetonateWarhead"/>.
 /// </summary>
-public readonly struct MapCell : IEquatable<MapCell>
+public readonly partial struct MapCell : IEquatable<MapCell>
 {
     public int X { get; }
     public int Y { get; }

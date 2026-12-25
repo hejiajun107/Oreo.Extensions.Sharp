@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import inventory_gen
+import primary_handles_gen
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_DIR = ROOT / "extensions" / "readmodel" / "src"
@@ -6973,14 +6974,26 @@ def render_outputs(
     if inventory is not None:
         if overlay is None:
             raise GeneratorError("inventory rendering requires an overlay")
+        inventory_outputs = inventory_gen.render_inventory(
+            inventory,
+            overlay,
+            inventory_digest,
+            overlay_digest,
+            generated_reldir=GENERATED_RELDIR,
+            rust_generated_reldir=RUST_GENERATED_RELDIR,
+        )
+        outputs.update(inventory_outputs)
+        # RFC 0002 R29/G15 primary-handle projection: project ONLY executable
+        # inventory-model fields through the executable internal runtime readers
+        # into the SDK's mod-facing primary handles. The inventory layer remains
+        # internal Bindings plumbing; public signatures stay free of Bindings types.
         outputs.update(
-            inventory_gen.render_inventory(
-                inventory,
-                overlay,
-                inventory_digest,
-                overlay_digest,
-                generated_reldir=GENERATED_RELDIR,
-                rust_generated_reldir=RUST_GENERATED_RELDIR,
+            primary_handles_gen.render_primary_handles(
+                outputs[inventory_gen.INVENTORY_SCHEMA_RELPATH],
+                inventory_outputs[f"{GENERATED_RELDIR}/Inventory/InventoryBatch.g.cs"],
+                existing_outputs=outputs,
+                sdk_generated_reldir=f"{SDK_GENERATED_RELDIR}/PrimaryHandles",
+                batch_rel=f"{GENERATED_RELDIR}/Inventory/InventoryBatch.g.cs",
             )
         )
     return outputs
@@ -7175,7 +7188,7 @@ def main(argv: list[str] | None = None) -> int:
                 )
             overlay, overlay_digest = inventory_gen.load_overlay(overlay_path)
         outputs = render_outputs(full, operations, inventory, overlay, inventory_digest, overlay_digest)
-    except (GeneratorError, inventory_gen.InventoryGeneratorError) as exc:
+    except (GeneratorError, inventory_gen.InventoryGeneratorError, primary_handles_gen.PrimaryHandlesGeneratorError) as exc:
         print(f"readmodel_gen: error: {exc}", file=sys.stderr)
         return 2
 
@@ -7203,6 +7216,11 @@ def main(argv: list[str] | None = None) -> int:
             f" {cov['generated']['contract_enums']} enums, {cov['generated']['contract_fields']} optional fields,"
             f" {cov['generated']['contract_executable_routes']} executable routes"
             f" (deferred {cov['totals']['deferred']} raw/typed items; not complete G15)"
+        )
+        primary_summary = primary_handles_gen.summarize_outputs(outputs)
+        summary += (
+            f"; primary-handle projection: {primary_summary['public_handles']} public handles/"
+            f"{primary_summary['files']} generated SDK files"
         )
 
     if args.check:

@@ -1,5 +1,5 @@
 {
-  "description": "Thin inventory-model overlay: model naming/root resolvers and reviewed Reader property conversions only. It never enumerates extracted members; typed fields and statuses are generated from specs/readmodel/inventory.v1.json facts + generator rules.",
+  "description": "Thin inventory-model overlay: model naming/root resolvers and reviewed Reader property conversions only. It never enumerates extracted members; typed fields and statuses are generated from specs/readmodel/inventory.full.v1.json facts + generator rules. Targets name the engine read-target key used by the existing OreoPort family resolver: subject handle, type-name hash or (cell_x, cell_y) coordinate pair.",
   "models": [
     {
       "canonical": "Techno",
@@ -25,6 +25,30 @@
       "canonical": "ArtEntry",
       "root": "vera20k_core::rules::art_data::ArtEntry",
       "target": "type"
+    },
+    {
+      "canonical": "Projectile",
+      "root": "vera20k_core::sim::projectile::Projectile",
+      "target": "subject",
+      "description": "Live projectile subject handle; ProjectileField reads resolve the public projectile store entry."
+    },
+    {
+      "canonical": "Anim",
+      "root": "vera20k_core::sim::anim_class::object::AnimObject",
+      "target": "subject",
+      "description": "Live anim subject handle; AnimField reads resolve the public anim store entry."
+    },
+    {
+      "canonical": "MapCell",
+      "root": "vera20k_core::map::resolved_terrain::ResolvedTerrainCell",
+      "target": "cell",
+      "description": "Resolved terrain cell addressed by the (cell_x, cell_y) target pair; MapCellField reads resolve the live resolved-terrain grid cell."
+    },
+    {
+      "canonical": "Terrain",
+      "root": "vera20k_core::map::resolved_terrain::ResolvedTerrainGrid",
+      "target": "cell",
+      "description": "Internal resolved-terrain grid companion for the MapCellField MapWidth/MapHeight fields; addressed by the same (cell_x, cell_y) target pair."
     }
   ],
   "reader_bindings": [
