@@ -646,9 +646,7 @@ pub(crate) fn fill_techno_inventory(adapter: &Adapter<'_>, target: ReadTarget) -
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
     let (building_online, building_online_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ares_toggled_off, ares_toggled_off_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (body_facing, body_facing_status) = match adapter.read_slot(&target, &TECHNO_INVENTORY_SOURCES[2].source).to_u8() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -671,11 +669,8 @@ pub(crate) fn fill_techno_inventory(adapter: &Adapter<'_>, target: ReadTarget) -
         }
     };
     let (mission_leaf, mission_leaf_status) = (InventoryMissionLeafState::Unit, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_nominal_survivor, is_nominal_survivor_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_warped_out, is_warped_out_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ammo, ammo_status) = match adapter.read_slot(&target, &TECHNO_INVENTORY_SOURCES[8].source).to_i64() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -684,19 +679,12 @@ pub(crate) fn fill_techno_inventory(adapter: &Adapter<'_>, target: ReadTarget) -
         }
     };
     let (building_cloak_stage, building_cloak_stage_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (in_playfield, in_playfield_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (on_bridge, on_bridge_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploy_voice_suppressed, deploy_voice_suppressed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_mission_only, is_mission_only_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_on_carryall, is_on_carryall_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (stable_id, stable_id_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (owner, owner_status) = match adapter.read_slot(&target, &TECHNO_INVENTORY_SOURCES[16].source).to_u64() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -712,7 +700,6 @@ pub(crate) fn fill_techno_inventory(adapter: &Adapter<'_>, target: ReadTarget) -
         }
     };
     let (is_voxel, is_voxel_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (category, category_status) = match adapter.read_slot(&target, &TECHNO_INVENTORY_SOURCES[19].source).to_u8() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -721,67 +708,36 @@ pub(crate) fn fill_techno_inventory(adapter: &Adapter<'_>, target: ReadTarget) -
         }
     };
     let (techno_ctor_random_word, techno_ctor_random_word_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (object_group, object_group_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (control_group, control_group_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (foot_retarget_after_stop, foot_retarget_after_stop_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_harvester, is_harvester_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (driver_killed, driver_killed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (passive_acquire_mission, passive_acquire_mission_status) = (InventoryMissionType::None, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_falling_down, is_falling_down_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (movement_layer_or_ground, movement_layer_or_ground_status) = (InventoryMovementLayer::Ground, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_alive, is_alive_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_object_alive, is_object_alive_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (in_limbo, in_limbo_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_active, is_active_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_ai_alive, is_ai_alive_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_deployed, is_deployed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_fully_deployed, is_fully_deployed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (infantry_deploy_doing, infantry_deploy_doing_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (in_construction_bstate, in_construction_bstate_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (in_active_bstate, in_active_bstate_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (building_up, building_up_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (building_down, building_down_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (building_ready_latch, building_ready_latch_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (emp_remaining, emp_remaining_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (air_spatial_enter_order, air_spatial_enter_order_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (current_weapon_number, current_weapon_number_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (current_turret_index, current_turret_index_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (unit_deploying, unit_deploying_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (landing_for_deploy, landing_for_deploy_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ai_frozen, ai_frozen_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_warping_in, is_warping_in_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gap_supercharged, gap_supercharged_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     TechnoInventorySnapshot {
         building_online,
         building_online_status,
@@ -2722,9 +2678,7 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
     let (category, category_status) = (InventoryObjectCategory::Infantry, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (techno_category, techno_category_status) = (InventoryTechnoTypeCategory::Unknown, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cost, cost_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[2].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -2733,7 +2687,6 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (soylent, soylent_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (points, points_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[4].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -2742,11 +2695,8 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (factory_plant, factory_plant_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (trainable, trainable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (not_human, not_human_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (strength, strength_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[8].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -2762,11 +2712,8 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (special_threat_value, special_threat_value_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (threat_posed, threat_posed_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (leadership_rating, leadership_rating_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (speed, speed_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[13].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -2775,17 +2722,11 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (walk_rate, walk_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (idle_rate, idle_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (accelerates, accelerates_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (passive, passive_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_train, is_train_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (slowdown_distance, slowdown_distance_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sight, sight_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[20].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -2801,111 +2742,58 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (double_owned, double_owned_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ai_base_planning_side, ai_base_planning_side_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ai_build_this, ai_build_this_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (allowed_to_start_in_multiplayer, allowed_to_start_in_multiplayer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (build_limit, build_limit_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (aibuild_limit, aibuild_limit_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (forbid_parallel_ai_queues, forbid_parallel_ai_queues_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (target_zone_scan_type, target_zone_scan_type_status) = (InventoryTargetZoneScanType::Same, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ai_planning_count, ai_planning_count_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (requires_stolen_allied_tech, requires_stolen_allied_tech_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (requires_stolen_soviet_tech, requires_stolen_soviet_tech_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (requires_stolen_third_tech, requires_stolen_third_tech_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (power, power_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (foundation, foundation_status) = (InventoryFoundation::Stock, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (pixel_selection_bracket_delta, pixel_selection_bracket_delta_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (phobos_passengers_by_size, phobos_passengers_by_size_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (lepton_mind_control_offset, lepton_mind_control_offset_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (adjacent, adjacent_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (protect_with_wall, protect_with_wall_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (wants_extra_space, wants_extra_space_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (base_normal, base_normal_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (eligibile_for_ally_building, eligibile_for_ally_building_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crewed, crewed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (prevent_attack_move, prevent_attack_move_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_turret, has_turret_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_spins, turret_spins_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_rot, turret_rot_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (radial_fire_segments, radial_fire_segments_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_anim_is_voxel, turret_anim_is_voxel_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_anim_x, turret_anim_x_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_anim_y, turret_anim_y_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_anim_y_sort, turret_anim_y_sort_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_anim_z_adjust, turret_anim_z_adjust_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (barrel_anim_is_voxel, barrel_anim_is_voxel_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (opportunity_fire, opportunity_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_retaliate, can_retaliate_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_approach_target, can_approach_target_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_recalc_approach_target, can_recalc_approach_target_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_passive_acquire, can_passive_acquire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spray_attack, spray_attack_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (distributed_fire, distributed_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (vhp_scan, vhp_scan_status) = (InventoryVhpScan::None, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (explodes, explodes_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (self_healing, self_healing_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (death_weapon_damage_modifier, death_weapon_damage_modifier_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (super_weapon_per_building, super_weapon_per_building_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (nuke_silo, nuke_silo_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (charged_anim_time, charged_anim_time_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spy_sat, spy_sat_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gap_generator, gap_generator_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (radar, radar_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (radar_invisible, radar_invisible_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (radar_visible, radar_visible_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (insignificant, insignificant_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[75].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -2914,245 +2802,125 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (to_protect, to_protect_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (harvester, harvester_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crate_goodie, crate_goodie_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spawned, spawned_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (refinery, refinery_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (weeder, weeder_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (dock_unload, dock_unload_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bib, bib_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gate, gate_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploy_time_ticks, deploy_time_ticks_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gate_close_delay_ticks, gate_close_delay_ticks_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (storage, storage_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploying_anim_keep_unit_visible, deploying_anim_keep_unit_visible_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploying_anim_reverse_for_undeploy, deploying_anim_reverse_for_undeploy_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploying_anim_use_unit_drawer, deploying_anim_use_unit_drawer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploying_anim_allow_any_direction, deploying_anim_allow_any_direction_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_simple_deployer_consider_pathfinding, is_simple_deployer_consider_pathfinding_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ammo, ammo_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (initial_ammo, initial_ammo_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (reload, reload_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (empty_reload, empty_reload_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (reload_increment, reload_increment_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (damage_reduces_readiness, damage_reduces_readiness_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (readiness_reduction_multiplier, readiness_reduction_multiplier_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (manual_reload, manual_reload_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spawns_number, spawns_number_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spawn_regen_rate, spawn_regen_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spawn_reload_rate, spawn_reload_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (missile_spawn, missile_spawn_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (slaves_number, slaves_number_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (slave_regen_rate, slave_regen_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (slave_reload_rate, slave_reload_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (slaved, slaved_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fearless, fearless_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fraidycat, fraidycat_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (civilian, civilian_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crawls, crawls_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire_up_frame, fire_up_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire_prone_frame, fire_prone_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (secondary_fire_frame, secondary_fire_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (secondary_prone_frame, secondary_prone_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (harvest_rate, harvest_rate_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (resource_gatherer, resource_gatherer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (resource_destination, resource_destination_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ore_purifier, ore_purifier_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (locomotor, locomotor_status) = (InventoryLocomotorKind::Drive, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (movement_zone, movement_zone_status) = (InventoryMovementZone::Invalid, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (considered_aircraft, considered_aircraft_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (zfudge_cliff, zfudge_cliff_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (zfudge_column, zfudge_column_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (zfudge_tunnel, zfudge_tunnel_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (zfudge_bridge, zfudge_bridge_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (too_big_to_fit_under_bridge, too_big_to_fit_under_bridge_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crashable, crashable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (tilt_crash_jumpjet, tilt_crash_jumpjet_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (teleporter, teleporter_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (move_to_shroud, move_to_shroud_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (hover_attack, hover_attack_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (balloon_hover, balloon_hover_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (target_laser, target_laser_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_simple_deployer, is_simple_deployer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_limpet_mine, is_limpet_mine_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_limpet_drone, is_limpet_drone_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploy_to_land, deploy_to_land_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (airport_bound, airport_bound_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fighter, fighter_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fly_by, fly_by_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fly_back, fly_back_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (landable, landable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (jumpjet, jumpjet_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (powered_unit, powered_unit_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploy_facing, deploy_facing_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (construction_yard, construction_yard_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (base_plan_type_index, base_plan_type_index_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_base_defense, is_base_defense_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (hover_pad, hover_pad_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_temple, is_temple_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_plug, is_plug_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (anti_air_value, anti_air_value_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (anti_armor_value, anti_armor_value_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (anti_infantry_value, anti_infantry_value_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crushable, crushable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deployed_crushable, deployed_crushable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crusher, crusher_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (tilts_when_crushes, tilts_when_crushes_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (omni_crusher, omni_crusher_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (omni_crush_resistant, omni_crush_resistant_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (immune_to_radiation, immune_to_radiation_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (damage_self, damage_self_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (immune, immune_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (type_immune, type_immune_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (immune_to_psionics, immune_to_psionics_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (warpable, warpable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bombable, bombable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bomb_sight, bomb_sight_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (mind_control_ring_offset, mind_control_ring_offset_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (immune_to_psionic_weapons, immune_to_psionic_weapons_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (immune_to_poison, immune_to_poison_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (weapons_factory, weapons_factory_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cloning, cloning_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (engineer, engineer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ivan, ivan_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (infiltrate, infiltrate_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (agent, agent_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (thief, thief_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deployer, deployer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (capturable, capturable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spyable, spyable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (needs_engineer, needs_engineer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (repairable, repairable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_be_occupied, can_be_occupied_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (leave_rubble, leave_rubble_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crate_beneath, crate_beneath_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crate_beneath_is_money, crate_beneath_is_money_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_occupy_fire, can_occupy_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (show_occupant_pips, show_occupant_pips_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bridge_repair_hut, bridge_repair_hut_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (laser_fence, laser_fence_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (laser_fence_post, laser_fence_post_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (firestorm_wall, firestorm_wall_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (passengers, passengers_status) = match adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[196].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -3168,331 +2936,168 @@ pub(crate) fn fill_object_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (size, size_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (open_topped, open_topped_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gunner, gunner_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ifv_mode, ifv_mode_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (open_transport_weapon, open_transport_weapon_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploy_fire, deploy_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (undeploy_delay, undeploy_delay_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire_angle, fire_angle_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deploy_fire_weapon, deploy_fire_weapon_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (max_number_occupants, max_number_occupants_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (occupier, occupier_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (assaulter, assaulter_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (vehicle_thief, vehicle_thief_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (pip_scale, pip_scale_status) = (InventoryPipScale::None, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (infantry_absorb, infantry_absorb_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (unit_absorb, unit_absorb_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (grinding, grinding_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (hospital, hospital_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bunkerable, bunkerable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (weapon_count, weapon_count_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (naval_targeting, naval_targeting_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (land_targeting, land_targeting_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (underwater, underwater_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (organic, organic_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (parasiteable, parasiteable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (suppression_threshold, suppression_threshold_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (reselect_if_limboed, reselect_if_limboed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (rejoin_team_if_limboed, rejoin_team_if_limboed_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (unnatural, unnatural_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (natural, natural_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (pushy, pushy_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (berserk_friendly, berserk_friendly_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (mobile_fire, mobile_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (hunter_seeker, hunter_seeker_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (non_vehicle, non_vehicle_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (jumpjet_turn, jumpjet_turn_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (emp_pulse_cannon, emp_pulse_cannon_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_stupid_guard_mode, has_stupid_guard_mode_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (tick_tank, tick_tank_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_gattling, is_gattling_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (artillary, artillary_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_count, turret_count_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_turret_tooltips, has_turret_tooltips_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (drainable, drainable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (produce_cash_startup, produce_cash_startup_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (produce_cash_amount, produce_cash_amount_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (produce_cash_delay, produce_cash_delay_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (overpowerable, overpowerable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attack_cursor_on_friendlies, attack_cursor_on_friendlies_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sabotage_cursor, sabotage_cursor_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (c4, c4_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_c4, can_c4_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (eligible_for_delay_kill, eligible_for_delay_kill_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (invisible, invisible_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (legal_target, legal_target_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (invisible_in_game, invisible_in_game_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (place_anywhere, place_anywhere_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (unit_repair, unit_repair_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bunker, bunker_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (unit_reload, unit_reload_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (helipad, helipad_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (number_of_docks, number_of_docks_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (toggle_power, toggle_power_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (infantry_gain_self_heal, infantry_gain_self_heal_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (units_gain_self_heal, units_gain_self_heal_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (powered, powered_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (powered_special, powered_special_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_disguise, can_disguise_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (perma_disguise, perma_disguise_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (disguise_when_still, disguise_when_still_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (wall, wall_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (unsellable, unsellable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (click_repairable, click_repairable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (selectable, selectable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_selectable_combatant, is_selectable_combatant_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_be_hidden, can_be_hidden_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (reveal_to_all, reveal_to_all_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (water_bound, water_bound_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (naval, naval_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (number_impassable_rows, number_impassable_rows_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_spotlight, has_spotlight_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (max_debris, max_debris_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (min_debris, min_debris_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (close_range, close_range_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (stupid_hunt, stupid_hunt_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (default_to_guard_area, default_to_guard_area_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cyborg, cyborg_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_web_immune, is_web_immune_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (damage_sparks, damage_sparks_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (use_own_name, use_own_name_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (dam_smk_off_scrn_rel, dam_smk_off_scrn_rel_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (refinery_smoke_frames, refinery_smoke_frames_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gap_radius_in_cells, gap_radius_in_cells_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (super_gap_radius_in_cells, super_gap_radius_in_cells_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (psychic_detection_radius, psychic_detection_radius_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sensor_array, sensor_array_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sensors, sensors_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sensors_sight, sensors_sight_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (detect_disguise, detect_disguise_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (detect_disguise_range, detect_disguise_range_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (no_shadow, no_shadow_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cloakable, cloakable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cloaking_speed, cloaking_speed_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cloak_stop, cloak_stop_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cloak_radius_in_cells, cloak_radius_in_cells_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cloak_generator, cloak_generator_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fly_pitch_speed, fly_pitch_speed_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fly_roll_angle_radians, fly_roll_angle_radians_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fly_roll_angle_f32, fly_roll_angle_f32_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fly_pitch_angle_radians, fly_pitch_angle_radians_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (refinery_use_storage, refinery_use_storage_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sensor_array_warn, sensor_array_warn_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (no_spawn_alt, no_spawn_alt_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (visceroid, visceroid_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (nominal, nominal_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spy_reveals_production, spy_reveals_production_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ares_fake, ares_fake_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ares_firestorm_wall, ares_firestorm_wall_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (wall_build_speed_applies, wall_build_speed_applies_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (no_manual_fire, no_manual_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (no_manual_unload, no_manual_unload_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (factory_explicit_only, factory_explicit_only_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (factory_owners_permanent, factory_owners_permanent_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (factory_has_all_plans, factory_has_all_plans_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (health_bar_permanent, health_bar_permanent_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (health_bar_hide, health_bar_hide_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (health_bar_hide_pips, health_bar_hide_pips_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (health_bar_permanent_pip_scale, health_bar_permanent_pip_scale_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (digital_display_disable, digital_display_disable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (placement_preview, placement_preview_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (placement_preview_remap, placement_preview_remap_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (voxel_shadow_index, voxel_shadow_index_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_dropship, is_dropship_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_radial_indicator, has_radial_indicator_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (concentric_radial_indicator, concentric_radial_indicator_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attacks_friendlies, attacks_friendlies_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (pip_wrap, pip_wrap_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ammo_pip_frame, ammo_pip_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (empty_ammo_pip_frame, empty_ammo_pip_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ammo_pip_wrap_start_frame, ammo_pip_wrap_start_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (show_spawns_pips, show_spawns_pips_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spawns_pip_frame, spawns_pip_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (empty_spawns_pip_frame, empty_spawns_pip_frame_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (absorbs_passengers, absorbs_passengers_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ares_passengers_by_size, ares_passengers_by_size_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (pips_draw_for_all, pips_draw_for_all_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (pip, pip_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (occupy_pip, occupy_pip_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (factory_rtti, factory_rtti_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_factory, has_factory_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_attack_move, can_attack_move_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (gdi_barracks, gdi_barracks_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (armory, armory_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (nod_barracks, nod_barracks_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (yuri_barracks, yuri_barracks_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (dock_contact_capacity, dock_contact_capacity_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_1x1_with_undeploy, is_1x1_with_undeploy_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_toggle_power, can_toggle_power_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (band_selectable, band_selectable_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (build_const_eligible, build_const_eligible_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (base_reservation_writer_eligible, base_reservation_writer_eligible_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (emits_damage_spark, emits_damage_spark_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_rally_line, has_rally_line_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     ObjectTypeInventorySnapshot {
         category,
         category_status,
@@ -4608,17 +4213,11 @@ pub(crate) fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (ares_projectile_range, ares_projectile_range_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (reveal_on_fire, reveal_on_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (terrain_fire, terrain_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (disguise_fire_only, disguise_fire_only_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sabotage_cursor, sabotage_cursor_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (mig_attack_cursor, mig_attack_cursor_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ambient_damage, ambient_damage_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[11].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -4627,7 +4226,6 @@ pub(crate) fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (disguise_fake_blink_time, disguise_fake_blink_time_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (minimum_range_leptons, minimum_range_leptons_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[13].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -4636,9 +4234,7 @@ pub(crate) fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (laser_duration, laser_duration_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (laser_tracking, laser_tracking_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (rad_level, rad_level_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[16].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -4647,95 +4243,50 @@ pub(crate) fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (use_fire_particles, use_fire_particles_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (use_spark_particles, use_spark_particles_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (omni_fire, omni_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (distributed_weapon_fire, distributed_weapon_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_railgun, is_railgun_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (lobber, lobber_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bright, bright_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_sonic, is_sonic_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (spawner, spawner_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (limbo_launch, limbo_launch_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (decloak_to_fire, decloak_to_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cell_rangefinding, cell_rangefinding_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire_once, fire_once_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (never_use, never_use_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (infinite_mind_control, infinite_mind_control_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire_while_moving, fire_while_moving_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (drain_weapon, drain_weapon_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire_in_transport, fire_in_transport_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (suicide, suicide_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turbo_boost, turbo_boost_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (supress, supress_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (camera, camera_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (charges, charges_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_laser, is_laser_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (disk_laser, disk_laser_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_line, is_line_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_big_laser, is_big_laser_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_house_color, is_house_color_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ion_sensitive, ion_sensitive_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (area_fire, area_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_electric_bolt, is_electric_bolt_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (draw_bolt_as_laser, draw_bolt_as_laser_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bolt_random_range, bolt_random_range_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bolt_segment_length, bolt_segment_length_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_alternate_color, is_alternate_color_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_rad_beam, is_rad_beam_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_rad_eruption, is_rad_eruption_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_mag_beam, is_mag_beam_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attach_effect_check_on_firer, attach_effect_check_on_firer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attach_effect_ignore_from_same_source, attach_effect_ignore_from_same_source_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attach_effect_required_any, attach_effect_required_any_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attach_effect_disallowed_any, attach_effect_disallowed_any_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (attach_effect_same_source_only, attach_effect_same_source_only_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (phobos_laser_is_single_color, phobos_laser_is_single_color_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (phobos_laser_thickness, phobos_laser_thickness_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (no_money_no_talk, no_money_no_talk_status) = match adapter.read_slot(&target, &WEAPON_TYPE_INVENTORY_SOURCES[62].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -4751,9 +4302,7 @@ pub(crate) fn fill_weapon_type_inventory(adapter: &Adapter<'_>, target: ReadTarg
         }
     };
     let (has_attach_effect_gates, has_attach_effect_gates_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (report_count, report_count_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     WeaponTypeInventorySnapshot {
         damage,
         damage_status,
@@ -5235,11 +4784,8 @@ pub(crate) fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTar
         }
     };
     let (causes_delay_kill, causes_delay_kill_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (delay_kill_frames, delay_kill_frames_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (delay_kill_at_max_f64, delay_kill_at_max_f64_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (wall, wall_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[6].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5255,7 +4801,6 @@ pub(crate) fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTar
         }
     };
     let (sparky, sparky_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (fire, fire_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[9].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5271,13 +4816,9 @@ pub(crate) fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTar
         }
     };
     let (affects_allies, affects_allies_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (affects_enemies, affects_enemies_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (affects_neutral, affects_neutral_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (psychic_damage, psychic_damage_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (inf_death, inf_death_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[15].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5286,25 +4827,15 @@ pub(crate) fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTar
         }
     };
     let (deform_f64, deform_f64_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deform_threshold, deform_threshold_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deform_depth, deform_depth_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (deform_radius, deform_radius_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bullets, bullets_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (veinhole, veinhole_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (shake_x_lo, shake_x_lo_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (shake_x_hi, shake_x_hi_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (shake_y_lo, shake_y_lo_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (shake_y_hi, shake_y_hi_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (conventional, conventional_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[26].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5327,17 +4858,11 @@ pub(crate) fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTar
         }
     };
     let (tiberium, tiberium_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bright, bright_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cl_disable_red, cl_disable_red_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cl_disable_green, cl_disable_green_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cl_disable_blue, cl_disable_blue_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (combat_light_size_f64, combat_light_size_f64_status) = (0.0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (prone_damage_f64, prone_damage_f64_status) = match adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[35].source).to_f64() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5346,53 +4871,29 @@ pub(crate) fn fill_warhead_type_inventory(adapter: &Adapter<'_>, target: ReadTar
         }
     };
     let (wall_absolute_destroyer, wall_absolute_destroyer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (temporal, temporal_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_locomotor, is_locomotor_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (locomotor, locomotor_status) = (InventoryLocomotorKind::Drive, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (parasite, parasite_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (psychedelic, psychedelic_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ivan_bomb, ivan_bomb_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (mind_control, mind_control_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (poison, poison_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (airstrike, airstrike_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (radiation, radiation_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (culling, culling_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (paralyzes, paralyzes_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (sonic, sonic_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (makes_disguise, makes_disguise_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (electric_assault, electric_assault_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bomb_disarm, bomb_disarm_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (nuke_maker, nuke_maker_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (em_effect, em_effect_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (limpet_factor, limpet_factor_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (min_debris, min_debris_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (max_debris, max_debris_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (show_me_the_money, show_me_the_money_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (uses_medium_wood_target_mask, uses_medium_wood_target_mask_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     WarheadTypeInventorySnapshot {
         cell_spread_f64,
         cell_spread_f64_status,
@@ -5700,59 +5201,32 @@ pub(crate) fn fill_art_entry_inventory(adapter: &Adapter<'_>, target: ReadTarget
         }
     };
     let (new_theater, new_theater_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (theater, theater_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (scorch, scorch_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (crater, crater_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (force_big_craters, force_big_craters_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (frame_width, frame_width_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (frame_height, frame_height_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (voxel, voxel_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (turret_offset, turret_offset_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (y_draw_offset, y_draw_offset_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (x_draw_offset, x_draw_offset_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (building_gate_stages, building_gate_stages_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (primary_fire_dual_offset, primary_fire_dual_offset_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (is_anim_delayed_fire, is_anim_delayed_fire_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (silo_damage, silo_damage_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (refinery_use_normal_active_anim, refinery_use_normal_active_anim_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (delayed_fire_delay, delayed_fire_delay_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (shp_facings, shp_facings_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (extra_light, extra_light_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (terrain_palette, terrain_palette_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (use_buffer, use_buffer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (disable_voxel_cache, disable_voxel_cache_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (disable_shadow_cache, disable_shadow_cache_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (can_be_hidden, can_be_hidden_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (height, height_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (normal_z_adjust, normal_z_adjust_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (building_double_thick, building_double_thick_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     ArtEntryInventorySnapshot {
         cameo,
         cameo_status,
@@ -5904,11 +5378,8 @@ pub(crate) fn fill_projectile_inventory(adapter: &Adapter<'_>, target: ReadTarge
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
     let (id, id_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (native_unique_id, native_unique_id_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (in_logic_vector, in_logic_vector_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (source_id, source_id_status) = match adapter.read_slot(&target, &PROJECTILE_INVENTORY_SOURCES[3].source).to_u64() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5917,7 +5388,6 @@ pub(crate) fn fill_projectile_inventory(adapter: &Adapter<'_>, target: ReadTarge
         }
     };
     let (target_value, target_status) = (InventoryProjectileTarget::Entity, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (speed_leptons_per_frame, speed_leptons_per_frame_status) = match adapter.read_slot(&target, &PROJECTILE_INVENTORY_SOURCES[5].source).to_u16() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5926,11 +5396,8 @@ pub(crate) fn fill_projectile_inventory(adapter: &Adapter<'_>, target: ReadTarge
         }
     };
     let (trajectory, trajectory_status) = (InventoryProjectileTrajectory::Straight, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ranged_fuse, ranged_fuse_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (last_distance_half, last_distance_half_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (tracks_target, tracks_target_status) = match adapter.read_slot(&target, &PROJECTILE_INVENTORY_SOURCES[9].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5939,7 +5406,6 @@ pub(crate) fn fill_projectile_inventory(adapter: &Adapter<'_>, target: ReadTarge
         }
     };
     let (target_expiry, target_expiry_status) = (InventoryTargetExpiryPolicy::Expire, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (on_bridge, on_bridge_status) = match adapter.read_slot(&target, &PROJECTILE_INVENTORY_SOURCES[11].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -5948,7 +5414,6 @@ pub(crate) fn fill_projectile_inventory(adapter: &Adapter<'_>, target: ReadTarge
         }
     };
     let (awaiting_anim, awaiting_anim_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     ProjectileInventorySnapshot {
         id,
         id_status,
@@ -6093,11 +5558,8 @@ pub(crate) fn fill_anim_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
     let (is_presentation, is_presentation_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (presentation_order, presentation_order_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (native_unique_id, native_unique_id_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (draw_flags, draw_flags_status) = match adapter.read_slot(&target, &ANIM_INVENTORY_SOURCES[3].source).to_u32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6106,7 +5568,6 @@ pub(crate) fn fill_anim_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
         }
     };
     let (full_bright_weapon_flash, full_bright_weapon_flash_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (z_adjust, z_adjust_status) = match adapter.read_slot(&target, &ANIM_INVENTORY_SOURCES[5].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6129,15 +5590,10 @@ pub(crate) fn fill_anim_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
         }
     };
     let (use_cell_drawer, use_cell_drawer_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (terrain_attached, terrain_attached_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (in_logic_vector, in_logic_vector_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (start_sound_active, start_sound_active_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (no_effects, no_effects_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (completed, completed_status) = match adapter.read_slot(&target, &ANIM_INVENTORY_SOURCES[13].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6146,11 +5602,8 @@ pub(crate) fn fill_anim_inventory(adapter: &Adapter<'_>, target: ReadTarget) -> 
         }
     };
     let (is_building_anim, is_building_anim_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (from_death_unit, from_death_unit_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (death_unit_has_turret, death_unit_has_turret_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     AnimInventorySnapshot {
         is_presentation,
         is_presentation_status,
@@ -6398,13 +5851,9 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
     let _ = (adapter, &target);
     let mut aggregate_status = ReadStatus::Present;
     let (rx, rx_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ry, ry_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (source_tile_index, source_tile_index_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (source_sub_tile, source_sub_tile_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (final_tile_index, final_tile_index_status) = match adapter.read_slot(&target, &MAP_CELL_INVENTORY_SOURCES[4].source).to_i32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6420,7 +5869,6 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
         }
     };
     let (is_wood_bridge_repair_tile, is_wood_bridge_repair_tile_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (level, level_status) = match adapter.read_slot(&target, &MAP_CELL_INVENTORY_SOURCES[7].source).to_u8() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6429,9 +5877,7 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
         }
     };
     let (legacy_ice_byte, legacy_ice_byte_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (filled_clear, filled_clear_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (land_type, land_type_status) = match adapter.read_slot(&target, &MAP_CELL_INVENTORY_SOURCES[10].source).to_u8() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6461,17 +5907,11 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
         }
     };
     let (render_offset_x, render_offset_x_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (render_offset_y, render_offset_y_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (accepts_smudge, accepts_smudge_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (allows_tiberium, allows_tiberium_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (variant, variant_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_ramp, has_ramp_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (ground_walk_blocked, ground_walk_blocked_status) = match adapter.read_slot(&target, &MAP_CELL_INVENTORY_SOURCES[20].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6480,7 +5920,6 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
         }
     };
     let (terrain_object_blocks, terrain_object_blocks_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (overlay_blocks, overlay_blocks_status) = match adapter.read_slot(&target, &MAP_CELL_INVENTORY_SOURCES[22].source).to_bool() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6552,9 +5991,7 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
         }
     };
     let (has_damaged_data, has_damaged_data_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (high_bridge_art_base_level, high_bridge_art_base_level_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (bridge_flags, bridge_flags_status) = match adapter.read_slot(&target, &MAP_CELL_INVENTORY_SOURCES[34].source).to_u32() {
         Ok(value) => (value, ReadStatus::Present),
         Err(status) => {
@@ -6563,7 +6000,6 @@ pub(crate) fn fill_map_cell_inventory(adapter: &Adapter<'_>, target: ReadTarget)
         }
     };
     let (is_low_bridge_tube_cell, is_low_bridge_tube_cell_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     MapCellInventorySnapshot {
         rx,
         rx_status,
@@ -6718,15 +6154,10 @@ pub(crate) fn fill_terrain_inventory(adapter: &Adapter<'_>, target: ReadTarget) 
         }
     };
     let (concrete_bridge_set_base, concrete_bridge_set_base_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (mutation_epoch, mutation_epoch_status) = (0, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (uses_bundled_ice, uses_bundled_ice_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (cell_grid, cell_grid_status) = (InventoryCellGrid::Retail, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     let (has_tubes, has_tubes_status) = (false, ReadStatus::Unsupported);
-    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }
     TerrainInventorySnapshot {
         width,
         width_status,

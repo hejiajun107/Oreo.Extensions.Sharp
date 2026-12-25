@@ -2531,7 +2531,6 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
                 lines.append("    };")
             else:
                 lines.append(f"    let ({local}, {status}) = ({f['rust_default']}, ReadStatus::Unsupported);")
-                lines.append("    if aggregate_status == ReadStatus::Present { aggregate_status = ReadStatus::Unsupported; }")
         lines.append(f"    {snapshot} {{")
         for f in model["fields"]:
             local = local_name(f)
@@ -3047,7 +3046,6 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
             else:
                 lines.append(f"        {f['cs_type']} {local} = {f['cs_default']};")
                 lines.append(f"        var {local_status} = ReadStatus.Unsupported;")
-                lines.append(f"        if (status == ReadStatus.Present) status = ReadStatus.Unsupported;")
         args: list[str] = []
         for f in model["fields"]:
             local = _camel(f["cs_name"])
