@@ -936,3 +936,39 @@ Rules:
   typed actions/hooks/complex returns/methods not executable, handwritten
   models not replaced; W2/W3 not yet rebuilt exe/full natural. No extras; no
   platform-usability claim.
+
+### M1 execution result (2026-12-25 evening; frozen `a1668df` + Oreo `a6b4367`)
+
+- **Full-scope extraction/generation:** extractor parses all3,280 Oreo Rust
+  files, `scope.complete=true`,2,424 public types/17,255 members; generator
+  `1.5.0` consumes full inventory in one run; internal structural layer
+  (1,785 records/5,318 optional props/564 enums) and Inventory types are
+  `internal`/`pub(crate)` plumbing only, never public API/progress.
+- **Executable primary-handle surface:** generated public `Oreo.Extensions`
+  handles **8/64 live properties** from **71 executable internal routes**
+  (Reader7 + typed-wire64: Type10, Weapon10, Warhead12 incl lossless
+  CellInset f32→f64, Projectile4, Anim5, MapCell19, Art2); unmapped
+  composite/derived/nested fields and internal-only Terrain2 are explicitly
+  deferred. No second public `Inventory.*` layer; no new ABI; Wave4 R28
+  semantic handles/enums/typed receipts retained.
+- **Validation batch (all green on frozen code):** final exes debug
+  `e980d3d2…` / release `5d05ded1…` rebuilt from Oreo a6b4367; T1 muted
+  debug+release both93/93 projected reads Value/0 exception,111 markers
+  diff0; T2 NativeAOT↔CoreCLR BindingsProbe34/34, AttachEffect23/23,
+  M1Consumer111/111 identical; strict `-RequireFreshHost` final2 fastloop
+  default19/19 + AllPacks42/42 FRESH; single final T3 natural
+  `r86-m1-final` PASS exit0 **34/34**, Pack.All56/0/7152, merged
+  6603/11waived/605=7219, diff0, parity identical, stamps clean.
+- **Consumer/fixture:** committed `M1ConsumerDemo`/`Pack.M1Consumer` imports
+  only `using Oreo.Extensions;`, reads live values across all8 handles +
+  typed `Techno.Heal(5)` receipt Accepted/Ok/seq1 with authoritative
+  300→305 verification; fixture proof mutates only copied synthetic Oreo
+  source and reruns extractor+generator to auto-add `Weapon.Burst` and
+  `Techno.ShieldRegen`, zero hand edits.
+- **Remaining gaps (not G15/M2/platform claims):** legacy handwritten domain
+  models remain frozen/unremoved; Terrain internal model has no public
+  primary handle; composite/derived typed-wire fields and unbound structural
+  facets are explicit deferred; existing Wave4 actions/context ops/hooks are
+  retained without new hook callsites or new action surfaces; M2 arbitrary
+  getter/method/non-scalar codec is out of scope. Details/evidence in
+  `docs/rfc0002-day2-progress.md` and `artifacts/round86/m1/REPORT.md`.

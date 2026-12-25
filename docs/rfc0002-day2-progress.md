@@ -717,3 +717,86 @@ review 编辑原样保留、未纳入提交。
   R28新语义/去重、合批exe重建+T1/T2/一次T3、仅Oreo.Extensions consumer与
   full-scope fixture proof、parity后legacy替换。18:00继续（prompt已含full
   inventory已适配的更新起点与剩余清单）；不宣称G15/M2/平台完成。
+
+## 20:00 M1 晚间继续轮（18:00起）：真实主句柄API/runtime/T1/T2已绿，T3进行中
+
+用户中午判定 **FAILED 不追认**；晚间基于冻结 public **`a1668df`** / Oreo
+**`a6b4367`** 完成主句柄投影与runtime修复，最终验证结果如下（详细证据
+`artifacts/round86/m1/REPORT.md`、`artifacts/round86/m1/verify/**`）。
+
+- **生成/API**：`inventory_gen 1.5.0` 内部9 models/640 fields/**71 executable
+  routes**（Reader7 + typed-wire64：TypeField10/10、WeaponField10/12、
+  WarheadField12/12（`cell_inset_f32`以lossless f32→f64 widening接满）、
+  ProjectileField4/16、AnimField5/16、MapCellField21/21=MapCell19+内部Terrain2、
+  ArtPresence2/6）；未映射的composite/derived字段明确deferred。结构层仍
+  internal-only（1785 structs/5318 props/564 enums/3219 variants/0 routes），
+  不计进展；没有第二套public Inventory类型。
+  新增 `primary_handles_gen.py` 自动生成唯一公开主句柄：**8 handles/64 live
+  properties**（Techno +2 BodyFacing/Cloak；ObjectType 10 + FromTypeNameHash；
+  Weapon10；Warhead12；Art2；Projectile4 FromSubject；Anim5 FromSubject；
+  MapCell19 terrain props）。Terrain模型仍无public handle。
+- **关键runtime修复 `a1668df`**：生成C#/Rust填充分配的aggregate Status原会被
+  任意unbound/deferred可选字段毒化为Unsupported，导致全部新投影读取在真实exe
+  抛拒绝；修复为aggregate仅反映可执行字段。修复前真实debug/release为
+  4 Value/89 Exception；修复后恢复真实值。
+- **最终exe（frozen代码重建）**：
+  - Debug `e980d3d2a652da35b798f98568d3333e69923697ea9834b39e6cbd3904b50968`
+    143,081,984B @19:43:42.536 +08, exit0；
+  - Release `5d05ded1574891cb6fa7c917489ccec423190225082d3cff51e6d00c9cb71ec9`
+    133,157,376B @19:47:47.321 +08, exit0；bridge039不变，无新ABI改动。
+    较早d85da53d/188568e8为修复前中间构建，不引用为最终证据。
+- **M1 consumer 样例**（`extensions/samples/M1ConsumerDemo`+
+  `Pack.M1Consumer`，源码只 `using Oreo.Extensions;`；clean NativeAOT pack
+  `7e4c161b…` 1,687,552B）：真实hidden muted `-SPAWN -NOAUDIO`，MTNK override
+  在(20,20) owner0 health300。**T1 debug+release final2独立验证均PASS**：
+  各111 markers = registered1+sight4+target1+handles8+reads93+terrain cell1+
+  action1+check1+receipt-verify1；**93/93 reads为Value，0 EXCEPTION**，
+  exit0/audio0/clean unload/0 errorLines；Debug vs Release normalized payload
+  **111/111 diff0**。真实值含Techno.BodyFacing64/Cloakfalse；ObjectType
+  Cost700/Points25/Strength300/Speed7/Sight8/TechLevel2/SizeLimit0；
+  Weapon M60 Damage15/Range1024/Rof20/Speed85；105mm Damage65/Range1280/
+  Rof60/Speed95；Warhead AP/SA/HE 12字段真实值（CellInsetF32=0等）；
+  Art Cameo/AltCameo true/true。MapCell：fixture gameplay坐标(20,20)没有已分配
+  ResolvedTerrain record，诚实Missing；consumer用真实FinalTileIndex探测选取
+  首个已分配fixture terrain cell **(73,81)**，19/19 MapCell属性全部真实Value
+  （FinalTileIndex0/FinalSubTile0/Level4/LandType0/Slope0/Height0/
+  GroundBlockedfalse/BridgeDeckLevel4/BridgeFlags0等）。Typed receipt：
+  Techno.Heal(5) Accepted/Ok/seq1，same-callback Health300，下一callback305
+  delta5 verified1。Debug/Release与Native/CoreCLR值一致。
+- **T2 NativeAOT+CoreCLR muted parity（final2 release exe）**：BP
+  Native`1b940da7…` vs CoreCLR`49de93e2…` **34/34 diff0**（CANON20/20）；
+  AE Native`de6c82a7…` vs CoreCLR`09af0ea4…` **23/23 diff0**（CANON16/16）；
+  M1Consumer Native clean`7e4c161b…` vs CoreCLR clean`90c212e6…`
+  **111/111 diff0**（双方93 Value/0 Exception；MapCell19值与Heal receipt一致）。
+- **严格 `-RequireFreshHost` fastloop on final2 exes**：default **19/19 PASS**
+  （13条既有RS2008 Round47 publish，0 error）；AllPacks **42/42 PASS**，
+  36构建日志0 diagnostic warning/error；host FRESH release final2+bridge039。
+- **Fixture零手改证明 PASS**（`fixture_proof_m1.result.json`）：只改复制后的
+  synthetic Oreo源码；重跑真实extractor+full generator，新增public
+  `Weapon.Burst`与新增注册Reader id15的`Techno.ShieldRegen`、注册action id1004
+  自动出现；零工具/C#/provider/测试/产品手改。
+- **T3 natural（唯一最终）PASS**：`r86-m1-final` 在冻结a1668df/Oreo a6b4367+
+  final2 exes上 **exit0，34/34 sections PASS**，`=== ENGINE REGRESSION CHECKS
+  PASSED ===`；wrapper wall **1097.04s（18m17s）**，run.json PASSED wall1096.47s。
+  两个Rust测试单元均真实重建：integration 420.86s→`a66697cd…` 11/11；core
+  565.09s→`a6069412…`。唯一新增测试是新的
+  `read_registered_property_exports_registered_host_reads_and_restores_state`
+  (+1)：**Pack.All 56 passed/0 failed/7152 filtered**；core raw 6592 passed/
+  11基线failed/605ignored（rawExit101仅接受基线11，withinBaseline=true）；
+  core total **7208**，merged **6603 passed/11 waived/605 ignored=7219**；
+  失败名单与10个历史基线 **diff0**、removed0；parity重生成完全一致
+  `00990811…cf33`(198646B)/`036d98ef…ddd28`(7428B)；stamps
+  start=afterBuild=end：root `a1668df9036…` clean、Oreo `a6b43674b6…` clean、
+  inputs2191、maxMtimeUtc `2026-12-24T19:36:35.8929075Z`。Artifacts
+  `artifacts/round86/m1/verify/t3/engine-runs/r86-m1-final`。
+- **晚间 M1 验证批结论**：唯一最终 T3 natural PASS + 严格 FRESH fastloop
+  (`default19/19`,`AllPacks42/42`) + T1 debug/release PASS + T2双后端 parity
+  PASS + consumer/fixture PASS；**M1可执行交付/验证项全部绿灯（本轮验收口径）**。
+  不追认中午FAILED；不宣称G15/M2/平台完成。残余缺口照列：legacy手写domain
+  models保留未替换；Terrain内部2 routes无public主句柄；复合/派生wire字段与
+  大量unbound structural显式deferred；无新增hooks调用点/新动作面。
+- **仍未完成/剩余缺口（不宣称G15/M2/平台完成）**：Terrain内部2条可执行route
+  无public主句柄；Projectile12/Anim11/Weapon2/Art4复合或派生wire字段与
+  结构层大量未绑定字段仍显式deferred；既有Wave4 actions/context ops/hooks
+  保留，但本轮未新增hooks调用点或新动作面；手写legacy domain models仍保留
+  未删除/替换；M2任意public getter/method/非标量完全未混入。
