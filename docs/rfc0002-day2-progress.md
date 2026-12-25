@@ -694,3 +694,26 @@ review 编辑原样保留、未纳入提交。
 - **结论：中午 M1 轮 FAILED。** 不能把上述两个绿色切片改称完成；未宣称G15/M2/
   平台可用。18:00 继续轮已排程（schedule-d802f47d-8f79-4d37-a416-c791cf98f30a，
   prompt已更新为从 full-inventory generator适配/主句柄投影开始继续全部M1）。
+
+### 12:49 追加半轮进展（用户要求用剩余半小时再试一轮）— `b51121e`，**M1 仍 FAILED**
+
+- `inventory_gen 1.4.0` 已改为默认消费 `specs/readmodel/inventory.full.v1.json`
+  （scope.complete=true，Oreo a6b4367），真实一次运行生成全部内部声明：
+  **1,785/1,785 internal struct records、5,318 optional typed properties+statuses、
+  564 enums/3,219 variants**、29 deferred enums、46 alias deferrals、39
+  deterministic name disambiguations；输出17,848,473B（Rust3.89MB/C#2.27MB/
+  schema10.87MB/coverage409KB）；全部仍为 `internal` C#/`pub(crate)` Rust，零公共
+  Inventory API，**不是可用主句柄输出，不计进展**。
+- runtime internal层仍5 models/**567 fields**（+8 unbound）、**40 routes**
+  （Reader7+typed-wire33）、**527 unbound**；没有新增可用
+  `Oreo.Extensions.Techno/House/ObjectType/Weapon/Warhead/Art/MapCell/...`
+  主句柄 API；`cell_inset_f32`仍明确deferred；Projectile/Anim/MapCell/Art families、
+  actions/context/hooks、typed primary未接。
+- Lead独立验证：`readmodel_gen --check`62 files OK；Python**64/64** OK（41.79s）；
+  Bindings Release0warnings/0errors；Rust readmodel20/20、cargo check0warnings；
+  agent强制Rebuild Bindings+SDK Release0warn。Pushed **`b51121e`**；用户未提交
+  review docs保留。
+- **M1 verdict不变：FAILED。** 尚缺唯一主句柄可用API投影、全runtime机制接满、
+  R28新语义/去重、合批exe重建+T1/T2/一次T3、仅Oreo.Extensions consumer与
+  full-scope fixture proof、parity后legacy替换。18:00继续（prompt已含full
+  inventory已适配的更新起点与剩余清单）；不宣称G15/M2/平台完成。
