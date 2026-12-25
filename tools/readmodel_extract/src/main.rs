@@ -23,20 +23,6 @@ use syn::spanned::Spanned;
 
 const SCHEMA: &str = "oreo.readmodel.inventory.v1";
 const VERSION: &str = "1.0.0";
-const CORE_CRATE: &str = "vera20k_core";
-
-/// Primary AST roots: every public top-level type/enum in these files is
-/// emitted.  `object_health.rs` is the extra read API needed by the Reader
-/// `Health` property (`Health::current(self)`).
-const PRIMARY_ROOTS: &[&str] = &[
-    "src/rules/art_data.rs",
-    "src/rules/object_type.rs",
-    "src/rules/ruleset.rs",
-    "src/rules/warhead_type.rs",
-    "src/rules/weapon_type.rs",
-    "src/sim/combat/object_health.rs",
-    "src/sim/game_entity.rs",
-];
 
 /// Registry source files (Rust), relative to the Oreo root.
 const REGISTRY_SOURCES: &[&str] = &[
@@ -67,13 +53,13 @@ struct Args {
 }
 
 fn usage() -> &'static str {
-    "usage: readmodel_extract [--oreo-root Oreo] [--out specs/readmodel/inventory.v1.json] [--check] [--repo-root DIR] [--no-gates]"
+    "usage: readmodel_extract [--oreo-root Oreo] [--out specs/readmodel/inventory.full.v1.json] [--check] [--repo-root DIR] [--no-gates]"
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         oreo_root: "Oreo".to_string(),
-        out: "specs/readmodel/inventory.v1.json".to_string(),
+        out: "specs/readmodel/inventory.full.v1.json".to_string(),
         check: false,
         no_gates: false,
         repo_root: None,
@@ -614,6 +600,11 @@ const EXCL_KEYS: &[&str] = &[
     "cfg_test_methods",
     "trait_impls",
     "trait_impl_methods",
+    "trait_impls_non_public",
+    "trait_impls_unresolved",
+    "inherent_impls_non_public",
+    "inherent_impls_unresolved",
+    "function_local_types",
 ];
 
 // ---------------------------------------------------------------------------
@@ -1604,242 +1595,448 @@ fn om_class(om: &Value, id: i64) -> Option<String> {
 }
 
 // ---------------------------------------------------------------------------
-// AST public type/member inventory
+// Full-scope AST public type/member inventory
+//
+// Every `.rs` file under `Oreo/src` and `Oreo/wasm-ext/src` is read, parsed
+// with `syn` (fail-closed) and extracted in parallel into plain owned facts.
+// A module-declaration graph then decides the crate, logical module path and
+// cfg(test)-only status of each file; `include!` targets inherit their
+// including module.  Types are keyed by crate + module path + name, copies of
+// the same type (cfg-disjoint aliases in one module) are disambiguated with
+// `@<line>`.
 // ---------------------------------------------------------------------------
 
-struct AstCollector {
-    selected: BTreeMap<String, String>,
-    types: Vec<Value>,
-    members: Vec<Value>,
-    excl: BTreeMap<String, u64>,
+const SCOPE_RUST_DIRS: &[&str] = &["src", "wasm-ext/src"];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Vis {
+    Public,
+    Restricted,
+    Private,
 }
 
-impl AstCollector {
-    fn new() -> Self {
-        let mut excl = BTreeMap::new();
-        for k in EXCL_KEYS {
-            excl.insert((*k).to_string(), 0u64);
+impl Vis {
+    fn of(v: &syn::Visibility) -> Self {
+        match v {
+            syn::Visibility::Public(_) => Vis::Public,
+            syn::Visibility::Restricted(_) => Vis::Restricted,
+            syn::Visibility::Inherited => Vis::Private,
         }
-        Self { selected: BTreeMap::new(), types: Vec::new(), members: Vec::new(), excl }
     }
 }
 
-fn module_path_from_core_rel(rel: &str) -> String {
-    let p = rel.strip_prefix("src/").unwrap_or(rel);
-    let p = p.strip_suffix(".rs").unwrap_or(p);
-    let p = if p == "mod" {
-        ""
-    } else if let Some(stripped) = p.strip_suffix("/mod") {
-        stripped
+#[derive(Clone)]
+struct RawField {
+    name: String,
+    vis: Vis,
+    ty: Value,
+    own_cfg: Option<String>,
+    is_test: bool,
+    line: usize,
+    col: usize,
+    doc: String,
+}
+
+#[derive(Clone)]
+struct RawVariant {
+    name: String,
+    own_cfg: Option<String>,
+    is_test: bool,
+    line: usize,
+    col: usize,
+    doc: String,
+    disc: Value,
+}
+
+#[derive(Clone)]
+struct RawType {
+    name: String,
+    kind: &'static str,
+    vis: Vis,
+    inline: Vec<String>,
+    line: usize,
+    col: usize,
+    doc: String,
+    generics: String,
+    cfg: Option<String>,
+    is_test: bool,
+    fields: Vec<RawField>,
+    variants: Vec<RawVariant>,
+}
+
+#[derive(Clone)]
+struct RawMethod {
+    name: String,
+    vis: Vis,
+    receiver: String,
+    returns: Value,
+    params: Vec<Value>,
+    is_unsafe: bool,
+    is_const: bool,
+    is_async: bool,
+    mutating: bool,
+    kind: &'static str,
+    own_cfg: Option<String>,
+    is_test: bool,
+    line: usize,
+    col: usize,
+    doc: String,
+}
+
+#[derive(Clone)]
+struct RawImpl {
+    trait_impl: bool,
+    target: Vec<String>,
+    inline: Vec<String>,
+    is_test: bool,
+    impl_cfg: Option<String>,
+    methods: Vec<RawMethod>,
+    trait_fn_count: u64,
+}
+
+#[derive(Clone)]
+struct RawEdge {
+    /// Candidate repo-relative file paths; the first existing one wins.
+    candidates: Vec<String>,
+    /// Module segments appended to the including file's module path.
+    subpath: Vec<String>,
+    /// cfg(test)-only module declaration (or include! inside a test module).
+    test: bool,
+}
+
+#[derive(Clone)]
+struct UseBind {
+    local: String,
+    target: Vec<String>,
+}
+
+struct RawFile {
+    rel: String,
+    types: Vec<RawType>,
+    impls: Vec<RawImpl>,
+    imports: Vec<UseBind>,
+    edges: Vec<RawEdge>,
+    fn_local_types: u64,
+    pub_fns: u64,
+    pub_consts: u64,
+    pub_statics: u64,
+    pub_traits: u64,
+    pub_trait_items: u64,
+}
+
+impl RawFile {
+    fn new(rel: &str) -> Self {
+        Self {
+            rel: rel.to_string(),
+            types: Vec::new(),
+            impls: Vec::new(),
+            imports: Vec::new(),
+            edges: Vec::new(),
+            fn_local_types: 0,
+            pub_fns: 0,
+            pub_consts: 0,
+            pub_statics: 0,
+            pub_traits: 0,
+            pub_trait_items: 0,
+        }
+    }
+}
+
+fn combine_cfg(a: Option<String>, b: Option<String>) -> Option<String> {
+    match (a, b) {
+        (None, None) => None,
+        (Some(x), None) => Some(x),
+        (None, Some(y)) => Some(y),
+        (Some(x), Some(y)) => Some(format!("all({x}, {y})")),
+    }
+}
+
+fn normalize_rel(base: &str, more: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for seg in format!("{base}/{more}").split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                parts.pop();
+            }
+            x => parts.push(x.to_string()),
+        }
+    }
+    parts.join("/")
+}
+
+fn dirname(rel: &str) -> String {
+    match rel.rfind('/') {
+        Some(i) => rel[..i].to_string(),
+        None => String::new(),
+    }
+}
+
+/// Directory in which plain `mod name;` children of `rel` are looked up.
+fn plain_child_dir(rel: &str, inline: &[String]) -> String {
+    let parent = dirname(rel);
+    let fname = rel.rsplit('/').next().unwrap_or(rel);
+    let special = matches!(fname, "lib.rs" | "main.rs" | "mod.rs" | "core_lib.rs" | "core_build.rs" | "ice_build.rs")
+        || rel.starts_with("src/bin/")
+        || rel.starts_with("wasm-ext/src/bin/");
+    let mut base = if special {
+        parent
     } else {
-        p
+        let stem = fname.strip_suffix(".rs").unwrap_or(fname);
+        format!("{parent}/{stem}")
     };
-    p.split('/').filter(|s| !s.is_empty()).collect::<Vec<_>>().join("::")
+    for seg in inline {
+        base = format!("{base}/{seg}");
+    }
+    base
 }
 
-fn type_id_for(rel: &str, name: &str) -> String {
-    let module = module_path_from_core_rel(rel);
-    if module.is_empty() {
-        format!("{CORE_CRATE}::{name}")
-    } else {
-        format!("{CORE_CRATE}::{module}::{name}")
+fn flatten_use(tree: &syn::UseTree, prefix: &mut Vec<String>, out: &mut Vec<UseBind>) {
+    match tree {
+        syn::UseTree::Path(p) => {
+            prefix.push(p.ident.to_string());
+            flatten_use(&p.tree, prefix, out);
+            prefix.pop();
+        }
+        syn::UseTree::Name(n) => {
+            let mut target = prefix.clone();
+            target.push(n.ident.to_string());
+            out.push(UseBind { local: n.ident.to_string(), target });
+        }
+        syn::UseTree::Rename(r) => {
+            let mut target = prefix.clone();
+            target.push(r.ident.to_string());
+            out.push(UseBind { local: r.rename.to_string(), target });
+        }
+        syn::UseTree::Group(g) => {
+            for t in &g.items {
+                let mut p = prefix.clone();
+                flatten_use(t, &mut p, out);
+            }
+        }
+        syn::UseTree::Glob(_) => {
+            out.push(UseBind { local: "*".to_string(), target: prefix.clone() });
+        }
     }
 }
 
-fn self_type_name(ty: &syn::Type) -> Option<String> {
-    match ty {
-        syn::Type::Path(tp) => tp.path.segments.last().map(|s| s.ident.to_string()),
-        syn::Type::Reference(r) => self_type_name(&r.elem),
-        syn::Type::Paren(p) => self_type_name(&p.elem),
-        syn::Type::Group(g) => self_type_name(&g.elem),
-        _ => None,
+fn count_fn_local_types(block: &syn::Block) -> u64 {
+    let mut n = 0u64;
+    for stmt in &block.stmts {
+        match stmt {
+            syn::Stmt::Item(it) => match it {
+                syn::Item::Struct(_) | syn::Item::Enum(_) | syn::Item::Union(_) | syn::Item::Type(_) => n += 1,
+                syn::Item::Fn(f) => n += count_fn_local_types(&f.block),
+                syn::Item::Mod(m) => {
+                    if let Some((_, items)) = &m.content {
+                        n += count_items_local_types(items);
+                    }
+                }
+                _ => {}
+            },
+            syn::Stmt::Expr(e, _) => n += count_expr_local_types(e),
+            syn::Stmt::Local(l) => {
+                if let Some(init) = &l.init {
+                    n += count_expr_local_types(&init.expr);
+                }
+            }
+            syn::Stmt::Macro(_) => {}
+        }
     }
+    n
 }
 
-fn register_type(
+fn count_items_local_types(items: &[syn::Item]) -> u64 {
+    let mut n = 0u64;
+    for it in items {
+        match it {
+            syn::Item::Fn(f) => n += count_fn_local_types(&f.block),
+            syn::Item::Impl(im) => {
+                for i in &im.items {
+                    if let syn::ImplItem::Fn(f) = i {
+                        n += count_fn_local_types(&f.block);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    n
+}
+
+fn count_expr_local_types(e: &syn::Expr) -> u64 {
+    let mut n = 0u64;
+    match e {
+        syn::Expr::Block(b) => n += count_fn_local_types(&b.block),
+        syn::Expr::Async(a) => n += count_fn_local_types(&a.block),
+        syn::Expr::Closure(c) => n += count_expr_local_types(&c.body),
+        syn::Expr::If(i) => {
+            n += count_expr_local_types(&i.cond);
+            n += count_fn_local_types(&i.then_branch);
+            if let Some((_, e)) = &i.else_branch {
+                n += count_expr_local_types(e);
+            }
+        }
+        syn::Expr::Match(m) => {
+            n += count_expr_local_types(&m.expr);
+            for arm in &m.arms {
+                n += count_expr_local_types(&arm.body);
+            }
+        }
+        syn::Expr::Loop(l) => n += count_fn_local_types(&l.body),
+        syn::Expr::While(w) => {
+            n += count_expr_local_types(&w.cond);
+            n += count_fn_local_types(&w.body);
+        }
+        syn::Expr::ForLoop(f) => n += count_fn_local_types(&f.body),
+        syn::Expr::Unsafe(u) => n += count_fn_local_types(&u.block),
+        syn::Expr::TryBlock(t) => n += count_fn_local_types(&t.block),
+        syn::Expr::Call(c) => {
+            for a in &c.args {
+                n += count_expr_local_types(a);
+            }
+        }
+        syn::Expr::MethodCall(c) => {
+            n += count_expr_local_types(&c.receiver);
+            for a in &c.args {
+                n += count_expr_local_types(a);
+            }
+        }
+        syn::Expr::Binary(b) => {
+            n += count_expr_local_types(&b.left);
+            n += count_expr_local_types(&b.right);
+        }
+        syn::Expr::Unary(u) => n += count_expr_local_types(&u.expr),
+        syn::Expr::Paren(p) => n += count_expr_local_types(&p.expr),
+        syn::Expr::Group(g) => n += count_expr_local_types(&g.expr),
+        syn::Expr::Return(r) => {
+            if let Some(v) = &r.expr {
+                n += count_expr_local_types(v);
+            }
+        }
+        syn::Expr::Let(l) => n += count_expr_local_types(&l.expr),
+        _ => {}
+    }
+    n
+}
+
+fn item_own_test(attrs: &[syn::Attribute]) -> Result<(Option<String>, bool), String> {
+    let (cfg, is_test) = cfg_info(attrs)?;
+    Ok((if is_test { None } else { cfg }, is_test))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn walk_type(
     attrs: &[syn::Attribute],
     vis: &syn::Visibility,
     ident: &syn::Ident,
     generics: &syn::Generics,
-    kind: &str,
+    kind: &'static str,
+    fields: Option<&syn::Fields>,
+    variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::Token![,]>>,
+    inline: &[String],
+    in_test: bool,
+    outer_cfg: &Option<String>,
+    rf: &mut RawFile,
     repo_path: &str,
-    rel: &str,
-    col: &mut AstCollector,
-) -> Result<Option<(String, String, Option<String>)>, String> {
-    let (cfg, is_test) = cfg_info(attrs)?;
-    if is_test {
-        bump(&mut col.excl, "cfg_test_types");
-        return Ok(None);
-    }
-    if !vis_public(vis) {
-        if matches!(vis, syn::Visibility::Restricted(_)) {
-            bump(&mut col.excl, "restricted_types");
-        } else {
-            bump(&mut col.excl, "private_types");
-        }
-        return Ok(None);
-    }
-    let name = ident.to_string();
-    let id = type_id_for(rel, &name);
-    if col.selected.contains_key(&name) {
-        return Err(format!("{repo_path}: duplicate selected public type name `{name}` (ids are keyed by type name)"));
-    }
-    let lc = ident.span().start();
-    col.types.push(obj(vec![
-        ("id", json!(id)),
-        ("name", json!(name)),
-        ("kind", json!(kind)),
-        ("visibility", json!("public")),
-        ("file", json!(repo_path)),
-        ("span", json!([lc.line, lc.column])),
-        ("doc", json!(doc_of(attrs))),
-        ("generics", json!(render_generics(generics))),
-        ("cfg", match &cfg {
-            Some(c) => json!(c),
-            None => Value::Null,
-        }),
-    ]));
-    col.selected.insert(name.clone(), id.clone());
-    Ok(Some((name, id, cfg)))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn emit_field(
-    attrs: &[syn::Attribute],
-    vis: &syn::Visibility,
-    ty: &syn::Type,
-    name: &str,
-    ident_span: Option<proc_macro2::Span>,
-    owner_id: &str,
-    owner_name: &str,
-    type_cfg: &Option<String>,
-    repo_path: &str,
-    col: &mut AstCollector,
 ) -> Result<(), String> {
-    let (own_cfg, is_test) = cfg_info(attrs)?;
-    if is_test {
-        bump(&mut col.excl, "cfg_test_fields");
-        return Ok(());
-    }
-    if !vis_public(vis) {
-        if matches!(vis, syn::Visibility::Restricted(_)) {
-            bump(&mut col.excl, "restricted_fields");
-        } else {
-            bump(&mut col.excl, "private_fields");
-        }
-        return Ok(());
-    }
-    let cfg = own_cfg.or_else(|| type_cfg.clone());
-    let (eligibility, reason) = if cfg.is_some() { ("deferred", Some("cfg-conditional")) } else { ("auto", None) };
-    let span = ident_span.unwrap_or_else(|| ty.span()).start();
-    col.members.push(obj(vec![
-        ("id", json!(format!("{owner_id}#{name}"))),
-        ("owner", json!(owner_id)),
-        ("owner_name", json!(owner_name)),
-        ("name", json!(name)),
-        ("kind", json!("field")),
-        ("visibility", json!("public")),
-        ("receiver", json!("none")),
-        ("returns", type_repr(ty)),
-        ("params", json!([])),
-        ("unsafe", json!(false)),
-        ("const", json!(false)),
-        ("async", json!(false)),
-        ("mutating", json!(false)),
-        ("cfg", match &cfg {
-            Some(c) => json!(c),
-            None => Value::Null,
-        }),
-        ("doc", json!(doc_of(attrs))),
-        ("file", json!(repo_path)),
-        ("span", json!([span.line, span.column])),
-        ("eligibility", json!(eligibility)),
-        ("reason", match reason {
-            Some(r) => json!(r),
-            None => Value::Null,
-        }),
-    ]));
-    Ok(())
-}
-
-fn process_fields(
-    fields: &syn::Fields,
-    owner_id: &str,
-    owner_name: &str,
-    type_cfg: &Option<String>,
-    repo_path: &str,
-    col: &mut AstCollector,
-) -> Result<(), String> {
-    match fields {
-        syn::Fields::Named(named) => {
-            for f in &named.named {
-                let name = f.ident.as_ref().map(|i| i.to_string()).unwrap_or_default();
-                emit_field(&f.attrs, &f.vis, &f.ty, &name, f.ident.as_ref().map(|i| i.span()), owner_id, owner_name, type_cfg, repo_path, col)?;
+    let (own_cfg, own_test) = item_own_test(attrs)?;
+    let is_test = in_test || own_test;
+    let cfg = if is_test { None } else { combine_cfg(outer_cfg.clone(), own_cfg) };
+    let v = Vis::of(vis);
+    let mut rt = RawType {
+        name: ident.to_string(),
+        kind,
+        vis: v,
+        inline: inline.to_vec(),
+        line: ident.span().start().line,
+        col: ident.span().start().column,
+        doc: doc_of(attrs),
+        generics: render_generics(generics),
+        cfg,
+        is_test,
+        fields: Vec::new(),
+        variants: Vec::new(),
+    };
+    // Only public types can become facts; their fields/variants are needed for
+    // member emission and exclusion accounting.  Non-public types only need
+    // their declaration for impl-target resolution and type exclusion counts.
+    if v == Vis::Public && !is_test {
+        if let Some(fs) = fields {
+            match fs {
+                syn::Fields::Named(named) => {
+                    for f in &named.named {
+                        let (fcfg, ftest) = item_own_test(&f.attrs)?;
+                        let name = f.ident.as_ref().map(|i| i.to_string()).unwrap_or_default();
+                        let sp = f.ident.as_ref().map(|i| i.span()).unwrap_or_else(|| f.ty.span()).start();
+                        rt.fields.push(RawField {
+                            name,
+                            vis: Vis::of(&f.vis),
+                            ty: type_repr(&f.ty),
+                            own_cfg: if ftest { None } else { fcfg },
+                            is_test: ftest,
+                            line: sp.line,
+                            col: sp.column,
+                            doc: doc_of(&f.attrs),
+                        });
+                    }
+                }
+                syn::Fields::Unnamed(unnamed) => {
+                    for (i, f) in unnamed.unnamed.iter().enumerate() {
+                        let (fcfg, ftest) = item_own_test(&f.attrs)?;
+                        let sp = f.ty.span().start();
+                        rt.fields.push(RawField {
+                            name: i.to_string(),
+                            vis: Vis::of(&f.vis),
+                            ty: type_repr(&f.ty),
+                            own_cfg: if ftest { None } else { fcfg },
+                            is_test: ftest,
+                            line: sp.line,
+                            col: sp.column,
+                            doc: doc_of(&f.attrs),
+                        });
+                    }
+                }
+                syn::Fields::Unit => {}
             }
         }
-        syn::Fields::Unnamed(unnamed) => {
-            for (i, f) in unnamed.unnamed.iter().enumerate() {
-                let name = i.to_string();
-                emit_field(&f.attrs, &f.vis, &f.ty, &name, None, owner_id, owner_name, type_cfg, repo_path, col)?;
+        if let Some(vs) = variants {
+            for var in vs {
+                let (vcfg, vtest) = item_own_test(&var.attrs)?;
+                let lc = var.ident.span().start();
+                let disc = match &var.discriminant {
+                    Some((_, e)) => json!(render_expr(e)),
+                    None => Value::Null,
+                };
+                rt.variants.push(RawVariant {
+                    name: var.ident.to_string(),
+                    own_cfg: if vtest { None } else { vcfg },
+                    is_test: vtest,
+                    line: lc.line,
+                    col: lc.column,
+                    doc: doc_of(&var.attrs),
+                    disc,
+                });
             }
         }
-        syn::Fields::Unit => {}
     }
+    let _ = repo_path;
+    rf.types.push(rt);
     Ok(())
 }
 
-fn process_variants(
-    variants: &syn::punctuated::Punctuated<syn::Variant, syn::Token![,]>,
-    owner_id: &str,
-    owner_name: &str,
-    type_cfg: &Option<String>,
-    repo_path: &str,
-    col: &mut AstCollector,
-) -> Result<(), String> {
-    for v in variants {
-        let (own_cfg, is_test) = cfg_info(&v.attrs)?;
-        if is_test {
-            bump(&mut col.excl, "cfg_test_variants");
-            continue;
+fn impl_target(ty: &syn::Type) -> (Vec<String>, String, bool) {
+    let display = render_type(ty);
+    match ty {
+        syn::Type::Path(tp) if tp.qself.is_none() => {
+            let segs: Vec<String> = tp.path.segments.iter().map(|s| s.ident.to_string()).collect();
+            let ok = !segs.is_empty();
+            (segs, display, ok)
         }
-        let name = v.ident.to_string();
-        let cfg = own_cfg.or_else(|| type_cfg.clone());
-        let (eligibility, reason) = if cfg.is_some() { ("deferred", Some("cfg-conditional")) } else { ("auto", None) };
-        let lc = v.ident.span().start();
-        let disc = match &v.discriminant {
-            Some((_, e)) => json!(render_expr(e)),
-            None => Value::Null,
-        };
-        col.members.push(obj(vec![
-            ("id", json!(format!("{owner_id}#{name}"))),
-            ("owner", json!(owner_id)),
-            ("owner_name", json!(owner_name)),
-            ("name", json!(name)),
-            ("kind", json!("variant")),
-            ("visibility", json!("public")),
-            ("receiver", json!("none")),
-            ("returns", obj(vec![("kind", json!("other")), ("name", json!(owner_name)), ("display", json!(owner_name))])),
-            ("params", json!([])),
-            ("unsafe", json!(false)),
-            ("const", json!(false)),
-            ("async", json!(false)),
-            ("mutating", json!(false)),
-            ("cfg", match &cfg {
-                Some(c) => json!(c),
-                None => Value::Null,
-            }),
-            ("discriminant", disc),
-            ("doc", json!(doc_of(&v.attrs))),
-            ("file", json!(repo_path)),
-            ("span", json!([lc.line, lc.column])),
-            ("eligibility", json!(eligibility)),
-            ("reason", match reason {
-                Some(r) => json!(r),
-                None => Value::Null,
-            }),
-        ]));
+        syn::Type::Paren(p) => impl_target(&p.elem),
+        syn::Type::Group(g) => impl_target(&g.elem),
+        _ => (Vec::new(), display, false),
     }
-    Ok(())
 }
 
 fn receiver_info(inputs: &syn::punctuated::Punctuated<syn::FnArg, syn::Token![,]>) -> (String, bool) {
@@ -1863,184 +2060,210 @@ fn receiver_info(inputs: &syn::punctuated::Punctuated<syn::FnArg, syn::Token![,]
 }
 
 #[allow(clippy::too_many_arguments)]
-fn emit_method(
-    attrs: &[syn::Attribute],
-    vis: &syn::Visibility,
-    sig: &syn::Signature,
-    owner_id: &str,
-    owner_name: &str,
-    parent_cfg: &Option<String>,
+fn walk_impl(
+    im: &syn::ItemImpl,
+    inline: &[String],
+    in_test: bool,
+    outer_cfg: &Option<String>,
+    rf: &mut RawFile,
     repo_path: &str,
-    col: &mut AstCollector,
 ) -> Result<(), String> {
-    let (own_cfg, is_test) = cfg_info(attrs)?;
-    if is_test {
-        bump(&mut col.excl, "cfg_test_methods");
-        return Ok(());
-    }
-    if !vis_public(vis) {
-        if matches!(vis, syn::Visibility::Restricted(_)) {
-            bump(&mut col.excl, "restricted_methods");
-        } else {
-            bump(&mut col.excl, "private_methods");
-        }
-        return Ok(());
-    }
-    let cfg = own_cfg.or_else(|| parent_cfg.clone());
-    let name = sig.ident.to_string();
-    let (receiver, mutating) = receiver_info(&sig.inputs);
-    let kind = if receiver == "&self" || receiver == "self" { "getter" } else { "method" };
-    let unsafe_flag = sig.unsafety.is_some();
-    let is_const = sig.constness.is_some();
-    let is_async = sig.asyncness.is_some();
-    let reason: Option<&str> = if unsafe_flag {
-        Some("unsafe")
-    } else if mutating {
-        Some("mutating-receiver")
-    } else if receiver == "none" {
-        Some("associated-function")
-    } else if kind == "getter" {
-        if cfg.is_some() {
-            Some("cfg-conditional")
-        } else {
-            None
-        }
-    } else {
-        Some("non-read-receiver")
-    };
-    let eligibility = if reason.is_none() { "auto" } else { "deferred" };
-    let mut params: Vec<Value> = Vec::new();
-    for arg in sig.inputs.iter().skip(1) {
-        match arg {
-            syn::FnArg::Typed(pt) => {
-                let pname = match &*pt.pat {
-                    syn::Pat::Ident(pi) => pi.ident.to_string(),
-                    other => toks(other),
-                };
-                let tr = type_repr(&pt.ty);
-                params.push(obj(vec![
-                    ("name", json!(pname)),
-                    ("type", tr.get("display").cloned().unwrap_or(Value::Null)),
-                    ("type_kind", tr.get("kind").cloned().unwrap_or(Value::Null)),
-                ]));
-            }
-            syn::FnArg::Receiver(_) => {
-                return Err(format!("{repo_path}: unexpected non-first receiver in `{owner_name}::{name}`"));
-            }
-        }
-    }
-    let returns = match &sig.output {
-        syn::ReturnType::Default => obj(vec![("kind", json!("unit")), ("name", json!("()")), ("display", json!("()"))]),
-        syn::ReturnType::Type(_, ty) => type_repr(ty),
-    };
-    let lc = sig.ident.span().start();
-    col.members.push(obj(vec![
-        ("id", json!(format!("{owner_id}#{name}"))),
-        ("owner", json!(owner_id)),
-        ("owner_name", json!(owner_name)),
-        ("name", json!(name)),
-        ("kind", json!(kind)),
-        ("visibility", json!("public")),
-        ("receiver", json!(receiver)),
-        ("returns", returns),
-        ("params", Value::Array(params)),
-        ("unsafe", json!(unsafe_flag)),
-        ("const", json!(is_const)),
-        ("async", json!(is_async)),
-        ("mutating", json!(mutating)),
-        ("cfg", match &cfg {
-            Some(c) => json!(c),
-            None => Value::Null,
-        }),
-        ("doc", json!(doc_of(attrs))),
-        ("file", json!(repo_path)),
-        ("span", json!([lc.line, lc.column])),
-        ("eligibility", json!(eligibility)),
-        ("reason", match reason {
-            Some(r) => json!(r),
-            None => Value::Null,
-        }),
-    ]));
-    Ok(())
-}
-
-fn process_impls(repo_path: &str, ast: &syn::File, col: &mut AstCollector) -> Result<(), String> {
-    for item in &ast.items {
-        let syn::Item::Impl(im) = item else { continue };
-        let Some(name) = self_type_name(&im.self_ty) else { continue };
-        if !col.selected.contains_key(&name) {
+    let (own_cfg, own_test) = item_own_test(&im.attrs)?;
+    let is_test = in_test || own_test;
+    let impl_cfg = if is_test { None } else { combine_cfg(outer_cfg.clone(), own_cfg) };
+    let (target, target_display, _ok) = impl_target(&im.self_ty);
+    let mut methods: Vec<RawMethod> = Vec::new();
+    let mut trait_fn_count = 0u64;
+    for it in &im.items {
+        let syn::ImplItem::Fn(m) = it else { continue };
+        if im.trait_.is_some() {
+            trait_fn_count += 1;
             continue;
         }
-        if im.trait_.is_some() {
-            bump(&mut col.excl, "trait_impls");
-            for it in &im.items {
-                if matches!(it, syn::ImplItem::Fn(_)) {
-                    bump(&mut col.excl, "trait_impl_methods");
+        let (mcfg, mtest) = item_own_test(&m.attrs)?;
+        let name = m.sig.ident.to_string();
+        let (receiver, mutating) = receiver_info(&m.sig.inputs);
+        let kind = if receiver == "&self" || receiver == "self" { "getter" } else { "method" };
+        let mut params: Vec<Value> = Vec::new();
+        for arg in m.sig.inputs.iter().skip(1) {
+            match arg {
+                syn::FnArg::Typed(pt) => {
+                    let pname = match &*pt.pat {
+                        syn::Pat::Ident(pi) => pi.ident.to_string(),
+                        other => toks(other),
+                    };
+                    let tr = type_repr(&pt.ty);
+                    params.push(obj(vec![
+                        ("name", json!(pname)),
+                        ("type", tr.get("display").cloned().unwrap_or(Value::Null)),
+                        ("type_kind", tr.get("kind").cloned().unwrap_or(Value::Null)),
+                    ]));
+                }
+                syn::FnArg::Receiver(_) => {
+                    return Err(format!("{repo_path}: unexpected non-first receiver in `{target_display}::{name}`"));
                 }
             }
-            continue;
         }
-        let owner_id = col.selected.get(&name).cloned().unwrap();
-        let (impl_cfg, impl_test) = cfg_info(&im.attrs)?;
-        for it in &im.items {
-            let syn::ImplItem::Fn(m) = it else { continue };
-            if impl_test {
-                bump(&mut col.excl, "cfg_test_methods");
-                continue;
-            }
-            emit_method(&m.attrs, &m.vis, &m.sig, &owner_id, &name, &impl_cfg, repo_path, col)?;
-        }
+        let returns = match &m.sig.output {
+            syn::ReturnType::Default => obj(vec![("kind", json!("unit")), ("name", json!("()")), ("display", json!("()"))]),
+            syn::ReturnType::Type(_, ty) => type_repr(ty),
+        };
+        let lc = m.sig.ident.span().start();
+        methods.push(RawMethod {
+            name,
+            vis: Vis::of(&m.vis),
+            receiver,
+            returns,
+            params,
+            is_unsafe: m.sig.unsafety.is_some(),
+            is_const: m.sig.constness.is_some(),
+            is_async: m.sig.asyncness.is_some(),
+            mutating,
+            kind,
+            own_cfg: if mtest { None } else { mcfg },
+            is_test: mtest,
+            line: lc.line,
+            col: lc.column,
+            doc: doc_of(&m.attrs),
+        });
     }
+    rf.impls.push(RawImpl {
+        trait_impl: im.trait_.is_some(),
+        target,
+        inline: inline.to_vec(),
+        is_test,
+        impl_cfg,
+        methods,
+        trait_fn_count,
+    });
     Ok(())
 }
 
-fn ast_impls_selected(ast: &syn::File, selected: &BTreeSet<String>) -> bool {
-    for item in &ast.items {
-        if let syn::Item::Impl(im) = item {
-            if im.trait_.is_none() {
-                if let Some(name) = self_type_name(&im.self_ty) {
-                    if selected.contains(&name) {
-                        return true;
+fn walk_items(
+    items: &[syn::Item],
+    rel: &str,
+    inline: &[String],
+    in_test: bool,
+    outer_cfg: &Option<String>,
+    rf: &mut RawFile,
+    repo_path: &str,
+) -> Result<(), String> {
+    for item in items {
+        match item {
+            syn::Item::Struct(s) => {
+                walk_type(&s.attrs, &s.vis, &s.ident, &s.generics, "struct", Some(&s.fields), None, inline, in_test, outer_cfg, rf, repo_path)?;
+            }
+            syn::Item::Enum(e) => {
+                walk_type(&e.attrs, &e.vis, &e.ident, &e.generics, "enum", None, Some(&e.variants), inline, in_test, outer_cfg, rf, repo_path)?;
+            }
+            syn::Item::Union(u) => {
+                let named = syn::Fields::Named(syn::FieldsNamed { brace_token: u.fields.brace_token, named: u.fields.named.clone() });
+                walk_type(&u.attrs, &u.vis, &u.ident, &u.generics, "union", Some(&named), None, inline, in_test, outer_cfg, rf, repo_path)?;
+            }
+            syn::Item::Type(t) => {
+                walk_type(&t.attrs, &t.vis, &t.ident, &t.generics, "type_alias", None, None, inline, in_test, outer_cfg, rf, repo_path)?;
+            }
+            syn::Item::Trait(t) => {
+                let (_, own_test) = item_own_test(&t.attrs)?;
+                if !(in_test || own_test) && vis_public(&t.vis) {
+                    rf.pub_traits += 1;
+                    rf.pub_trait_items += t.items.len() as u64;
+                }
+            }
+            syn::Item::Impl(im) => {
+                walk_impl(im, inline, in_test, outer_cfg, rf, repo_path)?;
+            }
+            syn::Item::Mod(m) => {
+                let (own_cfg, own_test) = item_own_test(&m.attrs)?;
+                if let Some((_, content)) = &m.content {
+                    let child_test = in_test || own_test;
+                    let child_cfg = if child_test { None } else { combine_cfg(outer_cfg.clone(), own_cfg) };
+                    let mut next_inline = inline.to_vec();
+                    next_inline.push(m.ident.to_string());
+                    walk_items(content, rel, &next_inline, child_test, &child_cfg, rf, repo_path)?;
+                } else {
+                    let child_test = in_test || own_test;
+                    let mut subpath = inline.to_vec();
+                    subpath.push(m.ident.to_string());
+                    let mut candidates: Vec<String> = Vec::new();
+                    let mut explicit: Option<String> = None;
+                    for attr in &m.attrs {
+                        if attr.path().is_ident("path") {
+                            if let syn::Meta::NameValue(nv) = &attr.meta {
+                                if let syn::Expr::Lit(el) = &nv.value {
+                                    if let syn::Lit::Str(s) = &el.lit {
+                                        explicit = Some(s.value());
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if let Some(p) = explicit {
+                        let base = if inline.is_empty() { dirname(rel) } else { plain_child_dir(rel, inline) };
+                        if p.starts_with('/') {
+                            candidates.push(p.trim_start_matches('/').to_string());
+                        } else {
+                            candidates.push(normalize_rel(&base, &p));
+                        }
+                    } else {
+                        let cdir = plain_child_dir(rel, inline);
+                        candidates.push(normalize_rel(&cdir, &format!("{}.rs", m.ident)));
+                        candidates.push(normalize_rel(&cdir, &format!("{}/mod.rs", m.ident)));
+                    }
+                    rf.edges.push(RawEdge { candidates, subpath, test: child_test });
+                }
+            }
+            syn::Item::Use(u) => {
+                if inline.is_empty() {
+                    let mut prefix: Vec<String> = Vec::new();
+                    flatten_use(&u.tree, &mut prefix, &mut rf.imports);
+                }
+            }
+            syn::Item::Macro(m) => {
+                if m.mac.path.is_ident("include") {
+                    if let Ok(syn::Lit::Str(s)) = syn::parse2::<syn::Lit>(m.mac.tokens.clone()) {
+                        let p = s.value();
+                        if !p.contains("$") && !p.starts_with('/') && p.ends_with(".rs") {
+                            let target = normalize_rel(&dirname(rel), &p);
+                            // include! is only followed at item level (top-level or
+                            // inline modules); items land in the current module.
+                            rf.edges.push(RawEdge { candidates: vec![target], subpath: inline.to_vec(), test: in_test });
+                        }
                     }
                 }
             }
-        }
-    }
-    false
-}
-
-fn line_has_ident(line: &str, name: &str) -> bool {
-    let bytes = line.as_bytes();
-    let mut from = 0usize;
-    while let Some(pos) = line[from..].find(name) {
-        let i = from + pos;
-        let j = i + name.len();
-        let before_ok = i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || bytes[i - 1] == b'_');
-        let after_ok = j == bytes.len() || !(bytes[j].is_ascii_alphanumeric() || bytes[j] == b'_');
-        if before_ok && after_ok {
-            return true;
-        }
-        from = i + 1;
-    }
-    false
-}
-
-/// Cheap textual prefilter for companion files: a line whose first token is
-/// `impl` and which mentions one of the selected type names.  Every candidate
-/// is still fully syn-parsed and checked structurally; this only avoids
-/// syn-parsing the ~3k unrelated engine files in a debug build.
-fn text_may_impl_selected(src: &str, selected: &BTreeSet<String>) -> bool {
-    for line in src.lines() {
-        let t = line.trim_start();
-        if t.starts_with("impl") && !t.starts_with("impl_") {
-            for name in selected {
-                if line_has_ident(t, name) {
-                    return true;
+            syn::Item::Fn(f) => {
+                let (_, own_test) = item_own_test(&f.attrs)?;
+                if !(in_test || own_test) && vis_public(&f.vis) {
+                    rf.pub_fns += 1;
+                }
+                if !(in_test || own_test) {
+                    rf.fn_local_types += count_fn_local_types(&f.block);
                 }
             }
+            syn::Item::Const(c) => {
+                let (_, own_test) = item_own_test(&c.attrs)?;
+                if !(in_test || own_test) && vis_public(&c.vis) {
+                    rf.pub_consts += 1;
+                }
+            }
+            syn::Item::Static(s) => {
+                let (_, own_test) = item_own_test(&s.attrs)?;
+                if !(in_test || own_test) && vis_public(&s.vis) {
+                    rf.pub_statics += 1;
+                }
+            }
+            _ => {}
         }
     }
-    false
+    Ok(())
+}
+
+fn extract_raw_file(rel: &str, repo_path: &str, src: &str) -> Result<RawFile, String> {
+    let ast = parse_ast(repo_path, src)?;
+    let mut rf = RawFile::new(rel);
+    walk_items(&ast.items, rel, &[], false, &None, &mut rf, repo_path)?;
+    Ok(rf)
 }
 
 fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
@@ -2059,110 +2282,816 @@ fn collect_rs_files(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), String> {
     Ok(())
 }
 
-struct PrimaryFile {
-    rel: String,
-    repo_path: String,
-    ast: syn::File,
+fn file_module_from_rel(rel: &str) -> Vec<String> {
+    let p = if let Some(x) = rel.strip_prefix("wasm-ext/src/") {
+        x
+    } else if let Some(x) = rel.strip_prefix("src/bin/") {
+        x
+    } else if let Some(x) = rel.strip_prefix("src/") {
+        x
+    } else {
+        rel
+    };
+    let p = p.strip_suffix(".rs").unwrap_or(p);
+    let p = if p == "mod" {
+        ""
+    } else if let Some(stripped) = p.strip_suffix("/mod") {
+        stripped
+    } else {
+        p
+    };
+    p.split('/').filter(|s| !s.is_empty()).map(|s| s.to_string()).collect()
 }
 
-struct CompanionFile {
-    repo_path: String,
-    ast: syn::File,
+/// Crate attribution for files that are not reached from a declared crate
+/// root (standalone binaries, build-script helpers, include!-only or platform
+/// backend files, unwired test modules).  Mirrors the workspace manifests:
+/// `vera20k-core` owns the engine modules, `vera20k` the client modules,
+/// `vera20k-wasm-ext` everything under `wasm-ext/src`.
+fn crate_for_rel(rel: &str) -> String {
+    if rel.starts_with("wasm-ext/src/") {
+        return "vera20k_wasm_ext".to_string();
+    }
+    if let Some(rest) = rel.strip_prefix("src/bin/") {
+        let stem = rest.strip_suffix(".rs").unwrap_or(rest).replace('-', "_");
+        return format!("vera20k_bin_{stem}");
+    }
+    let rest = rel.strip_prefix("src/").unwrap_or(rel);
+    let first = rest.split('/').next().unwrap_or("");
+    let core_dirs = ["assets", "rules", "sim", "map", "net", "util", "tests"];
+    let core_files = [
+        "core_lib.rs",
+        "headless_scenario.rs",
+        "rng_continuation.rs",
+        "skirmish_launch.rs",
+        "skirmish_modes.rs",
+        "test_fixture.rs",
+        "test_group_cfgs.rs",
+        "core_build.rs",
+        "ice_build.rs",
+        "core_build.rs",
+    ];
+    if core_dirs.contains(&first) || core_files.contains(&rest) {
+        return "vera20k_core".to_string();
+    }
+    if first == "bin" {
+        let stem = rest.strip_prefix("bin/").unwrap_or(rest).strip_suffix(".rs").unwrap_or(rest).replace('-', "_");
+        return format!("vera20k_bin_{stem}");
+    }
+    // Client library modules (`src/lib.rs`: app, render, ui, i18n, audio,
+    // asset_tools, architecture_guards, web, entry, subtitle_preview, touch_hud).
+    "vera20k".to_string()
+}
+
+fn looks_test_path(rel: &str) -> bool {
+    let b = rel.rsplit('/').next().unwrap_or(rel);
+    b.ends_with("_tests.rs")
+        || b == "tests.rs"
+        || b.starts_with("test_")
+        || rel.contains("/tests/")
+        || b == "test_support.rs"
+        || b == "test_service.rs"
+        || b == "ext_native_host_contract.rs"
+}
+
+#[derive(Clone)]
+struct Assigned {
+    crate_name: String,
+    module: Vec<String>,
+    is_test: bool,
+}
+
+#[derive(Clone)]
+struct TypeDecl {
+    crate_name: String,
+    module: Vec<String>,
+    name: String,
+    is_emitted: bool,
+    is_test: bool,
+    emitted_id: Option<String>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Resolution {
+    Public(usize),
+    NonPublic,
+    Unresolved,
+}
+
+fn id_for(crate_name: &str, module: &[String], name: &str) -> String {
+    if module.is_empty() {
+        format!("{crate_name}::{name}")
+    } else {
+        format!("{crate_name}::{}::{name}", module.join("::"))
+    }
+}
+
+/// Resolve a path as written inside `module`: `crate::` from the crate root,
+/// `self::`/`super::` relative to `module`, anything else relative to `module`
+/// (uniform paths, used by `use` declarations and child-module references).
+fn canonicalize_path(module: &[String], segs: &[String]) -> Vec<String> {
+    let first = segs.first().map(|s| s.as_str()).unwrap_or("");
+    let mut out: Vec<String> = Vec::new();
+    let mut i = 0usize;
+    match first {
+        "crate" => {
+            i = 1;
+        }
+        "self" => {
+            out = module.to_vec();
+            i = 1;
+        }
+        "super" => {
+            out = module.to_vec();
+            while i < segs.len() && segs[i] == "super" {
+                out.pop();
+                i += 1;
+            }
+        }
+        _ => {
+            out = module.to_vec();
+        }
+    }
+    for s in &segs[i..] {
+        out.push(s.clone());
+    }
+    out
+}
+
+type AliasMap = BTreeMap<(String, Vec<String>, String), (Vec<String>, Vec<String>)>;
+
+/// Look up a crate-relative path directly, then through `use` re-export
+/// aliases (named re-exports and globs) declared in the referenced modules.
+fn lookup_with_aliases(
+    crate_name: &str,
+    full: &[String],
+    by_module_name: &BTreeMap<(String, Vec<String>, String), usize>,
+    aliases: &AliasMap,
+) -> Option<usize> {
+    if let Some(i) = lookup_decl(by_module_name, &[], crate_name, full) {
+        return Some(i);
+    }
+    // Named re-export: longest module prefix first.
+    for k in (1..full.len()).rev() {
+        let prefix = full[..k].to_vec();
+        let name = full[k].clone();
+        if let Some((def_module, target)) = aliases.get(&(crate_name.to_string(), prefix, name)) {
+            let mut t = canonicalize_path(def_module, target);
+            t.extend_from_slice(&full[k + 1..]);
+            if let Some(i) = lookup_decl(by_module_name, &[], crate_name, &t) {
+                return Some(i);
+            }
+        }
+    }
+    // Glob re-export: `use submodule::*;` / `pub use submodule::*;`.
+    for ((c, def_module, local), (target_module, target)) in aliases.iter() {
+        if c != crate_name || local != "*" {
+            continue;
+        }
+        if full.len() > def_module.len() && full[..def_module.len()] == def_module[..] {
+            let mut t = canonicalize_path(target_module, target);
+            t.extend_from_slice(&full[def_module.len()..]);
+            if let Some(i) = lookup_decl(by_module_name, &[], crate_name, &t) {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+
+fn lookup_decl(
+    by_module_name: &BTreeMap<(String, Vec<String>, String), usize>,
+    decls: &[TypeDecl],
+    crate_name: &str,
+    full: &[String],
+) -> Option<usize> {
+    let last = full.last()?.clone();
+    let module = full[..full.len() - 1].to_vec();
+    by_module_name.get(&(crate_name.to_string(), module, last)).copied().map(|i| {
+        let _ = decls;
+        i
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn resolve_target(
+    imp: &RawImpl,
+    file_idx: usize,
+    files: &[RawFile],
+    assigned: &[Assigned],
+    decls: &[TypeDecl],
+    by_module_name: &BTreeMap<(String, Vec<String>, String), usize>,
+    by_name: &BTreeMap<(String, String), Vec<usize>>,
+    aliases: &AliasMap,
+) -> Resolution {
+    let asg = &assigned[file_idx];
+    let crate_name = &asg.crate_name;
+    if imp.target.is_empty() {
+        return Resolution::Unresolved;
+    }
+    let mut module = asg.module.clone();
+    module.extend(imp.inline.iter().cloned());
+    let segs = &imp.target;
+    let last = segs.last().unwrap().clone();
+    let finish = |idx: usize| -> Resolution {
+        if decls[idx].is_emitted {
+            Resolution::Public(idx)
+        } else {
+            Resolution::NonPublic
+        }
+    };
+    // 1. Absolute / explicitly relative first segment.
+    let first = segs[0].as_str();
+    if matches!(first, "crate" | "self" | "super") {
+        let full = canonicalize_path(&module, segs);
+        if let Some(idx) = lookup_with_aliases(crate_name, &full, by_module_name, aliases) {
+            return finish(idx);
+        }
+        return Resolution::Unresolved;
+    }
+    // 2. Directly relative: `impl foo::Bar` inside the same module.
+    let mut direct = module.clone();
+    direct.extend_from_slice(&segs[..segs.len() - 1]);
+    direct.push(last.clone());
+    if let Some(idx) = lookup_with_aliases(crate_name, &direct, by_module_name, aliases) {
+        return finish(idx);
+    }
+    // 3. Imported binding in this file (`use super::Foo;`, `use crate::x::Foo;`).
+    let rf = &files[file_idx];
+    for b in &rf.imports {
+        if b.local == first {
+            let mut t = canonicalize_path(&module, &b.target);
+            t.extend_from_slice(&segs[1..]);
+            if let Some(idx) = lookup_with_aliases(crate_name, &t, by_module_name, aliases) {
+                return finish(idx);
+            }
+        }
+    }
+    // 4. Ancestor modules (a child module can name a parent module's type
+    //    through `super::` or an inherited import; unqualified names may also
+    //    refer to it in syntactic code).
+    if segs.len() == 1 {
+        let mut k = module.len();
+        while k > 0 {
+            k -= 1;
+            let mut candidate = module[..k].to_vec();
+            candidate.push(last.clone());
+            if let Some(idx) = lookup_with_aliases(crate_name, &candidate, by_module_name, aliases) {
+                return finish(idx);
+            }
+        }
+    }
+    // 5. Unique type with that name in the same crate.
+    if let Some(cands) = by_name.get(&(crate_name.clone(), last.clone())) {
+        if cands.len() == 1 {
+            return finish(cands[0]);
+        }
+    }
+    Resolution::Unresolved
 }
 
 struct AstOutcome {
     types: Vec<Value>,
     members: Vec<Value>,
     counts: Value,
-    companion_paths: Vec<String>,
+    rust_roots: Vec<String>,
 }
 
 fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
-    let mut primary: Vec<PrimaryFile> = Vec::new();
-    for rel in PRIMARY_ROOTS {
-        let repo_path = format!("{}/{}", ctx.oreo_name, rel);
-        let src = ctx.load_oreo(rel)?;
-        let ast = parse_ast(&repo_path, &src)?;
-        primary.push(PrimaryFile { rel: (*rel).to_string(), repo_path, ast });
+    let mut all: Vec<PathBuf> = Vec::new();
+    for d in SCOPE_RUST_DIRS {
+        let root = ctx.oreo_abs.join(d);
+        if root.is_dir() {
+            collect_rs_files(&root, &mut all)?;
+        }
     }
-    let mut col = AstCollector::new();
+    let mut files: Vec<(String, String)> = Vec::new(); // (rel, repo_path)
+    for abs in all {
+        let rel = abs
+            .strip_prefix(&ctx.oreo_abs)
+            .map_err(|e| format!("path strip: {e}"))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        files.push((rel, String::new()));
+    }
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    if files.is_empty() {
+        return Err("no Rust sources found under Oreo/src or Oreo/wasm-ext/src".to_string());
+    }
+    // Load every source (also records it as a hashed provenance input).
+    let mut loaded: Vec<(String, String, String)> = Vec::new();
+    for (rel, _) in &files {
+        let src = ctx.load_oreo(rel)?;
+        let repo_path = format!("{}/{}", ctx.oreo_name, rel);
+        loaded.push((rel.clone(), repo_path, src));
+    }
+    // Parallel per-file parse + raw extraction.  syn ASTs are not Send, so each
+    // worker parses and immediately lowers to owned, Send facts.
+    let n_workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).clamp(1, 8);
+    let chunk = (loaded.len() + n_workers - 1) / n_workers;
+    let mut raw: Vec<RawFile> = Vec::with_capacity(loaded.len());
+    let mut errors: Vec<String> = Vec::new();
+    std::thread::scope(|scope| {
+        let mut handles = Vec::new();
+        for part in loaded.chunks(chunk) {
+            handles.push(scope.spawn(move || -> Vec<Result<RawFile, String>> {
+                part.iter().map(|(rel, repo_path, src)| extract_raw_file(rel, repo_path, src)).collect()
+            }));
+        }
+        for h in handles {
+            match h.join() {
+                Ok(results) => {
+                    for r in results {
+                        match r {
+                            Ok(rf) => raw.push(rf),
+                            Err(e) => errors.push(e),
+                        }
+                    }
+                }
+                Err(_) => errors.push("extractor worker thread panicked".to_string()),
+            }
+        }
+    });
+    if !errors.is_empty() {
+        errors.sort();
+        return Err(errors.join("; "));
+    }
+    raw.sort_by(|a, b| a.rel.cmp(&b.rel));
+    if raw.len() != loaded.len() {
+        return Err(format!("internal error: extracted {} files but loaded {}", raw.len(), loaded.len()));
+    }
+    let file_index: BTreeMap<String, usize> = raw.iter().enumerate().map(|(i, f)| (f.rel.clone(), i)).collect();
 
-    // 1. Public top-level types/enums in the primary roots.
-    for pf in &primary {
-        for item in &pf.ast.items {
-            match item {
-                syn::Item::Struct(s) => {
-                    if let Some((name, id, cfg)) = register_type(&s.attrs, &s.vis, &s.ident, &s.generics, "struct", &pf.repo_path, &pf.rel, &mut col)? {
-                        process_fields(&s.fields, &id, &name, &cfg, &pf.repo_path, &mut col)?;
-                    }
-                }
-                syn::Item::Enum(e) => {
-                    if let Some((name, id, cfg)) = register_type(&e.attrs, &e.vis, &e.ident, &e.generics, "enum", &pf.repo_path, &pf.rel, &mut col)? {
-                        process_variants(&e.variants, &id, &name, &cfg, &pf.repo_path, &mut col)?;
-                    }
-                }
-                syn::Item::Union(u) => {
-                    if let Some((name, id, cfg)) = register_type(&u.attrs, &u.vis, &u.ident, &u.generics, "union", &pf.repo_path, &pf.rel, &mut col)? {
-                        process_fields(&syn::Fields::Named(u.fields.clone()), &id, &name, &cfg, &pf.repo_path, &mut col)?;
-                    }
-                }
-                syn::Item::Type(t) => {
-                    let _ = register_type(&t.attrs, &t.vis, &t.ident, &t.generics, "type_alias", &pf.repo_path, &pf.rel, &mut col)?;
-                }
-                syn::Item::Trait(t) => {
-                    let (_, is_test) = cfg_info(&t.attrs)?;
-                    if !is_test && vis_public(&t.vis) {
-                        bump(&mut col.excl, "traits_skipped");
-                    }
-                }
-                _ => {}
+    // Resolve module edges to existing files.
+    let mut adj: Vec<Vec<(usize, Vec<String>, bool)>> = vec![Vec::new(); raw.len()];
+    let mut unresolved_mod_edges: u64 = 0;
+    for (i, f) in raw.iter().enumerate() {
+        for e in &f.edges {
+            match e.candidates.iter().find_map(|c| file_index.get(c).copied()) {
+                Some(t) => adj[i].push((t, e.subpath.clone(), e.test)),
+                None => unresolved_mod_edges += 1,
             }
         }
     }
 
-    // 2. Discover companion inherent-impl files under Oreo/src by syn parse.
-    //    Only impl blocks of the selected primary types are consumed from them.
-    let selected_names: BTreeSet<String> = col.selected.keys().cloned().collect();
-    let primary_abs: BTreeSet<PathBuf> = PRIMARY_ROOTS.iter().map(|r| ctx.oreo_abs.join(r)).collect();
-    let mut all_rs: Vec<PathBuf> = Vec::new();
-    let src_root = ctx.oreo_abs.join("src");
-    collect_rs_files(&src_root, &mut all_rs)?;
-    let mut companions: Vec<CompanionFile> = Vec::new();
-    let mut scanned_files: u64 = 0;
-    let mut primary_skipped = 0u64;
-    for abs in all_rs {
-        if primary_abs.contains(&abs) {
-            primary_skipped += 1;
+    // Roots in priority order: library roots first (they own the public API),
+    // then binaries, then build-script roots.
+    let mut roots: Vec<(String, String)> = vec![
+        ("src/core_lib.rs".to_string(), "vera20k_core".to_string()),
+        ("src/lib.rs".to_string(), "vera20k".to_string()),
+        ("wasm-ext/src/lib.rs".to_string(), "vera20k_wasm_ext".to_string()),
+        ("src/main.rs".to_string(), "vera20k_bin_main".to_string()),
+    ];
+    for f in &raw {
+        if f.rel.starts_with("src/bin/") {
+            roots.push((f.rel.clone(), crate_for_rel(&f.rel)));
+        }
+    }
+    for (rel, crate_name) in [("src/core_build.rs", "vera20k_core_build"), ("src/ice_build.rs", "vera20k_ice_build")] {
+        roots.push((rel.to_string(), crate_name.to_string()));
+    }
+    let mut assigned: Vec<Option<Assigned>> = vec![None; raw.len()];
+    let mut orphan_live: Vec<String> = Vec::new();
+    let mut orphan_test: Vec<String> = Vec::new();
+    for (root_rel, crate_name) in &roots {
+        let Some(&ri) = file_index.get(root_rel) else { continue };
+        if assigned[ri].is_some() {
             continue;
         }
-        let rel = abs.strip_prefix(&ctx.oreo_abs).map_err(|e| format!("path strip: {e}"))?.to_string_lossy().replace('\\', "/");
-        let repo_path = format!("{}/{}", ctx.oreo_name, rel);
-        let src = std::fs::read_to_string(&abs).map_err(|e| format!("cannot read scanned source {repo_path}: {e}"))?;
-        scanned_files += 1;
-        if !text_may_impl_selected(&src, &selected_names) {
+        assigned[ri] = Some(Assigned { crate_name: crate_name.clone(), module: Vec::new(), is_test: false });
+        let mut queue: std::collections::VecDeque<usize> = std::collections::VecDeque::new();
+        queue.push_back(ri);
+        while let Some(cur) = queue.pop_front() {
+            let Some(parent) = assigned[cur].clone() else { continue };
+            for (to, subpath, edge_test) in &adj[cur] {
+                let child_test = parent.is_test || *edge_test;
+                let mut child_module = parent.module.clone();
+                child_module.extend(subpath.iter().cloned());
+                match &mut assigned[*to] {
+                    None => {
+                        assigned[*to] = Some(Assigned { crate_name: parent.crate_name.clone(), module: child_module, is_test: child_test });
+                        queue.push_back(*to);
+                    }
+                    Some(old) => {
+                        if old.is_test && !child_test {
+                            old.is_test = false;
+                            queue.push_back(*to);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Files not reachable from any declared root: test-looking orphans are
+    // cfg(test)-only targets (e.g. unwired `*_tests.rs`); all others are live
+    // standalone semantic sources and are inventoried with a file-derived
+    // module path (e.g. platform backends selected by `cfg_attr(path = ..)`).
+    for (i, f) in raw.iter().enumerate() {
+        if assigned[i].is_some() {
             continue;
         }
-        let ast = parse_ast(&repo_path, &src)?;
-        if ast_impls_selected(&ast, &selected_names) {
-            ctx.inputs.insert(repo_path.clone(), src);
-            let _ = rel;
-            companions.push(CompanionFile { repo_path, ast });
+        let crate_name = crate_for_rel(&f.rel);
+        let module = file_module_from_rel(&f.rel);
+        let test = looks_test_path(&f.rel);
+        if test {
+            orphan_test.push(f.rel.clone());
+        } else {
+            orphan_live.push(f.rel.clone());
+        }
+        assigned[i] = Some(Assigned { crate_name, module, is_test: test });
+    }
+    let assigned: Vec<Assigned> = assigned.into_iter().map(|a| a.unwrap()).collect();
+
+    // ------------------------------------------------------------------
+    // Types: emit every non-test public declaration, count exclusions.
+    // ------------------------------------------------------------------
+    let mut excl: BTreeMap<String, u64> = BTreeMap::new();
+    for k in EXCL_KEYS {
+        excl.insert((*k).to_string(), 0u64);
+    }
+    struct EmittedType {
+        file_idx: usize,
+        raw_idx: usize,
+        base_id: String,
+        final_id: String,
+        line: usize,
+        col: usize,
+    }
+    let mut pending_types: Vec<EmittedType> = Vec::new();
+    let mut other_public: BTreeMap<String, u64> = BTreeMap::new();
+    for key in ["functions", "constants", "statics", "traits", "trait_items"] {
+        other_public.insert(key.to_string(), 0u64);
+    }
+    for (fi, rf) in raw.iter().enumerate() {
+        let asg = &assigned[fi];
+        if asg.is_test {
+            for _t in &rf.types {
+                bump(&mut excl, "cfg_test_types");
+            }
+            continue;
+        }
+        *other_public.entry("functions".into()).or_insert(0) += rf.pub_fns;
+        *other_public.entry("constants".into()).or_insert(0) += rf.pub_consts;
+        *other_public.entry("statics".into()).or_insert(0) += rf.pub_statics;
+        *other_public.entry("traits".into()).or_insert(0) += rf.pub_traits;
+        *other_public.entry("trait_items".into()).or_insert(0) += rf.pub_trait_items;
+        excl.entry("traits_skipped".into()).and_modify(|v| *v += rf.pub_traits);
+        excl.entry("function_local_types".into()).and_modify(|v| *v += rf.fn_local_types);
+        for (ti, t) in rf.types.iter().enumerate() {
+            if t.is_test {
+                bump(&mut excl, "cfg_test_types");
+                continue;
+            }
+            match t.vis {
+                Vis::Restricted => {
+                    bump(&mut excl, "restricted_types");
+                }
+                Vis::Private => {
+                    bump(&mut excl, "private_types");
+                }
+                Vis::Public => {
+                    let mut module = asg.module.clone();
+                    module.extend(t.inline.iter().cloned());
+                    let base_id = id_for(&asg.crate_name, &module, &t.name);
+                    let _ = &module;
+                    pending_types.push(EmittedType {
+                        file_idx: fi,
+                        raw_idx: ti,
+                        base_id,
+                        final_id: String::new(),
+                        line: t.line,
+                        col: t.col,
+                    });
+                }
+            }
         }
     }
-    companions.sort_by(|a, b| a.repo_path.cmp(&b.repo_path));
-
-    // 3. Inherent (and trait, for exclusion counts) impls for selected types.
-    let primary_refs: Vec<(&str, &syn::File)> = primary.iter().map(|p| (p.repo_path.as_str(), &p.ast)).collect();
-    for (repo_path, ast) in &primary_refs {
-        process_impls(repo_path, ast, &mut col)?;
+    pending_types.sort_by(|a, b| {
+        a.base_id
+            .cmp(&b.base_id)
+            .then_with(|| raw[a.file_idx].rel.cmp(&raw[b.file_idx].rel))
+            .then_with(|| a.line.cmp(&b.line))
+            .then_with(|| a.col.cmp(&b.col))
+    });
+    let mut disambiguated_type_ids: Vec<String> = Vec::new();
+    let mut used_ids: BTreeSet<String> = BTreeSet::new();
+    for pt in &mut pending_types {
+        let mut candidate = pt.base_id.clone();
+        if used_ids.contains(&candidate) {
+            candidate = format!("{}@{}", pt.base_id, pt.line);
+            if used_ids.contains(&candidate) {
+                candidate = format!("{}@{}:{}", pt.base_id, pt.line, pt.col);
+            }
+            let mut extra = 1u64;
+            while used_ids.contains(&candidate) {
+                extra += 1;
+                candidate = format!("{}@{}:{}#{}", pt.base_id, pt.line, pt.col, extra);
+            }
+            disambiguated_type_ids.push(candidate.clone());
+        }
+        used_ids.insert(candidate.clone());
+        pt.final_id = candidate;
     }
-    for c in &companions {
-        process_impls(&c.repo_path, &c.ast, &mut col)?;
+    disambiguated_type_ids.sort();
+    // decl map (file_idx, raw_idx) -> emitted type index
+    let mut emitted_by_raw: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+    for (ei, pt) in pending_types.iter().enumerate() {
+        emitted_by_raw.insert((pt.file_idx, pt.raw_idx), ei);
+    }
+    // Declarations available to impl resolution.  Live impls resolve against
+    // non-test declarations only; impls inside cfg(test) modules may also
+    // target test-local types (which are never emitted as facts).
+    let mut decls: Vec<TypeDecl> = Vec::new();
+    for (fi, rf) in raw.iter().enumerate() {
+        let asg = &assigned[fi];
+        for (ti, t) in rf.types.iter().enumerate() {
+            let mut module = asg.module.clone();
+            module.extend(t.inline.iter().cloned());
+            let emitted = emitted_by_raw.get(&(fi, ti)).map(|ei| pending_types[*ei].final_id.clone());
+            decls.push(TypeDecl {
+                crate_name: asg.crate_name.clone(),
+                module,
+                name: t.name.clone(),
+                is_emitted: emitted.is_some(),
+                is_test: asg.is_test || t.is_test,
+                emitted_id: emitted,
+            });
+        }
+    }
+    let mut by_module_name: BTreeMap<(String, Vec<String>, String), usize> = BTreeMap::new();
+    let mut by_name: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    let mut by_module_name_live: BTreeMap<(String, Vec<String>, String), usize> = BTreeMap::new();
+    let mut by_name_live: BTreeMap<(String, String), Vec<usize>> = BTreeMap::new();
+    for (di, d) in decls.iter().enumerate() {
+        by_name.entry((d.crate_name.clone(), d.name.clone())).or_default().push(di);
+        let key = (d.crate_name.clone(), d.module.clone(), d.name.clone());
+        match by_module_name.get(&key).copied() {
+            None => {
+                by_module_name.insert(key.clone(), di);
+            }
+            Some(prev) => {
+                // Prefer the emitted (public) declaration in cfg-disjoint
+                // duplicates; otherwise keep the first declaration.
+                if d.is_emitted && !decls[prev].is_emitted {
+                    by_module_name.insert(key.clone(), di);
+                }
+            }
+        }
+        if !d.is_test {
+            by_name_live.entry((d.crate_name.clone(), d.name.clone())).or_default().push(di);
+            match by_module_name_live.get(&key).copied() {
+                None => {
+                    by_module_name_live.insert(key, di);
+                }
+                Some(prev) => {
+                    if d.is_emitted && !decls[prev].is_emitted {
+                        by_module_name_live.insert(key, di);
+                    }
+                }
+            }
+        }
+    }
+    // Re-export aliases: (crate, defining module, local name) -> (defining
+    // module, target path as written).  Used to follow `pub use`/`pub(crate)
+    // use` paths (`crate::sim::world::ObjectSubstrate` -> substrate module).
+    let mut aliases: AliasMap = BTreeMap::new();
+    for (fi, rf) in raw.iter().enumerate() {
+        let asg = &assigned[fi];
+        for b in &rf.imports {
+            aliases
+                .entry((asg.crate_name.clone(), asg.module.clone(), b.local.clone()))
+                .or_insert((asg.module.clone(), b.target.clone()));
+        }
     }
 
-    // 4. Sort types/members deterministically and detect id collisions.
-    col.types.sort_by(|a, b| a["id"].as_str().unwrap_or("").cmp(b["id"].as_str().unwrap_or("")));
-    col.members.sort_by(|a, b| {
+    // ------------------------------------------------------------------
+    // Emit type rows + fields/variants; then impls/methods.
+    // ------------------------------------------------------------------
+    let mut types_out: Vec<Value> = Vec::new();
+    let mut members_out: Vec<Value> = Vec::new();
+    let mut per_type: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    let pt_keys = ["auto", "deferred", "eligible_getters", "fields", "variants", "getters", "methods", "unsafe", "mutating", "assoc_fns", "cfg_conditional"];
+    for (ei, pt) in pending_types.iter().enumerate() {
+        let _ = ei;
+        let rf = &raw[pt.file_idx];
+        let t = &rf.types[pt.raw_idx];
+        let repo_path = format!("{}/{}", ctx.oreo_name, rf.rel);
+        types_out.push(obj(vec![
+            ("id", json!(pt.final_id)),
+            ("name", json!(t.name)),
+            ("kind", json!(t.kind)),
+            ("visibility", json!("public")),
+            ("file", json!(repo_path)),
+            ("span", json!([t.line, t.col])),
+            ("doc", json!(t.doc)),
+            ("generics", json!(t.generics)),
+            ("cfg", match &t.cfg {
+                Some(c) => json!(c),
+                None => Value::Null,
+            }),
+        ]));
+        let mut m = BTreeMap::new();
+        for k in pt_keys {
+            m.insert(k.to_string(), 0u64);
+        }
+        per_type.insert(pt.final_id.clone(), m);
+        // Fields.
+        for f in &t.fields {
+            if f.is_test {
+                bump(&mut excl, "cfg_test_fields");
+                continue;
+            }
+            match f.vis {
+                Vis::Restricted => {
+                    bump(&mut excl, "restricted_fields");
+                    continue;
+                }
+                Vis::Private => {
+                    bump(&mut excl, "private_fields");
+                    continue;
+                }
+                Vis::Public => {}
+            }
+            let cfg = combine_cfg(t.cfg.clone(), f.own_cfg.clone());
+            let (eligibility, reason) = if cfg.is_some() { ("deferred", Some("cfg-conditional")) } else { ("auto", None) };
+            members_out.push(obj(vec![
+                ("id", json!(format!("{}#{}", pt.final_id, f.name))),
+                ("owner", json!(pt.final_id)),
+                ("owner_name", json!(t.name)),
+                ("name", json!(f.name)),
+                ("kind", json!("field")),
+                ("visibility", json!("public")),
+                ("receiver", json!("none")),
+                ("returns", f.ty.clone()),
+                ("params", json!([])),
+                ("unsafe", json!(false)),
+                ("const", json!(false)),
+                ("async", json!(false)),
+                ("mutating", json!(false)),
+                ("cfg", match &cfg {
+                    Some(c) => json!(c),
+                    None => Value::Null,
+                }),
+                ("doc", json!(f.doc)),
+                ("file", json!(repo_path)),
+                ("span", json!([f.line, f.col])),
+                ("eligibility", json!(eligibility)),
+                ("reason", match reason {
+                    Some(r) => json!(r),
+                    None => Value::Null,
+                }),
+            ]));
+        }
+        // Enum variants.
+        for v in &t.variants {
+            if v.is_test {
+                bump(&mut excl, "cfg_test_variants");
+                continue;
+            }
+            let cfg = combine_cfg(t.cfg.clone(), v.own_cfg.clone());
+            let (eligibility, reason) = if cfg.is_some() { ("deferred", Some("cfg-conditional")) } else { ("auto", None) };
+            members_out.push(obj(vec![
+                ("id", json!(format!("{}#{}", pt.final_id, v.name))),
+                ("owner", json!(pt.final_id)),
+                ("owner_name", json!(t.name)),
+                ("name", json!(v.name)),
+                ("kind", json!("variant")),
+                ("visibility", json!("public")),
+                ("receiver", json!("none")),
+                ("returns", obj(vec![("kind", json!("other")), ("name", json!(t.name)), ("display", json!(t.name))])),
+                ("params", json!([])),
+                ("unsafe", json!(false)),
+                ("const", json!(false)),
+                ("async", json!(false)),
+                ("mutating", json!(false)),
+                ("cfg", match &cfg {
+                    Some(c) => json!(c),
+                    None => Value::Null,
+                }),
+                ("discriminant", v.disc.clone()),
+                ("doc", json!(v.doc)),
+                ("file", json!(repo_path)),
+                ("span", json!([v.line, v.col])),
+                ("eligibility", json!(eligibility)),
+                ("reason", match reason {
+                    Some(r) => json!(r),
+                    None => Value::Null,
+                }),
+            ]));
+        }
+    }
+
+    // Impls.
+    for (fi, rf) in raw.iter().enumerate() {
+        let asg = &assigned[fi];
+        let file_test = asg.is_test;
+        let repo_path = format!("{}/{}", ctx.oreo_name, rf.rel);
+        for imp in &rf.impls {
+            let res = if file_test || imp.is_test {
+                resolve_target(imp, fi, &raw, &assigned, &decls, &by_module_name, &by_name, &aliases)
+            } else {
+                resolve_target(imp, fi, &raw, &assigned, &decls, &by_module_name_live, &by_name_live, &aliases)
+            };
+            if imp.trait_impl {
+                match res {
+                    Resolution::Public(_) => {
+                        bump(&mut excl, "trait_impls");
+                        excl.entry("trait_impl_methods".into()).and_modify(|v| *v += imp.trait_fn_count);
+                    }
+                    Resolution::NonPublic => {
+                        bump(&mut excl, "trait_impls_non_public");
+                    }
+                    Resolution::Unresolved => {
+                        bump(&mut excl, "trait_impls_unresolved");
+                    }
+                }
+                continue;
+            }
+            let Resolution::Public(di) = res else {
+                match res {
+                    Resolution::NonPublic => {
+                        bump(&mut excl, "inherent_impls_non_public");
+                    }
+                    Resolution::Unresolved => {
+                        bump(&mut excl, "inherent_impls_unresolved");
+                    }
+                    Resolution::Public(_) => {}
+                }
+                continue;
+            };
+            let decl = &decls[di];
+            let Some(owner_id) = decl.emitted_id.clone() else { continue };
+            let owner_name = decl.name.clone();
+            for m in &imp.methods {
+                if file_test || imp.is_test || m.is_test {
+                    bump(&mut excl, "cfg_test_methods");
+                    continue;
+                }
+                match m.vis {
+                    Vis::Restricted => {
+                        bump(&mut excl, "restricted_methods");
+                        continue;
+                    }
+                    Vis::Private => {
+                        bump(&mut excl, "private_methods");
+                        continue;
+                    }
+                    Vis::Public => {}
+                }
+                let cfg = combine_cfg(imp.impl_cfg.clone(), m.own_cfg.clone());
+                let reason: Option<&str> = if m.is_unsafe {
+                    Some("unsafe")
+                } else if m.mutating {
+                    Some("mutating-receiver")
+                } else if m.receiver == "none" {
+                    Some("associated-function")
+                } else if m.kind == "getter" {
+                    if cfg.is_some() {
+                        Some("cfg-conditional")
+                    } else {
+                        None
+                    }
+                } else {
+                    Some("non-read-receiver")
+                };
+                let eligibility = if reason.is_none() { "auto" } else { "deferred" };
+                members_out.push(obj(vec![
+                    ("id", json!(format!("{owner_id}#{}", m.name))),
+                    ("owner", json!(owner_id)),
+                    ("owner_name", json!(owner_name)),
+                    ("name", json!(m.name)),
+                    ("kind", json!(m.kind)),
+                    ("visibility", json!("public")),
+                    ("receiver", json!(m.receiver)),
+                    ("returns", m.returns.clone()),
+                    ("params", Value::Array(m.params.clone())),
+                    ("unsafe", json!(m.is_unsafe)),
+                    ("const", json!(m.is_const)),
+                    ("async", json!(m.is_async)),
+                    ("mutating", json!(m.mutating)),
+                    ("cfg", match &cfg {
+                        Some(c) => json!(c),
+                        None => Value::Null,
+                    }),
+                    ("doc", json!(m.doc)),
+                    ("file", json!(repo_path)),
+                    ("span", json!([m.line, m.col])),
+                    ("eligibility", json!(eligibility)),
+                    ("reason", match reason {
+                        Some(r) => json!(r),
+                        None => Value::Null,
+                    }),
+                ]));
+            }
+        }
+    }
+
+    // Deterministic ordering + member id disambiguation (same policy as the
+    // first slice: plain `owner#name`, colliding groups get `owner#kind:name`,
+    // repeated same-kind declarations get `@line`).
+    types_out.sort_by(|a, b| a["id"].as_str().unwrap_or("").cmp(b["id"].as_str().unwrap_or("")));
+    members_out.sort_by(|a, b| {
         a["owner"].as_str().unwrap_or("")
             .cmp(b["owner"].as_str().unwrap_or(""))
             .then_with(|| a["name"].as_str().unwrap_or("").cmp(b["name"].as_str().unwrap_or("")))
@@ -2173,7 +3102,7 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
     });
     let mut name_counts: BTreeMap<(String, String), u64> = BTreeMap::new();
     let mut kind_name_counts: BTreeMap<(String, String, String), u64> = BTreeMap::new();
-    for m in &col.members {
+    for m in &members_out {
         let key = (m["owner"].as_str().unwrap_or("").to_string(), m["name"].as_str().unwrap_or("").to_string());
         *name_counts.entry(key).or_insert(0) += 1;
         let key3 = (
@@ -2183,19 +3112,13 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
         );
         *kind_name_counts.entry(key3).or_insert(0) += 1;
     }
-    // Rust allows a field and a getter (or two cfg-disjoint impls) to share a
-    // name.  `owner#name` stays the id for unique names; only colliding groups
-    // are disambiguated as `owner#kind:name`.
-    let mut disambiguated: Vec<String> = Vec::new();
-    for m in &mut col.members {
+    let mut disambiguated_ids: Vec<String> = Vec::new();
+    for m in &mut members_out {
         let owner = m["owner"].as_str().unwrap_or("").to_string();
         let name = m["name"].as_str().unwrap_or("").to_string();
         if name_counts.get(&(owner.clone(), name.clone())).copied().unwrap_or(0) > 1 {
             let kind = m["kind"].as_str().unwrap_or("").to_string();
             let mut key = format!("{owner}#{kind}:{name}");
-            // Same kind+name can still repeat for cfg-disjoint declarations
-            // (e.g. `#[cfg(feature = "phobos")]` vs `#[cfg(not(feature = "phobos"))]`):
-            // suffix the declaration line so every id is unique.
             if kind_name_counts
                 .get(&(owner.clone(), kind.clone(), name.clone()))
                 .copied()
@@ -2205,26 +3128,23 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                 key.push_str(&format!("@{}", m["span"][0].as_u64().unwrap_or(0)));
             }
             m["id"] = json!(key.clone());
-            disambiguated.push(key);
+            disambiguated_ids.push(key);
         }
     }
-    disambiguated.sort();
+    disambiguated_ids.sort();
     let mut id_counts: BTreeMap<String, u64> = BTreeMap::new();
-    for m in &col.members {
+    for m in &members_out {
         *id_counts.entry(m["id"].as_str().unwrap_or("").to_string()).or_insert(0) += 1;
     }
     let duplicate_ids: Vec<String> = id_counts.iter().filter(|(_, n)| **n > 1).map(|(id, _)| id.clone()).collect();
     if !duplicate_ids.is_empty() {
-        return Err(format!(
-            "member id collision (owner#name not unique): {}. Refusing to emit an ambiguous inventory.",
-            duplicate_ids.join(", ")
-        ));
+        return Err(format!("member id collision (owner#name not unique): {}. Refusing to emit an ambiguous inventory.", duplicate_ids.join(", ")));
     }
 
-    // 5. Counts.
+    // Counts.
     let mut by_type_kind: BTreeMap<String, u64> = BTreeMap::new();
     let mut non_test_cfg_types = 0u64;
-    for t in &col.types {
+    for t in &types_out {
         *by_type_kind.entry(t["kind"].as_str().unwrap_or("").to_string()).or_insert(0) += 1;
         if !t["cfg"].is_null() {
             non_test_cfg_types += 1;
@@ -2232,25 +3152,17 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
     }
     let mut by_kind: BTreeMap<String, u64> = BTreeMap::new();
     let mut by_eligibility: BTreeMap<String, u64> = BTreeMap::new();
-    let mut per_type: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
-    for id in col.selected.values() {
-        let _ = id;
-    }
-    for t in &col.types {
-        let name = t["name"].as_str().unwrap_or("").to_string();
-        let mut m = BTreeMap::new();
-        for k in ["auto", "deferred", "eligible_getters", "fields", "variants", "getters", "methods", "unsafe", "mutating", "assoc_fns", "cfg_conditional"] {
-            m.insert(k.to_string(), 0u64);
-        }
-        per_type.insert(name, m);
-    }
-    for m in &col.members {
+    let mut by_reason: BTreeMap<String, u64> = BTreeMap::new();
+    by_reason.insert("none".to_string(), 0);
+    for m in &members_out {
         let kind = m["kind"].as_str().unwrap_or("").to_string();
         let elig = m["eligibility"].as_str().unwrap_or("").to_string();
         *by_kind.entry(kind.clone()).or_insert(0) += 1;
         *by_eligibility.entry(elig.clone()).or_insert(0) += 1;
-        let owner_name = m["owner_name"].as_str().unwrap_or("").to_string();
-        if let Some(pt) = per_type.get_mut(&owner_name) {
+        let reason = m["reason"].as_str().unwrap_or("none").to_string();
+        *by_reason.entry(reason).or_insert(0) += 1;
+        let owner = m["owner"].as_str().unwrap_or("").to_string();
+        if let Some(pt) = per_type.get_mut(&owner) {
             *pt.entry(elig.clone()).or_insert(0) += 1;
             if kind == "getter" && elig == "auto" {
                 *pt.entry("eligible_getters".into()).or_insert(0) += 1;
@@ -2278,47 +3190,62 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
     }
     let auto_members = by_eligibility.get("auto").copied().unwrap_or(0);
     let deferred_members = by_eligibility.get("deferred").copied().unwrap_or(0);
-
     let mut exclusions = Map::new();
     for k in EXCL_KEYS {
-        exclusions.insert((*k).to_string(), json!(col.excl.get(*k).copied().unwrap_or(0)));
+        exclusions.insert((*k).to_string(), json!(excl.get(*k).copied().unwrap_or(0)));
     }
     let mut pt_json = Map::new();
-    for (name, m) in &per_type {
+    for (id, m) in &per_type {
         let mut o = Map::new();
         for (k, v) in m {
             o.insert(k.clone(), json!(v));
         }
-        pt_json.insert(name.clone(), Value::Object(o));
+        pt_json.insert(id.clone(), Value::Object(o));
     }
+    let live_files = assigned.iter().filter(|a| !a.is_test).count() as u64;
+    let test_files = assigned.iter().filter(|a| a.is_test).count() as u64;
+    let mut crate_files: BTreeMap<String, u64> = BTreeMap::new();
+    for a in &assigned {
+        *crate_files.entry(a.crate_name.clone()).or_insert(0) += 1;
+    }
+    let rust_roots: Vec<String> = raw.iter().map(|f| format!("{}/{}", ctx.oreo_name, f.rel)).collect();
     let ast_counts = obj(vec![
-        ("roots", json!(PRIMARY_ROOTS.len() as u64)),
-        ("files_parsed", json!(primary.len() as u64 + companions.len() as u64)),
-        ("scanned_files", json!(scanned_files + primary_skipped)),
+        ("roots", json!(raw.len() as u64)),
+        ("files_parsed", json!(raw.len() as u64)),
+        ("scanned_files", json!(raw.len() as u64)),
+        ("coverage", obj(vec![
+            ("rust_files_total", json!(raw.len() as u64)),
+            ("rust_files_live", json!(live_files)),
+            ("rust_files_cfg_test_only", json!(test_files)),
+            ("cfg_test_files", json!(orphan_test.len() as u64)),
+            ("orphan_live_files", json!(orphan_live)),
+            ("orphan_test_files", json!(orphan_test)),
+            ("unresolved_module_edges", json!(unresolved_mod_edges)),
+            ("files_by_crate", Value::Object(crate_files.into_iter().map(|(k, v)| (k, json!(v))).collect())),
+            ("cfg_test_detection", json!("syntactic: any #[cfg(..)] token tree containing the ident `test` on a mod declaration/item, propagated through the module graph and include! edges")),
+            ("include_edges", json!("static string include!(\"*.rs\") at item level; items inherit the including module; test-module includes inherit cfg(test)")),
+        ])),
         ("types", obj(vec![
-            ("total", json!(col.types.len() as u64)),
+            ("total", json!(types_out.len() as u64)),
             ("by_kind", Value::Object(by_type_kind.into_iter().map(|(k, v)| (k, json!(v))).collect())),
             ("non_test_cfg", json!(non_test_cfg_types)),
+            ("disambiguated_ids", json!(disambiguated_type_ids)),
         ])),
         ("members", obj(vec![
-            ("total", json!(col.members.len() as u64)),
+            ("total", json!(members_out.len() as u64)),
             ("by_kind", Value::Object(by_kind.into_iter().map(|(k, v)| (k, json!(v))).collect())),
             ("by_eligibility", obj(vec![("auto", json!(auto_members)), ("deferred", json!(deferred_members))])),
+            ("by_reason", Value::Object(by_reason.into_iter().map(|(k, v)| (k, json!(v))).collect())),
             ("auto", json!(auto_members)),
             ("deferred", json!(deferred_members)),
-            ("disambiguated_ids", json!(disambiguated)),
+            ("disambiguated_ids", json!(disambiguated_ids)),
         ])),
         ("exclusions", Value::Object(exclusions)),
+        ("other_public_items", Value::Object(other_public.into_iter().map(|(k, v)| (k, json!(v))).collect())),
         ("per_type", Value::Object(pt_json)),
     ]);
 
-    let companion_paths = companions.iter().map(|c| c.repo_path.clone()).collect();
-    Ok(AstOutcome {
-        types: col.types,
-        members: col.members,
-        counts: ast_counts,
-        companion_paths,
-    })
+    Ok(AstOutcome { types: types_out, members: members_out, counts: ast_counts, rust_roots })
 }
 
 // ---------------------------------------------------------------------------
@@ -2333,16 +3260,15 @@ fn extract_inventory(ctx: &mut Ctx, commit: &str, enforce_gates: bool) -> Result
         .iter()
         .map(|(p, s)| obj(vec![("path", json!(p)), ("sha256", json!(sha256_hex(s.as_bytes())))]))
         .collect();
-    let primary_repo: Vec<String> = PRIMARY_ROOTS.iter().map(|r| format!("{}/{}", ctx.oreo_name, r)).collect();
     let registry_repo: Vec<String> = REGISTRY_SOURCES.iter().map(|r| format!("{}/{}", ctx.oreo_name, r)).collect();
     let scope = obj(vec![
-        ("complete", json!(false)),
-        ("roots", json!(primary_repo)),
+        ("complete", json!(true)),
+        ("roots", json!(ast.rust_roots)),
         ("registry_sources", json!(registry_repo)),
         ("spec_sources", json!(SPEC_SOURCES)),
-        ("companion_impl_files", json!(ast.companion_paths)),
+        ("companion_impl_files", json!([])),
         ("notes", json!(
-            "First slice only; NOT complete G15. Rust facts are syntactic syn 2.0.117 AST of the listed primary roots: every public top-level struct/enum/union/type alias, their public fields, and public enum variants. Inherent impl methods are collected from the primary roots plus companion files under Oreo/src auto-discovered by syn parse that contain inherent impl blocks for those selected types; companion files contribute only those types' inherent impls (their other public items are out of scope). Trait-impl methods and private/pub(crate)/pub(super)/pub(in) items are not emitted as facts; cfg(test) items are excluded; other cfg-conditional, unsafe, mutating (&mut self/mut self), and associated (no receiver) public methods are emitted as deferred with a reason. No macro expansion, type resolution, cfg evaluation beyond literal test detection, reachability or runtime behavior is performed. Registries are read from wasm-ext/ext_modules/ext_native Rust tables and from specs/abi/native-abi.v1.json plus specs/readmodel/operation-model.v1.json (checked-in model). Every row retains surface+namespace; see conflicts for cross-surface disagreements. Property/Reader status semantics and handler coverage are not inferred."
+            "Full-scope syntactic inventory of the Oreo checkout: every .rs file under Oreo/src and Oreo/wasm-ext/src is read, hashed in source.inputs, parsed with syn 2.0.117 (fail-closed) and accounted for in counts.ast.coverage (live vs cfg(test)-only). Every public non-test type declaration (struct/enum/union/type alias) at file or inline-module level is emitted; its public fields and enum variants are members and its inherent impl methods are collected from every module of the same crate, resolved by module path, imports or unique crate-wide name. Trait-impl methods, private/pub(crate)/pub(super)/pub(in) items, cfg(test)-only modules/items and function-local types are not emitted as facts and are counted in counts.ast.exclusions; other cfg-conditional, unsafe, mutating (&mut self/mut self), non-read typed receivers and associated (no receiver) public methods are emitted as deferred with a reason. Public traits, free functions, constants and statics are not types/members and are counted in counts.ast.other_public_items. cfg(test) detection is syntactic (any cfg token tree containing the ident test), propagated through module declarations and item-level include! edges; no macro expansion, type resolution beyond the above, feature evaluation, reachability pruning or runtime behavior is performed. Registries are read from wasm-ext/ext_modules/ext_native Rust tables and from specs/abi/native-abi.v1.json plus specs/readmodel/operation-model.v1.json (checked-in model). Every row retains surface+namespace; see conflicts for cross-surface disagreements. Property/Reader status semantics and handler coverage are not inferred."
         )),
     ]);
     let mut counts = Map::new();
@@ -2373,8 +3299,8 @@ fn count_at(v: &Value, pointer: &str) -> Option<u64> {
     v.pointer(pointer).and_then(|x| x.as_u64())
 }
 
-/// Expected-count gates for the real bf7c89f checkout.  Any drift in the
-/// selected registry tables fails the run loudly; `--no-gates` is only for
+/// Expected-count gates for the real a6b4367 checkout (full scope: all 3,280
+/// Rust files).  Any drift fails the run loudly; `--no-gates` is only for
 /// synthetic fixtures.
 fn enforce_real_gates(inv: &Value) -> Result<(), String> {
     let mut errs: Vec<String> = Vec::new();
@@ -2413,64 +3339,97 @@ fn enforce_real_gates(inv: &Value) -> Result<(), String> {
     check("/counts/registries/readmodel_operations/by_class/ReadQuery", 1);
     check("/counts/conflicts/total", 23);
 
-    // AST totals for the selected roots + auto-discovered companion impl files.
-    // These are the filtered (cfg(test)/private/trait-impl excluded) counts.
-    check("/counts/ast/roots", 7);
-    check("/counts/ast/files_parsed", 39);
-    check("/counts/ast/scanned_files", 3257);
-    check("/counts/ast/types/total", 55);
-    check("/counts/ast/types/by_kind/struct", 42);
-    check("/counts/ast/types/by_kind/enum", 13);
-    check("/counts/ast/members/total", 1572);
-    check("/counts/ast/members/auto", 1463);
-    check("/counts/ast/members/deferred", 109);
-    check("/counts/ast/members/by_kind/field", 991);
-    check("/counts/ast/members/by_kind/variant", 58);
-    check("/counts/ast/members/by_kind/getter", 487);
-    check("/counts/ast/members/by_kind/method", 36);
-    check("/counts/ast/exclusions/private_types", 5);
-    check("/counts/ast/exclusions/restricted_types", 14);
-    check("/counts/ast/exclusions/cfg_test_types", 0);
-    check("/counts/ast/exclusions/private_fields", 291);
-    check("/counts/ast/exclusions/restricted_fields", 114);
-    check("/counts/ast/exclusions/cfg_test_fields", 3);
-    check("/counts/ast/exclusions/cfg_test_variants", 1);
-    check("/counts/ast/exclusions/private_methods", 54);
-    check("/counts/ast/exclusions/restricted_methods", 494);
-    check("/counts/ast/exclusions/cfg_test_methods", 104);
-    check("/counts/ast/exclusions/trait_impls", 10);
-    check("/counts/ast/exclusions/trait_impl_methods", 10);
+    // Full-scope AST totals: all 3,280 Rust files under Oreo/src and
+    // Oreo/wasm-ext/src parsed; 2,049 live + 1,231 cfg(test)-only.
+    check("/counts/ast/roots", 3280);
+    check("/counts/ast/files_parsed", 3280);
+    check("/counts/ast/scanned_files", 3280);
+    check("/counts/ast/coverage/rust_files_total", 3280);
+    check("/counts/ast/coverage/rust_files_live", 2049);
+    check("/counts/ast/coverage/rust_files_cfg_test_only", 1231);
+    check("/counts/ast/types/total", 2424);
+    check("/counts/ast/types/by_kind/struct", 1785);
+    check("/counts/ast/types/by_kind/enum", 593);
+    check("/counts/ast/types/by_kind/type_alias", 46);
+    check("/counts/ast/types/non_test_cfg", 17);
+    check("/counts/ast/members/total", 17255);
+    check("/counts/ast/members/auto", 15310);
+    check("/counts/ast/members/deferred", 1945);
+    check("/counts/ast/members/by_kind/field", 7836);
+    check("/counts/ast/members/by_kind/variant", 3341);
+    check("/counts/ast/members/by_kind/getter", 4289);
+    check("/counts/ast/members/by_kind/method", 1789);
+    check("/counts/ast/members/by_reason/associated-function", 753);
+    check("/counts/ast/members/by_reason/cfg-conditional", 155);
+    check("/counts/ast/members/by_reason/mutating-receiver", 1036);
+    check("/counts/ast/members/by_reason/unsafe", 1);
+    check("/counts/ast/exclusions/private_types", 1677);
+    check("/counts/ast/exclusions/restricted_types", 2721);
+    check("/counts/ast/exclusions/cfg_test_types", 660);
+    check("/counts/ast/exclusions/traits_skipped", 29);
+    check("/counts/ast/exclusions/private_fields", 3334);
+    check("/counts/ast/exclusions/restricted_fields", 503);
+    check("/counts/ast/exclusions/cfg_test_fields", 45);
+    check("/counts/ast/exclusions/cfg_test_variants", 3);
+    check("/counts/ast/exclusions/private_methods", 1575);
+    check("/counts/ast/exclusions/restricted_methods", 4460);
+    check("/counts/ast/exclusions/cfg_test_methods", 1351);
+    check("/counts/ast/exclusions/trait_impls", 528);
+    check("/counts/ast/exclusions/trait_impl_methods", 556);
+    check("/counts/ast/exclusions/trait_impls_non_public", 728);
+    check("/counts/ast/exclusions/trait_impls_unresolved", 44);
+    check("/counts/ast/exclusions/inherent_impls_non_public", 2146);
+    check("/counts/ast/exclusions/inherent_impls_unresolved", 1);
+    check("/counts/ast/exclusions/function_local_types", 37);
+    check("/counts/ast/other_public_items/functions", 1935);
+    check("/counts/ast/other_public_items/constants", 1236);
+    check("/counts/ast/other_public_items/statics", 0);
+    check("/counts/ast/other_public_items/traits", 29);
 
-    // Selected read-API surface (compare with discovery probe, which counted
-    // cfg(test) helpers too: GameEntity 99 getters / ObjectType 136 / RuleSet
-    // 204 include test-only helpers; eligibility here is the honest subset).
-    check("/counts/ast/per_type/GameEntity/fields", 30);
-    check("/counts/ast/per_type/GameEntity/getters", 99);
-    check("/counts/ast/per_type/GameEntity/eligible_getters", 97);
-    check("/counts/ast/per_type/GameEntity/methods", 5);
-    check("/counts/ast/per_type/ObjectType/fields", 425);
-    check("/counts/ast/per_type/ObjectType/getters", 133);
-    check("/counts/ast/per_type/ObjectType/eligible_getters", 121);
-    check("/counts/ast/per_type/RuleSet/fields", 65);
-    check("/counts/ast/per_type/RuleSet/getters", 196);
-    check("/counts/ast/per_type/RuleSet/eligible_getters", 180);
-    check("/counts/ast/per_type/WeaponType/fields", 96);
-    check("/counts/ast/per_type/WeaponType/getters", 3);
-    check("/counts/ast/per_type/WeaponType/eligible_getters", 3);
-    check("/counts/ast/per_type/WarheadType/fields", 78);
-    check("/counts/ast/per_type/WarheadType/getters", 5);
-    check("/counts/ast/per_type/WarheadType/eligible_getters", 4);
-    check("/counts/ast/per_type/ArtEntry/fields", 57);
-    check("/counts/ast/per_type/ArtRegistry/getters", 42);
-    check("/counts/ast/per_type/ArtRegistry/eligible_getters", 42);
-    check("/counts/ast/per_type/Health/getters", 4);
-    check("/counts/ast/per_type/Health/eligible_getters", 4);
+    // Selected read-API surface (per_type is keyed by full type id in the
+    // full-scope inventory).  These are the legacy Wave A read roots plus the
+    // extra Health root; the same eligibility rules still apply to them.
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/fields", 30);
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/getters", 99);
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/eligible_getters", 97);
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/methods", 5);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/fields", 425);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/getters", 133);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/eligible_getters", 121);
+    check("/counts/ast/per_type/vera20k_core::rules::ruleset::RuleSet/fields", 65);
+    check("/counts/ast/per_type/vera20k_core::rules::ruleset::RuleSet/getters", 196);
+    check("/counts/ast/per_type/vera20k_core::rules::ruleset::RuleSet/eligible_getters", 180);
+    check("/counts/ast/per_type/vera20k_core::rules::weapon_type::WeaponType/fields", 96);
+    check("/counts/ast/per_type/vera20k_core::rules::weapon_type::WeaponType/getters", 3);
+    check("/counts/ast/per_type/vera20k_core::rules::warhead_type::WarheadType/fields", 78);
+    check("/counts/ast/per_type/vera20k_core::rules::warhead_type::WarheadType/getters", 5);
+    check("/counts/ast/per_type/vera20k_core::rules::warhead_type::WarheadType/eligible_getters", 4);
+    check("/counts/ast/per_type/vera20k_core::rules::art_data::ArtEntry/fields", 57);
+    check("/counts/ast/per_type/vera20k_core::rules::art_data::ArtRegistry/getters", 42);
+    check("/counts/ast/per_type/vera20k_core::rules::art_data::ArtRegistry/eligible_getters", 42);
+    check("/counts/ast/per_type/vera20k_core::sim::combat::object_health::Health/getters", 4);
+    check("/counts/ast/per_type/vera20k_core::sim::combat::object_health::Health/eligible_getters", 4);
+    if inv.pointer("/scope/complete") != Some(&json!(true)) {
+        errs.push("/scope/complete: expected true".to_string());
+    }
+    let n_types = inv.pointer("/types").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    let n_members = inv.pointer("/members").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    if n_types != 2424 {
+        errs.push(format!("/types: expected 2424 rows, got {n_types}"));
+    }
+    if n_members != 17255 {
+        errs.push(format!("/members: expected 17255 rows, got {n_members}"));
+    }
     if !errs.is_empty() {
         return Err(errs.join("; "));
     }
     let n_inputs = inv.pointer("/source/inputs").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
-    if n_inputs != 47 {
-        return Err(format!("/source/inputs: expected 47, got {n_inputs}"));
+    if n_inputs != 3282 {
+        errs.push(format!("/source/inputs: expected 3282, got {n_inputs}"));
+    }
+    let n_roots = inv.pointer("/scope/roots").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    if n_roots != 3280 {
+        errs.push(format!("/scope/roots: expected 3280, got {n_roots}"));
     }
     Ok(())
 }

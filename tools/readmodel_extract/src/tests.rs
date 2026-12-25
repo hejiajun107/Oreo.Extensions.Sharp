@@ -94,11 +94,11 @@ fn fixture_extracts_registries_with_surfaces_and_real_counts() {
     assert_eq!(inv["schema"], "oreo.readmodel.inventory.v1");
     assert_eq!(inv["version"], "1.0.0");
     assert_eq!(inv["source"]["oreo_commit"], "unversioned-fixture");
-    assert_eq!(inv["scope"]["complete"], false);
+    assert_eq!(inv["scope"]["complete"], true);
 
     // Provenance: relative posix paths only, sorted, with real sha256 values.
     let inputs = rows(&inv, "/source/inputs");
-    assert_eq!(inputs.len(), 16);
+    assert_eq!(inputs.len(), 17);
     let mut prev = "";
     for i in inputs {
         let p = i["path"].as_str().unwrap();
@@ -110,8 +110,8 @@ fn fixture_extracts_registries_with_surfaces_and_real_counts() {
         assert_eq!(h.len(), 64);
         assert!(h.chars().all(|c| c.is_ascii_hexdigit()));
     }
-    assert_eq!(inv["scope"]["roots"].as_array().unwrap().len(), 7);
-    assert_eq!(inv["scope"]["companion_impl_files"], json!(["Oreo/src/sim/game_entity/companion.rs"]));
+    assert_eq!(inv["scope"]["roots"].as_array().unwrap().len(), 15);
+    assert_eq!(inv["scope"]["companion_impl_files"], json!([]));
 
     // wasm-ext PROPERTIES with readable/modifiable flags.
     let rp = "/registries/reader_properties";
@@ -251,20 +251,22 @@ fn fixture_extracts_registries_with_surfaces_and_real_counts() {
 fn fixture_ast_public_surface_and_eligibility_are_honest() {
     let inv = extract_fixture();
     let ac = &inv["counts"]["ast"];
-    assert_eq!(ac["roots"], 7);
-    assert_eq!(ac["files_parsed"], 8);
-    assert_eq!(ac["scanned_files"], 12);
-    assert_eq!(ac["types"]["total"], 11);
-    assert_eq!(ac["types"]["by_kind"], json!({"enum": 2, "struct": 9}));
+    assert_eq!(ac["roots"], 15);
+    assert_eq!(ac["files_parsed"], 15);
+    assert_eq!(ac["scanned_files"], 15);
+    assert_eq!(ac["types"]["total"], 14);
+    assert_eq!(ac["types"]["by_kind"], json!({"enum": 2, "struct": 12}));
 
     let type_names: Vec<&str> = rows(&inv, "/types").iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(type_names.len(), 11);
-    for expected in ["ArtEntry", "ArtRegistry", "GameEntity", "Health", "ObjectCategory", "ObjectType", "ResolvedObjectArt", "RuleSet", "ScoreTheme", "WarheadType", "WeaponType"] {
+    assert_eq!(type_names.len(), 14);
+    for expected in ["ArtEntry", "ArtRegistry", "CompanionHelper", "GameEntity", "Health", "ObjectCategory", "ObjectType", "Reader", "ResolvedObjectArt", "RuleSet", "ScoreTheme", "UnselectedHelper", "WarheadType", "WeaponType"] {
         assert!(type_names.contains(&expected), "missing public type {expected}");
     }
-    // Companion-impl helper type and unrelated non-selected files are out of scope.
-    assert!(!type_names.contains(&"CompanionHelper"));
-    assert!(!type_names.contains(&"UnselectedHelper"));
+    // Full scope: every public type in every Rust file is a fact, including
+    // types that the old first slice skipped as "unselected" companions.
+    assert!(type_names.contains(&"CompanionHelper"));
+    assert!(type_names.contains(&"UnselectedHelper"));
+    assert!(type_names.contains(&"Reader"));
     // Types are sorted by id and expose relative file + 1-based line / 0-based column span.
     let ids: Vec<&str> = rows(&inv, "/types").iter().map(|t| t["id"].as_str().unwrap()).collect();
     let mut sorted_ids = ids.clone();
@@ -285,16 +287,16 @@ fn fixture_ast_public_surface_and_eligibility_are_honest() {
     assert_eq!(health_type["id"], "vera20k_core::sim::combat::object_health::Health");
 
     // Totals.
-    assert_eq!(ac["members"]["total"], 49);
-    assert_eq!(ac["members"]["auto"], 33);
+    assert_eq!(ac["members"]["total"], 51);
+    assert_eq!(ac["members"]["auto"], 35);
     assert_eq!(ac["members"]["deferred"], 16);
-    assert_eq!(ac["members"]["by_kind"], json!({"field": 14, "getter": 18, "method": 12, "variant": 5}));
-    assert_eq!(ac["members"]["by_eligibility"], json!({"auto": 33, "deferred": 16}));
+    assert_eq!(ac["members"]["by_kind"], json!({"field": 16, "getter": 18, "method": 12, "variant": 5}));
+    assert_eq!(ac["members"]["by_eligibility"], json!({"auto": 35, "deferred": 16}));
     assert_eq!(ac["types"]["non_test_cfg"], 0);
 
     // Exclusions are counted, not emitted as facts.
     let ex = &ac["exclusions"];
-    assert_eq!(ex["private_fields"], 4);
+    assert_eq!(ex["private_fields"], 5);
     assert_eq!(ex["restricted_fields"], 1);
     assert_eq!(ex["cfg_test_fields"], 0);
     assert_eq!(ex["cfg_test_variants"], 0);
@@ -309,9 +311,20 @@ fn fixture_ast_public_surface_and_eligibility_are_honest() {
     for hidden in ["secret", "hidden", "crate_only", "private_helper", "test_only", "test_impl_only", "fmt"] {
         assert!(rows(&inv, "/members").iter().all(|m| m["name"] != hidden), "excluded member leaked: {hidden}");
     }
-    for hidden in ["CompanionHelper", "UnselectedHelper", "not_in_scope"] {
-        assert!(rows(&inv, "/members").iter().all(|m| m["name"] != hidden), "out-of-scope member leaked: {hidden}");
-    }
+    assert_eq!(ex["inherent_impls_non_public"], 0);
+    assert_eq!(ex["inherent_impls_unresolved"], 0);
+    assert_eq!(ex["trait_impls_non_public"], 0);
+    assert_eq!(ex["trait_impls_unresolved"], 0);
+    assert_eq!(ex["function_local_types"], 0);
+    assert_eq!(ex["traits_skipped"], 0);
+    // Newly in-scope public types contribute their public fields as facts.
+    let companion_helper = member(&inv, "vera20k_core::sim::game_entity::companion::CompanionHelper#not_in_scope");
+    assert_eq!((companion_helper["kind"].as_str(), companion_helper["eligibility"].as_str()), (Some("field"), Some("auto")));
+    let unselected_helper = member(&inv, "vera20k_core::rules::game_entity::UnselectedHelper#value");
+    assert_eq!((unselected_helper["kind"].as_str(), unselected_helper["returns"]["name"].as_str()), (Some("field"), Some("i32")));
+    // `Reader` has only a private tuple field, so it is emitted as a type with
+    // no members and the field is counted as a private exclusion.
+    assert!(rows(&inv, "/members").iter().all(|m| m["owner"] != "vera20k_core::sim::ext_modules::Reader"));
 
     let ot = "vera20k_core::rules::object_type::ObjectType";
     // Public fields are auto-eligible facts.
@@ -357,7 +370,8 @@ fn fixture_ast_public_surface_and_eligibility_are_honest() {
     let hnew = member(&inv, "vera20k_core::sim::combat::object_health::Health#new");
     assert_eq!((hnew["kind"].as_str(), hnew["reason"].as_str(), hnew["const"].as_bool()), (Some("method"), Some("associated-function"), Some(true)));
 
-    // Companion module contributed only GameEntity impl methods.
+    // Companion module's GameEntity impl methods are attached to GameEntity;
+    // its own public CompanionHelper type is now also an in-scope fact.
     let cg = member(&inv, "vera20k_core::sim::game_entity::GameEntity#companion_getter");
     assert_eq!((cg["file"].as_str(), cg["kind"].as_str(), cg["eligibility"].as_str()), (Some("Oreo/src/sim/game_entity/companion.rs"), Some("getter"), Some("auto")));
     let cm = member(&inv, "vera20k_core::sim::game_entity::GameEntity#companion_mut");
@@ -375,12 +389,17 @@ fn fixture_ast_public_surface_and_eligibility_are_honest() {
 
     // Per-type tallies match the emitted members.
     let pt = &ac["per_type"];
-    assert_eq!(pt["ObjectType"], json!({"auto": 8, "deferred": 4, "eligible_getters": 5, "fields": 3, "variants": 0, "getters": 7, "methods": 2, "unsafe": 1, "mutating": 1, "assoc_fns": 1, "cfg_conditional": 1}));
-    assert_eq!(pt["GameEntity"]["fields"], 2);
-    assert_eq!(pt["GameEntity"]["eligible_getters"], 3);
-    assert_eq!(pt["GameEntity"]["auto"], 5);
-    assert_eq!(pt["GameEntity"]["deferred"], 3);
-    assert_eq!(pt["Health"], json!({"auto": 1, "deferred": 2, "eligible_getters": 1, "fields": 0, "variants": 0, "getters": 1, "methods": 2, "unsafe": 0, "mutating": 1, "assoc_fns": 1, "cfg_conditional": 0}));
+    // per_type is keyed by full type id in the full-scope inventory.
+    assert_eq!(pt.as_object().unwrap().len(), 14);
+    assert_eq!(pt["vera20k_core::rules::object_type::ObjectType"], json!({"auto": 8, "deferred": 4, "eligible_getters": 5, "fields": 3, "variants": 0, "getters": 7, "methods": 2, "unsafe": 1, "mutating": 1, "assoc_fns": 1, "cfg_conditional": 1}));
+    assert_eq!(pt["vera20k_core::sim::game_entity::GameEntity"]["fields"], 2);
+    assert_eq!(pt["vera20k_core::sim::game_entity::GameEntity"]["eligible_getters"], 3);
+    assert_eq!(pt["vera20k_core::sim::game_entity::GameEntity"]["auto"], 5);
+    assert_eq!(pt["vera20k_core::sim::game_entity::GameEntity"]["deferred"], 3);
+    assert_eq!(pt["vera20k_core::sim::game_entity::GameEntity"]["methods"], 3);
+    assert_eq!(pt["vera20k_core::sim::combat::object_health::Health"], json!({"auto": 1, "deferred": 2, "eligible_getters": 1, "fields": 0, "variants": 0, "getters": 1, "methods": 2, "unsafe": 0, "mutating": 1, "assoc_fns": 1, "cfg_conditional": 0}));
+    assert_eq!(pt["vera20k_core::sim::game_entity::companion::CompanionHelper"], json!({"auto": 1, "deferred": 0, "eligible_getters": 0, "fields": 1, "variants": 0, "getters": 0, "methods": 0, "unsafe": 0, "mutating": 0, "assoc_fns": 0, "cfg_conditional": 0}));
+    assert_eq!(pt["vera20k_core::sim::ext_modules::Reader"], json!({"auto": 0, "deferred": 0, "eligible_getters": 0, "fields": 0, "variants": 0, "getters": 0, "methods": 0, "unsafe": 0, "mutating": 0, "assoc_fns": 0, "cfg_conditional": 0}));
 
     // Members sorted by (owner, name, file, line, column, kind) and ids unique.
     let mut seen = BTreeSet::new();
@@ -398,7 +417,7 @@ fn rerun_reflects_added_reader_property_action_and_public_getter() {
     let before = extract_at(&oreo, "unversioned-fixture").unwrap();
     assert_eq!(before["counts"]["registries"]["reader_properties"]["total"], 10);
     assert_eq!(before["counts"]["registries"]["actions"]["atomic"], 4);
-    assert_eq!(before["counts"]["ast"]["members"]["total"], 49);
+    assert_eq!(before["counts"]["ast"]["members"]["total"], 51);
     assert!(rows(&before, "/members").iter().all(|m| m["name"] != "shield_regen"));
 
     // Mutate only the synthetic fixture copy, never the tool/generator source:
@@ -453,14 +472,14 @@ fn rerun_reflects_added_reader_property_action_and_public_getter() {
     assert_eq!(gm["returns"], json!({"kind": "primitive", "name": "i32", "display": "i32"}));
     assert_eq!(gm["doc"], "Regenerates the shield every frame.");
     assert_eq!(gm["file"], "Oreo/src/rules/object_type.rs");
-    assert_eq!(after["counts"]["ast"]["members"]["total"], 50);
-    assert_eq!(after["counts"]["ast"]["members"]["auto"], 34);
+    assert_eq!(after["counts"]["ast"]["members"]["total"], 52);
+    assert_eq!(after["counts"]["ast"]["members"]["auto"], 36);
     assert_eq!(after["counts"]["ast"]["members"]["deferred"], 16);
     assert_eq!(after["counts"]["ast"]["members"]["by_kind"]["getter"], 19);
-    assert_eq!(after["counts"]["ast"]["per_type"]["ObjectType"]["eligible_getters"], 6);
-    assert_eq!(after["counts"]["ast"]["per_type"]["ObjectType"]["getters"], 8);
-    assert_eq!(after["counts"]["ast"]["per_type"]["ObjectType"]["auto"], 9);
-    assert_eq!(after["counts"]["ast"]["per_type"]["ObjectType"]["deferred"], 4);
+    assert_eq!(after["counts"]["ast"]["per_type"]["vera20k_core::rules::object_type::ObjectType"]["eligible_getters"], 6);
+    assert_eq!(after["counts"]["ast"]["per_type"]["vera20k_core::rules::object_type::ObjectType"]["getters"], 8);
+    assert_eq!(after["counts"]["ast"]["per_type"]["vera20k_core::rules::object_type::ObjectType"]["auto"], 9);
+    assert_eq!(after["counts"]["ast"]["per_type"]["vera20k_core::rules::object_type::ObjectType"]["deferred"], 4);
 
     // Inputs are re-hashed: sha256 of the four edited fixture files changed.
     let hash_of = |inv: &Value, path: &str| -> String {
@@ -564,17 +583,106 @@ fn checked_in_real_inventory_matches_current_sources_and_gates() {
     let built = extract_at(&oreo, &git_commit_if_repo_root(&oreo)).expect("real extraction must succeed");
     // Fixture path uses gates=false above; run the real golden gates explicitly.
     enforce_real_gates(&built).expect("real golden gates must pass for the pinned Oreo checkout");
-    let checked_in = std::fs::read_to_string(repo.join("specs/readmodel/inventory.v1.json")).expect("checked-in inventory must exist");
+    let checked_in = std::fs::read_to_string(repo.join("specs/readmodel/inventory.full.v1.json")).expect("checked-in full inventory must exist");
     let existing: Value = serde_json::from_str(&checked_in).unwrap();
     assert_eq!(
         canonical_json(&existing).unwrap(),
         canonical_json(&built).unwrap(),
-        "specs/readmodel/inventory.v1.json is stale; rerun the extractor"
+        "specs/readmodel/inventory.full.v1.json is stale; rerun the extractor"
     );
-    assert_eq!(built["source"]["oreo_commit"], "bf7c89fe6d373d47fc136e8431d9a3460af392bd");
+    assert_eq!(built["source"]["oreo_commit"], "a6b43674b6ae65c29f132850721a258b9ef38933");
     assert_eq!(built["counts"]["registries"]["reader_properties"]["total"], 251);
     assert_eq!(built["counts"]["registries"]["native_host_get"]["accepted"], 161);
-    assert_eq!(built["counts"]["ast"]["types"]["total"], 55);
-    assert_eq!(built["counts"]["ast"]["members"]["total"], 1572);
+    assert_eq!(built["scope"]["complete"], true);
+    assert_eq!(built["scope"]["roots"].as_array().unwrap().len(), 3280);
+    assert_eq!(built["source"]["inputs"].as_array().unwrap().len(), 3282);
+    assert_eq!(built["counts"]["ast"]["types"]["total"], 2424);
+    assert_eq!(built["counts"]["ast"]["members"]["total"], 17255);
+    assert_eq!(built["counts"]["ast"]["coverage"]["rust_files_live"], 2049);
+    assert_eq!(built["counts"]["ast"]["coverage"]["rust_files_cfg_test_only"], 1231);
     assert_eq!(built["counts"]["conflicts"]["total"], 23);
+}
+
+#[test]
+fn fixture_full_scope_covers_every_rust_file_and_propagates_cfg_test_modules() {
+    let inv = extract_fixture();
+    let ac = &inv["counts"]["ast"];
+    assert_eq!(inv["scope"]["complete"], true);
+    assert_eq!(ac["members"]["by_reason"], json!({
+        "associated-function": 6, "cfg-conditional": 3, "mutating-receiver": 6, "none": 35, "unsafe": 1
+    }));
+    assert_eq!(ac["other_public_items"], json!({"constants": 11, "functions": 2, "statics": 0, "trait_items": 0, "traits": 0}));
+
+    // Every Rust file in the fixture is a semantic root, hashed as an input,
+    // listed in scope.roots (sorted) and counted exactly once.
+    let expected_roots = vec![
+        "Oreo/src/rules/art_data.rs",
+        "Oreo/src/rules/game_entity.rs",
+        "Oreo/src/rules/object_type.rs",
+        "Oreo/src/rules/ruleset.rs",
+        "Oreo/src/rules/warhead_type.rs",
+        "Oreo/src/rules/weapon_type.rs",
+        "Oreo/src/sim/combat/object_health.rs",
+        "Oreo/src/sim/ext_modules.rs",
+        "Oreo/src/sim/ext_modules/actions.rs",
+        "Oreo/src/sim/ext_native.rs",
+        "Oreo/src/sim/game_entity.rs",
+        "Oreo/src/sim/game_entity/companion.rs",
+        "Oreo/wasm-ext/src/action_kinds.rs",
+        "Oreo/wasm-ext/src/lib.rs",
+        "Oreo/wasm-ext/src/triggers.rs",
+    ];
+    let roots: Vec<&str> = inv["scope"]["roots"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert_eq!(roots, expected_roots);
+    let input_paths: Vec<&str> = rows(&inv, "/source/inputs").iter().map(|i| i["path"].as_str().unwrap()).collect();
+    for r in &expected_roots {
+        assert!(input_paths.contains(r), "Rust root not hashed as input: {r}");
+    }
+    assert!(input_paths.contains(&"specs/abi/native-abi.v1.json"));
+    assert!(input_paths.contains(&"specs/readmodel/operation-model.v1.json"));
+    assert_eq!(ac["coverage"]["rust_files_total"], 15);
+    assert_eq!(ac["coverage"]["rust_files_live"], 15);
+    assert_eq!(ac["coverage"]["rust_files_cfg_test_only"], 0);
+    // The synthetic fixture has no crate roots declaring its modules, so its
+    // files are standalone live roots with file-derived module paths.
+    assert_eq!(ac["coverage"]["files_by_crate"], json!({"vera20k_core": 12, "vera20k_wasm_ext": 3}));
+    assert_eq!(ac["coverage"]["orphan_live_files"].as_array().unwrap().len(), 14);
+    for m in rows(&inv, "/members") {
+        let f = m["file"].as_str().unwrap();
+        assert!(f.starts_with("Oreo/src/") || f.starts_with("Oreo/wasm-ext/src/"), "member outside full scope: {f}");
+    }
+
+    // A cfg(test)-gated module file is parsed, hashed, counted and excluded
+    // from facts: its public type never becomes a type or member fact.
+    let (_guard, fixture) = temp_fixture_copy("fullscope_cfg_test");
+    let oreo = fixture.join("Oreo");
+    replace_once(
+        &oreo.join("src/rules/object_type.rs"),
+        "#[cfg(test)]\nimpl ObjectType {",
+        "#[cfg(test)]\nmod scope_tests;\n\n#[cfg(test)]\nimpl ObjectType {",
+    );
+    std::fs::create_dir_all(oreo.join("src/rules/object_type")).unwrap();
+    std::fs::write(
+        oreo.join("src/rules/object_type/scope_tests.rs"),
+        "pub struct ScopeTestOnly { pub value: i32 }\nimpl ScopeTestOnly { pub fn get(&self) -> i32 { self.value } }\n",
+    )
+    .unwrap();
+    let after = extract_at(&oreo, "unversioned-fixture").unwrap();
+    let a = &after["counts"]["ast"];
+    assert_eq!(after["scope"]["complete"], true);
+    assert_eq!(a["roots"], 16);
+    assert_eq!(a["scanned_files"], 16);
+    assert_eq!(a["coverage"]["rust_files_live"], 15);
+    assert_eq!(a["coverage"]["rust_files_cfg_test_only"], 1);
+    assert_eq!(a["types"]["total"], 14);
+    assert_eq!(a["members"]["total"], 51);
+    assert_eq!(a["exclusions"]["cfg_test_types"], 1);
+    assert_eq!(a["exclusions"]["cfg_test_methods"], 3);
+    // The impl on the test-local type is not a method of any public type.
+    assert_eq!(a["exclusions"]["inherent_impls_non_public"], 1);
+    assert!(rows(&after, "/types").iter().all(|t| t["name"] != "ScopeTestOnly"));
+    assert!(rows(&after, "/members").iter().all(|m| m["owner_name"] != "ScopeTestOnly"));
+    let inputs = rows(&after, "/source/inputs");
+    assert_eq!(inputs.len(), 18);
+    assert!(inputs.iter().any(|i| i["path"] == "Oreo/src/rules/object_type/scope_tests.rs"));
 }
