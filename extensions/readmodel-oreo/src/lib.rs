@@ -24,8 +24,14 @@ use vera20k_core::rules::weapon_type::WeaponType;
 use vera20k_core::sim::anim_class::AnimObject;
 use vera20k_core::sim::combat::TargetKind;
 use vera20k_core::sim::game_entity::GameEntity;
+use vera20k_core::sim::house_state::HouseState;
 use vera20k_core::sim::projectile::Projectile;
 use vera20k_core::sim::world::Simulation;
+
+/// Generated full-surface accessor arms (owned by
+/// `tools/readmodel_gen/full_rust_accessors_gen.py`; do not hand edit).
+#[path = "generated/full_accessors.rs"]
+mod full_accessors;
 
 /// Native house reference bit used by the Host `Owner` property: a house
 /// handle is `(1 << 47) | registration_index`.
@@ -138,6 +144,17 @@ impl<'a> OreoPort<'a> {
     /// Resolves one live anim from the public anim store accessor.
     fn anim(&self, subject: u64) -> Option<&'a AnimObject> {
         self.sim.anim(subject)
+    }
+
+    /// Resolves one live registered house state from the target's house handle.
+    ///
+    /// Uses the same canonical native house reference decoding as
+    /// [`EngineReadPort::read_house_credits`]; invalid or unregistered handles
+    /// yield `None` (the full-accessor arm reports `Gone`).
+    fn house(&self, target: ReadTarget) -> Option<&'a HouseState> {
+        let index = Self::house_index(target.house_id)?;
+        let owner = self.sim.houses().order().get(index).copied()?;
+        self.sim.houses().get(&owner)
     }
 
     /// Resolves the live resolved-terrain grid and one in-bounds cell.
@@ -763,6 +780,10 @@ impl EngineReadPort for OreoPort<'_> {
 
     fn read_custom(&self, _target: ReadTarget, _custom_id: u32, _arg: &str) -> ValueSlot {
         ValueSlot::unsupported()
+    }
+
+    fn read_full_accessor(&self, target: ReadTarget, accessor_id: u32, arg: &str) -> ValueSlot {
+        full_accessors::read_full_accessor(self, target, accessor_id, arg)
     }
 }
 
@@ -2243,5 +2264,410 @@ Conventional=yes\n";
             assert_eq!(slot.status, ReadStatus::HostUnavailable, "undefined status {status}");
             assert_eq!(slot.value, None);
         }
+    }
+
+    /// Encodes one netstring argument: `<utf8 byte length>:<value>`.
+    fn netstring(value: &str) -> String {
+        format!("{}:{}", value.len(), value)
+    }
+
+    #[test]
+    fn full_accessors_read_real_direct_scalars_enums_and_projections() {
+        use vera20k_core::rules::locomotor_type::LocomotorKind;
+        use vera20k_core::rules::object_type::ObjectCategory;
+
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let target = ReadTarget::type_hash(type_name_hash("MTNK"));
+        let object = rules
+            .all_objects()
+            .find(|object| object.id == "MTNK")
+            .expect("MTNK object type resolved");
+
+        // Real public fields on ObjectType.
+        assert_eq!(port.read_full_accessor(target, 0x938A5C9D, ""), ValueSlot::i64(700));
+        assert_eq!(port.read_full_accessor(target, 0x8E7D7341, ""), ValueSlot::i64(300));
+        assert_eq!(port.read_full_accessor(target, 0xB3415351, ""), ValueSlot::i64(6));
+        assert_eq!(port.read_full_accessor(target, 0x27CEDF1F, ""), ValueSlot::i64(8));
+        assert_eq!(port.read_full_accessor(target, 0xE8DD33DD, ""), ValueSlot::i64(2));
+        assert_eq!(port.read_full_accessor(target, 0xF5B10357, ""), ValueSlot::i64(15));
+        assert_eq!(port.read_full_accessor(target, 0x9E8BCA49, ""), ValueSlot::i64(7));
+        assert_eq!(port.read_full_accessor(target, 0x527E9C58, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(target, 0xD9D0FA46, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(target, 0xCDB0406D, ""), ValueSlot::f64(object.size_limit));
+        assert_eq!(port.read_full_accessor(target, 0xCDB0406D, ""), ValueSlot::f64(10.5));
+
+        // Fieldless enums travel as their i64 discriminant (never a guessed name).
+        assert_eq!(
+            port.read_full_accessor(target, 0xEF8BE0A0, ""),
+            ValueSlot::i64(object.category as i64)
+        );
+        assert_eq!(
+            port.read_full_accessor(target, 0xEF8BE0A0, ""),
+            ValueSlot::i64(ObjectCategory::Vehicle as i64)
+        );
+        assert_eq!(
+            port.read_full_accessor(target, 0xEF2E0216, ""),
+            ValueSlot::i64(object.locomotor as i64)
+        );
+        assert_eq!(
+            port.read_full_accessor(target, 0xEF2E0216, ""),
+            ValueSlot::i64(LocomotorKind::Teleport as i64),
+            "fixture authors no Locomotor=, so the documented default kind applies"
+        );
+
+        // Documented public newtype/raw-bit projections.
+        assert_eq!(
+            port.read_full_accessor(target, 0x48D0628E, ""),
+            ValueSlot::u64(object.accel_factor.bits())
+        );
+        assert_eq!(
+            port.read_full_accessor(target, 0x7983850C, ""),
+            ValueSlot::i64(i64::from(object.build_time_multiplier.bits()))
+        );
+        assert_eq!(
+            port.read_full_accessor(target, 0x529B5CA8, ""),
+            ValueSlot::i64(i64::from(object.weight.to_bits()))
+        );
+
+        // Option<T>: Some -> scalar, None -> Missing (never a fake zero).
+        let airstrike = port.read_full_accessor(target, 0x913AFBFE, "");
+        match object.allow_airstrike {
+            Some(value) => assert_eq!(airstrike, ValueSlot::bool(value)),
+            None => assert_eq!(airstrike, ValueSlot::missing()),
+        }
+
+        // Nested public field path: ObjectType.airstrike.elite_count.
+        assert_eq!(
+            port.read_full_accessor(target, 0x0D975FA1, ""),
+            ValueSlot::i64(i64::from(object.airstrike.elite_count))
+        );
+
+        // Resolved subject getters on a live GameEntity and honest missing roots.
+        let (rules, sim, carrier, _rider) = fixture();
+        let port = OreoPort::new(&sim, &rules);
+        let entity = sim.entities().get(carrier).expect("carrier live");
+        let subject = ReadTarget::subject(carrier);
+        let russian = sim.interner().get("Russians").expect("Russians interned");
+        let mtnk = sim.interner().get("MTNK").expect("MTNK interned");
+        assert_eq!(
+            port.read_full_accessor(subject, 0xD2FA9972, ""),
+            ValueSlot::i64(i64::from(russian.index()))
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0xABF43147, ""),
+            ValueSlot::i64(i64::from(mtnk.index()))
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0x764CADAC, ""),
+            ValueSlot::u64(entity.stable_id())
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0x1A3D23FD, ""),
+            ValueSlot::i64(entity.category() as i64)
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0xC131DCA3, ""),
+            ValueSlot::bool(entity.is_alive())
+        );
+
+        // Registered house root: tax house handle -> live HouseState getters.
+        let owner = sim.houses().order().get(0).copied().expect("Americans registered");
+        let house = sim.houses().get(&owner).expect("Americans house state");
+        let house_target = ReadTarget::house(house_reference(0));
+        assert_eq!(
+            port.read_full_accessor(house_target, 0x8172F5F1, ""),
+            ValueSlot::bool(house.is_human())
+        );
+        assert_eq!(
+            port.read_full_accessor(house_target, 0x623F9DF2, ""),
+            ValueSlot::bool(house.multiplay_passive())
+        );
+        assert_eq!(
+            port.read_full_accessor(house_target, 0x333CB353, ""),
+            ValueSlot::i64(i64::from(house.side_index()))
+        );
+        assert_eq!(
+            port.read_full_accessor(house_target, 0xAE723B20, ""),
+            ValueSlot::i64(i64::from(house.name().index()))
+        );
+        assert_eq!(
+            port.read_full_accessor(house_target, 0x0ED178EF, ""),
+            ValueSlot::bool(house.building_veterancy())
+        );
+        let personality = port.read_full_accessor(house_target, 0x1D738BF7, "");
+        match house.personality() {
+            Some(value) => assert_eq!(personality, ValueSlot::i64(i64::from(value))),
+            None => assert_eq!(personality, ValueSlot::missing()),
+        }
+        // Unregistered and malformed house handles are Gone, never a fake zero.
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::house(house_reference(7)), 0x8172F5F1, ""),
+            ValueSlot::gone()
+        );
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::house(0), 0x8172F5F1, ""),
+            ValueSlot::gone()
+        );
+
+        // An unresolved root is Missing/Gone, never a successful zero.
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::type_hash(0xDEAD_BEEF), 0x938A5C9D, ""),
+            ValueSlot::missing()
+        );
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::subject(0), 0xC131DCA3, ""),
+            ValueSlot::gone()
+        );
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::cell(0, 0), 0xB6182063, ""),
+            ValueSlot::missing()
+        );
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::type_hash(0xDEAD_BEEF), 0x0D975FA1, ""),
+            ValueSlot::missing()
+        );
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::type_hash(0xDEAD_BEEF), 0x0E3AB764, ""),
+            ValueSlot::missing()
+        );
+    }
+
+    #[test]
+    fn full_accessors_follow_nested_public_paths_including_terrain_and_parameters() {
+        let mut sim = Simulation::new();
+        let grid = test_grid(8, 6, |x, y| {
+            let mut cell = test_flat_cell(x, y);
+            if (x, y) == (3, 5) {
+                cell.land_type = 3;
+                cell.bridge_facts.raw_flags = 0x0010_0001;
+            }
+            cell
+        });
+        sim.install_resolved_terrain_for_new_map(grid);
+        let mut rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let art_ini = "[MTNK]\nCameo=MTNKCAME\nAltCameo=MTNKALT\n";
+        rules.install_art_data(ArtRegistry::from_ini(&IniFile::from_str(art_ini)));
+        let port = OreoPort::new(&sim, &rules);
+
+        let cell = ReadTarget::cell(3, 5);
+        assert_eq!(port.read_full_accessor(cell, 0xB6182063, ""), ValueSlot::i64(3));
+        assert_eq!(
+            port.read_full_accessor(cell, 0x066AC99B, ""),
+            ValueSlot::i64(0x0010_0001)
+        );
+        let grid_ref = sim.resolved_terrain().expect("terrain installed");
+        let expected_direction =
+            grid_ref.cell(3, 5).expect("allocated cell").bridge_facts.direction;
+        let direction = port.read_full_accessor(cell, 0x0E3AB764, "");
+        match expected_direction {
+            Some(value) => assert_eq!(direction, ValueSlot::i64(i64::from(value))),
+            None => assert_eq!(direction, ValueSlot::missing()),
+        }
+        assert_eq!(
+            port.read_full_accessor(cell, 0xBC837834, ""),
+            ValueSlot::bool(grid_ref.shared_cell_dummy().detached_on_this_thread())
+        );
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::cell(9, 5), 0xB6182063, ""),
+            ValueSlot::missing()
+        );
+
+        // Nested parameterized getter: RuleSet.color_add.phobos_word(2, true).
+        let root = ReadTarget::default();
+        let expected_word = rules.color_add.phobos_word(2, true);
+        assert_eq!(
+            port.read_full_accessor(root, 0x8225A7E5, "1:24:true"),
+            ValueSlot::i64(i64::from(expected_word))
+        );
+        assert_eq!(
+            port.read_full_accessor(root, 0x8225A7E5, "1:2"),
+            ValueSlot::invalid_argument(),
+            "a missing trailing bool argument is rejected, not defaulted"
+        );
+
+        // Optional nested public getter path: Simulation.retained_campaign_special_flags()?.
+        let expected_flags = sim.retained_campaign_special_flags().destroyable_bridges;
+        let flags = port.read_full_accessor(root, 0xEB4C026A, "");
+        match expected_flags {
+            Some(value) => assert_eq!(flags, ValueSlot::bool(value)),
+            None => assert_eq!(flags, ValueSlot::missing()),
+        }
+
+        // Parameterized ArtRegistry methods with `&str` netstring arguments.
+        let expected_picture = rules.art().declares_picture("MTNK");
+        assert_eq!(
+            port.read_full_accessor(root, 0xE76F8F22, &netstring("MTNK")),
+            ValueSlot::bool(expected_picture)
+        );
+        let expected_hidden = rules.art().can_be_hidden("MTNK");
+        assert_eq!(
+            port.read_full_accessor(root, 0x70F9D5A5, &netstring("MTNK")),
+            ValueSlot::bool(expected_hidden)
+        );
+        let expected_height = rules.art().occupy_height("MTNK");
+        assert_eq!(
+            port.read_full_accessor(root, 0xCF86F63F, &netstring("MTNK")),
+            ValueSlot::i64(i64::from(expected_height))
+        );
+    }
+
+    #[test]
+    fn full_accessors_decode_netstring_method_arguments_and_reject_malformed_input() {
+        use vera20k_core::rules::locomotor_type::LocomotorKind;
+        use vera20k_core::rules::object_type::ObjectCategory;
+        use vera20k_core::rules::particle_system_type::ParticleSystemTypeId;
+
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let root = ReadTarget::default();
+        let mtnk = ReadTarget::type_hash(type_name_hash("MTNK"));
+        let object = rules
+            .all_objects()
+            .find(|object| object.id == "MTNK")
+            .expect("MTNK object type resolved");
+
+        // &str argument -> Option<TypeHandle> projected through TypeHandle.0.
+        let expected_handle = rules
+            .type_handle("MTNK")
+            .map(|handle| ValueSlot::i64(i64::from(handle.0)))
+            .unwrap_or_else(ValueSlot::missing);
+        assert!(expected_handle.status == ReadStatus::Present, "fixture registers MTNK");
+        assert_eq!(
+            port.read_full_accessor(root, 0x544A8B87, &netstring("MTNK")),
+            expected_handle
+        );
+
+        // Missing entries are Missing; malformed or extra arguments are InvalidArgument.
+        assert_eq!(
+            port.read_full_accessor(root, 0x544A8B87, &netstring("NO_SUCH_TYPE")),
+            ValueSlot::missing()
+        );
+        for bad in ["", "4", "4:", "9:MTNK", "4:MTNKx", "04:MTNK", "4:MT\u{ff}N"] {
+            assert_eq!(
+                port.read_full_accessor(root, 0x544A8B87, bad),
+                ValueSlot::invalid_argument(),
+                "malformed argument {bad:?} must be InvalidArgument"
+            );
+        }
+
+        // Enum discriminant + &str + automatic port-rules (not in customArg).
+        let category = ObjectCategory::Vehicle;
+        let arg = format!("{}{}", netstring(&(category as i64).to_string()), netstring("MTNK"));
+        let expected_index = rules
+            .type_array_index(category, "MTNK")
+            .map(|value| ValueSlot::i64(i64::from(value)))
+            .unwrap_or_else(ValueSlot::missing);
+        assert_eq!(port.read_full_accessor(root, 0xEF8B9E7B, &arg), expected_index);
+        let bad_enum = format!("{}{}", netstring("99"), netstring("MTNK"));
+        assert_eq!(
+            port.read_full_accessor(root, 0xEF8B9E7B, &bad_enum),
+            ValueSlot::invalid_argument(),
+            "unknown enum discriminant is rejected"
+        );
+
+        // Enum argument plus the port-supplied &RuleSet parameter.
+        let locomotor = LocomotorKind::Drive;
+        let expected_wake = object.makes_wake(locomotor, &rules);
+        assert_eq!(
+            port.read_full_accessor(
+                mtnk,
+                0xCE5095E7,
+                &netstring(&(locomotor as i64).to_string())
+            ),
+            ValueSlot::bool(expected_wake)
+        );
+
+        // Newtype wrapper argument (ParticleSystemTypeId(u32)) -> bool.
+        let type_id = ParticleSystemTypeId(0);
+        let expected_presentation = rules.particle_system_presentation_only(type_id);
+        assert_eq!(
+            port.read_full_accessor(root, 0x9DD7726A, &netstring("0")),
+            ValueSlot::bool(expected_presentation)
+        );
+        assert_eq!(
+            port.read_full_accessor(root, 0x9DD7726A, &netstring("4294967296")),
+            ValueSlot::invalid_argument(),
+            "an out-of-range u32 wrapper index is rejected"
+        );
+        assert_eq!(
+            port.read_full_accessor(root, 0x9DD7726A, &netstring("-1")),
+            ValueSlot::invalid_argument()
+        );
+        // Option<newtype> return: an out-of-range index is Missing, not zero.
+        let expected_particle = rules
+            .particle_system_type_id_by_index(0)
+            .map(|id| ValueSlot::i64(i64::from(id.0)))
+            .unwrap_or_else(ValueSlot::missing);
+        assert_eq!(
+            port.read_full_accessor(root, 0x8EC82FB2, &netstring("0")),
+            expected_particle
+        );
+
+        // Option<u64> with a numeric argument.
+        let expected_wave = sim
+            .active_wave_id(12345)
+            .map(ValueSlot::u64)
+            .unwrap_or_else(ValueSlot::missing);
+        assert_eq!(
+            port.read_full_accessor(root, 0xA297D38D, &netstring("12345")),
+            expected_wave
+        );
+    }
+
+    #[test]
+    fn full_accessors_use_adapter_conversion_pipeline_and_deferred_ids_stay_unsupported() {
+        let rules = RuleSet::from_ini(&IniFile::from_str(RULES_INI)).expect("real rules parse");
+        let sim = Simulation::new();
+        let port = OreoPort::new(&sim, &rules);
+        let adapter = port.adapter();
+        let target = ReadTarget::type_hash(type_name_hash("MTNK"));
+        let cost = 0x938A5C9D;
+
+        assert_eq!(
+            adapter.read_full_accessor(&target, cost, "", Conversion::Identity),
+            ValueSlot::i64(700)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, cost, "", Conversion::RawI64),
+            ValueSlot::i64(700)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, cost, "", Conversion::NarrowI32),
+            ValueSlot::i64(700)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, cost, "", Conversion::RawU64),
+            ValueSlot::u64(700)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, cost, "", Conversion::NarrowU8),
+            ValueSlot::status(ReadStatus::Overflow)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, 0x527E9C58, "", Conversion::BoolNonzero),
+            ValueSlot::bool(true)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, 0x938A5C9D, "", Conversion::NarrowI32)
+                .to_i32(),
+            Ok(700)
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, 0xCDB0406D, "", Conversion::Identity).to_f64(),
+            Ok(10.5)
+        );
+
+        // Deferred accessor (composite GameEntity.seldom) and unknown ids stay Unsupported.
+        assert_eq!(
+            port.read_full_accessor(ReadTarget::subject(1), 0x4C2D2CEA, ""),
+            ValueSlot::unsupported()
+        );
+        assert_eq!(
+            adapter.read_full_accessor(&target, 0xFFFF_FFFF, "", Conversion::Identity),
+            ValueSlot::unsupported()
+        );
     }
 }

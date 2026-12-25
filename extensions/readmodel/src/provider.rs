@@ -916,6 +916,14 @@ pub trait EngineReadPort {
     }
     /// Reads a registered custom source family value for the target.
     fn read_custom(&self, target: ReadTarget, custom_id: u32, arg: &str) -> ValueSlot;
+    /// Reads one generated full-surface accessor for the target.
+    ///
+    /// `accessor_id` is the stable FNV-1a32 id recorded in
+    /// `specs/readmodel/full-surface.v1.json`. Ports that do not implement the
+    /// generated full surface honestly report `Unsupported`.
+    fn read_full_accessor(&self, _target: ReadTarget, _accessor_id: u32, _arg: &str) -> ValueSlot {
+        ValueSlot::unsupported()
+    }
 }
 
 /// Context handed to a registered adapter custom source function.
@@ -1092,6 +1100,23 @@ impl<'a> Adapter<'a> {
             }
             _ => ValueSlot::invalid_argument(),
         }
+    }
+
+    /// Reads one generated full-surface accessor through the engine port and
+    /// applies the declared conversion exactly like every other read family.
+    ///
+    /// `accessor_id` is carried on the wire as `aux_index`; a missing receiver
+    /// or accessor returns the port's status (`Gone`/`Missing`/`Unsupported`)
+    /// unchanged and is never converted into a successful zero.
+    pub fn read_full_accessor(
+        &self,
+        target: &ReadTarget,
+        accessor_id: u32,
+        arg: &str,
+        conversion: Conversion,
+    ) -> ValueSlot {
+        let raw = self.port.read_full_accessor(*target, accessor_id, arg);
+        apply_conversion(raw, conversion)
     }
 
     fn read_custom_source(&self, target: ReadTarget, id: u32, arg: &str) -> ValueSlot {

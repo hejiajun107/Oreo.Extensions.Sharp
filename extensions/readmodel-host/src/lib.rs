@@ -174,15 +174,36 @@ fn read_request(adapter: &Adapter<'_>, request: &OreoReadModelRequest) -> ValueS
             adapter.read_roster_slot(&target, &spec, request.aux_index)
         }
         ReadSourceFamily::Custom => {
-            // No custom source function is registered in this adapter layer yet;
-            // the optional argument is deliberately not parsed/retained.
-            ValueSlot::status(ReadStatus::Unsupported)
+            // Generated full-surface accessors travel as Custom with
+            // `aux_index = accessor_id` and `arg_utf8[..arg_len]` carrying the
+            // netstring-encoded call arguments; the conversion is applied by
+            // the adapter's generic full-accessor pipeline.
+            let Some(arg) = custom_arg(request) else {
+                return invalid_argument();
+            };
+            adapter.read_full_accessor(&target, request.aux_index, arg, conversion)
         }
     }
 }
 
 fn invalid_argument() -> ValueSlot {
     ValueSlot::status(ReadStatus::InvalidArgument)
+}
+
+/// Decodes the optional custom-source argument bytes of one validated request.
+///
+/// The dispatcher has already verified `arg_len <= MAX_CUSTOM_ARG_BYTES` and
+/// that a non-zero length carries a non-null pointer. Missing bytes decode to
+/// the empty argument; malformed UTF-8 is rejected as `InvalidArgument`.
+fn custom_arg<'a>(request: &OreoReadModelRequest) -> Option<&'a str> {
+    if request.arg_len == 0 {
+        return Some("");
+    }
+    // SAFETY: the dispatcher validated `arg_utf8` is non-null for a non-zero
+    // length and `arg_len <= MAX_CUSTOM_ARG_BYTES`; the request slice outlives
+    // this call and the engine owns the pointed-to bytes for the batch.
+    let bytes = unsafe { std::slice::from_raw_parts(request.arg_utf8, request.arg_len as usize) };
+    std::str::from_utf8(bytes).ok()
 }
 
 fn encode_result(slot: ValueSlot) -> OreoReadModelResult {

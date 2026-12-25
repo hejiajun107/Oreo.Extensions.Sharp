@@ -1,6 +1,7 @@
 //! Synthetic Health fixture (extra read-API root): private stored health with
 //! by-value `self` getters, an associated constructor and a mutating setter.
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Health {
     current: i32,
 }

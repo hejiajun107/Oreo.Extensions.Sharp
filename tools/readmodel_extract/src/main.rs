@@ -23,6 +23,16 @@ use syn::spanned::Spanned;
 
 const SCHEMA: &str = "oreo.readmodel.inventory.v1";
 const VERSION: &str = "1.0.0";
+const SCHEMA_V2: &str = "oreo.readmodel.inventory.v2";
+const VERSION_V2: &str = "2.0.0";
+
+mod semantic;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum InvVersion {
+    V1,
+    V2,
+}
 
 /// Registry source files (Rust), relative to the Oreo root.
 const REGISTRY_SOURCES: &[&str] = &[
@@ -50,19 +60,21 @@ struct Args {
     check: bool,
     no_gates: bool,
     repo_root: Option<String>,
+    inv_version: Option<InvVersion>,
 }
 
 fn usage() -> &'static str {
-    "usage: readmodel_extract [--oreo-root Oreo] [--out specs/readmodel/inventory.full.v1.json] [--check] [--repo-root DIR] [--no-gates]"
+    "usage: readmodel_extract [--oreo-root Oreo] [--out PATH] [--inventory-version v1|v2] [--check] [--repo-root DIR] [--no-gates]"
 }
 
 fn parse_args() -> Result<Args, String> {
     let mut a = Args {
         oreo_root: "Oreo".to_string(),
-        out: "specs/readmodel/inventory.full.v1.json".to_string(),
+        out: "specs/readmodel/inventory.full.v2.json".to_string(),
         check: false,
         no_gates: false,
         repo_root: None,
+        inv_version: None,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -78,6 +90,14 @@ fn parse_args() -> Result<Args, String> {
             }
             "--check" => a.check = true,
             "--no-gates" => a.no_gates = true,
+            "--inventory-version" => {
+                let v = it.next().ok_or("--inventory-version needs a value (v1|v2)")?;
+                a.inv_version = Some(match v.as_str() {
+                    "v1" => InvVersion::V1,
+                    "v2" => InvVersion::V2,
+                    other => return Err(format!("unknown inventory version `{other}` (expected v1 or v2)")),
+                });
+            }
             "--help" | "-h" => {
                 println!("{}", usage());
                 std::process::exit(0);
@@ -141,8 +161,19 @@ fn run(args: &Args) -> Result<i32, String> {
         oreo_name,
         inputs: BTreeMap::new(),
     };
+    // Inventory version selection: an explicit --inventory-version always
+    // wins.  Otherwise `--out .../inventory.full.v1.json` keeps the frozen v1
+    // schema (so the legacy v1 check command and its golden bytes stay
+    // reproducible), and every other output path emits v2.
+    let version = args.inv_version.unwrap_or_else(|| {
+        if args.out.replace('\\', "/").ends_with("inventory.full.v1.json") {
+            InvVersion::V1
+        } else {
+            InvVersion::V2
+        }
+    });
     let commit = git_commit_if_repo_root(&oreo_abs);
-    let inventory = extract_inventory(&mut ctx, &commit, !args.no_gates)?;
+    let inventory = extract_inventory(&mut ctx, &commit, !args.no_gates, version)?;
     let canonical = canonical_json(&inventory)?;
 
     let out_abs = if Path::new(&args.out).is_absolute() { PathBuf::from(&args.out) } else { cwd.join(&args.out) };
@@ -1626,10 +1657,53 @@ impl Vis {
 }
 
 #[derive(Clone)]
+enum TyNode {
+    Path { display: String, segs: Vec<String>, args: Vec<TyArg>, qself: bool },
+    Ref { display: String, lifetime: Option<String>, mutable: bool, inner: Box<TyNode> },
+    Tuple { display: String, elems: Vec<TyNode> },
+    Array { display: String, elem: Box<TyNode>, len: String },
+    Slice { display: String, elem: Box<TyNode> },
+    Ptr { display: String, mutable: bool, elem: Box<TyNode> },
+    BareFn { display: String },
+    TraitObject { display: String },
+    ImplTrait { display: String },
+    Never { display: String },
+    Infer { display: String },
+    Other { display: String },
+}
+
+#[allow(dead_code)]
+#[derive(Clone)]
+enum TyArg {
+    Type(TyNode),
+    Lifetime(String),
+    Const(String),
+    Other(String),
+}
+
+#[derive(Clone)]
+struct RawModDecl {
+    /// Inline module path of the parent, relative to the file module.
+    inline: Vec<String>,
+    name: String,
+    vis: Vis,
+    is_test: bool,
+}
+
+#[derive(Clone)]
+struct PubUse {
+    /// Inline module path in which the `pub use` appears.
+    inline: Vec<String>,
+    local: String,
+    target: Vec<String>,
+}
+
+#[derive(Clone)]
 struct RawField {
     name: String,
     vis: Vis,
     ty: Value,
+    node: TyNode,
     own_cfg: Option<String>,
     is_test: bool,
     line: usize,
@@ -1658,6 +1732,9 @@ struct RawType {
     col: usize,
     doc: String,
     generics: String,
+    type_params: Vec<String>,
+    derives_copy: bool,
+    alias_ty: Option<TyNode>,
     cfg: Option<String>,
     is_test: bool,
     fields: Vec<RawField>,
@@ -1671,6 +1748,9 @@ struct RawMethod {
     receiver: String,
     returns: Value,
     params: Vec<Value>,
+    returns_node: TyNode,
+    param_nodes: Vec<TyNode>,
+    generic_params: Vec<String>,
     is_unsafe: bool,
     is_const: bool,
     is_async: bool,
@@ -1686,8 +1766,10 @@ struct RawMethod {
 #[derive(Clone)]
 struct RawImpl {
     trait_impl: bool,
+    trait_is_copy: bool,
     target: Vec<String>,
     inline: Vec<String>,
+    generic_params: Vec<String>,
     is_test: bool,
     impl_cfg: Option<String>,
     methods: Vec<RawMethod>,
@@ -1715,6 +1797,8 @@ struct RawFile {
     types: Vec<RawType>,
     impls: Vec<RawImpl>,
     imports: Vec<UseBind>,
+    pub_uses: Vec<PubUse>,
+    mod_decls: Vec<RawModDecl>,
     edges: Vec<RawEdge>,
     fn_local_types: u64,
     pub_fns: u64,
@@ -1731,6 +1815,8 @@ impl RawFile {
             types: Vec::new(),
             impls: Vec::new(),
             imports: Vec::new(),
+            pub_uses: Vec::new(),
+            mod_decls: Vec::new(),
             edges: Vec::new(),
             fn_local_types: 0,
             pub_fns: 0,
@@ -1925,6 +2011,38 @@ fn item_own_test(attrs: &[syn::Attribute]) -> Result<(Option<String>, bool), Str
     Ok((if is_test { None } else { cfg }, is_test))
 }
 
+/// Names of type/const generic parameters in a generics clause (lifetimes are
+/// intentionally omitted: they never make a type reference a generic value).
+fn generic_param_names(g: &syn::Generics) -> Vec<String> {
+    let mut out = Vec::new();
+    for p in &g.params {
+        match p {
+            syn::GenericParam::Type(t) => out.push(t.ident.to_string()),
+            syn::GenericParam::Const(c) => out.push(c.ident.to_string()),
+            syn::GenericParam::Lifetime(_) => {}
+        }
+    }
+    out
+}
+
+/// Syntactic proof that a type is `Copy`: an explicit `#[derive(.., Copy, ..)]`.
+fn derives_copy(attrs: &[syn::Attribute]) -> bool {
+    for attr in attrs {
+        if attr.path().is_ident("derive") {
+            if let syn::Meta::List(list) = &attr.meta {
+                for tt in list.tokens.clone() {
+                    if let TokenTree::Ident(i) = tt {
+                        if i == "Copy" {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    false
+}
+
 #[allow(clippy::too_many_arguments)]
 fn walk_type(
     attrs: &[syn::Attribute],
@@ -1934,6 +2052,7 @@ fn walk_type(
     kind: &'static str,
     fields: Option<&syn::Fields>,
     variants: Option<&syn::punctuated::Punctuated<syn::Variant, syn::Token![,]>>,
+    alias_ty: Option<&syn::Type>,
     inline: &[String],
     in_test: bool,
     outer_cfg: &Option<String>,
@@ -1953,6 +2072,9 @@ fn walk_type(
         col: ident.span().start().column,
         doc: doc_of(attrs),
         generics: render_generics(generics),
+        type_params: generic_param_names(generics),
+        derives_copy: derives_copy(attrs),
+        alias_ty: alias_ty.map(semantic::ty_node),
         cfg,
         is_test,
         fields: Vec::new(),
@@ -1973,6 +2095,7 @@ fn walk_type(
                             name,
                             vis: Vis::of(&f.vis),
                             ty: type_repr(&f.ty),
+                            node: semantic::ty_node(&f.ty),
                             own_cfg: if ftest { None } else { fcfg },
                             is_test: ftest,
                             line: sp.line,
@@ -1989,6 +2112,7 @@ fn walk_type(
                             name: i.to_string(),
                             vis: Vis::of(&f.vis),
                             ty: type_repr(&f.ty),
+                            node: semantic::ty_node(&f.ty),
                             own_cfg: if ftest { None } else { fcfg },
                             is_test: ftest,
                             line: sp.line,
@@ -2072,6 +2196,13 @@ fn walk_impl(
     let is_test = in_test || own_test;
     let impl_cfg = if is_test { None } else { combine_cfg(outer_cfg.clone(), own_cfg) };
     let (target, target_display, _ok) = impl_target(&im.self_ty);
+    let trait_is_copy = im
+        .trait_
+        .as_ref()
+        .and_then(|(_, p, _)| p.segments.last())
+        .map(|s| s.ident == "Copy")
+        .unwrap_or(false);
+    let impl_generics = generic_param_names(&im.generics);
     let mut methods: Vec<RawMethod> = Vec::new();
     let mut trait_fn_count = 0u64;
     for it in &im.items {
@@ -2085,6 +2216,7 @@ fn walk_impl(
         let (receiver, mutating) = receiver_info(&m.sig.inputs);
         let kind = if receiver == "&self" || receiver == "self" { "getter" } else { "method" };
         let mut params: Vec<Value> = Vec::new();
+        let mut param_nodes: Vec<TyNode> = Vec::new();
         for arg in m.sig.inputs.iter().skip(1) {
             match arg {
                 syn::FnArg::Typed(pt) => {
@@ -2098,6 +2230,7 @@ fn walk_impl(
                         ("type", tr.get("display").cloned().unwrap_or(Value::Null)),
                         ("type_kind", tr.get("kind").cloned().unwrap_or(Value::Null)),
                     ]));
+                    param_nodes.push(semantic::ty_node(&pt.ty));
                 }
                 syn::FnArg::Receiver(_) => {
                     return Err(format!("{repo_path}: unexpected non-first receiver in `{target_display}::{name}`"));
@@ -2108,6 +2241,10 @@ fn walk_impl(
             syn::ReturnType::Default => obj(vec![("kind", json!("unit")), ("name", json!("()")), ("display", json!("()"))]),
             syn::ReturnType::Type(_, ty) => type_repr(ty),
         };
+        let returns_node = match &m.sig.output {
+            syn::ReturnType::Default => TyNode::Tuple { display: "()".to_string(), elems: Vec::new() },
+            syn::ReturnType::Type(_, ty) => semantic::ty_node(ty),
+        };
         let lc = m.sig.ident.span().start();
         methods.push(RawMethod {
             name,
@@ -2115,6 +2252,9 @@ fn walk_impl(
             receiver,
             returns,
             params,
+            returns_node,
+            param_nodes,
+            generic_params: generic_param_names(&m.sig.generics),
             is_unsafe: m.sig.unsafety.is_some(),
             is_const: m.sig.constness.is_some(),
             is_async: m.sig.asyncness.is_some(),
@@ -2129,8 +2269,10 @@ fn walk_impl(
     }
     rf.impls.push(RawImpl {
         trait_impl: im.trait_.is_some(),
+        trait_is_copy,
         target,
         inline: inline.to_vec(),
+        generic_params: impl_generics,
         is_test,
         impl_cfg,
         methods,
@@ -2151,17 +2293,17 @@ fn walk_items(
     for item in items {
         match item {
             syn::Item::Struct(s) => {
-                walk_type(&s.attrs, &s.vis, &s.ident, &s.generics, "struct", Some(&s.fields), None, inline, in_test, outer_cfg, rf, repo_path)?;
+                walk_type(&s.attrs, &s.vis, &s.ident, &s.generics, "struct", Some(&s.fields), None, None, inline, in_test, outer_cfg, rf, repo_path)?;
             }
             syn::Item::Enum(e) => {
-                walk_type(&e.attrs, &e.vis, &e.ident, &e.generics, "enum", None, Some(&e.variants), inline, in_test, outer_cfg, rf, repo_path)?;
+                walk_type(&e.attrs, &e.vis, &e.ident, &e.generics, "enum", None, Some(&e.variants), None, inline, in_test, outer_cfg, rf, repo_path)?;
             }
             syn::Item::Union(u) => {
                 let named = syn::Fields::Named(syn::FieldsNamed { brace_token: u.fields.brace_token, named: u.fields.named.clone() });
-                walk_type(&u.attrs, &u.vis, &u.ident, &u.generics, "union", Some(&named), None, inline, in_test, outer_cfg, rf, repo_path)?;
+                walk_type(&u.attrs, &u.vis, &u.ident, &u.generics, "union", Some(&named), None, None, inline, in_test, outer_cfg, rf, repo_path)?;
             }
             syn::Item::Type(t) => {
-                walk_type(&t.attrs, &t.vis, &t.ident, &t.generics, "type_alias", None, None, inline, in_test, outer_cfg, rf, repo_path)?;
+                walk_type(&t.attrs, &t.vis, &t.ident, &t.generics, "type_alias", None, None, Some(&t.ty), inline, in_test, outer_cfg, rf, repo_path)?;
             }
             syn::Item::Trait(t) => {
                 let (_, own_test) = item_own_test(&t.attrs)?;
@@ -2175,6 +2317,13 @@ fn walk_items(
             }
             syn::Item::Mod(m) => {
                 let (own_cfg, own_test) = item_own_test(&m.attrs)?;
+                let decl_test = in_test || own_test;
+                rf.mod_decls.push(RawModDecl {
+                    inline: inline.to_vec(),
+                    name: m.ident.to_string(),
+                    vis: Vis::of(&m.vis),
+                    is_test: decl_test,
+                });
                 if let Some((_, content)) = &m.content {
                     let child_test = in_test || own_test;
                     let child_cfg = if child_test { None } else { combine_cfg(outer_cfg.clone(), own_cfg) };
@@ -2214,6 +2363,15 @@ fn walk_items(
                 }
             }
             syn::Item::Use(u) => {
+                let (_, use_test) = item_own_test(&u.attrs)?;
+                if vis_public(&u.vis) && !(in_test || use_test) {
+                    let mut binds: Vec<UseBind> = Vec::new();
+                    let mut prefix: Vec<String> = Vec::new();
+                    flatten_use(&u.tree, &mut prefix, &mut binds);
+                    for b in binds {
+                        rf.pub_uses.push(PubUse { inline: inline.to_vec(), local: b.local, target: b.target });
+                    }
+                }
                 if inline.is_empty() {
                     let mut prefix: Vec<String> = Vec::new();
                     flatten_use(&u.tree, &mut prefix, &mut rf.imports);
@@ -2556,9 +2714,20 @@ struct AstOutcome {
     members: Vec<Value>,
     counts: Value,
     rust_roots: Vec<String>,
+    type_graph: Option<Value>,
 }
 
-fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
+struct EmittedType {
+    file_idx: usize,
+    raw_idx: usize,
+    base_id: String,
+    final_id: String,
+    line: usize,
+    col: usize,
+}
+
+fn extract_ast(ctx: &mut Ctx, version: InvVersion) -> Result<AstOutcome, String> {
+    let v2 = version == InvVersion::V2;
     let mut all: Vec<PathBuf> = Vec::new();
     for d in SCOPE_RUST_DIRS {
         let root = ctx.oreo_abs.join(d);
@@ -2710,14 +2879,6 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
     for k in EXCL_KEYS {
         excl.insert((*k).to_string(), 0u64);
     }
-    struct EmittedType {
-        file_idx: usize,
-        raw_idx: usize,
-        base_id: String,
-        final_id: String,
-        line: usize,
-        col: usize,
-    }
     let mut pending_types: Vec<EmittedType> = Vec::new();
     let mut other_public: BTreeMap<String, u64> = BTreeMap::new();
     for key in ["functions", "constants", "statics", "traits", "trait_items"] {
@@ -2866,18 +3027,103 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
     }
 
     // ------------------------------------------------------------------
+    // v2 preparation: type ids/kinds, alias contexts, Copy proofs, resolver
+    // and public reachability.  None of these mutate the v1 fact stream.
+    // ------------------------------------------------------------------
+    let type_kinds: BTreeMap<String, &'static str> = pending_types
+        .iter()
+        .map(|pt| (pt.final_id.clone(), raw[pt.file_idx].types[pt.raw_idx].kind))
+        .collect();
+    let emitted_type_params: BTreeMap<String, Vec<String>> = pending_types
+        .iter()
+        .map(|pt| (pt.final_id.clone(), raw[pt.file_idx].types[pt.raw_idx].type_params.clone()))
+        .collect();
+    let mut alias_ctx: semantic::AliasCtx = BTreeMap::new();
+    for pt in &pending_types {
+        let t = &raw[pt.file_idx].types[pt.raw_idx];
+        if let Some(alias) = &t.alias_ty {
+            let mut module = assigned[pt.file_idx].module.clone();
+            module.extend(t.inline.iter().cloned());
+            alias_ctx.insert(
+                pt.final_id.clone(),
+                (
+                    alias.clone(),
+                    semantic::RCtx {
+                        crate_name: assigned[pt.file_idx].crate_name.clone(),
+                        file_idx: pt.file_idx,
+                        module,
+                        generics: t.type_params.clone(),
+                        owner_id: Some(pt.final_id.clone()),
+                    },
+                ),
+            );
+        }
+    }
+    let mut copy_ids: BTreeSet<String> = BTreeSet::new();
+    for pt in &pending_types {
+        if raw[pt.file_idx].types[pt.raw_idx].derives_copy {
+            copy_ids.insert(pt.final_id.clone());
+        }
+    }
+    for (fi, rf) in raw.iter().enumerate() {
+        if assigned[fi].is_test {
+            continue;
+        }
+        for imp in &rf.impls {
+            if !imp.trait_impl || !imp.trait_is_copy || imp.is_test || imp.impl_cfg.is_some() {
+                continue;
+            }
+            let res = resolve_target(imp, fi, &raw, &assigned, &decls, &by_module_name_live, &by_name_live, &aliases);
+            if let Resolution::Public(di) = res {
+                if let Some(id) = &decls[di].emitted_id {
+                    copy_ids.insert(id.clone());
+                }
+            }
+        }
+    }
+    let resolver = semantic::TypeResolver {
+        raw: &raw,
+        decls: &decls,
+        by_module_name: &by_module_name_live,
+        by_name: &by_name_live,
+        aliases: &aliases,
+        alias_ctx: &alias_ctx,
+        type_kinds: &type_kinds,
+    };
+    let reach = if v2 {
+        let pending: Vec<semantic::PendingType> = pending_types
+            .iter()
+            .map(|pt| semantic::PendingType { final_id: pt.final_id.clone(), file_idx: pt.file_idx, raw_idx: pt.raw_idx })
+            .collect();
+        Some(semantic::compute_reachability(&raw, &assigned, &pending, &decls, &by_module_name_live))
+    } else {
+        None
+    };
+
+    // ------------------------------------------------------------------
     // Emit type rows + fields/variants; then impls/methods.
     // ------------------------------------------------------------------
     let mut types_out: Vec<Value> = Vec::new();
     let mut members_out: Vec<Value> = Vec::new();
     let mut per_type: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
     let pt_keys = ["auto", "deferred", "eligible_getters", "fields", "variants", "getters", "methods", "unsafe", "mutating", "assoc_fns", "cfg_conditional"];
+    let pt_v2_keys = [
+        "auto_getter_zeroarg",
+        "auto_callable_method",
+        "auto_by_value_copy",
+        "deferred_unsupported_param",
+        "deferred_unsupported_return",
+        "deferred_by_value_non_copy",
+        "read_only",
+        "return_supported",
+        "params_supported",
+    ];
     for (ei, pt) in pending_types.iter().enumerate() {
         let _ = ei;
         let rf = &raw[pt.file_idx];
         let t = &rf.types[pt.raw_idx];
         let repo_path = format!("{}/{}", ctx.oreo_name, rf.rel);
-        types_out.push(obj(vec![
+        let mut type_pairs: Vec<(&str, Value)> = vec![
             ("id", json!(pt.final_id)),
             ("name", json!(t.name)),
             ("kind", json!(t.kind)),
@@ -2890,12 +3136,42 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                 Some(c) => json!(c),
                 None => Value::Null,
             }),
-        ]));
+        ];
+        if v2 {
+            let reach_obj = reach
+                .as_ref()
+                .and_then(|r| r.per_type.get(&pt.final_id))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let exported = reach_obj["exported"].as_bool().unwrap_or(false);
+            type_pairs.push(("exported", json!(exported)));
+            type_pairs.push(("reachability", reach_obj));
+            if let Some((alias_node, alias_ctx)) = alias_ctx.get(&pt.final_id) {
+                type_pairs.push(("alias_of", resolver.resolve(alias_node, alias_ctx)));
+            }
+        }
+        types_out.push(obj(type_pairs));
         let mut m = BTreeMap::new();
         for k in pt_keys {
             m.insert(k.to_string(), 0u64);
         }
+        if v2 {
+            for k in pt_v2_keys {
+                m.insert(k.to_string(), 0u64);
+            }
+        }
         per_type.insert(pt.final_id.clone(), m);
+        let field_ctx = {
+            let mut module = assigned[pt.file_idx].module.clone();
+            module.extend(t.inline.iter().cloned());
+            semantic::RCtx {
+                crate_name: assigned[pt.file_idx].crate_name.clone(),
+                file_idx: pt.file_idx,
+                module,
+                generics: t.type_params.clone(),
+                owner_id: Some(pt.final_id.clone()),
+            }
+        };
         // Fields.
         for f in &t.fields {
             if f.is_test {
@@ -2915,7 +3191,8 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
             }
             let cfg = combine_cfg(t.cfg.clone(), f.own_cfg.clone());
             let (eligibility, reason) = if cfg.is_some() { ("deferred", Some("cfg-conditional")) } else { ("auto", None) };
-            members_out.push(obj(vec![
+            let mut returns = f.ty.clone();
+            let mut field_pairs: Vec<(&str, Value)> = vec![
                 ("id", json!(format!("{}#{}", pt.final_id, f.name))),
                 ("owner", json!(pt.final_id)),
                 ("owner_name", json!(t.name)),
@@ -2923,7 +3200,7 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                 ("kind", json!("field")),
                 ("visibility", json!("public")),
                 ("receiver", json!("none")),
-                ("returns", f.ty.clone()),
+                ("returns", returns.clone()),
                 ("params", json!([])),
                 ("unsafe", json!(false)),
                 ("const", json!(false)),
@@ -2941,7 +3218,28 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                     Some(r) => json!(r),
                     None => Value::Null,
                 }),
-            ]));
+            ];
+            if v2 {
+                let res = resolver.resolve(&f.node, &field_ctx);
+                let ret_supported = res["supported"].as_bool().unwrap_or(false);
+                if let Some(o) = returns.as_object_mut() {
+                    o.insert("resolution".to_string(), res);
+                }
+                for p in field_pairs.iter_mut() {
+                    if p.0 == "returns" {
+                        p.1 = returns.clone();
+                    }
+                }
+                let deferred: Vec<&str> = if cfg.is_some() { vec!["cfg-conditional"] } else { vec![] };
+                field_pairs.push(("receiver_class", json!("none")));
+                field_pairs.push(("access", json!("field")));
+                field_pairs.push(("read_only", json!(false)));
+                field_pairs.push(("category", json!(if eligibility == "auto" { "field-auto" } else { "field-cfg-conditional" })));
+                field_pairs.push(("deferred_reasons", json!(deferred)));
+                field_pairs.push(("return_supported", json!(ret_supported)));
+                field_pairs.push(("params_supported", json!(true)));
+            }
+            members_out.push(obj(field_pairs));
         }
         // Enum variants.
         for v in &t.variants {
@@ -2951,7 +3249,7 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
             }
             let cfg = combine_cfg(t.cfg.clone(), v.own_cfg.clone());
             let (eligibility, reason) = if cfg.is_some() { ("deferred", Some("cfg-conditional")) } else { ("auto", None) };
-            members_out.push(obj(vec![
+            let mut variant_pairs: Vec<(&str, Value)> = vec![
                 ("id", json!(format!("{}#{}", pt.final_id, v.name))),
                 ("owner", json!(pt.final_id)),
                 ("owner_name", json!(t.name)),
@@ -2978,7 +3276,18 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                     Some(r) => json!(r),
                     None => Value::Null,
                 }),
-            ]));
+            ];
+            if v2 {
+                let deferred: Vec<&str> = if cfg.is_some() { vec!["cfg-conditional"] } else { vec![] };
+                variant_pairs.push(("receiver_class", json!("none")));
+                variant_pairs.push(("access", json!("variant")));
+                variant_pairs.push(("read_only", json!(false)));
+                variant_pairs.push(("category", json!(if eligibility == "auto" { "variant-auto" } else { "variant-cfg-conditional" })));
+                variant_pairs.push(("deferred_reasons", json!(deferred)));
+                variant_pairs.push(("return_supported", json!(true)));
+                variant_pairs.push(("params_supported", json!(true)));
+            }
+            members_out.push(obj(variant_pairs));
         }
     }
 
@@ -3040,7 +3349,7 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                     Vis::Public => {}
                 }
                 let cfg = combine_cfg(imp.impl_cfg.clone(), m.own_cfg.clone());
-                let reason: Option<&str> = if m.is_unsafe {
+                let v1_reason: Option<&str> = if m.is_unsafe {
                     Some("unsafe")
                 } else if m.mutating {
                     Some("mutating-receiver")
@@ -3055,8 +3364,120 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                 } else {
                     Some("non-read-receiver")
                 };
-                let eligibility = if reason.is_none() { "auto" } else { "deferred" };
-                members_out.push(obj(vec![
+                let mut eligibility = if v1_reason.is_none() { "auto" } else { "deferred" };
+                let mut reason_string: Option<String> = v1_reason.map(|s| s.to_string());
+                let mut returns_val = m.returns.clone();
+                let mut params_val = Value::Array(m.params.clone());
+                let mut extra: Vec<(&str, Value)> = Vec::new();
+                if v2 {
+                    let mut module = assigned[fi].module.clone();
+                    module.extend(imp.inline.iter().cloned());
+                    let mut generics = emitted_type_params.get(&owner_id).cloned().unwrap_or_default();
+                    generics.extend(imp.generic_params.iter().cloned());
+                    generics.extend(m.generic_params.iter().cloned());
+                    let mctx = semantic::RCtx {
+                        crate_name: assigned[fi].crate_name.clone(),
+                        file_idx: fi,
+                        module,
+                        generics,
+                        owner_id: Some(owner_id.clone()),
+                    };
+                    let ret_res = resolver.resolve(&m.returns_node, &mctx);
+                    let ret_sup = semantic::return_supported(&ret_res);
+                    if let Some(o) = returns_val.as_object_mut() {
+                        o.insert("resolution".to_string(), ret_res.clone());
+                    }
+                    let mut params_arr: Vec<Value> = Vec::new();
+                    let mut any_param_bad = false;
+                    for (idx, pv) in m.params.iter().enumerate() {
+                        let mut po = pv.as_object().cloned().unwrap_or_default();
+                        let pr = match m.param_nodes.get(idx) {
+                            Some(pn) => resolver.resolve(pn, &mctx),
+                            None => json!({"shape": "unknown", "supported": false, "unsupported_reasons": ["unknown"]}),
+                        };
+                        if !semantic::param_supported(&pr) {
+                            any_param_bad = true;
+                        }
+                        po.insert("resolution".to_string(), pr);
+                        params_arr.push(Value::Object(po));
+                    }
+                    params_val = Value::Array(params_arr);
+                    let recv_class = match m.receiver.as_str() {
+                        "&self" => "shared-ref",
+                        "self" => "by-value",
+                        "&mut self" => "mut-ref",
+                        "mut self" => "mut-value",
+                        "none" => "associated",
+                        _ => "typed",
+                    };
+                    let owner_copy = copy_ids.contains(&owner_id);
+                    let read_only = recv_class == "shared-ref" || (recv_class == "by-value" && owner_copy);
+                    let mut reasons: Vec<&str> = Vec::new();
+                    if m.is_unsafe {
+                        reasons.push("unsafe");
+                    }
+                    if m.is_async {
+                        reasons.push("async");
+                    }
+                    if m.mutating {
+                        reasons.push("mutating-receiver");
+                    } else if m.receiver == "none" {
+                        reasons.push("associated-function");
+                    } else if recv_class == "typed" {
+                        reasons.push("non-read-receiver");
+                    } else if recv_class == "by-value" && !owner_copy {
+                        reasons.push("by-value-receiver");
+                    }
+                    if cfg.is_some() {
+                        reasons.push("cfg-conditional");
+                    }
+                    if read_only {
+                        if any_param_bad {
+                            reasons.push("unsupported-parameter-type");
+                        }
+                        if !ret_sup {
+                            reasons.push("unsupported-return-type");
+                        }
+                    }
+                    let auto = reasons.is_empty();
+                    eligibility = if auto { "auto" } else { "deferred" };
+                    reason_string = reasons.first().map(|s| s.to_string());
+                    let access = if auto {
+                        if m.params.is_empty() { "getter" } else { "callable-method" }
+                    } else {
+                        "deferred"
+                    };
+                    let category = if auto {
+                        if recv_class == "shared-ref" {
+                            if m.params.is_empty() { "auto-getter-zeroarg" } else { "auto-callable-method" }
+                        } else if m.params.is_empty() {
+                            "auto-getter-by-value-copy"
+                        } else {
+                            "auto-callable-method-by-value-copy"
+                        }
+                    } else {
+                        match reasons.first().copied().unwrap_or("") {
+                            "unsafe" => "deferred-unsafe",
+                            "async" => "deferred-async",
+                            "mutating-receiver" => "deferred-mutating",
+                            "associated-function" => "deferred-associated",
+                            "non-read-receiver" => "deferred-typed-receiver",
+                            "by-value-receiver" => "deferred-by-value-non-copy",
+                            "cfg-conditional" => "deferred-cfg",
+                            "unsupported-parameter-type" => "deferred-unsupported-param",
+                            "unsupported-return-type" => "deferred-unsupported-return",
+                            other => return Err(format!("internal: unknown deferred reason {other}")),
+                        }
+                    };
+                    extra.push(("receiver_class", json!(recv_class)));
+                    extra.push(("access", json!(access)));
+                    extra.push(("read_only", json!(read_only)));
+                    extra.push(("category", json!(category)));
+                    extra.push(("deferred_reasons", json!(reasons)));
+                    extra.push(("return_supported", json!(ret_sup)));
+                    extra.push(("params_supported", json!(!any_param_bad)));
+                }
+                let mut method_pairs: Vec<(&str, Value)> = vec![
                     ("id", json!(format!("{owner_id}#{}", m.name))),
                     ("owner", json!(owner_id)),
                     ("owner_name", json!(owner_name)),
@@ -3064,8 +3485,8 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                     ("kind", json!(m.kind)),
                     ("visibility", json!("public")),
                     ("receiver", json!(m.receiver)),
-                    ("returns", m.returns.clone()),
-                    ("params", Value::Array(m.params.clone())),
+                    ("returns", returns_val),
+                    ("params", params_val),
                     ("unsafe", json!(m.is_unsafe)),
                     ("const", json!(m.is_const)),
                     ("async", json!(m.is_async)),
@@ -3078,11 +3499,13 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
                     ("file", json!(repo_path)),
                     ("span", json!([m.line, m.col])),
                     ("eligibility", json!(eligibility)),
-                    ("reason", match reason {
+                    ("reason", match &reason_string {
                         Some(r) => json!(r),
                         None => Value::Null,
                     }),
-                ]));
+                ];
+                method_pairs.extend(extra);
+                members_out.push(obj(method_pairs));
             }
         }
     }
@@ -3154,13 +3577,73 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
     let mut by_eligibility: BTreeMap<String, u64> = BTreeMap::new();
     let mut by_reason: BTreeMap<String, u64> = BTreeMap::new();
     by_reason.insert("none".to_string(), 0);
+    let mut by_category: BTreeMap<String, u64> = BTreeMap::new();
+    let mut by_access: BTreeMap<String, u64> = BTreeMap::new();
+    let mut by_receiver_class: BTreeMap<String, u64> = BTreeMap::new();
+    let mut by_deferred_reason: BTreeMap<String, u64> = BTreeMap::new();
+    let mut by_kind_eligibility: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    let mut by_kind_reason: BTreeMap<String, BTreeMap<String, u64>> = BTreeMap::new();
+    let mut return_support_counts: [u64; 2] = [0, 0];
+    let mut callable_return_support: [u64; 2] = [0, 0];
+    let mut callable_param_support: [u64; 2] = [0, 0];
+    let mut callable_read_only = 0u64;
+    let mut unsupported_return_reasons: BTreeMap<String, u64> = BTreeMap::new();
+    let mut unsupported_param_reasons: BTreeMap<String, u64> = BTreeMap::new();
     for m in &members_out {
         let kind = m["kind"].as_str().unwrap_or("").to_string();
         let elig = m["eligibility"].as_str().unwrap_or("").to_string();
         *by_kind.entry(kind.clone()).or_insert(0) += 1;
         *by_eligibility.entry(elig.clone()).or_insert(0) += 1;
         let reason = m["reason"].as_str().unwrap_or("none").to_string();
-        *by_reason.entry(reason).or_insert(0) += 1;
+        *by_reason.entry(reason.clone()).or_insert(0) += 1;
+        if v2 {
+            let cat = m["category"].as_str().unwrap_or("unknown").to_string();
+            *by_category.entry(cat.clone()).or_insert(0) += 1;
+            *by_access.entry(m["access"].as_str().unwrap_or("unknown").to_string()).or_insert(0) += 1;
+            *by_receiver_class.entry(m["receiver_class"].as_str().unwrap_or("unknown").to_string()).or_insert(0) += 1;
+            if let Some(arr) = m["deferred_reasons"].as_array() {
+                for r in arr {
+                    if let Some(s) = r.as_str() {
+                        *by_deferred_reason.entry(s.to_string()).or_insert(0) += 1;
+                    }
+                }
+            }
+            *by_kind_eligibility.entry(kind.clone()).or_insert_with(BTreeMap::new).entry(elig.clone()).or_insert(0) += 1;
+            *by_kind_reason.entry(kind.clone()).or_insert_with(BTreeMap::new).entry(reason.clone()).or_insert(0) += 1;
+            let ret_ok = m["return_supported"] == true;
+            return_support_counts[ret_ok as usize] += 1;
+            let is_callable = kind == "getter" || kind == "method";
+            if is_callable {
+                callable_return_support[ret_ok as usize] += 1;
+                let par_ok = m["params_supported"] == true;
+                callable_param_support[par_ok as usize] += 1;
+                if m["read_only"] == true {
+                    callable_read_only += 1;
+                }
+            }
+            if !ret_ok {
+                if let Some(arr) = m["returns"]["resolution"]["unsupported_reasons"].as_array() {
+                    for r in arr {
+                        if let Some(s) = r.as_str() {
+                            *unsupported_return_reasons.entry(s.to_string()).or_insert(0) += 1;
+                        }
+                    }
+                }
+            }
+            if is_callable {
+                if let Some(ps) = m["params"].as_array() {
+                    for p in ps {
+                        if let Some(arr) = p["resolution"]["unsupported_reasons"].as_array() {
+                            for r in arr {
+                                if let Some(s) = r.as_str() {
+                                    *unsupported_param_reasons.entry(s.to_string()).or_insert(0) += 1;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
         let owner = m["owner"].as_str().unwrap_or("").to_string();
         if let Some(pt) = per_type.get_mut(&owner) {
             *pt.entry(elig.clone()).or_insert(0) += 1;
@@ -3186,8 +3669,41 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
             if m["reason"] == "cfg-conditional" {
                 *pt.entry("cfg_conditional".into()).or_insert(0) += 1;
             }
+            if v2 {
+                match m["category"].as_str().unwrap_or("") {
+                    "auto-getter-zeroarg" => {
+                        *pt.get_mut("auto_getter_zeroarg").unwrap() += 1;
+                    }
+                    "auto-callable-method" | "auto-callable-method-by-value-copy" => {
+                        *pt.get_mut("auto_callable_method").unwrap() += 1;
+                    }
+                    "auto-getter-by-value-copy" => {
+                        *pt.get_mut("auto_by_value_copy").unwrap() += 1;
+                    }
+                    "deferred-unsupported-param" => {
+                        *pt.get_mut("deferred_unsupported_param").unwrap() += 1;
+                    }
+                    "deferred-unsupported-return" => {
+                        *pt.get_mut("deferred_unsupported_return").unwrap() += 1;
+                    }
+                    "deferred-by-value-non-copy" => {
+                        *pt.get_mut("deferred_by_value_non_copy").unwrap() += 1;
+                    }
+                    _ => {}
+                }
+                if m["read_only"] == true {
+                    *pt.get_mut("read_only").unwrap() += 1;
+                }
+                if m["return_supported"] == true {
+                    *pt.get_mut("return_supported").unwrap() += 1;
+                }
+                if m["params_supported"] == true {
+                    *pt.get_mut("params_supported").unwrap() += 1;
+                }
+            }
         }
     }
+    let type_graph = if v2 { Some(semantic::build_type_graph(&members_out)) } else { None };
     let auto_members = by_eligibility.get("auto").copied().unwrap_or(0);
     let deferred_members = by_eligibility.get("deferred").copied().unwrap_or(0);
     let mut exclusions = Map::new();
@@ -3209,7 +3725,61 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
         *crate_files.entry(a.crate_name.clone()).or_insert(0) += 1;
     }
     let rust_roots: Vec<String> = raw.iter().map(|f| format!("{}/{}", ctx.oreo_name, f.rel)).collect();
-    let ast_counts = obj(vec![
+    let mut type_counts_pairs: Vec<(&str, Value)> = vec![
+        ("total", json!(types_out.len() as u64)),
+        ("by_kind", Value::Object(by_type_kind.into_iter().map(|(k, v)| (k, json!(v))).collect())),
+        ("non_test_cfg", json!(non_test_cfg_types)),
+        ("disambiguated_ids", json!(disambiguated_type_ids)),
+    ];
+    if v2 {
+        let exported = types_out.iter().filter(|t| t["exported"] == true).count() as u64;
+        type_counts_pairs.push(("exported", json!(exported)));
+        type_counts_pairs.push(("not_exported", json!(types_out.len() as u64 - exported)));
+    }
+    let mut member_counts_pairs: Vec<(&str, Value)> = vec![
+        ("total", json!(members_out.len() as u64)),
+        ("by_kind", Value::Object(by_kind.into_iter().map(|(k, v)| (k, json!(v))).collect())),
+        ("by_eligibility", obj(vec![("auto", json!(auto_members)), ("deferred", json!(deferred_members))])),
+        ("by_reason", Value::Object(by_reason.into_iter().map(|(k, v)| (k, json!(v))).collect())),
+        ("auto", json!(auto_members)),
+        ("deferred", json!(deferred_members)),
+        ("disambiguated_ids", json!(disambiguated_ids)),
+    ];
+    if v2 {
+        let map_json = |m: BTreeMap<String, u64>| Value::Object(m.into_iter().map(|(k, v)| (k, json!(v))).collect());
+        let nested_json = |m: BTreeMap<String, BTreeMap<String, u64>>| {
+            Value::Object(
+                m.into_iter()
+                    .map(|(k, inner)| (k, Value::Object(inner.into_iter().map(|(k2, v)| (k2, json!(v))).collect())))
+                    .collect(),
+            )
+        };
+        let callable_total = callable_return_support[0] + callable_return_support[1];
+        member_counts_pairs.push(("by_category", map_json(by_category)));
+        member_counts_pairs.push(("by_access", map_json(by_access)));
+        member_counts_pairs.push(("by_receiver_class", map_json(by_receiver_class)));
+        member_counts_pairs.push(("by_deferred_reason", map_json(by_deferred_reason)));
+        member_counts_pairs.push(("by_kind_eligibility", nested_json(by_kind_eligibility)));
+        member_counts_pairs.push(("by_kind_reason", nested_json(by_kind_reason)));
+        member_counts_pairs.push((
+            "callable",
+            obj(vec![
+                ("total", json!(callable_total)),
+                ("read_only_receiver", json!(callable_read_only)),
+                ("return_supported", json!(callable_return_support[1])),
+                ("return_unsupported", json!(callable_return_support[0])),
+                ("params_supported", json!(callable_param_support[1])),
+                ("params_unsupported", json!(callable_param_support[0])),
+            ]),
+        ));
+        member_counts_pairs.push((
+            "return_support",
+            obj(vec![("supported", json!(return_support_counts[1])), ("unsupported", json!(return_support_counts[0]))]),
+        ));
+        member_counts_pairs.push(("unsupported_return_reasons", map_json(unsupported_return_reasons)));
+        member_counts_pairs.push(("unsupported_param_reasons", map_json(unsupported_param_reasons)));
+    }
+    let mut ast_pairs: Vec<(&str, Value)> = vec![
         ("roots", json!(raw.len() as u64)),
         ("files_parsed", json!(raw.len() as u64)),
         ("scanned_files", json!(raw.len() as u64)),
@@ -3225,59 +3795,58 @@ fn extract_ast(ctx: &mut Ctx) -> Result<AstOutcome, String> {
             ("cfg_test_detection", json!("syntactic: any #[cfg(..)] token tree containing the ident `test` on a mod declaration/item, propagated through the module graph and include! edges")),
             ("include_edges", json!("static string include!(\"*.rs\") at item level; items inherit the including module; test-module includes inherit cfg(test)")),
         ])),
-        ("types", obj(vec![
-            ("total", json!(types_out.len() as u64)),
-            ("by_kind", Value::Object(by_type_kind.into_iter().map(|(k, v)| (k, json!(v))).collect())),
-            ("non_test_cfg", json!(non_test_cfg_types)),
-            ("disambiguated_ids", json!(disambiguated_type_ids)),
-        ])),
-        ("members", obj(vec![
-            ("total", json!(members_out.len() as u64)),
-            ("by_kind", Value::Object(by_kind.into_iter().map(|(k, v)| (k, json!(v))).collect())),
-            ("by_eligibility", obj(vec![("auto", json!(auto_members)), ("deferred", json!(deferred_members))])),
-            ("by_reason", Value::Object(by_reason.into_iter().map(|(k, v)| (k, json!(v))).collect())),
-            ("auto", json!(auto_members)),
-            ("deferred", json!(deferred_members)),
-            ("disambiguated_ids", json!(disambiguated_ids)),
-        ])),
+        ("types", obj(type_counts_pairs)),
+        ("members", obj(member_counts_pairs)),
         ("exclusions", Value::Object(exclusions)),
         ("other_public_items", Value::Object(other_public.into_iter().map(|(k, v)| (k, json!(v))).collect())),
         ("per_type", Value::Object(pt_json)),
-    ]);
+    ];
+    if v2 {
+        ast_pairs.push(("reachability", reach.as_ref().map(|r| r.counts.clone()).unwrap_or(Value::Null)));
+        ast_pairs.push(("type_graph", type_graph.as_ref().map(|g| g["counts"].clone()).unwrap_or(Value::Null)));
+    }
+    let ast_counts = obj(ast_pairs);
 
-    Ok(AstOutcome { types: types_out, members: members_out, counts: ast_counts, rust_roots })
+    Ok(AstOutcome { types: types_out, members: members_out, counts: ast_counts, rust_roots, type_graph })
 }
 
 // ---------------------------------------------------------------------------
 // Assembly
 // ---------------------------------------------------------------------------
 
-fn extract_inventory(ctx: &mut Ctx, commit: &str, enforce_gates: bool) -> Result<Value, String> {
+fn extract_inventory(ctx: &mut Ctx, commit: &str, enforce_gates: bool, version: InvVersion) -> Result<Value, String> {
+    let v2 = version == InvVersion::V2;
     let reg = extract_registries(ctx)?;
-    let ast = extract_ast(ctx)?;
+    let ast = extract_ast(ctx, version)?;
     let inputs: Vec<Value> = ctx
         .inputs
         .iter()
         .map(|(p, s)| obj(vec![("path", json!(p)), ("sha256", json!(sha256_hex(s.as_bytes())))]))
         .collect();
     let registry_repo: Vec<String> = REGISTRY_SOURCES.iter().map(|r| format!("{}/{}", ctx.oreo_name, r)).collect();
-    let scope = obj(vec![
+    let notes_v2 = "Full-scope semantic inventory (v2) of the Oreo checkout: every .rs file under Oreo/src and Oreo/wasm-ext/src is read, hashed, parsed with syn 2.0.117 (fail-closed) and accounted for in counts.ast.coverage. Types carry `exported`/`reachability` computed from library crate roots through public `mod` declarations and `pub use` re-exports (no fake reachability; private modules and binary/build/orphan modules are not exported). Members keep the v1 rows and add receiver_class, access, read_only, category, deferred_reasons, return_supported/params_supported, structured returns.resolution and params[].resolution. v2 eligibility: fields/variants auto unless cfg-conditional (return support is reported separately); callable members are auto only when safe, non-async, non-cfg, with a read-only receiver (&self, or by-value self only for a type proven Copy by derive/impl Copy) and either a zero-argument getter or a parameterized callable method whose parameter and return types are supported. Parameterized methods stay in the member list for typed method projections; unsupported parameter/return types, by-value non-Copy receivers, mutating receivers, associated functions, unsafe and async are explicit deferred reasons. type_graph edges connect field/getter/method return type references (including Option inner, Result ok/err, Vec/slice/array element, reference, tuple element) to resolved emitted local type ids or external/unresolved names. Syntactic only: no macro expansion, trait resolution beyond inherent impls, cfg/feature evaluation or runtime behavior; registries are raw facts from the same sources as v1.";
+    let mut scope_pairs = vec![
         ("complete", json!(true)),
         ("roots", json!(ast.rust_roots)),
         ("registry_sources", json!(registry_repo)),
         ("spec_sources", json!(SPEC_SOURCES)),
         ("companion_impl_files", json!([])),
-        ("notes", json!(
+    ];
+    if v2 {
+        scope_pairs.push(("notes", json!(notes_v2)));
+    } else {
+        scope_pairs.push(("notes", json!(
             "Full-scope syntactic inventory of the Oreo checkout: every .rs file under Oreo/src and Oreo/wasm-ext/src is read, hashed in source.inputs, parsed with syn 2.0.117 (fail-closed) and accounted for in counts.ast.coverage (live vs cfg(test)-only). Every public non-test type declaration (struct/enum/union/type alias) at file or inline-module level is emitted; its public fields and enum variants are members and its inherent impl methods are collected from every module of the same crate, resolved by module path, imports or unique crate-wide name. Trait-impl methods, private/pub(crate)/pub(super)/pub(in) items, cfg(test)-only modules/items and function-local types are not emitted as facts and are counted in counts.ast.exclusions; other cfg-conditional, unsafe, mutating (&mut self/mut self), non-read typed receivers and associated (no receiver) public methods are emitted as deferred with a reason. Public traits, free functions, constants and statics are not types/members and are counted in counts.ast.other_public_items. cfg(test) detection is syntactic (any cfg token tree containing the ident test), propagated through module declarations and item-level include! edges; no macro expansion, type resolution beyond the above, feature evaluation, reachability pruning or runtime behavior is performed. Registries are read from wasm-ext/ext_modules/ext_native Rust tables and from specs/abi/native-abi.v1.json plus specs/readmodel/operation-model.v1.json (checked-in model). Every row retains surface+namespace; see conflicts for cross-surface disagreements. Property/Reader status semantics and handler coverage are not inferred."
-        )),
-    ]);
+        )));
+    }
+    let scope = obj(scope_pairs);
     let mut counts = Map::new();
     counts.insert("registries".into(), reg.counts);
     counts.insert("ast".into(), ast.counts);
     counts.insert("conflicts".into(), obj(vec![("total", json!(reg.conflicts.len() as u64))]));
-    let inventory = obj(vec![
-        ("schema", json!(SCHEMA)),
-        ("version", json!(VERSION)),
+    let mut inv_pairs = vec![
+        ("schema", json!(if v2 { SCHEMA_V2 } else { SCHEMA })),
+        ("version", json!(if v2 { VERSION_V2 } else { VERSION })),
         ("source", obj(vec![
             ("oreo_commit", json!(commit)),
             ("inputs", Value::Array(inputs)),
@@ -3288,9 +3857,14 @@ fn extract_inventory(ctx: &mut Ctx, commit: &str, enforce_gates: bool) -> Result
         ("members", Value::Array(ast.members)),
         ("counts", Value::Object(counts)),
         ("conflicts", Value::Array(reg.conflicts)),
-    ]);
+    ];
+    if v2 {
+        inv_pairs.push(("type_graph", ast.type_graph.clone().unwrap_or(Value::Null)));
+    }
+    let inventory = obj(inv_pairs);
     if enforce_gates {
-        enforce_real_gates(&inventory).map_err(|e| format!("golden count gate failed (source drift?): {e}"))?;
+        let gate = if v2 { enforce_real_gates_v2(&inventory) } else { enforce_real_gates(&inventory) };
+        gate.map_err(|e| format!("golden count gate failed (source drift?): {e}"))?;
     }
     Ok(inventory)
 }
@@ -3430,6 +4004,233 @@ fn enforce_real_gates(inv: &Value) -> Result<(), String> {
     let n_roots = inv.pointer("/scope/roots").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
     if n_roots != 3280 {
         errs.push(format!("/scope/roots: expected 3280, got {n_roots}"));
+    }
+    Ok(())
+}
+
+/// Golden count gates for the v2 inventory.  Exact values are pinned for the
+/// a6b4367 checkout (see README); any drift fails loudly before writing.
+fn enforce_real_gates_v2(inv: &Value) -> Result<(), String> {
+    let mut errs: Vec<String> = Vec::new();
+    let mut check = |ptr: &str, want: u64| match count_at(inv, ptr) {
+        Some(got) if got == want => {}
+        Some(got) => errs.push(format!("{ptr}: expected {want}, got {got}")),
+        None => errs.push(format!("{ptr}: missing")),
+    };
+    // Registry and source-coverage totals are identical to v1.
+    check("/counts/registries/reader_properties/total", 251);
+    check("/counts/registries/reader_properties/readable", 158);
+    check("/counts/registries/reader_properties/modifiable", 28);
+    check("/counts/registries/reader_properties/readable_unresolved", 0);
+    check("/counts/registries/native_properties/abi_total", 41);
+    check("/counts/registries/native_properties/host_get_accepted_abi", 34);
+    check("/counts/registries/native_properties/host_get_null", 7);
+    check("/counts/registries/native_host_get/accepted", 161);
+    check("/counts/registries/native_host_get/direct", 148);
+    check("/counts/registries/native_host_get/reader", 12);
+    check("/counts/registries/native_host_get/money_special", 1);
+    check("/counts/registries/native_host_get/abi_named", 34);
+    check("/counts/registries/native_host_get/host_only", 127);
+    check("/counts/registries/actions/stock_slots", 150);
+    check("/counts/registries/actions/stock_named", 146);
+    check("/counts/registries/actions/stock_unnamed", 4);
+    check("/counts/registries/actions/atomic", 48);
+    check("/counts/registries/actions/wasm_total", 194);
+    check("/counts/registries/native_actions/abi_total", 19);
+    check("/counts/registries/exec_allowlist/total", 36);
+    check("/counts/registries/events/abi_hooks", 23);
+    check("/counts/registries/readmodel_hooks/total", 14);
+    check("/counts/registries/readmodel_operations/total", 20);
+    check("/counts/registries/readmodel_operations/by_class/LocalDeferredAction", 18);
+    check("/counts/registries/readmodel_operations/by_class/ReplicatedPlayerCommand", 1);
+    check("/counts/registries/readmodel_operations/by_class/ReadQuery", 1);
+    check("/counts/conflicts/total", 23);
+    check("/counts/ast/roots", 3280);
+    check("/counts/ast/files_parsed", 3280);
+    check("/counts/ast/scanned_files", 3280);
+    check("/counts/ast/coverage/rust_files_total", 3280);
+    check("/counts/ast/coverage/rust_files_live", 2049);
+    check("/counts/ast/coverage/rust_files_cfg_test_only", 1231);
+    check("/counts/ast/types/total", 2424);
+    check("/counts/ast/types/by_kind/struct", 1785);
+    check("/counts/ast/types/by_kind/enum", 593);
+    check("/counts/ast/types/by_kind/type_alias", 46);
+    check("/counts/ast/types/non_test_cfg", 17);
+    check("/counts/ast/exclusions/private_types", 1677);
+    check("/counts/ast/exclusions/restricted_types", 2721);
+    check("/counts/ast/exclusions/cfg_test_types", 660);
+    check("/counts/ast/exclusions/traits_skipped", 29);
+    check("/counts/ast/exclusions/private_fields", 3334);
+    check("/counts/ast/exclusions/restricted_fields", 503);
+    check("/counts/ast/exclusions/cfg_test_fields", 45);
+    check("/counts/ast/exclusions/cfg_test_variants", 3);
+    check("/counts/ast/exclusions/private_methods", 1575);
+    check("/counts/ast/exclusions/restricted_methods", 4460);
+    check("/counts/ast/exclusions/cfg_test_methods", 1351);
+    check("/counts/ast/exclusions/trait_impls", 528);
+    check("/counts/ast/exclusions/trait_impl_methods", 556);
+    check("/counts/ast/exclusions/trait_impls_non_public", 728);
+    check("/counts/ast/exclusions/trait_impls_unresolved", 44);
+    check("/counts/ast/exclusions/inherent_impls_non_public", 2146);
+    check("/counts/ast/exclusions/inherent_impls_unresolved", 1);
+    check("/counts/ast/exclusions/function_local_types", 37);
+    check("/counts/ast/other_public_items/functions", 1935);
+    check("/counts/ast/other_public_items/constants", 1236);
+    check("/counts/ast/other_public_items/statics", 0);
+    check("/counts/ast/other_public_items/traits", 29);
+    // v2 member classification.
+    check("/counts/ast/members/total", 17255);
+    check("/counts/ast/members/auto", 14322);
+    check("/counts/ast/members/deferred", 2933);
+    check("/counts/ast/members/by_kind/field", 7836);
+    check("/counts/ast/members/by_kind/variant", 3341);
+    check("/counts/ast/members/by_kind/getter", 4289);
+    check("/counts/ast/members/by_kind/method", 1789);
+    check("/counts/ast/members/by_reason/none", 14322);
+    check("/counts/ast/members/by_reason/associated-function", 753);
+    check("/counts/ast/members/by_reason/by-value-receiver", 35);
+    check("/counts/ast/members/by_reason/cfg-conditional", 151);
+    check("/counts/ast/members/by_reason/mutating-receiver", 1036);
+    check("/counts/ast/members/by_reason/unsafe", 1);
+    check("/counts/ast/members/by_reason/unsupported-parameter-type", 603);
+    check("/counts/ast/members/by_reason/unsupported-return-type", 354);
+    check("/counts/ast/members/by_category/field-auto", 7739);
+    check("/counts/ast/members/by_category/field-cfg-conditional", 97);
+    check("/counts/ast/members/by_category/variant-auto", 3338);
+    check("/counts/ast/members/by_category/variant-cfg-conditional", 3);
+    check("/counts/ast/members/by_category/auto-getter-zeroarg", 2058);
+    check("/counts/ast/members/by_category/auto-getter-by-value-copy", 362);
+    check("/counts/ast/members/by_category/auto-callable-method", 723);
+    check("/counts/ast/members/by_category/auto-callable-method-by-value-copy", 102);
+    check("/counts/ast/members/by_category/deferred-unsupported-param", 603);
+    check("/counts/ast/members/by_category/deferred-unsupported-return", 354);
+    check("/counts/ast/members/by_category/deferred-by-value-non-copy", 35);
+    check("/counts/ast/members/by_category/deferred-mutating", 1036);
+    check("/counts/ast/members/by_category/deferred-associated", 753);
+    check("/counts/ast/members/by_category/deferred-cfg", 51);
+    check("/counts/ast/members/by_category/deferred-unsafe", 1);
+    check("/counts/ast/members/by_access/getter", 2420);
+    check("/counts/ast/members/by_access/callable-method", 825);
+    check("/counts/ast/members/by_access/deferred", 2833);
+    check("/counts/ast/members/by_access/field", 7836);
+    check("/counts/ast/members/by_access/variant", 3341);
+    check("/counts/ast/members/by_receiver_class/shared-ref", 3719);
+    check("/counts/ast/members/by_receiver_class/by-value", 570);
+    check("/counts/ast/members/by_receiver_class/mut-ref", 991);
+    check("/counts/ast/members/by_receiver_class/mut-value", 45);
+    check("/counts/ast/members/by_receiver_class/associated", 753);
+    check("/counts/ast/members/by_receiver_class/none", 11177);
+    check("/counts/ast/members/by_deferred_reason/mutating-receiver", 1036);
+    check("/counts/ast/members/by_deferred_reason/associated-function", 753);
+    check("/counts/ast/members/by_deferred_reason/by-value-receiver", 35);
+    check("/counts/ast/members/by_deferred_reason/cfg-conditional", 184);
+    check("/counts/ast/members/by_deferred_reason/unsafe", 1);
+    check("/counts/ast/members/by_deferred_reason/unsupported-parameter-type", 616);
+    check("/counts/ast/members/by_deferred_reason/unsupported-return-type", 457);
+    check("/counts/ast/members/callable/total", 6078);
+    check("/counts/ast/members/callable/read_only_receiver", 4254);
+    check("/counts/ast/members/callable/return_supported", 4947);
+    check("/counts/ast/members/callable/return_unsupported", 1131);
+    check("/counts/ast/members/callable/params_supported", 4732);
+    check("/counts/ast/members/callable/params_unsupported", 1346);
+    check("/counts/ast/members/return_support/supported", 15622);
+    check("/counts/ast/members/return_support/unsupported", 1633);
+    check("/counts/ast/members/unsupported_return_reasons/external-named", 595);
+    check("/counts/ast/members/unsupported_return_reasons/impl-trait", 124);
+    check("/counts/ast/members/unsupported_return_reasons/generic-arguments", 92);
+    check("/counts/ast/members/unsupported_return_reasons/mutable-reference", 87);
+    check("/counts/ast/members/unsupported_return_reasons/generic-parameter", 50);
+    check("/counts/ast/members/unsupported_return_reasons/unit", 640);
+    check("/counts/ast/members/unsupported_param_reasons/external-named", 192);
+    check("/counts/ast/members/unsupported_param_reasons/mutable-reference", 164);
+    check("/counts/ast/members/unsupported_param_reasons/impl-trait", 131);
+    check("/counts/ast/members/unsupported_param_reasons/generic-arguments", 129);
+    // Reachability.
+    check("/counts/ast/types/exported", 2277);
+    check("/counts/ast/types/not_exported", 147);
+    check("/counts/ast/reachability/total", 2424);
+    check("/counts/ast/reachability/exported", 2277);
+    check("/counts/ast/reachability/not_exported", 147);
+    check("/counts/ast/reachability/by_via/public-module-chain", 1950);
+    check("/counts/ast/reachability/by_via/public-reexport", 327);
+    check("/counts/ast/reachability/by_not_exported_reason/private-module", 147);
+    check("/counts/ast/reachability/by_crate/vera20k_core/exported", 1676);
+    check("/counts/ast/reachability/by_crate/vera20k_core/total", 1761);
+    check("/counts/ast/reachability/by_crate/vera20k/exported", 554);
+    check("/counts/ast/reachability/by_crate/vera20k/total", 614);
+    check("/counts/ast/reachability/by_crate/vera20k_wasm_ext/exported", 47);
+    check("/counts/ast/reachability/by_crate/vera20k_wasm_ext/total", 49);
+    check("/counts/ast/reachability/modules/declared", 2087);
+    check("/counts/ast/reachability/modules/public_chain_accessible", 722);
+    check("/counts/ast/reachability/modules/reexport_accessible_total", 724);
+    check("/counts/ast/reachability/modules/types_reexported_by_pub_use", 361);
+    // Type graph.
+    check("/counts/ast/type_graph/edges", 4742);
+    check("/counts/ast/type_graph/local_edges", 4139);
+    check("/counts/ast/type_graph/external_edges", 603);
+    check("/counts/ast/type_graph/source_types", 1199);
+    check("/counts/ast/type_graph/target_types", 1685);
+    check("/counts/ast/type_graph/by_member_kind/field", 2016);
+    check("/counts/ast/type_graph/by_member_kind/getter", 1557);
+    check("/counts/ast/type_graph/by_member_kind/method", 1169);
+    check("/counts/ast/type_graph/by_target_kind/local", 4139);
+    check("/counts/ast/type_graph/by_target_kind/external", 590);
+    check("/counts/ast/type_graph/by_target_kind/non-public-local", 10);
+    check("/counts/ast/type_graph/by_target_kind/unresolved", 3);
+    check("/counts/ast/type_graph/by_relation/direct", 2282);
+    check("/counts/ast/type_graph/by_relation/option-inner", 831);
+    check("/counts/ast/type_graph/by_relation/vec-element", 236);
+    check("/counts/ast/type_graph/by_relation/result-ok", 199);
+    check("/counts/ast/type_graph/by_relation/result-err", 253);
+    check("/counts/ast/type_graph/by_relation/reference", 347);
+    // Legacy read-API roots under the stricter v2 policy.
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/fields", 425);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/getters", 133);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/eligible_getters", 113);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/auto_getter_zeroarg", 101);
+    check("/counts/ast/per_type/vera20k_core::rules::object_type::ObjectType/auto_callable_method", 12);
+    check("/counts/ast/per_type/vera20k_core::rules::ruleset::RuleSet/getters", 196);
+    check("/counts/ast/per_type/vera20k_core::rules::ruleset::RuleSet/auto_getter_zeroarg", 46);
+    check("/counts/ast/per_type/vera20k_core::rules::ruleset::RuleSet/auto_callable_method", 87);
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/getters", 99);
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/auto_getter_zeroarg", 81);
+    check("/counts/ast/per_type/vera20k_core::sim::game_entity::GameEntity/auto_callable_method", 6);
+    check("/counts/ast/per_type/vera20k_core::sim::combat::object_health::Health/auto_by_value_copy", 1);
+    check("/counts/ast/per_type/vera20k_core::sim::combat::object_health::Health/auto_callable_method", 3);
+    if inv.pointer("/scope/complete") != Some(&json!(true)) {
+        errs.push("/scope/complete: expected true".to_string());
+    }
+    if inv.pointer("/schema") != Some(&json!(SCHEMA_V2)) {
+        errs.push(format!("/schema: expected {SCHEMA_V2}"));
+    }
+    if inv.pointer("/version") != Some(&json!(VERSION_V2)) {
+        errs.push(format!("/version: expected {VERSION_V2}"));
+    }
+    let n_types = inv.pointer("/types").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    let n_members = inv.pointer("/members").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    if n_types != 2424 {
+        errs.push(format!("/types: expected 2424 rows, got {n_types}"));
+    }
+    if n_members != 17255 {
+        errs.push(format!("/members: expected 17255 rows, got {n_members}"));
+    }
+    let n_edges = inv.pointer("/type_graph/edges").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    if n_edges != 4742 {
+        errs.push(format!("/type_graph/edges: expected 4742 rows, got {n_edges}"));
+    }
+    if !errs.is_empty() {
+        return Err(errs.join("; "));
+    }
+    let n_inputs = inv.pointer("/source/inputs").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    if n_inputs != 3282 {
+        errs.push(format!("/source/inputs: expected 3282, got {n_inputs}"));
+    }
+    let n_roots = inv.pointer("/scope/roots").and_then(|v| v.as_array()).map(|a| a.len()).unwrap_or(0);
+    if n_roots != 3280 {
+        errs.push(format!("/scope/roots: expected 3280, got {n_roots}"));
+    }
+    if !errs.is_empty() {
+        return Err(errs.join("; "));
     }
     Ok(())
 }

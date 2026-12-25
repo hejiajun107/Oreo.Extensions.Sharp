@@ -32,6 +32,7 @@ from pathlib import Path
 
 import inventory_gen
 import primary_handles_gen
+import full_surface_gen
 
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_MODEL_DIR = ROOT / "extensions" / "readmodel" / "src"
@@ -6938,6 +6939,10 @@ def render_outputs(
     overlay: dict | None = None,
     inventory_digest: str = "",
     overlay_digest: str = "",
+    *,
+    include_full_surface: bool = False,
+    full_surface_spec_path: Path | str | None = None,
+    repo_root: Path | str | None = None,
 ) -> dict[str, str]:
     """Renders every generated artifact (ReadModel + Operation/EventModel) in memory."""
     schema = build_schema(full)
@@ -6996,15 +7001,68 @@ def render_outputs(
                 batch_rel=f"{GENERATED_RELDIR}/Inventory/InventoryBatch.g.cs",
             )
         )
+        if include_full_surface:
+            # Full-surface generic accessor projection (specs/readmodel/full-surface.v1.json).
+            # Legacy/inventory/primary outputs above are passed as existing outputs so
+            # generated members never redeclare an existing primary-handle member.
+            root_path = Path(repo_root) if repo_root is not None else ROOT
+            spec_path = (
+                Path(full_surface_spec_path)
+                if full_surface_spec_path is not None
+                else root_path / "specs" / "readmodel" / "full-surface.v1.json"
+            )
+            if not spec_path.is_file():
+                raise GeneratorError(f"full-surface spec not found: {spec_path}")
+            outputs.update(
+                full_surface_gen.render_full_surface(
+                    spec_path.read_text(encoding="utf-8"),
+                    inventory,
+                    existing_outputs=outputs,
+                    repo_root=root_path,
+                )
+            )
     return outputs
+
+
+def _full_surface_spec_for(inventory_path: Path | str | None, root: Path | str | None = None) -> Path | None:
+    """Returns the full-surface accessor spec that applies to an inventory input.
+
+    A spec applies only when it sits next to the inventory file (production
+    ``specs/readmodel`` layout or an explicit fixture pair), or when the
+    inventory is the repository's production ``inventory.full.v1.json``.
+    Small fixture inventories therefore keep their historical output set.
+    """
+    if inventory_path is None:
+        return None
+    root_path = Path(root) if root is not None else ROOT
+    inv = Path(inventory_path).resolve()
+    sibling = inv.parent / "full-surface.v1.json"
+    if sibling.is_file():
+        return sibling
+    production = (root_path / "specs" / "readmodel" / "inventory.full.v1.json").resolve()
+    if inv == production:
+        candidate = root_path / "specs" / "readmodel" / "full-surface.v1.json"
+        if candidate.is_file():
+            return candidate
+    return None
 
 
 def generate_outputs(
     model_dir: Path | str,
     inventory_path: Path | str | None = None,
     overlay_path: Path | str | None = None,
+    *,
+    include_full_surface: bool | None = None,
+    full_surface_spec_path: Path | str | None = None,
+    repo_root: Path | str | None = None,
 ) -> dict[str, str]:
-    """Parses a model directory (ReadModel + Operation/EventModel) and renders every artifact in memory."""
+    """Parses a model directory (ReadModel + Operation/EventModel) and renders every artifact in memory.
+
+    When an inventory is supplied, the full-surface projection is included
+    automatically if an applicable accessor spec is available (see
+    ``_full_surface_spec_for``). Pass ``include_full_surface=False`` to render
+    only the legacy + inventory + primary-handle layers.
+    """
     full = load_model(model_dir)
     operations = load_operation_model(model_dir, {nt.name: nt for nt in full.newtypes})
     if inventory_path is None:
@@ -7014,7 +7072,16 @@ def generate_outputs(
         sibling = Path(inventory_path).resolve().parent / "inventory-overlay.v1.json"
         overlay_path = sibling if sibling.is_file() else ROOT / "specs" / "readmodel" / "inventory-overlay.v1.json"
     overlay, overlay_digest = inventory_gen.load_overlay(overlay_path)
-    return render_outputs(full, operations, inventory, overlay, inventory_digest, overlay_digest)
+    root_path = Path(repo_root) if repo_root is not None else ROOT
+    spec_path = Path(full_surface_spec_path) if full_surface_spec_path is not None else _full_surface_spec_for(inventory_path, root_path)
+    if include_full_surface is None:
+        include_full_surface = spec_path is not None
+    return render_outputs(
+        full, operations, inventory, overlay, inventory_digest, overlay_digest,
+        include_full_surface=include_full_surface,
+        full_surface_spec_path=spec_path,
+        repo_root=root_path,
+    )
 
 
 def _extra_outputs(out_root: Path, expected: set[str]) -> list[str]:
@@ -7187,8 +7254,33 @@ def main(argv: list[str] | None = None) -> int:
                     f"inventory overlay not found: {overlay_path}; pass --overlay <path>"
                 )
             overlay, overlay_digest = inventory_gen.load_overlay(overlay_path)
-        outputs = render_outputs(full, operations, inventory, overlay, inventory_digest, overlay_digest)
-    except (GeneratorError, inventory_gen.InventoryGeneratorError, primary_handles_gen.PrimaryHandlesGeneratorError) as exc:
+        full_surface_spec_path = _full_surface_spec_for(inventory_path, root)
+        if (
+            inventory_path is not None
+            and full_surface_spec_path is None
+            and Path(inventory_path).resolve()
+            == (root / "specs" / "readmodel" / "inventory.full.v1.json").resolve()
+        ):
+            raise GeneratorError(
+                f"full-surface spec not found: {root / 'specs' / 'readmodel' / 'full-surface.v1.json'}"
+            )
+        outputs = render_outputs(
+            full,
+            operations,
+            inventory,
+            overlay,
+            inventory_digest,
+            overlay_digest,
+            include_full_surface=full_surface_spec_path is not None,
+            full_surface_spec_path=full_surface_spec_path,
+            repo_root=root,
+        )
+    except (
+        GeneratorError,
+        inventory_gen.InventoryGeneratorError,
+        primary_handles_gen.PrimaryHandlesGeneratorError,
+        full_surface_gen.FullSurfaceGeneratorError,
+    ) as exc:
         print(f"readmodel_gen: error: {exc}", file=sys.stderr)
         return 2
 
@@ -7222,6 +7314,15 @@ def main(argv: list[str] | None = None) -> int:
             f"; primary-handle projection: {primary_summary['public_handles']} public handles/"
             f"{primary_summary['files']} generated SDK files"
         )
+        if full_surface_spec_path is not None:
+            full_summary = full_surface_gen.summarize_outputs(outputs)
+            summary += (
+                f"; full-surface: {full_summary['implemented']} implemented accessors -> "
+                f"{full_summary['emitted_property']} properties + {full_summary['emitted_method']} methods + "
+                f"{full_summary['satisfied_existing']} existing primary-handle members, "
+                f"{full_summary['skipped']} skipped; {full_summary['enums_emitted']} fieldless enums; "
+                f"{full_summary['files']} generated files"
+            )
 
     if args.check:
         problems = check_outputs(outputs, out_root)

@@ -59,7 +59,9 @@ INVENTORY_DOCS = "docs/generated/readmodel-inventory-coverage.md"
 # 49 legacy outputs + 17 inventory outputs (incl. Projectile/Anim/MapCell/Terrain
 # runtime records after the 1.5.0 runtime fill) + 9 generated primary-handle SDK
 # files + 1 primary-handle coverage doc.
-INVENTORY_OUTPUT_COUNT = 76
+# Legacy (49) + inventory (27) + primary-handle projection (10) + full-surface
+# projection (17: 15 SDK files + 1 internal Bindings helper + coverage doc).
+INVENTORY_OUTPUT_COUNT = 93
 BINDINGS_CSPROJ = ROOT / gen.BINDINGS_RELDIR / "Oreo.Extensions.Bindings.csproj"
 EXT_NATIVE = ROOT / "Oreo" / "src" / "sim" / "ext_native.rs"
 
