@@ -2660,14 +2660,214 @@ Conventional=yes\n";
             Ok(10.5)
         );
 
-        // Deferred accessor (composite GameEntity.seldom) and unknown ids stay Unsupported.
+        // Deferred accessor (feature-gated debug-only GameEntity.debug_log) and
+        // unknown ids stay Unsupported.
         assert_eq!(
-            port.read_full_accessor(ReadTarget::subject(1), 0x4C2D2CEA, ""),
+            port.read_full_accessor(ReadTarget::subject(1), 0x4C6427A3, ""),
             ValueSlot::unsupported()
         );
         assert_eq!(
             adapter.read_full_accessor(&target, 0xFFFF_FFFF, "", Conversion::Identity),
             ValueSlot::unsupported()
+        );
+    }
+
+    #[test]
+    fn full_accessors_phase2_views_leaves_and_indexed_helpers() {
+        use vera20k_core::sim::combat::TargetKind;
+
+        let (rules, mut sim, carrier, _rider) = fixture();
+        let port = OreoPort::new(&sim, &rules);
+        let subject = ReadTarget::subject(carrier);
+        let root = ReadTarget::default();
+        let entity = sim.entities().get(carrier).expect("carrier live");
+
+        // Struct / Option<struct> / Box<struct> views: own arm is presence.
+        assert_eq!(port.read_full_accessor(subject, 0x2A2FC204, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(subject, 0x4FABD113, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(subject, 0x765717D7, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(subject, 0x67C952AC, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(subject, 0xDC1F2217, ""), ValueSlot::bool(true));
+        assert_eq!(port.read_full_accessor(subject, 0x2240CD8D, ""), ValueSlot::bool(true));
+        // Optional view with None -> Missing on parent and all descendants.
+        assert_eq!(port.read_full_accessor(subject, 0xF0D2B787, ""), ValueSlot::missing());
+        assert_eq!(port.read_full_accessor(subject, 0x4C07641F, ""), ValueSlot::missing());
+
+        // Nested shared-value and derived scalar leaves.
+        assert_eq!(port.read_full_accessor(subject, 0x13BAE5FB, ""), ValueSlot::i64(150));
+        assert_eq!(
+            port.read_full_accessor(subject, 0x24E47B72, ""),
+            ValueSlot::i64(i64::from(entity.veterancy.rank()))
+        );
+        let frame = sim.session().binary_frame();
+        let frame_arg = netstring(&frame.to_string());
+        assert_eq!(
+            port.read_full_accessor(subject, 0x8FE03B34, &frame_arg),
+            ValueSlot::i64(i64::from(entity.body_facing.current(frame)))
+        );
+        let barrel = entity.barrel_facing.as_ref().expect("fixture barrel facing");
+        assert_eq!(
+            port.read_full_accessor(subject, 0xBAA3C6EC, &frame_arg),
+            ValueSlot::i64(i64::from(barrel.current(frame)))
+        );
+        // Methods with args under a view reject malformed call arguments.
+        assert_eq!(
+            port.read_full_accessor(subject, 0x8FE03B34, ""),
+            ValueSlot::invalid_argument()
+        );
+        // Exhaustive-by-value getter with a parameter (CdTimer.expired(frame)).
+        assert_eq!(
+            port.read_full_accessor(subject, 0x11250BCC, &netstring("0")),
+            ValueSlot::bool(entity.ammo_reload_timer().expired(0))
+        );
+
+        // Tuple / array fixed-element accessors.
+        let air = entity.air_slot_cell();
+        assert_eq!(port.read_full_accessor(subject, 0xF3182673, ""), ValueSlot::u64(2));
+        assert_eq!(port.read_full_accessor(subject, 0x101A485F, ""), ValueSlot::i64(i64::from(air.0)));
+        assert_eq!(port.read_full_accessor(subject, 0x0F1A46CC, ""), ValueSlot::i64(i64::from(air.1)));
+        // MTNK has no building body: the array view and every element are
+        // Missing (the arm uses the safe Option-returning built_construction_control
+        // so it never calls the panicking building-only form).
+        assert_eq!(port.read_full_accessor(subject, 0x85FDE9DF, ""), ValueSlot::missing());
+        assert_eq!(port.read_full_accessor(subject, 0x795138D9, ""), ValueSlot::missing());
+        assert_eq!(port.read_full_accessor(subject, 0x78513746, ""), ValueSlot::missing());
+        assert_eq!(port.read_full_accessor(subject, 0x775135B3, ""), ValueSlot::missing());
+        let recoil = entity.voxel_recoil();
+        assert_eq!(port.read_full_accessor(subject, 0x3F191612, ""), ValueSlot::u64(2));
+        assert_eq!(port.read_full_accessor(subject, 0x3DDE7580, ""), ValueSlot::bool(recoil.1));
+        assert_eq!(
+            port.read_full_accessor(subject, 0xABBBDF91, ""),
+            ValueSlot::f64(f64::from(recoil.0[0]))
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0xAABBDDFE, ""),
+            ValueSlot::f64(f64::from(recoil.0[1]))
+        );
+        // Optional tuple containing an array: None => Missing; Some => arity.
+        let tint = port.read_full_accessor(subject, 0xB2ADF259, "");
+        match entity.module_tint() {
+            Some((rgb, factor)) => {
+                assert_eq!(tint, ValueSlot::u64(2));
+                assert_eq!(port.read_full_accessor(subject, 0xA3C68FB8, ""), ValueSlot::f64(factor));
+                assert_eq!(port.read_full_accessor(subject, 0xA4C6914B, ""), ValueSlot::u64(3));
+                for (index, id) in [0x0CAFCA89u32, 0x0BAFC8F6, 0x0AAFC763].into_iter().enumerate() {
+                    assert_eq!(
+                        port.read_full_accessor(subject, id, ""),
+                        ValueSlot::i64(i64::from(rgb[index]))
+                    );
+                }
+            }
+            None => {
+                assert_eq!(tint, ValueSlot::missing());
+                assert_eq!(port.read_full_accessor(subject, 0xA4C6914B, ""), ValueSlot::missing());
+            }
+        }
+
+        // Zero-arg getter leaves on a private data-carrying enum value are read
+        // through its public methods (no private type name in generated code).
+        assert_eq!(
+            port.read_full_accessor(subject, 0x4ED170A2, ""),
+            ValueSlot::i64(i64::from(entity.mission_leaf.foot_firing_sequence_latch()))
+        );
+
+        // Slice length + indexed scalar leaves (CargoBale), with the parent's
+        // encoded args first and the index netstring appended for helpers.
+        let bales = entity.storage_bales();
+        assert_eq!(port.read_full_accessor(subject, 0x75B0C2BC, ""), ValueSlot::u64(bales.len() as u64));
+        if let Some(first) = bales.first() {
+            let index = netstring("0");
+            assert_eq!(
+                port.read_full_accessor(subject, 0xD16C6337, &index),
+                ValueSlot::i64(i64::from(first.value))
+            );
+        } else {
+            assert_eq!(port.read_full_accessor(subject, 0xD16C6337, &netstring("0")), ValueSlot::missing());
+        }
+
+        // Data-carrying public enum: tag + variant payload accessors.
+        let target_before = entity.attack_target.target();
+        let target_tag = port.read_full_accessor(subject, 0x5C6CA54C, "");
+        match target_before {
+            None => {
+                assert_eq!(target_tag, ValueSlot::missing());
+                assert_eq!(port.read_full_accessor(subject, 0xD9D44A26, ""), ValueSlot::missing());
+            }
+            Some(_) => assert_eq!(target_tag.status, ReadStatus::Present),
+        }
+        {
+            let entity_mut = sim.entities_mut_for_test().get_mut_for_test(carrier).expect("carrier mutable");
+            entity_mut.attack_target.set_for_test(Some(TargetKind::Entity(4242)));
+        }
+        let port = OreoPort::new(&sim, &rules);
+        assert_eq!(port.read_full_accessor(subject, 0x5C6CA54C, ""), ValueSlot::i64(0));
+        assert_eq!(port.read_full_accessor(subject, 0xD9D44A26, ""), ValueSlot::u64(4242));
+        assert_eq!(port.read_full_accessor(subject, 0x73F4277D, ""), ValueSlot::missing());
+        {
+            let entity_mut = sim.entities_mut_for_test().get_mut_for_test(carrier).expect("carrier mutable");
+            entity_mut.attack_target.set_for_test(Some(TargetKind::Cell(3, 5)));
+        }
+        let port = OreoPort::new(&sim, &rules);
+        assert_eq!(port.read_full_accessor(subject, 0x5C6CA54C, ""), ValueSlot::i64(1));
+        assert_eq!(port.read_full_accessor(subject, 0xD9D44A26, ""), ValueSlot::missing());
+        assert_eq!(port.read_full_accessor(subject, 0x73F4277D, ""), ValueSlot::i64(3));
+        assert_eq!(port.read_full_accessor(subject, 0x72F425EA, ""), ValueSlot::i64(5));
+        // `archive_target` stays Missing on this fixture; its own tag/payloads
+        // follow the same contract.
+        assert_eq!(port.read_full_accessor(subject, 0x4E6E8807, ""), ValueSlot::missing());
+        assert_eq!(port.read_full_accessor(subject, 0x3446B413, ""), ValueSlot::missing());
+
+        // Parameterized parent -> indexed helper arg order. Parent args are
+        // `ares_power_plants("MTNK", 0)`; index 0 follows in the same netstring.
+        let plants = rules.ares_power_plants("MTNK", 0);
+        assert_eq!(
+            port.read_full_accessor(root, 0x9483E1C4, &(netstring("MTNK") + &netstring("0"))),
+            ValueSlot::u64(plants.len() as u64)
+        );
+        let item_args = netstring("MTNK") + &netstring("0") + &netstring("0");
+        let expected_item = plants
+            .first()
+            .map(|value| ValueSlot::i64(i64::from(*value)))
+            .unwrap_or_else(ValueSlot::missing);
+        assert_eq!(port.read_full_accessor(root, 0x58FC880E, &item_args), expected_item);
+        // Missing index or missing parent args are InvalidArgument, never zero.
+        assert_eq!(
+            port.read_full_accessor(root, 0x58FC880E, &(netstring("MTNK") + &netstring("0"))),
+            ValueSlot::invalid_argument()
+        );
+        assert_eq!(
+            port.read_full_accessor(root, 0x58FC880E, &netstring("0")),
+            ValueSlot::invalid_argument()
+        );
+
+        // String length + byte helper under a parameterized parent:
+        // resolve_anim_image_id("MTNK") == "MTNK" for this fixture.
+        let resolved = rules.art().resolve_anim_image_id("MTNK");
+        let parent_arg = netstring("MTNK");
+        assert_eq!(
+            port.read_full_accessor(root, 0x5A0F6594, &parent_arg),
+            ValueSlot::u64(resolved.len() as u64)
+        );
+        for (index, byte) in resolved.as_bytes().iter().enumerate() {
+            assert_eq!(
+                port.read_full_accessor(root, 0xC535D6B1, &(parent_arg.clone() + &netstring(&index.to_string()))),
+                ValueSlot::u64(u64::from(*byte)),
+                "byte {index}"
+            );
+        }
+        assert_eq!(
+            port.read_full_accessor(
+                root,
+                0xC535D6B1,
+                &(parent_arg.clone() + &netstring(&resolved.len().to_string()))
+            ),
+            ValueSlot::missing(),
+            "byte index at length is Missing"
+        );
+        assert_eq!(
+            port.read_full_accessor(root, 0xC535D6B1, &netstring("0")),
+            ValueSlot::invalid_argument(),
+            "byte helper requires the parent's encoded argument first"
         );
     }
 }

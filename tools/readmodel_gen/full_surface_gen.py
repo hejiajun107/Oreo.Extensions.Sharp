@@ -834,6 +834,8 @@ def _resolve_params(accessor: dict[str, Any], catalog: EnumCatalog) -> tuple[lis
             base_type = _PARAM_CS_TYPES.get(leaf)
             if base_type is None:
                 cs_enum = catalog.resolve_semantic(norm)
+                if cs_enum is None:
+                    cs_enum = catalog.resolve_semantic(leaf)
                 if cs_enum is not None:
                     base_type = cs_enum["public_name"]
         else:
@@ -873,6 +875,375 @@ def _resolve_params(accessor: dict[str, Any], catalog: EnumCatalog) -> tuple[lis
     return resolved, None
 
 
+_VIEW_TYPE_CODECS = frozenset({"view", "sparse", "vec", "array", "tuple", "enum"})
+_VIEW_CODECS = frozenset({"view", "sparse", "string", "vec", "array", "tuple", "enum"})
+
+
+def _row_codec(a: dict[str, Any]) -> str:
+    codec = a.get("codec")
+    if isinstance(codec, dict):
+        codec = codec.get("kind") or codec.get("codec") or codec.get("name")
+    if codec is None or codec == "":
+        return "scalar"
+    return str(codec)
+
+
+def _row_optional(a: dict[str, Any]) -> bool:
+    if "optional" in a and a.get("optional") is not None:
+        return bool(a.get("optional"))
+    cs = a.get("cs_type")
+    return isinstance(cs, str) and cs.endswith("?")
+
+
+def _scalar_accessor_shape(effective: dict[str, Any]) -> dict[str, Any]:
+    """Normalizes orthogonal optional/cs_type metadata into a scalar-row shape."""
+    synth = dict(effective)
+    cs = effective.get("cs_type")
+    optional = _row_optional(effective)
+    if isinstance(cs, str) and cs:
+        base = cs[:-1] if cs.endswith("?") else cs
+        synth["cs_type"] = base + ("?" if optional else "")
+    return synth
+
+
+def _view_int(value: Any, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+class _ViewBuildError(Exception):
+    pass
+
+
+class _ViewRegistry:
+    """Deterministic public view type-name allocator and emission list."""
+
+    def __init__(self, reserved: set[str]) -> None:
+        self.used = set(reserved)
+        self.types: list[dict[str, Any]] = []
+
+    def allocate_type(self, base: str) -> str:
+        raw = re.sub(r"[^A-Za-z0-9_]", "", base.replace("@", "")) or "View"
+        if not re.match(r"[A-Za-z_]", raw):
+            raw = "View" + raw
+        if raw in _CS_KEYWORDS:
+            raw += "View"
+        candidate = raw
+        n = 2
+        while candidate in self.used or candidate in _CS_KEYWORDS or candidate in _RESERVED_PUBLIC_TYPE_NAMES:
+            candidate = f"{raw}{n}"
+            n += 1
+        self.used.add(candidate)
+        return candidate
+
+
+class _ViewPlanner:
+    """Builds path-specific public view type descriptors from spec codec rows.
+
+    A generated view type is tied to its accessor path: every leaf property
+    reads the real derived/canonical child accessor id on the same root target.
+    """
+
+    def __init__(
+        self,
+        accessors_by_id: dict[int, dict[str, Any]],
+        catalog: EnumCatalog,
+        registry: _ViewRegistry,
+        public_type_names: set[str],
+    ) -> None:
+        self.accessors_by_id = accessors_by_id
+        self.catalog = catalog
+        self.registry = registry
+        self.public_type_names = public_type_names
+        self.handle = ""
+        self.target_kind = ""
+
+    def build_root(self, effective: dict[str, Any], handle: str, member: str) -> dict[str, Any]:
+        self.handle = handle
+        self.target_kind = ROOT_OWNERS[handle_info_leaf(handle)]["target"]
+        type_base = f"{handle}{member}" if member.endswith("View") else f"{handle}{member}View"
+        node = self._build_node(effective, type_base=type_base, member_name=member, is_root=True)
+        if node["codec"] == "string":
+            return {
+                "kind": "view:string", "codec": "string", "base": "string",
+                "public_type": node["public_type"], "optional": node["optional"], "view_node": node,
+            }
+        return {
+            "kind": "view:" + node["codec"], "codec": node["codec"], "base": node["type_name"],
+            "public_type": node["public_type"], "optional": node["optional"], "view_node": node,
+        }
+
+    def _merge(self, desc: Any) -> dict[str, Any]:
+        if isinstance(desc, int):
+            row = self.accessors_by_id.get(desc)
+            if row is None:
+                raise _ViewBuildError(f"unknown-child-accessor:{desc}")
+            return dict(row)
+        if not isinstance(desc, dict):
+            raise _ViewBuildError("invalid-child-descriptor")
+        aid = desc.get("accessor_id")
+        row = self.accessors_by_id.get(aid, {}) if isinstance(aid, int) else {}
+        eff = dict(row)
+        for key, value in desc.items():
+            if value is None:
+                continue
+            if key in ("params", "param_encoding", "children") and not value and eff.get(key):
+                continue
+            eff[key] = value
+        return eff
+
+    def _raw_member_name(self, raw: str, index: int) -> str:
+        raw = str(raw or "")
+        if re.fullmatch(r"-?[0-9]+", raw):
+            return f"Item{raw.lstrip('-')}"
+        if raw:
+            return _safe_pascal(raw)
+        return f"Item{index}"
+
+    def _attach_method_metadata(self, child: dict[str, Any], eff: dict[str, Any], role: str = "") -> None:
+        is_method = role == "method" or bool(eff.get("params")) or str(eff.get("kind") or "") == "method"
+        child["is_method"] = is_method
+        child["params"] = []
+        child["arg_expr"] = None
+        if not is_method:
+            return
+        params_resolved, reason = _resolve_params(eff, self.catalog)
+        if params_resolved is None:
+            raise _ViewBuildError(reason or "unsupported-view-method-params")
+        exprs = [p["arg_expr"] for p in params_resolved]
+        arg_expr: str | None = None
+        if len(exprs) == 1:
+            arg_expr = exprs[0]
+        elif len(exprs) > 1:
+            arg_expr = "string.Concat(" + ", ".join(exprs) + ")"
+        if arg_expr is None and bool(eff.get("custom_arg")):
+            raise _ViewBuildError("view-method-custom-arg-without-encoded-parameter")
+        child["params"] = params_resolved
+        child["arg_expr"] = arg_expr
+
+    def _assign_view_member_names(self, children: list[dict[str, Any]], type_name: str) -> None:
+        reserved = set(_OBJECT_MEMBERS) | set(self.public_type_names) | {type_name}
+        used: set[str] = set(reserved)
+        for child in children:
+            base = str(child.get("member_name") or "Value")
+            base = base.replace("@", "")
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", base):
+                base = "Value" + re.sub(r"[^A-Za-z0-9_]", "", base)
+            if not base or base[0].isdigit():
+                base = "Value" + base
+            if base in _CS_KEYWORDS:
+                base += "Value"
+            name = base
+            n = 2
+            while name in used:
+                name = f"{base}{n}"
+                n += 1
+            child["member_name"] = name
+            used.add(name)
+
+    def _build_node(self, effective: dict[str, Any], *, type_base: str, member_name: str = "", is_root: bool = False) -> dict[str, Any]:
+        codec = _row_codec(effective)
+        optional = _row_optional(effective)
+        aid = effective.get("accessor_id")
+        if not isinstance(aid, int) or aid < 0 or aid > 0xFFFFFFFF:
+            raise _ViewBuildError("view-missing-accessor-id")
+        if codec == "scalar":
+            ret, reason = _resolve_return(_scalar_accessor_shape(effective), self.catalog)
+            if ret is None:
+                raise _ViewBuildError(reason or "unsupported-scalar-view-child")
+            return {
+                "codec": "scalar", "optional": bool(ret["optional"]), "accessor_id": aid,
+                "public_type": ret["public_type"], "ret": ret, "member_name": member_name,
+                "is_method": False, "params": [], "arg_expr": None,
+            }
+        if codec == "string":
+            byte_id = effective.get("byte_accessor_id")
+            if not isinstance(byte_id, int):
+                raise _ViewBuildError("string-missing-byte-accessor")
+            return {
+                "codec": "string", "optional": optional, "accessor_id": aid,
+                "byte_accessor_id": byte_id,
+                "public_type": "string" + ("?" if optional else ""),
+                "member_name": member_name, "is_method": False, "params": [], "arg_expr": None,
+            }
+        if codec not in _VIEW_TYPE_CODECS:
+            raise _ViewBuildError(f"unsupported-view-codec:{codec}")
+        type_name = self.registry.allocate_type(type_base)
+        node: dict[str, Any] = {
+            "codec": codec, "optional": optional, "accessor_id": aid,
+            "type_name": type_name, "public_type": type_name + ("?" if optional else ""),
+            "member_name": member_name, "is_root": is_root,
+            "handle": self.handle, "target_kind": self.target_kind,
+            "is_method": False, "params": [], "arg_expr": None,
+        }
+        if codec in ("view", "sparse"):
+            raw_children = effective.get("children") or []
+            if not isinstance(raw_children, list):
+                raise _ViewBuildError("view-invalid-children")
+            children: list[dict[str, Any]] = []
+            for index, desc in enumerate(raw_children):
+                eff = self._merge(desc)
+                raw_name = str(desc.get("name", eff.get("name") or index)) if isinstance(desc, dict) else str(eff.get("name") or index)
+                role = str(desc.get("role") or eff.get("role") or "field") if isinstance(desc, dict) else "field"
+                cname = self._raw_member_name(raw_name, index)
+                child = self._build_node(eff, type_base=f"{type_name}{cname}View", member_name=cname)
+                self._attach_method_metadata(child, eff, role)
+                child["role"] = role
+                children.append(child)
+            self._assign_view_member_names(children, type_name)
+            node["children"] = children
+            node["presence_id"] = aid
+            self.registry.types.append(node)
+            return node
+        if codec == "vec":
+            item_codec = str(effective.get("item_codec") or "scalar")
+            raw_children = effective.get("children") or []
+            if item_codec == "view":
+                item_type_name = self.registry.allocate_type(f"{type_name}ItemView")
+                item_node: dict[str, Any] = {
+                    "codec": "view", "optional": False, "accessor_id": None,
+                    "type_name": item_type_name, "public_type": item_type_name,
+                    "member_name": "Item", "indexed_item": True, "presence_id": None,
+                    "handle": self.handle, "target_kind": self.target_kind,
+                }
+                children: list[dict[str, Any]] = []
+                if not isinstance(raw_children, list):
+                    raise _ViewBuildError("vec-invalid-children")
+                for index, desc in enumerate(raw_children):
+                    eff = self._merge(desc)
+                    raw_name = str(desc.get("name", eff.get("name") or index)) if isinstance(desc, dict) else str(eff.get("name") or index)
+                    cname = self._raw_member_name(raw_name, index)
+                    child = self._build_node(eff, type_base=f"{item_type_name}{cname}View", member_name=cname)
+                    child["indexed"] = True
+                    child["is_method"] = False
+                    child["params"] = []
+                    child["arg_expr"] = None
+                    children.append(child)
+                self._assign_view_member_names(children, item_type_name)
+                item_node["children"] = children
+                self.registry.types.append(item_node)
+                node["item_node"] = item_node
+                node["item_public_type"] = item_type_name
+                node["item_is_view"] = True
+            else:
+                if item_codec != "scalar":
+                    raise _ViewBuildError(f"unsupported-vec-item-codec:{item_codec}")
+                item_id = effective.get("item_accessor_id")
+                if not isinstance(item_id, int):
+                    raise _ViewBuildError("vec-missing-item-accessor")
+                item_eff = {
+                    "codec": "scalar", "accessor_id": item_id,
+                    "cs_type": effective.get("item_cs_type") or "int",
+                    "semantic": str(effective.get("item_semantic") or ""),
+                    "optional": bool(effective.get("item_optional")),
+                }
+                ret, reason = _resolve_return(_scalar_accessor_shape(item_eff), self.catalog)
+                if ret is None:
+                    raise _ViewBuildError(reason or "unsupported-vec-item-scalar")
+                node["item_node"] = {
+                    "codec": "scalar", "optional": bool(ret["optional"]), "accessor_id": item_id,
+                    "public_type": ret["public_type"], "ret": ret, "indexed": True,
+                    "is_method": False, "params": [], "arg_expr": None,
+                }
+                node["item_public_type"] = ret["public_type"]
+                node["item_is_view"] = False
+            node["item_codec"] = item_codec
+            self.registry.types.append(node)
+            return node
+        if codec in ("array", "tuple"):
+            raw_children = effective.get("children") or []
+            if not isinstance(raw_children, list):
+                raise _ViewBuildError(f"{codec}-invalid-children")
+            children = []
+            for index, desc in enumerate(raw_children):
+                eff = self._merge(desc)
+                cname = f"Item{index}" if codec == "array" else f"Item{index + 1}"
+                child = self._build_node(eff, type_base=f"{type_name}{cname}View", member_name=cname)
+                child["index"] = index
+                child["member_name"] = cname
+                child["is_method"] = False
+                child["params"] = []
+                child["arg_expr"] = None
+                children.append(child)
+            node["children"] = children
+            node["expected_count"] = len(children)
+            self.registry.types.append(node)
+            return node
+        if codec == "enum":
+            raw_variants = effective.get("variants") or []
+            variants: list[dict[str, Any]] = []
+            if isinstance(raw_variants, list):
+                for variant in raw_variants:
+                    if not isinstance(variant, dict):
+                        continue
+                    variants.append({
+                        "name": str(variant.get("name") or ""),
+                        "discriminant": _view_int(variant.get("discriminant"), len(variants)),
+                    })
+            payload_specs: list[tuple[dict[str, Any], str, Any, int, Any]] = []
+            raw_children = effective.get("children") or []
+            if isinstance(raw_children, list) and raw_children:
+                for index, desc in enumerate(raw_children):
+                    eff = self._merge(desc)
+                    vname = str((desc.get("variant") if isinstance(desc, dict) and desc.get("variant") is not None else eff.get("variant")) or "")
+                    vidx = desc.get("variant_index", eff.get("variant_index")) if isinstance(desc, dict) else eff.get("variant_index")
+                    payload_specs.append((eff, vname, vidx, index, desc))
+            else:
+                for vidx, variant in enumerate(raw_variants if isinstance(raw_variants, list) else []):
+                    if not isinstance(variant, dict):
+                        continue
+                    vname = str(variant.get("name") or "")
+                    for pidx, payload in enumerate(variant.get("payload") or []):
+                        if not isinstance(payload, dict):
+                            continue
+                        payload_specs.append((self._merge(payload), vname, vidx, pidx, payload))
+            if not variants and payload_specs:
+                seen_variants: dict[str, int] = {}
+                for _eff, vname, _vidx, _pidx, _desc in payload_specs:
+                    if vname and vname not in seen_variants:
+                        seen_variants[vname] = len(seen_variants)
+                        variants.append({"name": vname, "discriminant": seen_variants[vname]})
+            payloads: list[dict[str, Any]] = []
+            for eff, vname, vidx, pidx, desc in payload_specs:
+                raw_name = str((desc.get("name") if isinstance(desc, dict) and desc.get("name") is not None else eff.get("name")) or pidx)
+                base_name = self._raw_member_name(raw_name, pidx)
+                vprefix = _safe_pascal(vname) or f"Variant{_view_int(vidx, pidx)}"
+                pnode = self._build_node(eff, type_base=f"{type_name}{vprefix}{base_name}View", member_name=base_name)
+                pnode["payload_raw_name"] = raw_name
+                pnode["variant"] = vname
+                pnode["variant_index"] = _view_int(vidx, 0)
+                pnode["is_method"] = False
+                pnode["params"] = []
+                pnode["arg_expr"] = None
+                payloads.append(pnode)
+            used = set(_OBJECT_MEMBERS) | set(self.public_type_names) | {type_name, "Discriminant", "Variant"}
+            counts = collections.Counter(str(p.get("member_name") or "Value") for p in payloads)
+            for payload in payloads:
+                base = str(payload.get("member_name") or "Value").replace("@", "")
+                if counts[base] > 1 or base in used:
+                    vprefix = _safe_pascal(str(payload.get("variant") or "")) or f"Variant{payload['variant_index']}"
+                    base = vprefix + base
+                if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", base) or base[0].isdigit():
+                    base = "Value" + re.sub(r"[^A-Za-z0-9_]", "", base)
+                if base in _CS_KEYWORDS:
+                    base += "Value"
+                name = base
+                n = 2
+                while name in used:
+                    name = f"{base}{n}"
+                    n += 1
+                payload["member_name"] = name
+                used.add(name)
+            node["variants"] = variants
+            node["payloads"] = payloads
+            node["presence_id"] = aid
+            self.registry.types.append(node)
+            return node
+        raise _ViewBuildError(f"unsupported-view-codec:{codec}")  # pragma: no cover
+
+
 def _plan_surface(
     spec_text: str,
     inventory: dict[str, Any],
@@ -892,7 +1263,7 @@ def _plan_surface(
     handles: dict[str, dict[str, Any]] = {
         h: {
             "handle": h, "implemented": 0, "emitted_property": 0, "emitted_method": 0,
-            "satisfied_existing": 0, "skipped": 0, "root_owner": "",
+            "satisfied_existing": 0, "skipped": 0, "helper": 0, "root_owner": "",
             "owners": set(), "nested_owners": set(), "members": [],
         }
         for h in _HANDLE_ORDER
@@ -903,6 +1274,13 @@ def _plan_surface(
     skipped: list[dict[str, Any]] = []
     seen_ids: dict[int, str] = {}
     unattributed_skipped = 0
+    accessors_by_id: dict[int, dict[str, Any]] = {
+        a["accessor_id"]: a
+        for a in implemented
+        if isinstance(a.get("accessor_id"), int)
+    }
+    view_registry = _ViewRegistry(public_type_names)
+    view_planner = _ViewPlanner(accessors_by_id, catalog, view_registry, public_type_names)
 
     # ---- Phase 1: validate each implemented row and resolve its wire shape.
     for order, a in enumerate(implemented):
@@ -914,11 +1292,17 @@ def _plan_surface(
         kind = str(a.get("kind") or "")
         params = a.get("params") or []
         is_method = kind == "method" or bool(params)
+        derived = bool(a.get("derived"))
+        exposed = bool(a["exposed"]) if "exposed" in a and a.get("exposed") is not None else not derived
+        codec = _row_codec(a)
         base_row: dict[str, Any] = {
             "accessor_id": aid if isinstance(aid, int) else -1,
             "key": key, "owner": owner_id, "owner_name": owner_name,
             "rust_name": rust_name, "kind": kind, "root": str(a.get("root") or ""),
             "spec_order": order, "is_method": is_method,
+            "derived": derived, "exposed": exposed, "codec": codec,
+            "origin_accessor_id": a.get("origin_accessor_id"),
+            "parent_accessor_id": a.get("parent_accessor_id"),
         }
 
         def skip_row(reason: str, handle: str | None = None, member: str | None = None) -> None:
@@ -966,7 +1350,24 @@ def _plan_surface(
             hinfo["owners"].add(owner_id)
         else:
             hinfo["nested_owners"].add(owner_id)
-        member = _preferred_member_name(handle, a)
+        if derived and not exposed:
+            # Helper-only derived row (indexed byte/item or view leaf): has a
+            # real Rust arm but is never emitted as a public handle member.
+            row = dict(base_row)
+            row.update({
+                "handle": handle, "member": "", "member_kind": "helper",
+                "cs_type": "", "cs_signature": "", "status": "helper", "reason": "view-helper",
+            })
+            rows_by_order[order] = row
+            hinfo["helper"] += 1
+            continue
+        explicit_member = str(a.get("member_name") or "") if derived else ""
+        if explicit_member:
+            explicit_member = explicit_member.lstrip("@")
+            member = explicit_member if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", explicit_member) else _safe_pascal(explicit_member)
+            member = _cs_ident(member, _safe_pascal(rust_name))
+        else:
+            member = _preferred_member_name(handle, a)
         # Never let a generated member shadow a public Oreo.Extensions type
         # name inside its own handle (e.g. Techno.VeterancyRank shadowing the
         # enum type used by handwritten TypedApi code, or ObjectType.PipScale
@@ -975,13 +1376,6 @@ def _plan_surface(
         if member not in existing.get(handle, set()) and member in public_type_names:
             member = member + ("Method" if is_method else "Value")
 
-        ret, ret_reason = _resolve_return(a, catalog)
-        if ret is None:
-            skip_row(ret_reason or "unsupported-return", handle, member)
-            continue
-        if is_method and ret["kind"] == "void" and ret["optional"]:
-            skip_row("invalid-nullable-void", handle, member)
-            continue
         param_plan: list[dict[str, Any]] = []
         arg_expr: str | None = None
         if is_method:
@@ -1002,12 +1396,52 @@ def _plan_surface(
             skip_row("parameters-on-property", handle, member)
             continue
 
+        if codec != "scalar":
+            candidates.append({
+                "order": order, "base_row": base_row, "handle": handle, "member": member,
+                "preferred": member, "is_method": is_method, "orig_kind": kind,
+                "ret": None, "params": param_plan, "arg_expr": arg_expr,
+                "path_member": _path_member_name(a),
+                "view_candidate": True, "view_effective": dict(a), "codec": codec,
+            })
+            continue
+        ret, ret_reason = _resolve_return(_scalar_accessor_shape(a), catalog)
+        if ret is None:
+            skip_row(ret_reason or "unsupported-return", handle, member)
+            continue
+        if is_method and ret["kind"] == "void" and ret["optional"]:
+            skip_row("invalid-nullable-void", handle, member)
+            continue
+
         candidates.append({
             "order": order, "base_row": base_row, "handle": handle, "member": member,
             "preferred": member, "is_method": is_method, "orig_kind": kind,
             "ret": ret, "params": param_plan, "arg_expr": arg_expr,
             "path_member": _path_member_name(a),
+            "view_candidate": False,
         })
+
+    # Composite/string view rows that collide with an existing scalar primary
+    # handle member are NOT dropped: the existing scalar member stays, and the
+    # new view member gets a deterministic View/Text suffix.
+    view_reserved: dict[str, set[str]] = collections.defaultdict(set)
+    for cand in candidates:
+        if cand.get("_finalized") or not cand.get("view_candidate"):
+            continue
+        handle = cand["handle"]
+        if cand["preferred"] not in existing.get(handle, set()):
+            continue
+        suffix = "Text" if cand.get("codec") == "string" else "View"
+        base = cand["preferred"] + suffix
+        trial = base
+        n = 2
+        forbidden = existing.get(handle, set()) | public_type_names | view_reserved[handle] | {handle}
+        while trial in forbidden or trial in _CS_KEYWORDS:
+            trial = f"{base}{n}"
+            n += 1
+        cand["preferred"] = trial
+        cand["member"] = trial
+        view_reserved[handle].add(trial)
 
     # ---- Phase 2: resolve public member names / existing collisions.
     used_names: dict[str, set[str]] = {
@@ -1028,7 +1462,7 @@ def _plan_surface(
         row.update({
             "handle": cand["handle"], "member": cand["member"],
             "member_kind": "method" if cand["is_method"] else "property",
-            "cs_type": cand["ret"]["public_type"], "cs_signature": "",
+            "cs_type": (cand.get("ret") or {}).get("public_type", ""), "cs_signature": "",
             "status": "skipped", "reason": reason,
         })
         rows_by_order[cand["order"]] = row
@@ -1078,7 +1512,7 @@ def _plan_surface(
         # Existing primary-handle members are never redeclared.
         if pref in existing.get(handle, set()):
             for cand in sorted(group, key=lambda c: c["order"]):
-                if not cand["is_method"]:
+                if not cand["is_method"] and not cand.get("view_candidate"):
                     member_existing(cand)
                 else:
                     member_skip(cand, "existing-member-collision")
@@ -1124,7 +1558,7 @@ def _plan_surface(
 
         for cand in methods:
             sig = tuple(p["cs_type"] for p in cand["params"])
-            if pref not in property_names[handle] and pref not in method_sigs[(handle, pref)] and pref not in _CS_KEYWORDS and pref != handle:
+            if pref not in property_names[handle] and sig not in method_sigs[(handle, pref)] and pref not in _CS_KEYWORDS and pref != handle:
                 chosen = pref
             else:
                 chosen = free_method_name(handle, pref, cand["base_row"]["accessor_id"], sig)
@@ -1133,6 +1567,13 @@ def _plan_surface(
             method_sigs[(handle, chosen)].add(sig)
 
     # ---- Phase 3: materialize rows/groups deterministically.
+    for cand in sorted(candidates, key=lambda c: c["order"]):
+        if cand.get("_finalized") or not cand.get("view_candidate"):
+            continue
+        try:
+            cand["ret"] = view_planner.build_root(cand["view_effective"], cand["handle"], cand["member"])
+        except _ViewBuildError as exc:
+            member_skip(cand, str(exc))
     for cand in sorted(candidates, key=lambda c: c["order"]):
         if cand.get("_finalized"):
             continue
@@ -1166,17 +1607,37 @@ def _plan_surface(
     emitted_property = sum(h["emitted_property"] for h in handles.values())
     emitted_method = sum(h["emitted_method"] for h in handles.values())
     satisfied_existing = sum(h["satisfied_existing"] for h in handles.values())
+    helper_only = sum(h["helper"] for h in handles.values())
     skipped_count = len(skipped)
     _require(
-        emitted_property + emitted_method + satisfied_existing + skipped_count == len(implemented),
-        f"full-surface accounting mismatch: {emitted_property}+{emitted_method}+{satisfied_existing}+{skipped_count} != {len(implemented)}",
+        emitted_property + emitted_method + satisfied_existing + helper_only + skipped_count == len(implemented),
+        f"full-surface accounting mismatch: {emitted_property}+{emitted_method}+{satisfied_existing}+{helper_only}+{skipped_count} != {len(implemented)}",
     )
     _require(len(rows) == len(implemented), "full-surface row count mismatch")
     deferred_reasons = collections.Counter(str(a.get("reason") or "deferred") for a in deferred)
     root_owner_types = sorted({h["root_owner"] for h in handles.values() if h["root_owner"]})
     nested_owner_types = sorted({o for h in handles.values() for o in h["nested_owners"]})
+    derived_rows = sum(1 for a in implemented if a.get("derived"))
+    exposed_derived = sum(1 for a in implemented if a.get("derived") and a.get("exposed"))
+    view_members_total = sum(1 for t in view_registry.types if t.get("codec") == "view")
+    view_type_summaries = [
+        {
+            "type_name": t.get("type_name"), "codec": t.get("codec"),
+            "optional": bool(t.get("optional")), "handle": t.get("handle", ""),
+            "member_count": (
+                len(t.get("children", [])) if t.get("codec") == "view"
+                else len(t.get("children", [])) if t.get("codec") in ("array", "tuple")
+                else len(t.get("payloads", [])) if t.get("codec") == "enum"
+                else (1 if t.get("codec") == "vec" else 0)
+            ),
+            "indexed_item": bool(t.get("indexed_item")),
+        }
+        for t in view_registry.types
+    ]
     report: dict[str, Any] = {
         "spec_schema": spec.get("schema"),
+        "spec_revision": spec.get("spec_revision", 1),
+        "extensions": list(spec.get("extensions") or []),
         "spec_digest": _short_digest(spec_text),
         "inventory_digest": _short_digest(json.dumps(inventory, sort_keys=True, ensure_ascii=True)),
         "generated_by": spec.get("generated_by"),
@@ -1191,6 +1652,11 @@ def _plan_surface(
             "emitted_method": emitted_method,
             "emitted_total": emitted_property + emitted_method,
             "satisfied_existing": satisfied_existing,
+            "helper_only": helper_only,
+            "derived_rows": derived_rows,
+            "exposed_derived": exposed_derived,
+            "view_types": len(view_registry.types),
+            "view_members": view_members_total,
             "skipped": skipped_count,
             "unattributed_skipped": unattributed_skipped,
         },
@@ -1211,7 +1677,9 @@ def _plan_surface(
             "entries": catalog.entries,
         },
         "rows": rows,
+        "view_types": view_type_summaries,
         "_catalog": catalog,
+        "_view_registry": view_registry,
     }
     return report
 
@@ -1293,7 +1761,445 @@ def _decode_expr(ret: dict[str, Any], operation: str) -> str:
     return f"return ({kind})FullSurfaceReads.ReadI64({slot}, \"{operation}\");"
 
 
+def _target_factory_expr(handle: str) -> str:
+    target = ROOT_OWNERS[handle_info_leaf(handle)]["target"]
+    if target == "subject":
+        return f'FullSurfaceTarget.ForSubject(Subject, "{handle}")'
+    if target == "type_hash":
+        return f'FullSurfaceTarget.ForTypeHash(_typeNameHash, "{handle}")'
+    if target == "cell":
+        return "FullSurfaceTarget.ForCell(X, Y)"
+    if target == "house":
+        return "FullSurfaceTarget.ForHouse(Index, IsBound)"
+    return "FullSurfaceTarget.Ambient"
+
+
+def _combine_args_expr(parts: list[str | None]) -> str | None:
+    exprs = [part for part in parts if part]
+    if not exprs:
+        return None
+    expr = str(exprs[0])
+    for part in exprs[1:]:
+        expr = f"FullSurfaceReads.CombineArgs({expr}, {part})"
+    return expr
+
+
+def _effective_arg_expr(node: dict[str, Any], prefix: str | None = "_customArg") -> str | None:
+    exprs: list[str | None] = []
+    if prefix:
+        exprs.append(prefix)
+    arg = node.get("arg_expr")
+    if arg:
+        exprs.append(str(arg))
+    if node.get("indexed"):
+        exprs.append("FullSurfaceReads.Arg((ulong)_index)")
+    return _combine_args_expr(exprs)
+
+
+def _target_read_call(target_expr: str, accessor_id: Any, arg_expr: str | None) -> str:
+    return f"{target_expr}.Read({accessor_id}u" + (f", {arg_expr}" if arg_expr else "") + ")"
+
+
+def _view_arm_lines(
+    node: dict[str, Any],
+    read_expr: str,
+    optional: bool,
+    operation: str,
+    ctor_target: str = "_target",
+    ctor_custom_arg: str = "null",
+) -> list[str]:
+    codec = node["codec"]
+    lines = [f"var __fullSurfaceSlot = {read_expr};"]
+    if codec in ("view", "sparse"):
+        if optional:
+            lines.append(f'bool? __present = FullSurfaceReads.TryReadBool(__fullSurfaceSlot, "{operation}");')
+            lines.append("if (__present != true) return null;")
+        else:
+            lines.append(
+                f'if (!FullSurfaceReads.ReadBool(__fullSurfaceSlot, "{operation}")) '
+                f'throw new InvalidOperationException("{operation} failed: the view presence marker was not true.");'
+            )
+    elif codec in ("vec", "array", "tuple"):
+        if optional:
+            lines.append(f'ulong? __countValue = FullSurfaceReads.TryReadU64(__fullSurfaceSlot, "{operation}");')
+            lines.append("if (__countValue is null) return null;")
+            lines.append("ulong __count = __countValue.GetValueOrDefault();")
+        else:
+            lines.append(f'ulong __count = FullSurfaceReads.ReadU64(__fullSurfaceSlot, "{operation}");')
+        if codec in ("array", "tuple"):
+            expected = node.get("expected_count", 0)
+            lines.append(
+                f'if (__count != {expected}UL) throw new InvalidOperationException($"'
+                f'{operation} failed: expected {expected} components but the provider returned {{__count}}.");'
+            )
+    elif codec == "enum":
+        if optional:
+            lines.append(f'long? __tag = FullSurfaceReads.TryReadI64(__fullSurfaceSlot, "{operation}");')
+            lines.append("if (__tag is null) return null;")
+        else:
+            lines.append(f'_ = FullSurfaceReads.ReadI64(__fullSurfaceSlot, "{operation}");')
+    else:  # pragma: no cover - callers handle string separately
+        raise AssertionError(f"unexpected view codec {codec}")
+    lines.append(f"return new {node['type_name']}({ctor_target}, {ctor_custom_arg});")
+    return lines
+
+
+def _emit_view_root_member(row: dict[str, Any]) -> list[str]:
+    handle = row["handle"]
+    member = row["member"]
+    ret = row["return"]
+    node = ret["view_node"]
+    codec = node["codec"]
+    optional = bool(ret.get("optional"))
+    is_method = row["member_kind"] == "method"
+    params = row.get("params") or []
+    arg_expr = row.get("arg_expr")
+    operation = f"{handle}.{member}"
+    lines: list[str] = [
+        f"    /// <summary>Generated live full-surface {codec} view for Rust accessor <c>{_xml(row['key'])}</c> "
+        f"({_xml(row['kind'])} on <c>{_xml(row['owner'])}</c>; resolver <c>{_xml(row['root'])}</c>; accessor id "
+        f"<c>{row['accessor_id']}</c>). The view reads live leaf accessors on the same target at every access point and is never cached.</summary>"
+    ]
+    if is_method:
+        args = ", ".join(f"{p['cs_type']} {p['cs_name']}" for p in params)
+        lines.append(f"    public {ret['public_type']} {member}({args})")
+        lines.append("    {")
+        if arg_expr is not None:
+            lines.append(f"        string? customArg = {arg_expr};")
+        body: list[str] = [f"var __target = {_target_factory_expr(handle)};"]
+        if codec == "string":
+            helper = "TryReadString" if optional else "ReadString"
+            suffix = ", customArg" if arg_expr is not None else ""
+            body.append(
+                f'return FullSurfaceReads.{helper}(__target, {node["accessor_id"]}u, '
+                f'{node["byte_accessor_id"]}u, "{operation}"{suffix});'
+            )
+        elif codec in _VIEW_TYPE_CODECS:
+            read = _target_read_call("__target", node["accessor_id"], "customArg" if arg_expr is not None else None)
+            body.extend(
+                _view_arm_lines(
+                    node, read, optional, operation, "__target",
+                    "customArg" if arg_expr is not None else "null",
+                )
+            )
+        lines.extend("        " + line for line in body)
+        lines.append("    }")
+        return lines
+    lines.append(f"    public {ret['public_type']} {member}")
+    lines.append("    {")
+    lines.append("        get")
+    lines.append("        {")
+    body = [f"var __target = {_target_factory_expr(handle)};"]
+    if codec == "string":
+        helper = "TryReadString" if optional else "ReadString"
+        body.append(
+            f'return FullSurfaceReads.{helper}(__target, {node["accessor_id"]}u, '
+            f'{node["byte_accessor_id"]}u, "{operation}");'
+        )
+    elif codec in _VIEW_TYPE_CODECS:
+        read = _target_read_call("__target", node["accessor_id"], None)
+        body.extend(_view_arm_lines(node, read, optional, operation, "__target", "null"))
+    lines.extend("            " + line for line in body)
+    lines.append("        }")
+    lines.append("    }")
+    return lines
+
+
+def _emit_child_member(node: dict[str, Any], type_name: str, member_override: str | None = None) -> list[str]:
+    """Emits one generated member inside a view struct (property or method)."""
+    name = member_override or str(node.get("member_name") or "Value")
+    codec = node["codec"]
+    is_method = bool(node.get("is_method"))
+    params = node.get("params") or []
+    local_arg_expr = node.get("arg_expr") if is_method else None
+    effective_arg = None if is_method else _effective_arg_expr(node)
+    operation = f"{type_name}.{name}"
+    public_type = node["public_type"]
+    lines = [
+        f"    /// <summary>Generated live view member for accessor id <c>{node.get('accessor_id')}</c> "
+        f"({_xml(codec)}); reads live through the same root target and inherited encoded parent arguments.</summary>"
+    ]
+
+    if is_method:
+        args = ", ".join(f"{p['cs_type']} {p['cs_name']}" for p in params)
+        lines.append(f"    public {public_type} {name}({args})")
+        lines.append("    {")
+        if local_arg_expr is not None:
+            lines.append(f"        string? customArg = FullSurfaceReads.CombineArgs(_customArg, {local_arg_expr});")
+        else:
+            lines.append("        string? customArg = _customArg;")
+        if codec == "scalar":
+            read = _target_read_call("_target", node["accessor_id"], "customArg")
+            lines.append(f"        var __fullSurfaceSlot = {read};")
+            lines.append(f"        {_decode_expr(node['ret'], operation)}")
+        elif codec == "string":
+            helper = "TryReadString" if node.get("optional") else "ReadString"
+            lines.append(
+                f'        return FullSurfaceReads.{helper}(_target, {node["accessor_id"]}u, '
+                f'{node["byte_accessor_id"]}u, "{operation}", customArg);'
+            )
+        elif codec in _VIEW_TYPE_CODECS:
+            read = _target_read_call("_target", node["accessor_id"], "customArg")
+            lines.extend(
+                "        " + line
+                for line in _view_arm_lines(
+                    node, read, bool(node.get("optional")), operation, "_target", "customArg"
+                )
+            )
+        else:
+            raise AssertionError(f"unexpected method child codec {codec}")
+        lines.append("    }")
+        return lines
+
+    lines.append(f"    public {public_type} {name}")
+    lines.append("    {")
+    lines.append("        get")
+    lines.append("        {")
+    if codec == "scalar":
+        read = _target_read_call("_target", node["accessor_id"], effective_arg)
+        lines.append(f"            var __fullSurfaceSlot = {read};")
+        lines.append(f"            {_decode_expr(node['ret'], operation)}")
+    elif codec == "string":
+        helper = "TryReadString" if node.get("optional") else "ReadString"
+        lines.append(
+            f'            return FullSurfaceReads.{helper}(_target, {node["accessor_id"]}u, '
+            f'{node["byte_accessor_id"]}u, "{operation}", _customArg);'
+        )
+    elif codec in _VIEW_TYPE_CODECS:
+        inherited_arg = effective_arg if effective_arg is not None else "_customArg"
+        read = _target_read_call("_target", node["accessor_id"], inherited_arg)
+        lines.extend(
+            "            " + line
+            for line in _view_arm_lines(
+                node, read, bool(node.get("optional")), operation, "_target", inherited_arg
+            )
+        )
+    else:  # pragma: no cover
+        raise AssertionError(f"unexpected child codec {codec}")
+    lines.append("        }")
+    lines.append("    }")
+    return lines
+
+
+def _emit_view_type(node: dict[str, Any]) -> list[str]:
+    type_name = node["type_name"]
+    codec = node["codec"]
+    lines: list[str] = [
+        f"/// <summary>Generated public view type for <c>{_xml(codec)}</c> accessor path on "
+        f"<see cref=\"{_xml(node.get('handle') or '')}\"/>; leaf members read live child accessor ids through one shared target and never cache values.</summary>",
+        f"public readonly partial struct {type_name}",
+        "{",
+    ]
+    if node.get("indexed_item"):
+        lines += [
+            "    private readonly FullSurfaceTarget _target;",
+            "    private readonly string? _customArg;",
+            "    private readonly int _index;",
+            "",
+            f"    internal {type_name}(FullSurfaceTarget target, string? customArg, int index)",
+            "    {",
+            "        _target = target;",
+            "        _customArg = customArg;",
+            "        _index = index;",
+            "    }",
+            "",
+        ]
+    else:
+        lines += [
+            "    private readonly FullSurfaceTarget _target;",
+            "    private readonly string? _customArg;",
+            "",
+            f"    internal {type_name}(FullSurfaceTarget target, string? customArg)",
+            "    {",
+            "        _target = target;",
+            "        _customArg = customArg;",
+            "    }",
+            "",
+        ]
+    if codec in ("view", "sparse"):
+        for child in node.get("children") or []:
+            lines.extend(_emit_child_member(child, type_name))
+            lines.append("")
+        if not node.get("children"):
+            lines.append("")
+    elif codec == "vec":
+        item_type = node["item_public_type"]
+        item_node = node["item_node"]
+        lines += [
+            "    /// <summary>Live element count read from the vector length arm.</summary>",
+            "    public int Count",
+            "    {",
+            "        get",
+            "        {",
+            f'            var __fullSurfaceSlot = _target.Read({node["accessor_id"]}u, _customArg);',
+            f'            return FullSurfaceReads.ToCount(FullSurfaceReads.ReadU64(__fullSurfaceSlot, "{type_name}.Count"), "{type_name}.Count");',
+            "        }",
+            "    }",
+            "",
+            "    /// <summary>Alias for <see cref=\"Count\"/>.</summary>",
+            "    public int Length => Count;",
+            "",
+            "    /// <summary>True when the vector is empty.</summary>",
+            "    public bool IsEmpty => Count == 0;",
+            "",
+            "    /// <summary>Live indexed element read; out-of-range indexes throw.</summary>",
+            f"    public {item_type} this[int index]",
+            "    {",
+            "        get",
+            "        {",
+            f'            if ((uint)index >= (uint)Count) throw new ArgumentOutOfRangeException(nameof(index));',
+        ]
+        if node.get("item_is_view"):
+            lines.append(f"            return new {item_type}(_target, _customArg, index);")
+        else:
+            index_arg = "FullSurfaceReads.CombineArgs(_customArg, FullSurfaceReads.Arg((ulong)index))"
+            read = _target_read_call("_target", item_node["accessor_id"], index_arg)
+            lines.append(f"            var __fullSurfaceSlot = {read};")
+            lines.append(f"            {_decode_expr(item_node['ret'], type_name + '.this')}")
+        lines += [
+            "        }",
+            "    }",
+            "",
+            "    /// <summary>Materializes all live elements into a new array.</summary>",
+            f"    public {item_type}[] ToArray()",
+            "    {",
+            "        int count = Count;",
+            f"        {item_type}[] result = new {item_type}[count];",
+            "        for (int index = 0; index < count; index++) result[index] = this[index];",
+            "        return result;",
+            "    }",
+            "",
+        ]
+    elif codec == "array":
+        children = node.get("children") or []
+        n = len(children)
+        elem_type = children[0]["public_type"] if children else "object"
+        lines += [
+            "    /// <summary>Fixed array length.</summary>",
+            f"    public int Length => {n};",
+            "",
+            "    /// <summary>Alias for <see cref=\"Length\"/>.</summary>",
+            "    public int Count => Length;",
+            "",
+        ]
+        for index, child in enumerate(children):
+            lines.extend(_emit_child_member(child, type_name, f"Item{index}"))
+            lines.append("")
+        uniform = all(child["public_type"] == elem_type for child in children)
+        index_type = elem_type if uniform else "object?"
+        lines.append("    /// <summary>Live indexed component read; out-of-range indexes throw.</summary>")
+        lines.append(f"    public {index_type} this[int index]")
+        lines.append("    {")
+        lines.append("        get")
+        lines.append("        {")
+        lines.append("            switch (index)")
+        lines.append("            {")
+        for index in range(n):
+            lines.append(f"                case {index}: return Item{index};")
+        lines.append("                default: throw new ArgumentOutOfRangeException(nameof(index));")
+        lines.append("            }")
+        lines.append("        }")
+        lines.append("    }")
+        lines.append("")
+        lines.append("    /// <summary>Materializes all live components into a new array.</summary>")
+        if uniform:
+            lines.append(f"    public {elem_type}[] ToArray()")
+            lines.append("    {")
+            lines.append(f"        {elem_type}[] result = new {elem_type}[Length];")
+            lines.append("        for (int index = 0; index < Length; index++) result[index] = this[index];")
+            lines.append("        return result;")
+            lines.append("    }")
+        else:
+            lines.append("    public object?[] ToArray()")
+            lines.append("    {")
+            lines.append("        object?[] result = new object?[Length];")
+            lines.append("        for (int index = 0; index < Length; index++) result[index] = this[index];")
+            lines.append("        return result;")
+            lines.append("    }")
+        lines.append("")
+    elif codec == "tuple":
+        children = node.get("children") or []
+        n = len(children)
+        lines += [
+            "    /// <summary>Tuple arity.</summary>",
+            f"    public int Arity => {n};",
+            "",
+            "    /// <summary>Alias for <see cref=\"Arity\"/>.</summary>",
+            "    public int Length => Arity;",
+            "",
+        ]
+        for index, child in enumerate(children):
+            lines.extend(_emit_child_member(child, type_name, f"Item{index + 1}"))
+            lines.append("")
+        for index, child in enumerate(children):
+            lines.append(f"    /// <summary>Zero-based alias for <see cref=\"Item{index + 1}\"/>.</summary>")
+            lines.append(f"    public {child['public_type']} Component{index} => Item{index + 1};")
+            lines.append("")
+        lines.append("    /// <summary>Boxes all live components into a new object array.</summary>")
+        lines.append("    public object?[] ToArray()")
+        lines.append("    {")
+        if n:
+            values = ", ".join(f"Item{index + 1}" for index in range(n))
+            lines.append(f"        return new object?[] {{ {values} }};")
+        else:
+            lines.append("        return Array.Empty<object?>();")
+        lines.append("    }")
+        lines.append("")
+    elif codec == "enum":
+        lines += [
+            "    /// <summary>Live discriminant/tag of the active enum variant.</summary>",
+            "    public long Discriminant",
+            "    {",
+            "        get",
+            "        {",
+            f'            var __fullSurfaceSlot = _target.Read({node["accessor_id"]}u, _customArg);',
+            f'            return FullSurfaceReads.ReadI64(__fullSurfaceSlot, "{type_name}.Discriminant");',
+            "        }",
+            "    }",
+            "",
+            "    /// <summary>Name of the active variant from its discriminant (or Unknown).</summary>",
+            "    public string Variant",
+            "    {",
+            "        get",
+            "        {",
+            "            switch (Discriminant)",
+            "            {",
+        ]
+        for variant in node.get("variants") or []:
+            lines.append(f'                case {variant["discriminant"]}L: return "{_xml(variant["name"])}";')
+        lines += [
+            '                default: return "Unknown";',
+            "            }",
+            "        }",
+            "    }",
+            "",
+        ]
+        for payload in node.get("payloads") or []:
+            lines.extend(_emit_child_member(payload, type_name))
+            lines.append("")
+    lines.append("}")
+    lines.append("")
+    return lines
+
+
+def _emit_views_file(registry: _ViewRegistry, source: str) -> str:
+    lines: list[str] = [
+        _header(source),
+        "#nullable enable",
+        "",
+        "using System;",
+        "",
+        "namespace Oreo.Extensions;",
+        "",
+    ]
+    for node in registry.types:
+        lines.extend(_emit_view_type(node))
+    return "\n".join(lines)
+
+
 def _emit_member(row: dict[str, Any]) -> list[str]:
+    if str(row["return"].get("kind") or "").startswith("view:"):
+        return _emit_view_root_member(row)
     handle = row["handle"]
     member = row["member"]
     ret = row["return"]
@@ -1535,6 +2441,156 @@ def _emit_sdk_runtime(source: str) -> str:
         "        if (value is null) throw new ArgumentNullException(nameof(value));",
         "        return Netstring(value);",
         "    }",
+        "",
+        "    /// <summary>Converts a wire U64 length/count to a bounded C# int (fail-closed on overflow).</summary>",
+        "    internal static int ToCount(ulong value, string operation)",
+        "    {",
+        "        if (value > (ulong)int.MaxValue)",
+        "            throw new InvalidOperationException($\"{operation} failed: the provider returned a count larger than Int32.MaxValue.\");",
+        "        return unchecked((int)value);",
+        "    }",
+        "",
+        "    /// <summary>Concatenates an encoded parent-argument prefix with a local netstring argument.</summary>",
+        "    internal static string? CombineArgs(string? prefix, string? suffix)",
+        "    {",
+        "        if (prefix is null) return suffix;",
+        "        if (suffix is null) return prefix;",
+        "        return string.Concat(prefix, suffix);",
+        "    }",
+        "",
+        "    /// <summary>Materializes a required string from its length arm and indexed UTF-8 byte helper; customArgPrefix carries encoded parent-method arguments.</summary>",
+        "    internal static string ReadString(FullSurfaceTarget target, uint lengthAccessorId, uint byteAccessorId, string operation, string? customArgPrefix = null)",
+        "    {",
+        "        FullSurfaceValue lengthSlot = target.Read(lengthAccessorId, customArgPrefix);",
+        "        ulong length = ReadU64(lengthSlot, operation);",
+        "        return MaterializeString(target, length, byteAccessorId, operation, customArgPrefix);",
+        "    }",
+        "",
+        "    /// <summary>Materializes an Option string: host Missing maps to null; any other failure is rejected.</summary>",
+        "    internal static string? TryReadString(FullSurfaceTarget target, uint lengthAccessorId, uint byteAccessorId, string operation, string? customArgPrefix = null)",
+        "    {",
+        "        FullSurfaceValue lengthSlot = target.Read(lengthAccessorId, customArgPrefix);",
+        "        ulong? length = TryReadU64(lengthSlot, operation);",
+        "        if (length is null) return null;",
+        "        return MaterializeString(target, length.GetValueOrDefault(), byteAccessorId, operation, customArgPrefix);",
+        "    }",
+        "",
+        "    private static string MaterializeString(FullSurfaceTarget target, ulong length, uint byteAccessorId, string operation, string? customArgPrefix)",
+        "    {",
+        "        if (length > 67_108_864UL)",
+        "            throw new InvalidOperationException($\"{operation} failed: the provider returned a string length above 64 MiB.\");",
+        "        byte[] bytes = new byte[unchecked((int)length)];",
+        "        for (ulong index = 0UL; index < length; index++)",
+        "        {",
+        "            FullSurfaceValue slot = target.Read(byteAccessorId, CombineArgs(customArgPrefix, Arg(index)));",
+        "            bytes[unchecked((int)index)] = ReadStringByte(slot, operation);",
+        "        }",
+        "        return Encoding.UTF8.GetString(bytes);",
+        "    }",
+        "",
+        "    private static byte ReadStringByte(FullSurfaceValue value, string operation)",
+        "    {",
+        "        RequirePresent(value, operation);",
+        "        if (value.Kind == FullSurfaceSlotKind.U64)",
+        "        {",
+        "            if (value.Payload > 255UL)",
+        "                throw new InvalidOperationException($\"{operation} failed: the provider returned a string byte above 255.\");",
+        "            return (byte)value.Payload;",
+        "        }",
+        "        if (value.Kind == FullSurfaceSlotKind.I64)",
+        "        {",
+        "            long signed = unchecked((long)value.Payload);",
+        "            if (signed < 0L || signed > 255L)",
+        "                throw new InvalidOperationException($\"{operation} failed: the provider returned a string byte outside 0..255.\");",
+        "            return (byte)signed;",
+        "        }",
+        "        throw new InvalidOperationException($\"{operation} failed: the provider returned slot kind {value.Kind} for a string byte.\");",
+        "    }",
+        "}",
+        "",
+        "/// <summary>Internal target kind of a resolved full-surface read.</summary>",
+        "internal enum FullSurfaceTargetKind : byte",
+        "{",
+        "    /// <summary>Ambient root without target fields.</summary>",
+        "    Ambient = 0,",
+        "    /// <summary>GameEntity/Projectile/AnimObject subject target.</summary>",
+        "    Subject = 1,",
+        "    /// <summary>Type-name-hash target.</summary>",
+        "    TypeHash = 2,",
+        "    /// <summary>Map-cell X/Y target.</summary>",
+        "    Cell = 3,",
+        "    /// <summary>House reference target ((1&lt;&lt;47)|index).</summary>",
+        "    House = 4,",
+        "}",
+        "",
+        "/// <summary>Internal resolved read target carried by generated view structs; factories fail closed for unbound handles.</summary>",
+        "internal readonly struct FullSurfaceTarget",
+        "{",
+        "    private readonly FullSurfaceTargetKind _kind;",
+        "    private readonly ulong _first;",
+        "    private readonly ulong _second;",
+        "",
+        "    private FullSurfaceTarget(FullSurfaceTargetKind kind, ulong first, ulong second)",
+        "    {",
+        "        _kind = kind;",
+        "        _first = first;",
+        "        _second = second;",
+        "    }",
+        "",
+        "    /// <summary>Ambient root target (no fields).</summary>",
+        "    internal static FullSurfaceTarget Ambient => default;",
+        "",
+        "    /// <summary>Resolves a non-zero subject target for a view materialization.</summary>",
+        "    internal static FullSurfaceTarget ForSubject(ulong subject, string handle)",
+        "    {",
+        "        if (subject == 0UL)",
+        "            throw new InvalidOperationException($\"{handle} handle is unbound (no subject handle has been bound); obtain it from a live engine subject.\");",
+        "        return new FullSurfaceTarget(FullSurfaceTargetKind.Subject, subject, 0UL);",
+        "    }",
+        "",
+        "    /// <summary>Resolves a non-zero type-name-hash target for a view materialization.</summary>",
+        "    internal static FullSurfaceTarget ForTypeHash(ulong typeNameHash, string handle)",
+        "    {",
+        "        if (typeNameHash == 0UL)",
+        "            throw new InvalidOperationException($\"{handle} handle is unbound (no resolved type-name hash has been bound); create it with {handle}.FromTypeNameHash(...).\");",
+        "        return new FullSurfaceTarget(FullSurfaceTargetKind.TypeHash, typeNameHash, 0UL);",
+        "    }",
+        "",
+        "    /// <summary>Resolves a bounded map-cell target for a view materialization.</summary>",
+        "    internal static FullSurfaceTarget ForCell(int x, int y)",
+        "    {",
+        "        if ((uint)x > 0xFFFFu || (uint)y > 0xFFFFu)",
+        "            throw new InvalidOperationException(\"MapCell handle coordinates are outside the 0..65535 cell target range.\");",
+        "        return new FullSurfaceTarget(FullSurfaceTargetKind.Cell, (ulong)(uint)x, (ulong)(uint)y);",
+        "    }",
+        "",
+        "    /// <summary>Resolves a bound House target for a view materialization.</summary>",
+        "    internal static FullSurfaceTarget ForHouse(int index, bool isBound)",
+        "    {",
+        "        if (!isBound)",
+        "            throw new InvalidOperationException(\"House handle is unbound (obtain it from ExtensionContext.Houses or a bound Techno.Owner); the default value has no house identity.\");",
+        "        if ((uint)index > 0xFFFFu)",
+        "            throw new InvalidOperationException(\"House registration index is outside the 0..65535 range.\");",
+        "        return new FullSurfaceTarget(FullSurfaceTargetKind.House, (ulong)(uint)index, 0UL);",
+        "    }",
+        "",
+        "    /// <summary>Performs one generated full-surface read on this target.</summary>",
+        "    internal FullSurfaceValue Read(uint accessorId, string? customArg = null)",
+        "    {",
+        "        switch (_kind)",
+        "        {",
+        "            case FullSurfaceTargetKind.Subject:",
+        "                return FullSurfaceBatchRuntime.Read(new ReadTarget(subject: _first), accessorId, customArg);",
+        "            case FullSurfaceTargetKind.TypeHash:",
+        "                return FullSurfaceBatchRuntime.Read(new ReadTarget(typeNameHash: _first), accessorId, customArg);",
+        "            case FullSurfaceTargetKind.Cell:",
+        "                return FullSurfaceBatchRuntime.Read(new ReadTarget(cellX: (ushort)_first, cellY: (ushort)_second), accessorId, customArg);",
+        "            case FullSurfaceTargetKind.House:",
+        "                return FullSurfaceBatchRuntime.Read(new ReadTarget(houseId: (1UL << 47) | _first), accessorId, customArg);",
+        "            default:",
+        "                return FullSurfaceBatchRuntime.Read(default, accessorId, customArg);",
+        "        }",
+        "    }",
         "}",
         "",
     ]
@@ -1628,12 +2684,18 @@ def _summary_marker(report: dict[str, Any]) -> str:
         "emitted_property": report["accessors"]["emitted_property"],
         "emitted_method": report["accessors"]["emitted_method"],
         "satisfied_existing": report["accessors"]["satisfied_existing"],
+        "helper_only": report["accessors"].get("helper_only", 0),
+        "derived_rows": report["accessors"].get("derived_rows", 0),
+        "exposed_derived": report["accessors"].get("exposed_derived", 0),
+        "view_types": report["accessors"].get("view_types", 0),
+        "view_members": report["accessors"].get("view_members", 0),
         "skipped": report["accessors"]["skipped"],
         "owner_types": report["owner_type_count"],
         "enums_emitted": report["enums"]["emitted"],
         "enums_deferred": report["enums"]["deferred"],
         "deferred_accessors": report["spec_counts"]["deferred"],
         "spec_digest": report["spec_digest"],
+        "spec_revision": report.get("spec_revision", 1),
     }
     return "<!-- full-surface-summary: " + json.dumps(payload, sort_keys=True, ensure_ascii=True) + " -->"
 
@@ -1648,7 +2710,7 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         "",
         "# Full-surface codegen coverage",
         "",
-        f"Generated by `{GENERATOR_RELPATH}` from `{SPEC_RELPATH}` (schema `{report['spec_schema']}`, digest `{report['spec_digest']}`) and `{INVENTORY_RELPATH}` (digest `{report['inventory_digest']}`).",
+        f"Generated by `{GENERATOR_RELPATH}` from `{SPEC_RELPATH}` (schema `{report['spec_schema']}`, revision {report.get('spec_revision', 1)}, digest `{report['spec_digest']}`) and `{INVENTORY_RELPATH}` (digest `{report['inventory_digest']}`).",
         "Every `state=implemented` accessor is read live through `ReadSourceFamily.Custom` with `auxIndex = accessor_id` and `ReadConversion.Identity`; nothing here is a cached snapshot or a fake zero.",
         "",
         "## Summary",
@@ -1657,21 +2719,24 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         "| --- | ---: |",
         f"| Spec accessors (all fields/getters/methods) | {sc['total_accessors']} |",
         f"| Spec implemented scalar accessors | {sc['implemented']} |",
+        f"| Derived rows in spec (exposed {a.get('exposed_derived', 0)} / helper-only {a.get('helper_only', 0)}) | {a.get('derived_rows', 0)} |",
         f"| Public properties emitted by this generator | {a['emitted_property']} |",
         f"| Public parameterized methods emitted by this generator | {a['emitted_method']} |",
         f"| Implemented accessors satisfied by an existing primary-handle member | {a['satisfied_existing']} |",
+        f"| Helper-only derived accessors (view leaf/index helpers, not standalone public members) | {a.get('helper_only', 0)} |",
+        f"| Generated public view types | {a.get('view_types', 0)} |",
         f"| Implemented accessors skipped (unsupported/deferred by CS generator) | {a['skipped']} |",
         f"| Owner Rust types with >=1 implemented accessor | {report['owner_type_count']} |",
         f"| Public handles emitted/extended | {len(report['handles'])} |",
         f"| Generated public fieldless enums | {en['emitted']} (of {en['inventory_total']} inventory enums; {en['deferred']} not emitted) |",
         f"| Spec deferred accessors (not emitted) | {sc['deferred']} |",
         "",
-        f"Accounting: {a['emitted_property']} + {a['emitted_method']} + {a['satisfied_existing']} + {a['skipped']} = {a['implemented']} implemented accessors.",
+        f"Accounting: {a['emitted_property']} + {a['emitted_method']} + {a['satisfied_existing']} + {a.get('helper_only', 0)} + {a['skipped']} = {a['implemented']} implemented accessors.",
         "",
         "## Handles",
         "",
-        "| Handle | Flavor | Resolver | Rust owner type(s) | Implemented | Properties emitted | Methods emitted | Existing member satisfies | Skipped |",
-        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |",
+        "| Handle | Flavor | Resolver | Rust owner type(s) | Implemented | Properties emitted | Methods emitted | Existing member satisfies | Helpers | Skipped |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for h in report["handles"]:
         info = next((value for value in ROOT_OWNERS.values() if value["handle"] == h["handle"]), None)
@@ -1680,7 +2745,7 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         owners = f"`{_xml(h.get('root_owner') or '')}`"
         nested = f" + {len(h.get('nested_owners') or [])} nested owner type(s)"
         lines.append(
-            f"| `{h['handle']}` | {flavor} | `{resolver}` | {owners}{nested if h.get('nested_owners') else ''} | {h['implemented']} | {h['emitted_property']} | {h['emitted_method']} | {h['satisfied_existing']} | {h['skipped']} |"
+            f"| `{h['handle']}` | {flavor} | `{resolver}` | {owners}{nested if h.get('nested_owners') else ''} | {h['implemented']} | {h['emitted_property']} | {h['emitted_method']} | {h['satisfied_existing']} | {h.get('helper', 0)} | {h['skipped']} |"
         )
     lines += ["", "## Owner types", ""]
     lines.append(f"Rust root owner types with implemented accessors ({report['owner_type_count']}):")
@@ -1742,6 +2807,24 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         lines.append(f"| `{entry['public_name']}` | `{_xml(entry['type_id'])}` | {len(entry['variants'])} |")
     lines += [
         "",
+        "## Generated public view types",
+        "",
+        "Composite/reference/tuple/array/Vec/data-carrying-enum accessors expose generated public `Oreo.Extensions.*View` structs. Each view holds only the resolved root target; every member reads its live child accessor id on the same target. Strings materialize to `string` (UTF-8 byte materialization via the indexed byte helper); Option views are nullable with host `Missing` mapped to `null`.",
+        "",
+        "| Public view type | Codec | Handle | Optional | Members | Indexed item view |",
+        "| --- | --- | --- | --- | ---: | --- |",
+    ]
+    if report.get("view_types"):
+        for item in report["view_types"]:
+            lines.append(
+                f"| `{item['type_name']}` | {item['codec']} | `{item['handle']}` | "
+                f"{'yes' if item['optional'] else 'no'} | {item['member_count']} | "
+                f"{'yes' if item.get('indexed_item') else 'no'} |"
+            )
+    else:
+        lines.append("| — | — | — | — | 0 | — |")
+    lines += [
+        "",
         "## Deferred spec accessors (not emitted)",
         "",
         "These rows remain `state=deferred` in the Rust spec and are intentionally absent from the public C# surface (never fake zeros).",
@@ -1762,6 +2845,8 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         status = row["status"]
         if status == "existing":
             status_text = "existing primary-handle member"
+        elif status == "helper":
+            status_text = "helper-only derived accessor (view leaf/index)"
         elif status == "skipped":
             status_text = f"skipped: {row['reason']}"
         else:
@@ -1791,12 +2876,15 @@ def _build_outputs(
 ) -> tuple[dict[str, str], dict[str, Any]]:
     report = _plan_surface(spec_text, inventory, existing_outputs, repo_root)
     catalog: EnumCatalog = report.pop("_catalog")
+    view_registry: _ViewRegistry = report.pop("_view_registry")
     source = f"{SPEC_RELPATH}@{report['spec_digest']} + {INVENTORY_RELPATH}@{report['inventory_digest']}"
     outputs: dict[str, str] = {}
     outputs[f"{FULL_SURFACE_BINDINGS_RELDIR}/FullSurfaceBatch.g.cs"] = _emit_bindings_batch(source)
     outputs[f"{FULL_SURFACE_SDK_RELDIR}/FullSurfaceRuntime.g.cs"] = _emit_sdk_runtime(source)
     if catalog.entries:
         outputs[f"{FULL_SURFACE_SDK_RELDIR}/Enums.g.cs"] = _emit_enums_file(catalog, source)
+    if view_registry.types:
+        outputs[f"{FULL_SURFACE_SDK_RELDIR}/Views.g.cs"] = _emit_views_file(view_registry, source)
     handle_info_by_handle = {info["handle"]: info for info in ROOT_OWNERS.values()}
     for h in report["handles"]:
         handle = h["handle"]
@@ -1857,6 +2945,11 @@ def summarize_outputs(outputs: dict[str, str]) -> dict[str, Any]:
         "emitted_property": int(summary.get("emitted_property", 0)),
         "emitted_method": int(summary.get("emitted_method", 0)),
         "satisfied_existing": int(summary.get("satisfied_existing", 0)),
+        "helper_only": int(summary.get("helper_only", 0)),
+        "derived_rows": int(summary.get("derived_rows", 0)),
+        "exposed_derived": int(summary.get("exposed_derived", 0)),
+        "view_types": int(summary.get("view_types", 0)),
+        "view_members": int(summary.get("view_members", 0)),
         "skipped": int(summary.get("skipped", 0)),
         "owner_types": int(summary.get("owner_types", 0)),
         "enums_emitted": int(summary.get("enums_emitted", 0)),

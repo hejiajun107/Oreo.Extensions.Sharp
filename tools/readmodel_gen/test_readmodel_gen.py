@@ -61,7 +61,7 @@ INVENTORY_DOCS = "docs/generated/readmodel-inventory-coverage.md"
 # files + 1 primary-handle coverage doc.
 # Legacy (49) + inventory (27) + primary-handle projection (10) + full-surface
 # projection (17: 15 SDK files + 1 internal Bindings helper + coverage doc).
-INVENTORY_OUTPUT_COUNT = 93
+INVENTORY_OUTPUT_COUNT = 94
 BINDINGS_CSPROJ = ROOT / gen.BINDINGS_RELDIR / "Oreo.Extensions.Bindings.csproj"
 EXT_NATIVE = ROOT / "Oreo" / "src" / "sim" / "ext_native.rs"
 

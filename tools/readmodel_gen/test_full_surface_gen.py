@@ -8,6 +8,7 @@ Run from the repository root:
 from __future__ import annotations
 
 import copy
+import collections
 import json
 import re
 import shutil
@@ -76,7 +77,8 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         self.assertEqual(accessors["implemented"], len(self.implemented))
         self.assertEqual(accessors["skipped"], 0, self.report["skipped"][:10])
         self.assertEqual(
-            accessors["emitted_property"] + accessors["emitted_method"] + accessors["satisfied_existing"],
+            accessors["emitted_property"] + accessors["emitted_method"] + accessors["satisfied_existing"]
+            + accessors.get("helper_only", 0),
             len(self.implemented),
         )
         rows = self.report["rows"]
@@ -85,6 +87,7 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         self.assertEqual(sum(1 for r in rows if r["status"] == "emitted" and r["member_kind"] == "property"), accessors["emitted_property"])
         self.assertEqual(sum(1 for r in rows if r["status"] == "emitted" and r["member_kind"] == "method"), accessors["emitted_method"])
         self.assertEqual(sum(1 for r in rows if r["status"] == "existing"), accessors["satisfied_existing"])
+        self.assertEqual(sum(1 for r in rows if r["status"] == "helper"), accessors.get("helper_only", 0))
         # Every emitter signature is represented by exactly one generated public member.
         emitted = [r for r in rows if r["status"] == "emitted"]
         self.assertEqual(len(emitted), accessors["emitted_property"] + accessors["emitted_method"])
@@ -96,7 +99,7 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         all_sdk = "\n".join(v for k, v in self.outputs.items() if k.startswith(SDK_FULL_RELDIR))
         for row in emitted:
             self.assertIn(f"public {row['cs_type']} {row['member']}", row["cs_signature"])
-            self.assertIn(f"{row['accessor_id']}u", all_sdk, row["key"])
+            self.assertTrue(f"{row['accessor_id']}u" in all_sdk, f"accessor id missing from SDK: {row['key']}")
         # Deferred counts and reasons reflect the spec exactly.
         self.assertEqual(self.report["spec_counts"]["total_accessors"], len(self.spec["accessors"]))
         self.assertEqual(self.report["spec_counts"]["deferred"], len(self.deferred))
@@ -104,7 +107,11 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         # Handles partition the implemented accessors and only non-empty handles exist.
         self.assertEqual(sum(h["implemented"] for h in self.report["handles"]), len(self.implemented))
         for h in self.report["handles"]:
-            self.assertEqual(h["emitted_property"] + h["emitted_method"] + h["satisfied_existing"] + h["skipped"], h["implemented"])
+            self.assertEqual(
+                h["emitted_property"] + h["emitted_method"] + h["satisfied_existing"]
+                + h.get("helper", 0) + h["skipped"],
+                h["implemented"],
+            )
             self.assertTrue(h["implemented"] > 0)
             self.assertIn(f"{h['handle']}.g.cs", "\n".join(self.outputs))
 
@@ -113,14 +120,20 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         for row in self.report["rows"]:
             if row["status"] != "emitted":
                 continue
-            key = (row["handle"], row["member"], row["member_kind"])
+            key = (row["handle"], row["member"], row["cs_signature"])
             self.assertNotIn(key, seen, row["cs_signature"])
             seen.add(key)
             text = self.outputs[f"{SDK_FULL_RELDIR}/{row['handle']}.g.cs"]
             self.assertIn(f"accessor id <c>{row['accessor_id']}</c>", text)
-            self.assertIn(row["cs_signature"].replace(" { get; }", ""), text.replace("    public ", "public "))
+            self.assertTrue(
+                row["cs_signature"].replace(" { get; }", "") in text.replace("    public ", "public "),
+                f"signature missing in handle file: {row['handle']}.{row['member']}",
+            )
         # Public signatures expose only Oreo.Extensions types and primitives.
-        forbidden_public = ("Oreo.Extensions.Bindings", "ReadTarget", "ReadSlotRequest", "ReadSourceFamily", "FullSurfaceValue", "BatchPort")
+        forbidden_public = (
+            "Oreo.Extensions.Bindings", "ReadTarget", "ReadSlotRequest", "ReadSourceFamily",
+            "FullSurfaceValue", "FullSurfaceTarget", "BatchPort",
+        )
         for rel, text in self.outputs.items():
             if not rel.startswith(SDK_FULL_RELDIR):
                 continue
@@ -165,6 +178,11 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         self.assertIn("new ReadTarget(subject: subject)", sdk_runtime)
         self.assertIn("new ReadTarget(typeNameHash: typeNameHash)", sdk_runtime)
         self.assertIn("new ReadTarget(cellX: (ushort)x, cellY: (ushort)y)", sdk_runtime)
+        self.assertIn("internal readonly struct FullSurfaceTarget", sdk_runtime)
+        self.assertIn("internal static string ReadString(", sdk_runtime)
+        self.assertIn("internal static string? CombineArgs(", sdk_runtime)
+        if self.report["accessors"].get("view_types", 0):
+            self.assertIn(f"{SDK_FULL_RELDIR}/Views.g.cs", self.outputs)
         for rel in self.outputs:
             self.assertIn("DO NOT EDIT", self.outputs[rel].splitlines()[0], rel)
 
@@ -204,7 +222,8 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
                 self.assertIsNotNone(entry, f"unresolved enum semantic {semantic!r} for {a['key']}")
                 self.assertIn(f"public enum {entry['public_name']} : long", self.outputs[f"{SDK_FULL_RELDIR}/Enums.g.cs"])
                 row = self.rows_by_id[a["accessor_id"]]
-                self.assertTrue(row["cs_type"].startswith(entry["public_name"]), (row["cs_type"], entry["public_name"]))
+                if row["status"] in ("emitted", "existing"):
+                    self.assertTrue(row["cs_type"].startswith(entry["public_name"]), (row["cs_type"], entry["public_name"]))
         self.assertGreater(enum_accessors, 0)
         # Data-carrying/generic enums are not emitted as public enums.
         emitted_ids = {e["type_id"] for e in entries}
@@ -213,13 +232,108 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         self.assertEqual(sum(self.report["enums"]["deferred_reasons"].values()), self.report["enums"]["deferred"])
         self.assertEqual(len(entries) + self.report["enums"]["deferred"], self.report["enums"]["inventory_total"])
 
+    # ------------------------------------------------------------------ phase2 views
+    def test_phase2_views_cover_composite_codecs_and_parameterized_members(self) -> None:
+        accessors = self.report["accessors"]
+        if not accessors.get("view_types"):
+            self.skipTest("scalar-only spec has no phase2 composite view rows")
+        view_rows = [
+            r for r in self.report["rows"]
+            if r["status"] == "emitted" and str((r.get("return") or {}).get("kind", "")).startswith("view:")
+        ]
+        self.assertGreater(len(view_rows), 0)
+        self.assertEqual(len([r for r in self.report["rows"] if r["status"] == "helper"]), accessors["helper_only"])
+        self.assertGreater(accessors["helper_only"], 0, "expanded spec should carry helper leaf/index rows")
+        views = self.outputs[f"{SDK_FULL_RELDIR}/Views.g.cs"]
+        declared = set(re.findall(r"public readonly partial struct ([A-Za-z_][A-Za-z0-9_]*)", views))
+        self.assertEqual(len(declared), accessors["view_types"])
+        self.assertEqual(len(declared), len(self.report["view_types"]))
+        # View names are unique and never collide with public enums/handles/reserved names.
+        enum_names = {e["public_name"] for e in self.report["enums"]["entries"]}
+        handles = {h["handle"] for h in self.report["handles"]}
+        self.assertFalse(declared & enum_names)
+        self.assertFalse(declared & handles)
+        self.assertFalse(declared & set(fsg._RESERVED_PUBLIC_TYPE_NAMES))
+        # Every emitted view-root member has a generated view type and appears in its handle file.
+        for row in view_rows:
+            ret = row["return"]
+            if ret.get("codec") != "string":
+                self.assertTrue(ret["base"] in declared, f"view type not declared: {ret['base']}")
+            self.assertIn(f"public {ret['public_type']} {row['member']}", row["cs_signature"])
+            handle_text = self.outputs[f"{SDK_FULL_RELDIR}/{row['handle']}.g.cs"].replace("    public ", "public ")
+            self.assertTrue(
+                row["cs_signature"].replace(" { get; }", "") in handle_text,
+                f"view member missing in handle file: {row['handle']}.{row['member']}",
+            )
+        # Helper-only derived rows are never standalone handle members.
+        for row in self.report["rows"]:
+            if row["status"] == "helper":
+                self.assertEqual(row["member"], "")
+                self.assertEqual(row["reason"], "view-helper")
+                self.assertEqual(row["cs_signature"], "")
+                self.assertEqual(row["cs_type"], "")
+        # All root composite codecs in the spec are represented in the emitted surface.
+        root_rows = [
+            a for a in self.implemented
+            if (a.get("exposed") is True or not a.get("derived"))
+            and str(a.get("codec") or "scalar") not in ("scalar", "None", "none")
+        ]
+        root_codecs = collections.Counter(str(a.get("codec")) for a in root_rows)
+        emitted_codecs = collections.Counter(
+            str((r.get("return") or {}).get("codec")) for r in view_rows
+        )
+        for codec, count in root_codecs.items():
+            self.assertEqual(emitted_codecs.get(codec, 0), count, f"codec {codec} root rows not all emitted")
+        # Codec-specific public shapes.
+        for codec in ("view", "string", "vec", "array", "tuple", "enum"):
+            if not emitted_codecs.get(codec):
+                continue
+            if codec == "string":
+                runtime_text = self.outputs[f"{SDK_FULL_RELDIR}/FullSurfaceRuntime.g.cs"]
+                self.assertIn("internal static string ReadString(", runtime_text)
+                self.assertIn("internal static string? TryReadString(", runtime_text)
+                self.assertTrue(any(
+                    row["cs_signature"].startswith("public string")
+                    for row in view_rows if (row.get("return") or {}).get("codec") == "string"
+                ))
+            elif codec == "vec":
+                self.assertIn("public int Count", views)
+                self.assertIn("this[int index]", views)
+                self.assertIn("ToArray()", views)
+            elif codec == "array":
+                self.assertIn("public int Length =>", views)
+                self.assertIn("public int Count => Length;", views)
+                self.assertIn("this[int index]", views)
+            elif codec == "tuple":
+                self.assertIn("public int Arity =>", views)
+                self.assertIn("public int Length => Arity;", views)
+                self.assertIn("Component0 =>", views)
+            elif codec == "enum":
+                self.assertIn("public long Discriminant", views)
+                self.assertIn("public string Variant", views)
+        # Parameterized composite/string rows become public methods; views carry encoded parent args.
+        param_rows = [r for r in view_rows if (r.get("params") or [])]
+        if param_rows:
+            self.assertIn("private readonly string? _customArg;", views)
+            self.assertIn("FullSurfaceReads.CombineArgs(_customArg", views)
+            for row in param_rows:
+                args = ", ".join(f"{p['cs_type']} {p['cs_name']}" for p in row["params"])
+                expected = f"public {row['cs_type']} {row['member']}({args})"
+                self.assertEqual(row["member_kind"], "method")
+                self.assertEqual(row["cs_signature"], expected)
+                self.assertTrue(expected in self.outputs[f"{SDK_FULL_RELDIR}/{row['handle']}.g.cs"], expected)
+        # Existing scalar primary member stays while a colliding composite view uses a suffix.
+        art = self.outputs[f"{SDK_FULL_RELDIR}/Art.g.cs"]
+        if any(r["handle"] == "Art" and r["member"] == "CameoText" for r in view_rows):
+            self.assertIn("public string? CameoText", art)
+
     # ------------------------------------------------------------------ legacy / check integration
     def test_legacy_and_inventory_outputs_stay_byte_identical(self) -> None:
         self.assertEqual(len(self.legacy_outputs), 49)
         self.assertEqual(len(self.base_outputs), 76)
         combined = dict(self.base_outputs)
         combined.update(self.outputs)
-        self.assertEqual(len(combined), 93)
+        self.assertEqual(len(combined), 76 + len(self.outputs))
         for rel, content in self.base_outputs.items():
             self.assertEqual(combined[rel], content, rel)
         for rel in self.outputs:
@@ -297,6 +411,26 @@ internal static class FullSurfaceConsumerProbe
         _ = techno.VeterancyRankValue;
         _ = techno.BodyFacingByte(0u);
         _ = techno.HasLiveContactWith(1UL);
+        TechnoHealthView health = techno.HealthView;
+        _ = health.Current;
+        _ = health.IsFull(100);
+        TechnoAmmoView? ammo = techno.AmmoView;
+        _ = ammo?.Current;
+        TechnoStorageBalesView bales = techno.StorageBales;
+        _ = bales.Count;
+        _ = bales.Length;
+        _ = bales.IsEmpty;
+        _ = bales.ToArray();
+        _ = bales[0];
+        TechnoBuildingConstructionControlView controls = techno.BuildingConstructionControl;
+        _ = controls.Length;
+        _ = controls.Item0;
+        _ = controls[0];
+        TechnoAirSlotCellView airSlot = techno.AirSlotCell;
+        _ = airSlot.Item1;
+        _ = airSlot.Item2;
+        _ = airSlot.Component0;
+        _ = techno.BodyFacingView.Current(0u);
 
         House house = default;
         _ = house.HouseTargetingObservationsHasEnemy;
@@ -304,6 +438,10 @@ internal static class FullSurfaceConsumerProbe
         _ = house.EconomyWeedStorageTotal;
         _ = house.Difficulty;
         _ = house.ProducedCount(ObjectTypeObjectCategory.Infantry, 0);
+        _ = house.NativeScenarioName;
+        HouseScenarioTeamRatiosView teamRatios = house.ScenarioTeamRatios;
+        _ = teamRatios.Length;
+        _ = teamRatios.ToArray();
 
         ObjectType objectType = ObjectType.FromTypeNameHash(1UL);
         _ = objectType.AbsorbsPassengers;
@@ -313,54 +451,78 @@ internal static class FullSurfaceConsumerProbe
         _ = objectType.AllowsAirstrike(true);
         _ = objectType.OwnerMask();
         _ = category == ObjectTypeObjectCategory.Infantry && pipScale == PipScale.Ammo;
+        ObjectTypeFoundationView foundation = objectType.Foundation;
+        _ = foundation.Discriminant;
+        _ = foundation.Variant;
 
         Weapon weapon = Weapon.FromTypeNameHash(1UL);
         _ = weapon.BeamLightIntensity;
         _ = weapon.AresApplyDamage;
+        _ = weapon.AresAbductor;
 
         Warhead warhead = Warhead.FromTypeNameHash(1UL);
         _ = warhead.AffectsOwner;
         _ = warhead.PhobosWarheadAnimRulesAnimListCreateAll;
+        _ = warhead.Web;
 
         Art art = Art.FromTypeNameHash(1UL);
         _ = art.CanBeHidden;
         _ = art.DeployFrames;
+        _ = art.CameoText;
+        ArtModelView? model = art.Model;
+        _ = model;
 
         MapCell cell = MapCell.At(1, 2);
         _ = cell.AcceptsSmudge;
         _ = cell.CanonicalRamp;
         _ = cell.BridgeCellFactsDirection;
+        _ = cell.BridgeFacts;
 
         TerrainGrid grid = TerrainGrid.Global();
         _ = grid.Width;
         _ = grid.CellGridValue;
         _ = grid.Index(1, 2);
         _ = grid.PavementDamagedAt(1, 2);
+        TerrainGridCellView? cellView = grid.Cell(1, 2);
+        _ = cellView;
+        _ = grid.CurrentTileRadarMetadata(1, 2);
 
         Rules rules = Rules.Global();
         _ = rules.Ares;
         _ = rules.AresFindBuilding("X");
         _ = rules.AiBaseSpacing;
+        _ = rules.AlphaImage("X");
 
         World world = World.Global();
         _ = world.InputDelayTicks;
         _ = world.ActiveWaveId(1UL);
         _ = world.SpecialFlagsSectionFogOfWar;
+        WorldAirSlotsView airSlots = world.AirSlots;
+        _ = airSlots;
+        _ = world.AreaGuardKeyCommand(1UL);
 
         Projectile projectile = Projectile.FromSubject(1UL);
         _ = projectile.AwaitingAnim;
         _ = projectile.FuseFramesRemaining;
         _ = projectile.TargetExpiry;
         _ = projectile.GetProjectileCollisionPolicyExplodesAirburst();
+        ProjectileTargetView target = projectile.Target;
+        _ = target.Discriminant;
+        _ = target.Variant;
 
         Anim anim = Anim.FromSubject(1UL);
         _ = anim.DeathUnitHasTurret;
         _ = anim.DeathUnitFacing;
+        _ = anim.WorldCoord;
 
         ArtRegistry artRegistry = ArtRegistry.Global();
         _ = artRegistry.IsEmpty;
         _ = artRegistry.DeclaresPicture("X");
         _ = artRegistry.AnimPresentationOnly("X");
+        _ = artRegistry.ResolveAnimImageId("X");
+        _ = artRegistry.ResolveDeclaredCameoId("X", "Y");
+        ArtRegistryDrawOffsetsView offsets = artRegistry.DrawOffsets("X");
+        _ = offsets.Length;
     }
 }
 '''

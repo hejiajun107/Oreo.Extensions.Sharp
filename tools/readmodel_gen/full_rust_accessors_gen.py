@@ -139,6 +139,8 @@ WRAPPERS = {
     "VoxelAnimTypeId": ("u32", "i64", "uint", "VoxelAnimTypeId.0 -> u32"),
     "ParticleTypeId": ("u32", "i64", "uint", "ParticleTypeId.0 -> u32"),
     "ParticleSystemTypeId": ("u32", "i64", "uint", "ParticleSystemTypeId.0 -> u32"),
+    "TubeId": ("u16", "i64", "ushort", "TubeId.0 -> u16"),
+    "TiberiumTypeId": ("u8", "i64", "byte", "TiberiumTypeId.0 -> u8"),
 }
 
 SIGNED = {
@@ -234,6 +236,63 @@ def mask_code(text: str) -> list[bool]:
         else:
             i += 1
     return mask
+
+
+def remove_comments(text: str) -> str:
+    """Removes Rust line/block comments while preserving string/char literals."""
+    out = []
+    n = len(text)
+    i = 0
+    while i < n:
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            if j < 0:
+                break
+            out.append("\n")
+            i = j + 1
+        elif text.startswith("/*", i):
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text.startswith("/*", j):
+                    depth += 1
+                    j += 2
+                elif text.startswith("*/", j):
+                    depth -= 1
+                    j += 2
+                else:
+                    j += 1
+            out.append(" ")
+            i = j
+        elif text[i] == '"':
+            j = i + 1
+            while j < n:
+                if text[j] == "\\":
+                    j += 2
+                elif text[j] == '"':
+                    j += 1
+                    break
+                else:
+                    j += 1
+            out.append(text[i:j])
+            i = j
+        elif text[i] == "'" and i + 1 < n and (
+            (text[i + 1] == "\\" and i + 3 < n and text.find("'", i + 2) >= 0
+             and text.find("'", i + 2) <= i + 10)
+            or (i + 2 < n and text[i + 2] == "'")
+        ):
+            j = i + 1
+            if text[j] == "\\":
+                k = text.find("'", j + 1)
+                j = (k + 1) if k >= 0 else j + 1
+            else:
+                j = i + 3
+            out.append(text[i:j])
+            i = j
+        else:
+            out.append(text[i])
+            i += 1
+    return "".join(out)
 
 
 def split_top_level(text: str, sep: str) -> list[str]:
@@ -384,6 +443,45 @@ def parse_int_literal(text: str) -> int | None:
     return None
 
 
+def strip_leading_attrs(text: str):
+    """Strips outer attributes from a variant/field segment; returns (rest, attrs_text)."""
+    s = text.strip()
+    attrs = []
+    while s.startswith("#"):
+        m = re.match(r"#!?\s*\[", s)
+        if not m:
+            break
+        mask = mask_code(s)
+        depth, i = 0, m.end() - 1
+        while i < len(s):
+            if mask[i]:
+                if s[i] == "[":
+                    depth += 1
+                elif s[i] == "]":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            i += 1
+        attrs.append(s[m.end():i])
+        s = s[i + 1:].strip()
+    return s, " ".join(attrs)
+
+
+def find_matching_delimiter(text: str, start: int, open_ch: str, close_ch: str) -> int:
+    mask = mask_code(text)
+    depth = 0
+    for i in range(start, len(text)):
+        if not mask[i]:
+            continue
+        if text[i] == open_ch:
+            depth += 1
+        elif text[i] == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
 def parse_type(text: str):
     s = text.strip()
     if not s:
@@ -423,10 +521,16 @@ class Inventory:
         self.types = {t["id"]: t for t in self.raw["types"]}
         self.by_name = collections.defaultdict(list)
         self.members_by_owner = collections.defaultdict(list)
+        self.member_index = {}
+        _occ_probe = collections.Counter()
         for t in self.raw["types"]:
             self.by_name[t["name"]].append(t)
         for m in self.raw["members"]:
             self.members_by_owner[m["owner"]].append(m)
+            if m["kind"] != "variant":
+                _triple = (m["owner"], m["kind"], m["name"])
+                self.member_index[m["id"]] = _occ_probe[_triple]
+                _occ_probe[_triple] += 1
         self.v2 = None
         if v2_path is not None and v2_path.exists():
             try:
@@ -438,6 +542,7 @@ class Inventory:
         self._fieldless_enum = {}
         self._enum_variants = {}
         self._copy_types = {}
+        self._data_enum_variants = {}
         if self.v2 is not None:
             self.v2_types = {t["id"]: t for t in self.v2.get("types", []) if "id" in t}
             for m in self.v2.get("members", []):
@@ -526,6 +631,7 @@ class Inventory:
             src = (ROOT / t["file"]).read_text(encoding="utf-8", errors="replace")
             body = extract_enum_body(src, t["name"])
             if body is not None:
+                body = remove_comments(body)
                 variants = []
                 next_value = 0
                 ok = True
@@ -553,6 +659,117 @@ class Inventory:
             result = None
         self._enum_variants[tid] = result
         return result
+
+    def data_enum_variants(self, t):
+        """Source-ordered variants with payload field types for data-carrying enums.
+
+        Each entry: {name, kind: unit|tuple|struct, fields:[{name, display}],
+        discriminant:int}. Explicit integer discriminants are honoured; plain
+        data enums use declaration order. Returns None when a variant cannot be
+        parsed honestly (non-literal discriminant, cfg-gated variant, ...)."""
+        tid = t["id"]
+        if tid in self._data_enum_variants:
+            return self._data_enum_variants[tid]
+        result = None
+        try:
+            src = (ROOT / t["file"]).read_text(encoding="utf-8", errors="replace")
+            body = extract_enum_body(src, t["name"])
+            if body is not None:
+                body = remove_comments(body)
+                variants = []
+                next_disc = 0
+                ok = True
+                for seg in split_top_level(body, ","):
+                    rest, attrs = strip_leading_attrs(seg)
+                    if not rest:
+                        continue
+                    if re.search(r"\bcfg\b", attrs):
+                        ok = False
+                        break
+                    m = re.match(r"(r#[A-Za-z_][A-Za-z0-9_]*|r?[A-Za-z_][A-Za-z0-9_]*)", rest)
+                    if not m:
+                        continue
+                    name = m.group(1)
+                    after = rest[m.end():].strip()
+                    kind = "unit"
+                    fields = []
+                    disc = None
+                    if after.startswith("("):
+                        end = find_matching_delimiter(after, 0, "(", ")")
+                        if end < 0:
+                            ok = False
+                            break
+                        kind = "tuple"
+                        inner = after[1:end]
+                        for i, ftype in enumerate(split_top_level(inner, ",")):
+                            ft = ftype.strip()
+                            if not ft:
+                                continue
+                            fields.append({"name": str(i), "display": ft})
+                        after = after[end + 1:].strip()
+                    elif after.startswith("{"):
+                        end = find_matching_delimiter(after, 0, "{", "}")
+                        if end < 0:
+                            ok = False
+                            break
+                        kind = "struct"
+                        inner = after[1:end]
+                        for fseg in split_top_level(inner, ","):
+                            frest, _fattrs = strip_leading_attrs(fseg)
+                            if not frest:
+                                continue
+                            fmask = mask_code(frest)
+                            colon = -1
+                            depth = 0
+                            for fi, ch in enumerate(frest):
+                                if not fmask[fi]:
+                                    continue
+                                if ch in "([<":
+                                    depth += 1
+                                elif ch in ")]>":
+                                    depth -= 1
+                                elif ch == ":" and depth == 0:
+                                    colon = fi
+                                    break
+                            if colon < 0:
+                                ok = False
+                                break
+                            fname = frest[:colon].strip()
+                            ftype = frest[colon + 1:].strip()
+                            fields.append({"name": fname, "display": ftype})
+                        if not ok:
+                            break
+                        after = after[end + 1:].strip()
+                    elif after.startswith("="):
+                        expr = after[1:].strip()
+                        lit = parse_int_literal(expr)
+                        if lit is None:
+                            ok = False
+                            break
+                        disc = lit
+                    if disc is None:
+                        disc = next_disc
+                    variants.append({"name": name, "kind": kind, "fields": fields, "discriminant": disc})
+                    next_disc = disc + 1
+                if ok and variants:
+                    result = variants
+        except OSError:
+            result = None
+        self._data_enum_variants[tid] = result
+        return result
+
+    def public_type_path(self, t):
+        """Rust path usable from the extension crate, or None if private."""
+        v2t = self.v2_types.get(t["id"])
+        if t["id"] in ENUM_PUBLIC_PATHS:
+            return ENUM_PUBLIC_PATHS[t["id"]]
+        if v2t is not None:
+            if not v2t.get("exported", False):
+                return None
+            reach = v2t.get("reachability") or {}
+            if not reach.get("module_public", False):
+                return None
+        return t["id"]
 
     def resolve_named(self, node):
         """Resolve a named inventory type: exact crate path first, then unique name."""
@@ -626,6 +843,7 @@ FEATURE_GATED = {
     ("vera20k_core::sim::world::Simulation", "cheat_flags"),
     ("vera20k_core::sim::world::Simulation", "telemetry_snapshot"),
     ("vera20k_core::sim::world::Simulation", "report_point"),
+    ("vera20k_core::sim::game_entity::GameEntity", "debug_log"),
 }
 
 
@@ -733,6 +951,11 @@ RULESET_ID = "vera20k_core::rules::ruleset::RuleSet"
 # publicly re-exported at another stable path (`pub use` in the engine).
 ENUM_PUBLIC_PATHS = {
     "vera20k_core::sim::world::move_cell_input::MoveAction": "vera20k_core::sim::world::MoveAction",
+    "vera20k_core::sim::anim_class::object::AnimRemap": "vera20k_core::sim::anim_class::AnimRemap",
+    "vera20k_core::sim::world::world_orders::EngineerBuildingAction": "vera20k_core::sim::world::EngineerBuildingAction",
+    "vera20k_core::sim::world::world_orders::EntryBaseAction": "vera20k_core::sim::world::EntryBaseAction",
+    "vera20k_core::sim::world::world_orders::EntryClickAction": "vera20k_core::sim::world::EntryClickAction",
+    "vera20k_core::sim::combat::attack_target::TargetKind": "vera20k_core::sim::combat::TargetKind",
 }
 
 WRAPPER_ARG_CTORS = {
@@ -805,10 +1028,11 @@ def param_plan(inv: Inventory, param: dict):
     t = inv.resolve_named(node)
     if t is not None and t["kind"] == "enum" and inv.is_fieldless_enum(t):
         variants = inv.enum_arg_variants(t)
-        if variants:
+        enum_path = inv.public_type_path(t)
+        if variants and enum_path:
             return {
                 "enc": "enum", "rust_type": t["name"], "enum_id": t["id"],
-                "enum_path": ENUM_PUBLIC_PATHS.get(t["id"], t["id"]), "variants": variants,
+                "enum_path": enum_path, "variants": variants,
                 "encoding": f"netstring:enum-i64:{t['name']}", "mode": "enum",
                 "helper": enum_helper_name(t["id"]),
             }
@@ -972,6 +1196,11 @@ class Accessor:
         "conversion", "custom_arg", "params_encoded", "plan", "member",
         "prologue", "param_encoding", "enum_helpers", "path_prelude", "path",
         "access_path",
+        # Phase 2 composite-view metadata (additive; only emitted when set).
+        "derived", "origin_accessor_id", "parent_accessor_id", "exposed",
+        "member_name", "codec", "optional", "children", "length_accessor_id",
+        "byte_accessor_id", "item_accessor_id", "item_codec", "item_cs_type",
+        "variants",
     )
 
     def __init__(self, **kw):
@@ -979,7 +1208,7 @@ class Accessor:
             setattr(self, name, kw.get(name))
 
     def to_spec(self):
-        return {
+        data = {
             "accessor_id": self.accessor_id,
             "key": self.key,
             "owner": self.owner,
@@ -1004,6 +1233,16 @@ class Accessor:
             "path": self.path,
             "access_path": self.access_path or [],
         }
+        for key in (
+            "derived", "origin_accessor_id", "parent_accessor_id", "exposed",
+            "member_name", "codec", "optional", "children", "length_accessor_id",
+            "byte_accessor_id", "item_accessor_id", "item_codec", "item_cs_type",
+            "variants",
+        ):
+            value = getattr(self, key)
+            if value is not None:
+                data[key] = value
+        return data
 
 
 def member_receiver(m):
@@ -1053,7 +1292,7 @@ def build_accessors(inv: Inventory):
         )
         evaluate(inv, acc, paths)
         accessors.append(acc)
-    return accessors
+    return expand_phase2(inv, accessors, paths)
 
 
 def evaluate(inv: Inventory, acc: Accessor, paths: dict):
@@ -1210,6 +1449,948 @@ def build_value_expr(plan, value_expr: str) -> str | None:
 
 
 # ---------------------------------------------------------------------------
+# Phase 2: composite / reference / sequence / string / enum views
+# ---------------------------------------------------------------------------
+PHASE2_SKIP_REASONS = {
+    "mutating-receiver", "associated-function", "cfg-conditional",
+    "by-value-receiver", "unsafe", "feature-gated-unavailable",
+    "unit-return", "opaque-return", "pointer-return", "result-return",
+    "nested-option-return", "unsupported-projection", "type-alias-composite",
+    "associated-const",
+}
+MAX_VIEW_DEPTH = 10
+EMPTY_ARG_CHECK = "if !rest.is_empty() { return ValueSlot::invalid_argument(); }"
+ARG_INDEX_PARSE = (
+    "let index: usize = match arg_str(&mut rest).and_then(|value| value.parse::<usize>().ok()) "
+    "{ Some(value) => value, None => return ValueSlot::invalid_argument() };"
+)
+# Documented panicking getters that have an equivalent public Option-returning
+# safe form. Generated arms read the safe form and report Missing when the
+# receiver has no value for that component (never call the panicking form).
+SAFE_GETTER_SUBSTITUTES = {
+    ("vera20k_core::sim::game_entity::GameEntity", "building_construction_control"):
+        ("built_construction_control", "Option<[i32; 3]>"),
+}
+
+
+def safe_pascal(text: str) -> str:
+    parts = re.split(r"[^A-Za-z0-9]+", text)
+    out = "".join(p[:1].upper() + p[1:] for p in parts if p)
+    if not out:
+        out = "Value"
+    if out[0].isdigit():
+        out = "N" + out
+    return out
+
+
+class Phase2Builder:
+    """Expands readable composite values into views + derived scalar/helper rows.
+
+    Existing inventory rows keep their ids/keys and scalar semantics. A direct
+    root member that previously deferred as composite/reference/tuple/array/
+    Vec/string/enum becomes the root view row (same id) and all descendants are
+    appended as deterministic derived rows (FNV-1a32 of a derived key).
+    """
+
+    def __init__(self, inv: Inventory, accessors: list, paths: dict):
+        self.inv = inv
+        self.rows = accessors
+        self.paths = paths
+        self.by_id = {a.accessor_id: a for a in accessors}
+        self.used_keys = {a.key: a.accessor_id for a in accessors}
+        self.used_ids = dict(self.by_id)
+        self.derived_by_key = {}
+        self.counter = 0
+        self.existing_leaf = {}
+        self.member_names = set()
+        for a in accessors:
+            if getattr(a, "derived", None):
+                continue
+            if a.root_owner and a.state == "implemented":
+                key = (
+                    a.root_owner, self.steps_tuple(a.access_path or []),
+                    a.owner, a.kind, a.name, a.index,
+                )
+                self.existing_leaf[key] = a
+
+    # -- small helpers ----------------------------------------------------
+    @staticmethod
+    def steps_tuple(steps):
+        return tuple((s.get("kind"), s.get("name"), bool(s.get("optional"))) for s in (steps or []))
+
+    def next_id(self, prefix: str) -> str:
+        self.counter += 1
+        return f"{prefix}{self.counter}"
+
+    def path_for(self, root_owner: str, steps: list) -> str:
+        return path_display(self.inv.types[root_owner]["name"], steps)
+
+    def member_token(self, m: dict) -> str:
+        return f"m:{m['kind']}:{m['name']}#{self.inv.member_index[m['id']]}"
+
+    @staticmethod
+    def member_role(m: dict) -> str:
+        if m.get("params"):
+            return "method"
+        return "field" if m["kind"] == "field" else "getter"
+
+    def make_member_name(self, steps: list, suffix: str = "") -> str:
+        base = "".join(safe_pascal(str(s.get("name") or "")) for s in steps)
+        candidate = base + suffix
+        if not candidate or candidate[0].isdigit():
+            candidate = "View" + candidate
+        return candidate
+
+    def aggregate_cs_type(self, shape: dict) -> str:
+        codec = shape.get("codec")
+        if codec == "view":
+            return shape["type"]["name"]
+        if codec == "string":
+            return "string"
+        if codec == "vec":
+            return "list"
+        if codec == "array":
+            return "array"
+        if codec == "tuple":
+            return "tuple"
+        if codec == "enum":
+            return shape["type"]["name"]
+        if codec == "sparse":
+            return "Sparse"
+        return "object"
+
+    # -- parameter parsing (mirrors evaluate's netstring channel) ----------
+    def param_parse(self, params: list):
+        if not params:
+            return {"encoding": [], "enum_helpers": [], "lines": [], "call_args": [], "custom_arg": False}
+        plans = [param_plan(self.inv, p) for p in params]
+        encoding = []
+        enum_helpers = []
+        lines = []
+        call_args = []
+        encoded_count = 0
+        for p, pp in zip(params, plans):
+            if pp is None:
+                return None
+            encoding.append({
+                "name": p.get("name"), "type": p.get("type"),
+                "encoded": pp["mode"] != "auto", "encoding": pp["encoding"],
+                "rust_type": pp["rust_type"],
+            })
+            if pp["mode"] != "auto":
+                encoded_count += 1
+        if encoded_count:
+            lines.append("let mut rest: &str = arg;")
+        for i, (p, pp) in enumerate(zip(params, plans)):
+            mode = pp["mode"]
+            var = f"arg{i}"
+            if mode == "auto":
+                call_args.append(pp["expr"])
+                continue
+            if mode == "bool":
+                lines.append(
+                    f"let {var}: bool = match arg_bool(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+                )
+            elif mode in SIGNED or mode in UNSIGNED or mode in FLOATS or mode == "u64":
+                lines.append(
+                    f"let {var}: {pp['rust_type']} = match arg_str(&mut rest).and_then(|value| value.parse::<{pp['rust_type']}>().ok()) "
+                    f"{{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+                )
+            elif mode == "str":
+                lines.append(
+                    f"let {var}: &str = match arg_str(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+                )
+            elif mode == "string":
+                lines.append(
+                    f"let {var}: String = match arg_str(&mut rest) {{ Some(value) => value.to_owned(), None => return ValueSlot::invalid_argument() }};"
+                )
+            elif mode == "wrapper":
+                raw = pp["raw"]
+                lines.append(
+                    f"let {var}: {pp['type_path']} = match arg_str(&mut rest).and_then(|value| value.parse::<{raw}>().ok()) "
+                    f"{{ Some(value) => {pp['ctor']}(value), None => return ValueSlot::invalid_argument() }};"
+                )
+            elif mode == "enum":
+                enum_helpers.append((pp["helper"], pp["enum_path"], pp["variants"]))
+                lines.append(
+                    f"let {var}: {pp['enum_path']} = match arg_i64(&mut rest).and_then({pp['helper']}) "
+                    f"{{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+                )
+            else:
+                return None
+            call_args.append(var)
+        if encoded_count:
+            lines.append("if !rest.is_empty() { return ValueSlot::invalid_argument(); }")
+        return {"encoding": encoding, "enum_helpers": enum_helpers, "lines": lines,
+                "call_args": call_args, "custom_arg": bool(encoded_count)}
+
+    def apply_param_parse(self, row, parse):
+        row.param_encoding = parse["encoding"]
+        row.enum_helpers = parse["enum_helpers"]
+        row.custom_arg = parse["custom_arg"]
+
+    # -- receiver binding --------------------------------------------------
+    def binding_parts(self, display: str):
+        node = parse_type(display)
+        optional = False
+        if node["k"] == "named" and node["base"] == "Option" and len(node["args"]) == 1:
+            optional = True
+            node = parse_type(node["args"][0])
+        ref_kind = False
+        if node["k"] == "ref":
+            ref_kind = True
+            node = node["inner"]
+        boxed = False
+        if node["k"] == "named" and node["base"] in ("Box", "Arc", "Rc") and len(node["args"]) == 1:
+            boxed = True
+            node = parse_type(node["args"][0])
+        return optional, ref_kind, boxed, node
+
+    def bind_member(self, parent_var: str, member: dict, call_args: list, display: str, lines: list):
+        substitute = SAFE_GETTER_SUBSTITUTES.get((member.get("owner"), member.get("name")))
+        if substitute is not None and member.get("kind") != "field":
+            safe_name, _safe_display = substitute
+            var = self.next_id("v")
+            owned = self.next_id("ow")
+            out = list(lines)
+            call = f"{parent_var}.{safe_name}({', '.join(call_args)})"
+            out.append(f"let Some({owned}) = {call} else {{ return ValueSlot::missing(); }};")
+            out.append(f"let {var} = &{owned};")
+            return var, out, False
+        optional, ref_kind, boxed, _inner = self.binding_parts(display)
+        var = self.next_id("v")
+        owned = self.next_id("ow")
+        name = member["name"]
+        out = list(lines)
+        if member["kind"] == "field":
+            access = f"{parent_var}.{name}"
+            if optional:
+                if ref_kind:
+                    out.append(f"let Some({var}) = {access} else {{ return ValueSlot::missing(); }};")
+                else:
+                    out.append(f"let Some({var}) = {access}.as_ref() else {{ return ValueSlot::missing(); }};")
+            elif boxed:
+                out.append(f"let {var} = &*{access};")
+            elif ref_kind:
+                out.append(f"let {var} = {access};")
+            else:
+                out.append(f"let {var} = &{access};")
+        else:
+            call = f"{parent_var}.{name}({', '.join(call_args)})"
+            if optional:
+                if ref_kind:
+                    out.append(f"let Some({var}) = {call} else {{ return ValueSlot::missing(); }};")
+                else:
+                    out.append(f"let {owned} = {call};")
+                    out.append(f"let Some({var}) = {owned}.as_ref() else {{ return ValueSlot::missing(); }};")
+            elif ref_kind:
+                out.append(f"let {var} = {call};")
+            elif boxed:
+                out.append(f"let {owned} = {call};")
+                out.append(f"let {var} = &*{owned};")
+            else:
+                out.append(f"let {owned} = {call};")
+                out.append(f"let {var} = &{owned};")
+        return var, out, optional
+
+    def bind_synthetic(self, access: str, display: str, lines: list):
+        optional, ref_kind, boxed, _inner = self.binding_parts(display)
+        var = self.next_id("v")
+        owned = self.next_id("ow")
+        out = list(lines)
+        if optional:
+            if ref_kind:
+                out.append(f"let Some({var}) = {access} else {{ return ValueSlot::missing(); }};")
+            else:
+                # `access` is a place expression (array/tuple component), so
+                # borrow `.as_ref()` directly instead of moving a non-Copy
+                # element out of the parent array.
+                out.append(f"let Some({var}) = ({access}).as_ref() else {{ return ValueSlot::missing(); }};")
+        elif boxed:
+            out.append(f"let {var} = &*{access};")
+        elif ref_kind:
+            out.append(f"let {var} = {access};")
+        else:
+            out.append(f"let {var} = &{access};")
+        return var, out, optional
+
+    def indexed_base_lines(self, parent_row) -> list:
+        """Parent argument parsing lines for an indexed helper.
+
+        The parent accessor's final "no trailing bytes" check is removed and
+        its `rest` cursor is reused so the helper can parse the index from the
+        bytes that follow the parent's encoded arguments. Netstring order for
+        indexed helpers is therefore: parent encoded args (declaration order),
+        then the index.
+        """
+        lines = []
+        for line in (parent_row.path_prelude or "").split("\n"):
+            stripped = line.strip()
+            if not stripped or stripped == EMPTY_ARG_CHECK:
+                continue
+            lines.append(line)
+        has_rest = any(line.strip() == "let mut rest: &str = arg;" for line in lines)
+        if not has_rest:
+            lines.append("let mut rest: &str = arg;")
+        return lines
+
+    def wrap_plan_var(self, plan: dict, var: str) -> str | None:
+        kind = plan["kind"]
+        if kind == "enum":
+            return f"ValueSlot::i64((*{var}).clone() as i64)"
+        return scalar_expr(kind, f"*{var}")
+
+    # -- shape detection ---------------------------------------------------
+    def shape_of(self, display: str):
+        node = parse_type(display)
+        optional = False
+        if node["k"] == "named" and node["base"] == "Option":
+            if len(node["args"]) != 1:
+                return None
+            optional = True
+            node = parse_type(node["args"][0])
+        if node["k"] == "ref":
+            node = node["inner"]
+        boxed = False
+        if node["k"] == "named" and node["base"] in ("Box", "Arc", "Rc"):
+            if len(node["args"]) != 1:
+                return None
+            boxed = True
+            node = parse_type(node["args"][0])
+            if node["k"] == "ref":
+                node = node["inner"]
+        k = node["k"]
+        if k == "named":
+            base = node["base"]
+            if base in ("str", "String"):
+                return {"codec": "string", "optional": optional, "semantic": display.strip()}
+            if base in ("Vec", "VecDeque") and len(node["args"]) == 1:
+                return {"codec": "vec", "optional": optional,
+                        "elem_display": node["args"][0].strip(), "semantic": display.strip()}
+            if base == "Sparse" and len(node["args"]) == 1:
+                return {"codec": "sparse", "optional": optional,
+                        "arg_display": node["args"][0].strip(), "semantic": display.strip()}
+            t = self.inv.resolve_named(node)
+            if t is None:
+                return None
+            if t["kind"] == "enum":
+                if self.inv.is_fieldless_enum(t):
+                    return None
+                path = self.inv.public_type_path(t)
+                return {
+                    "codec": "enum" if path else "private_enum_view",
+                    "optional": optional, "type": t, "semantic": display.strip(),
+                }
+            if t["kind"] == "struct":
+                return {"codec": "view", "optional": optional, "type": t, "semantic": display.strip()}
+            return None
+        if k == "tuple":
+            text = node["text"].strip()
+            inner = text[1:-1]
+            elems = [e.strip() for e in split_top_level(inner, ",") if e.strip()]
+            if not elems:
+                return None
+            return {"codec": "tuple", "optional": optional, "elements": elems, "semantic": display.strip()}
+        if k == "array":
+            text = node["text"].strip()
+            if not (text.startswith("[") and text.endswith("]")):
+                return None
+            inner = text[1:-1]
+            parts = split_top_level(inner, ";")
+            if len(parts) == 2:
+                length = parse_int_literal(parts[1].strip())
+                if length is None or length < 0 or length > 256:
+                    return None
+                return {"codec": "array", "optional": optional, "length": length,
+                        "elem_display": parts[0].strip(), "semantic": display.strip()}
+            if len(parts) == 1 and parts[0].strip():
+                return {"codec": "vec", "optional": optional, "elem_display": parts[0].strip(),
+                        "semantic": display.strip()}
+            return None
+        return None
+
+    # -- derived row factory ----------------------------------------------
+    def register_derived(self, origin, parent_row, key_tokens: list, *, owner_id, owner_name,
+                         name, kind, index, display, returns_kind=None, params=None,
+                         member=None, member_name=None, exposed=False):
+        key = origin.key + "/" + "/".join(key_tokens)
+        if key in self.used_keys:
+            raise SystemExit(f"duplicate derived key: {key}")
+        aid = fnv1a32(key.encode("utf-8"))
+        if aid in self.used_ids:
+            raise SystemExit(f"derived id collision: {key} vs {self.used_ids[aid]}")
+        row = Accessor(
+            accessor_id=aid, key=key, owner=owner_id, owner_name=owner_name,
+            name=name, kind=kind, index=index,
+            receiver=member_receiver(member) if member is not None else ("&self" if kind in ("getter", "method") else "none"),
+            params=params or [], returns_display=display, returns_kind=returns_kind,
+            conversion="Identity", custom_arg=False, root="none", root_owner=None,
+            state="deferred", reason=None, rust_expr=None, semantic=None, cs_type=None,
+            member=member, derived=True, origin_accessor_id=origin.accessor_id,
+            parent_accessor_id=parent_row.accessor_id if parent_row is not None else None,
+            exposed=exposed, member_name=member_name, prologue="",
+            param_encoding=[], enum_helpers=[],
+        )
+        self.rows.append(row)
+        self.used_keys[key] = aid
+        self.used_ids[aid] = key
+        self.by_id[aid] = row
+        self.derived_by_key[key] = row
+        return row
+
+    def remove_rows_from(self, start: int):
+        for row in self.rows[start:]:
+            self.used_keys.pop(row.key, None)
+            self.used_ids.pop(row.accessor_id, None)
+            self.by_id.pop(row.accessor_id, None)
+            self.derived_by_key.pop(row.key, None)
+        del self.rows[start:]
+
+    def descriptor(self, row, *, role=None, name=None, index=None, indexed=False, extra=None):
+        d = {
+            "role": role or self.descriptor_role(row),
+            "name": name if name is not None else row.name,
+            "accessor_id": row.accessor_id,
+            "codec": row.codec or "scalar",
+            "optional": bool(row.optional) if row.optional is not None else (
+                bool(row.plan.get("optional")) if row.plan else False
+            ),
+            "cs_type": row.cs_type,
+            "semantic": row.semantic,
+        }
+        if index is not None:
+            d["index"] = index
+        if indexed:
+            d["indexed"] = True
+            d["index_arg"] = "netstring-decimal-usize"
+        if row.params:
+            d["params"] = row.params
+            d["param_encoding"] = row.param_encoding or []
+            d["custom_arg"] = bool(row.custom_arg)
+        if row.codec and row.codec != "scalar":
+            for key in (
+                "children", "length_accessor_id", "byte_accessor_id", "item_accessor_id",
+                "item_codec", "item_cs_type", "variants",
+            ):
+                value = getattr(row, key)
+                if value is not None:
+                    d[key] = value
+        if extra:
+            d.update(extra)
+        return d
+
+    def descriptor_role(self, row) -> str:
+        if row.params:
+            return "method"
+        if row.kind == "field":
+            return "field"
+        if row.kind == "getter":
+            return "getter"
+        return row.kind or "component"
+
+    # -- main node expansion ----------------------------------------------
+    def expand_node(self, row, display: str, prelude: list, var: str, self_path: list,
+                    tokens: list, depth: int, origin, root_owner: str, parent_id):
+        if depth > MAX_VIEW_DEPTH:
+            return False
+        row.state = "implemented"
+        row.reason = None
+        row.root = ROOTS[root_owner]["resolver"]
+        row.root_owner = root_owner
+        row.path_prelude = "\n".join(prelude)
+        if row.derived:
+            row.access_path = self_path
+            row.path = self.path_for(root_owner, self_path)
+            row.parent_accessor_id = parent_id
+            row.origin_accessor_id = origin.accessor_id
+            if row.exposed is None:
+                row.exposed = False
+        else:
+            if row.path is None:
+                row.path = self.inv.types[root_owner]["name"]
+            if row.access_path is None:
+                row.access_path = []
+        plan, _reason = classify_display(self.inv, display)
+        if plan is not None:
+            expr = self.wrap_plan_var(plan, var)
+            if expr is None:
+                return False
+            row.codec = "scalar"
+            row.optional = bool(plan.get("optional"))
+            row.plan = plan
+            row.cs_type = plan["cs_type"]
+            row.semantic = plan["semantic"]
+            row.rust_expr = expr
+            if row.derived and row.exposed:
+                row.member_name = row.member_name or self.make_member_name(self_path)
+            return True
+        shape = self.shape_of(display)
+        if shape is None:
+            return False
+        row.codec = shape["codec"]
+        if shape["codec"] == "sparse":
+            # Sparse<T> is exposed as a plain "view": is_stored() status child
+            # plus the Deref<T> public members. No special client codec needed.
+            row.codec = "view"
+        row.optional = bool(shape.get("optional"))
+        row.semantic = shape.get("semantic", display)
+        row.cs_type = self.aggregate_cs_type(shape)
+        codec = shape["codec"]
+        if codec == "view":
+            row.rust_expr = "ValueSlot::bool(true)"
+            row.children = self.expand_struct_children(row, shape["type"]["id"], None, var, self_path, tokens, depth, origin, root_owner)
+            return True
+        if codec == "sparse":
+            row.rust_expr = "ValueSlot::bool(true)"
+            row.children = self.expand_sparse_children(row, shape, var, self_path, tokens, depth, origin, root_owner)
+            return True
+        if codec == "string":
+            row.rust_expr = f"ValueSlot::u64({var}.len() as u64)"
+            row.length_accessor_id = row.accessor_id
+            byte_row = self.make_byte_helper(row, origin, root_owner, var, tokens, self_path)
+            row.byte_accessor_id = byte_row.accessor_id
+            row.children = [self.descriptor(byte_row, role="byte", name="byte", indexed=True)]
+            return True
+        if codec == "vec":
+            row.rust_expr = f"ValueSlot::u64({var}.len() as u64)"
+            row.length_accessor_id = row.accessor_id
+            return self.expand_vec(row, shape, var, self_path, tokens, depth, origin, root_owner)
+        if codec == "array":
+            row.rust_expr = f"ValueSlot::u64({shape['length']} as u64)"
+            return self.expand_fixed_children(row, shape, var, self_path, tokens, depth, origin, root_owner, "element", "e")
+        if codec == "tuple":
+            row.rust_expr = f"ValueSlot::u64({len(shape['elements'])} as u64)"
+            return self.expand_fixed_children(row, shape, var, self_path, tokens, depth, origin, root_owner, "component", "c")
+        if codec == "enum":
+            return self.expand_enum(row, shape, var, self_path, tokens, depth, origin, root_owner)
+        if codec == "private_enum_view":
+            row.codec = "view"
+            row.rust_expr = "ValueSlot::bool(true)"
+            row.children = self.expand_struct_children(row, shape["type"]["id"], None, var, self_path, tokens, depth, origin, root_owner)
+            return True
+        return False
+
+    def member_readable(self, m: dict, type_info) -> bool:
+        if m["kind"] == "variant":
+            return False
+        if (m["owner"], m["name"]) in FEATURE_GATED:
+            return False
+        if m.get("cfg"):
+            return False
+        if m["eligibility"] != "auto":
+            return False
+        if m["kind"] == "field":
+            return not m.get("const")
+        if m["kind"] in ("getter", "method"):
+            recv = m.get("receiver")
+            if recv == "&self":
+                return True
+            if recv == "self":
+                return self.inv.is_by_value_copy_getter(m)
+            return False
+        return False
+
+    def find_existing_leaf(self, root_owner: str, owner_id: str, parent_steps: list, m: dict):
+        key = (
+            root_owner, self.steps_tuple(parent_steps), owner_id, m["kind"], m["name"],
+            self.inv.member_index[m["id"]],
+        )
+        row = self.existing_leaf.get(key)
+        if row is not None and row.state == "implemented" and not getattr(row, "derived", None):
+            return row
+        return None
+
+    def expand_struct_children(self, parent_row, owner_id: str, _unused, parent_var: str,
+                               self_path: list, tokens: list, depth: int, origin, root_owner: str):
+        if depth >= MAX_VIEW_DEPTH:
+            return []
+        parent_prelude = parent_row.path_prelude.split("\n") if parent_row.path_prelude else []
+        type_info = self.inv.types.get(owner_id)
+        if type_info is None:
+            return []
+        children = []
+        for m in self.inv.members_by_owner.get(owner_id, []):
+            if not self.member_readable(m, type_info):
+                continue
+            display = m["returns"]["display"]
+            token = self.member_token(m)
+            params = m.get("params") or []
+            existing = self.find_existing_leaf(root_owner, owner_id, self_path, m)
+            if existing is not None:
+                children.append(self.descriptor(existing, role=self.member_role(m), name=m["name"]))
+                continue
+            parse = self.param_parse(params)
+            if parse is None:
+                continue
+            child_index = self.inv.member_index[m["id"]]
+            if m["kind"] == "field":
+                var, lines, opt = self.bind_member(parent_var, m, [], display, parent_prelude + parse["lines"])
+            else:
+                var, lines, opt = self.bind_member(parent_var, m, parse["call_args"], display, parent_prelude + parse["lines"])
+            child_steps = self_path + [{"kind": m["kind"], "name": m["name"], "optional": opt}]
+            child_tokens = tokens + [token]
+            child_row = self.register_derived(
+                origin, parent_row, child_tokens, owner_id=owner_id,
+                owner_name=type_info["name"], name=m["name"], kind=m["kind"], index=child_index,
+                display=display, returns_kind=m["returns"].get("kind"), params=params, member=m,
+                exposed=True, member_name=None,
+            )
+            self.apply_param_parse(child_row, parse)
+            start = len(self.rows) - 1
+            ok = self.expand_node(child_row, display, lines, var, child_steps, child_tokens, depth + 1, origin, root_owner, parent_row.accessor_id)
+            if not ok:
+                self.remove_rows_from(start)
+                continue
+            if child_row.codec != "scalar":
+                child_row.exposed = False
+                child_row.member_name = None
+            children.append(self.descriptor(child_row, role=self.member_role(m), name=m["name"]))
+        return children
+
+    def expand_sparse_children(self, parent_row, shape, parent_var, self_path, tokens, depth, origin, root_owner):
+        children = []
+        prelude = parent_row.path_prelude.split("\n") if parent_row.path_prelude else []
+        # Synthetic is_stored() status child.
+        sparse_info = self.inv.by_name.get("Sparse", [None])[0]
+        sparse_id = sparse_info["id"] if sparse_info else "core::util::sparse::Sparse"
+        stored_steps = self_path + [{"kind": "getter", "name": "is_stored", "optional": False}]
+        stored_tokens = tokens + ["synthetic:is_stored"]
+        stored = self.register_derived(
+            origin, parent_row, stored_tokens, owner_id=sparse_id, owner_name="Sparse",
+            name="is_stored", kind="getter", index=0, display="bool", returns_kind="primitive",
+            exposed=True, member_name=self.make_member_name(stored_steps),
+        )
+        stored.codec = "scalar"
+        stored.optional = False
+        stored.cs_type = "bool"
+        stored.semantic = "bool"
+        stored.rust_expr = f"ValueSlot::bool({parent_var}.is_stored())"
+        stored.path_prelude = parent_row.path_prelude
+        stored.state = "implemented"
+        stored.root = ROOTS[root_owner]["resolver"]
+        stored.root_owner = root_owner
+        stored.access_path = stored_steps
+        stored.path = self.path_for(root_owner, stored_steps)
+        children.append(self.descriptor(stored, role="getter", name="is_stored"))
+        arg_display = shape["arg_display"]
+        t = self.inv.resolve_named(parse_type(arg_display))
+        if t is not None and t["kind"] == "struct" and depth + 1 < MAX_VIEW_DEPTH:
+            sub = self.expand_struct_children(parent_row, t["id"], None, parent_var, self_path, tokens, depth + 1, origin, root_owner)
+            children.extend(sub)
+        return children
+
+    def expand_fixed_children(self, parent_row, shape, parent_var, self_path, tokens, depth, origin, root_owner, role, token_prefix):
+        if depth + 1 >= MAX_VIEW_DEPTH:
+            return False
+        if shape["codec"] == "array":
+            elem_displays = [shape["elem_display"]] * shape["length"]
+            access_tpl = lambda i: f"{parent_var}[{i}]"
+        else:
+            elem_displays = shape["elements"]
+            access_tpl = lambda i: f"{parent_var}.{i}"
+        prelude = parent_row.path_prelude.split("\n") if parent_row.path_prelude else []
+        children = []
+        type_info = self.inv.types.get(parent_row.owner) if parent_row.owner in self.inv.types else None
+        for i, display in enumerate(elem_displays):
+            var, lines, opt = self.bind_synthetic(access_tpl(i), display, prelude)
+            step = {"kind": role, "name": str(i), "optional": opt}
+            child_steps = self_path + [step]
+            child_tokens = tokens + [f"{token_prefix}:{i}"]
+            child_row = self.register_derived(
+                origin, parent_row, child_tokens,
+                owner_id=parent_row.owner, owner_name=parent_row.owner_name,
+                name=str(i), kind=role, index=i, display=display, returns_kind=None,
+                exposed=True, member_name=self.make_member_name(child_steps),
+            )
+            start = len(self.rows) - 1
+            ok = self.expand_node(child_row, display, lines, var, child_steps, child_tokens, depth + 1, origin, root_owner, parent_row.accessor_id)
+            if not ok:
+                self.remove_rows_from(start)
+                for c in children:
+                    pass
+                # Remove any earlier children of this parent node (caller truncates parent subtree).
+                return False
+            if child_row.codec != "scalar" and child_row.codec is not None:
+                child_row.exposed = False
+                child_row.member_name = None
+            children.append(self.descriptor(child_row, role=role, name=str(i), index=i))
+        parent_row.children = children
+        return True
+
+    def make_byte_helper(self, parent_row, origin, root_owner, parent_var, tokens, self_path):
+        key_tokens = tokens + ["v:byte"]
+        helper = self.register_derived(
+            origin, parent_row, key_tokens, owner_id=parent_row.owner, owner_name=parent_row.owner_name,
+            name="byte", kind="component", index=0, display="u8", returns_kind="primitive",
+            exposed=False, member_name=None,
+        )
+        helper.codec = "scalar"
+        helper.optional = False
+        helper.cs_type = "byte"
+        helper.semantic = "u8"
+        helper.state = "implemented"
+        helper.custom_arg = True
+        helper.param_encoding = [{
+            "name": "index", "type": "usize", "encoded": True,
+            "encoding": "netstring:decimal", "rust_type": "usize",
+        }]
+        helper.root = ROOTS[root_owner]["resolver"]
+        helper.root_owner = root_owner
+        helper.path = self.path_for(root_owner, self_path + [{"kind": "component", "name": "byte", "optional": False}])
+        helper.access_path = self_path + [{"kind": "component", "name": "byte", "optional": False}]
+        # Parent encoded args come first (their final emptiness check is
+        # removed); the index is parsed from the same remaining `rest`.
+        helper.path_prelude = "\n".join(
+            self.indexed_base_lines(parent_row) + [ARG_INDEX_PARSE, EMPTY_ARG_CHECK]
+        )
+        helper.rust_expr = (
+            f"let Some(byte) = {parent_var}.as_bytes().get(index) else {{ return ValueSlot::missing(); }};\n"
+            "            ValueSlot::u64(u64::from(*byte))"
+        )
+        return helper
+
+    def expand_vec(self, parent_row, shape, parent_var, self_path, tokens, depth, origin, root_owner):
+        elem_display = shape["elem_display"]
+        plan, _reason = classify_display(self.inv, elem_display)
+        base_lines = self.indexed_base_lines(parent_row)
+        idx_lines = [ARG_INDEX_PARSE, EMPTY_ARG_CHECK]
+        elem_name = self.next_id("elem")
+        lookup = f"let Some({elem_name}) = {parent_var}.get(index) else {{ return ValueSlot::missing(); }};"
+        if plan is not None and not plan.get("optional"):
+            helper = self.register_derived(
+                origin, parent_row, tokens + ["v:item"], owner_id=parent_row.owner,
+                owner_name=parent_row.owner_name, name="item", kind="component", index=0,
+                display=elem_display, exposed=False, member_name=None,
+            )
+            helper.codec = "scalar"
+            helper.optional = False
+            helper.plan = plan
+            helper.cs_type = plan["cs_type"]
+            helper.semantic = plan["semantic"]
+            helper.state = "implemented"
+            helper.custom_arg = True
+            helper.param_encoding = [{
+                "name": "index", "type": "usize", "encoded": True,
+                "encoding": "netstring:decimal", "rust_type": "usize",
+            }]
+            helper.root = ROOTS[root_owner]["resolver"]
+            helper.root_owner = root_owner
+            helper.path_prelude = "\n".join(base_lines + idx_lines + [lookup])
+            helper.path = self.path_for(root_owner, self_path + [{"kind": "item", "name": "item", "optional": False}])
+            helper.access_path = self_path + [{"kind": "item", "name": "item", "optional": False}]
+            expr = self.wrap_plan_var(plan, elem_name)
+            if expr is None:
+                self.remove_rows_from(len(self.rows) - 1)
+                return False
+            helper.rust_expr = expr
+            parent_row.item_accessor_id = helper.accessor_id
+            parent_row.item_codec = "scalar"
+            parent_row.item_cs_type = plan["cs_type"]
+            parent_row.children = [self.descriptor(helper, role="item", name="item", indexed=True)]
+            return True
+        elem_shape = self.shape_of(elem_display)
+        if elem_shape is not None and elem_shape["codec"] == "view":
+            base_prelude = base_lines + idx_lines + [lookup]
+            helpers = []
+            self.collect_indexed_struct_leaves(
+                origin, parent_row, root_owner, elem_shape["type"]["id"], base_prelude,
+                elem_name, [], [], depth + 1, helpers, tokens,
+            )
+            if not helpers:
+                return False
+            parent_row.item_codec = "view"
+            parent_row.item_cs_type = elem_shape["type"]["name"]
+            parent_row.children = []
+            for helper, rel_name in helpers:
+                parent_row.children.append(self.descriptor(
+                    helper, role="item_field", name=rel_name, indexed=True,
+                ))
+            return True
+        return False
+
+    def collect_indexed_struct_leaves(self, origin, vec_row, root_owner, owner_id, base_prelude,
+                                      parent_var, rel_tokens, rel_names, depth, out, vec_tokens):
+        if depth >= MAX_VIEW_DEPTH:
+            return
+        type_info = self.inv.types.get(owner_id)
+        if type_info is None:
+            return
+        for m in self.inv.members_by_owner.get(owner_id, []):
+            if not self.member_readable(m, type_info) or m.get("params"):
+                continue
+            display = m["returns"]["display"]
+            plan, _reason = classify_display(self.inv, display)
+            token = self.member_token(m)
+            if plan is not None:
+                var, lines, opt = self.bind_member(parent_var, m, [], display, [])
+                helper = self.register_derived(
+                    origin, vec_row, vec_tokens + ["v:item"] + rel_tokens + [token],
+                    owner_id=owner_id, owner_name=type_info["name"], name=m["name"], kind=m["kind"],
+                    index=self.inv.member_index[m["id"]], display=display,
+                    returns_kind=m["returns"].get("kind"), member=m, exposed=False, member_name=None,
+                )
+                helper.codec = "scalar"
+                helper.optional = bool(plan.get("optional"))
+                helper.plan = plan
+                helper.cs_type = plan["cs_type"]
+                helper.semantic = plan["semantic"]
+                helper.state = "implemented"
+                helper.custom_arg = True
+                helper.param_encoding = [{
+                    "name": "index", "type": "usize", "encoded": True,
+                    "encoding": "netstring:decimal", "rust_type": "usize",
+                }]
+                helper.root = ROOTS[root_owner]["resolver"]
+                helper.root_owner = root_owner
+                helper.path_prelude = "\n".join(base_prelude + lines)
+                helper.rust_expr = self.wrap_plan_var(plan, var)
+                rel_name = ".".join(rel_names + [m["name"]])
+                helper.path = self.path_for(root_owner, vec_row.access_path or [] + [{"kind": "item", "name": rel_name, "optional": opt}])
+                helper.access_path = vec_row.access_path or []
+                out.append((helper, rel_name))
+                continue
+            shape = self.shape_of(display)
+            if shape is not None and shape["codec"] == "view":
+                var, lines, _opt = self.bind_member(parent_var, m, [], display, [])
+                self.collect_indexed_struct_leaves(
+                    origin, vec_row, root_owner, shape["type"]["id"], base_prelude + lines, var,
+                    rel_tokens + [token], rel_names + [m["name"]], depth + 1, out, vec_tokens,
+                )
+
+    def enum_tag_expr(self, var: str, path: str, variants: list) -> str:
+        arms = []
+        for v in variants:
+            if v["kind"] == "tuple":
+                pat = f"{path}::{v['name']}(..)"
+            elif v["kind"] == "struct":
+                pat = f"{path}::{v['name']} {{ .. }}"
+            else:
+                pat = f"{path}::{v['name']}"
+            arms.append(f"{pat} => {v['discriminant']}i64")
+        return "ValueSlot::i64(match " + var + " { " + ", ".join(arms) + " })"
+
+    def expand_enum(self, row, shape, var, self_path, tokens, depth, origin, root_owner):
+        t = shape["type"]
+        path = self.inv.public_type_path(t)
+        variants = self.inv.data_enum_variants(t)
+        if path is None:
+            return False
+        if not variants:
+            return False
+        row.rust_expr = self.enum_tag_expr(var, path, variants)
+        flat_children = []
+        variant_descs = []
+        for v in variants:
+            payload_descs = []
+            for j, f in enumerate(v["fields"]):
+                plan, _reason = classify_display(self.inv, f["display"])
+                if plan is None or plan.get("optional"):
+                    continue
+                token = f"p:{v['name']}:{f['name']}"
+                child_row = self.register_derived(
+                    origin, row, tokens + [token], owner_id=t["id"], owner_name=t["name"],
+                    name=f["name"], kind="component", index=j, display=f["display"],
+                    returns_kind="other", exposed=False, member_name=None,
+                )
+                child_row.codec = "scalar"
+                child_row.optional = False
+                child_row.plan = plan
+                child_row.cs_type = plan["cs_type"]
+                child_row.semantic = plan["semantic"]
+                child_row.state = "implemented"
+                child_row.root = ROOTS[root_owner]["resolver"]
+                child_row.root_owner = root_owner
+                child_row.path_prelude = row.path_prelude
+                child_row.access_path = self_path + [{"kind": "payload", "name": f"{v['name']}.{f['name']}", "optional": False}]
+                child_row.path = self.path_for(root_owner, child_row.access_path)
+                child_row.rust_expr = self.enum_payload_expr(var, path, v, j, plan)
+                desc = self.descriptor(child_row, role="payload", name=f["name"], extra={
+                    "variant": v["name"], "variant_index": v["discriminant"],
+                })
+                payload_descs.append(desc)
+                flat_children.append(desc)
+            variant_descs.append({
+                "name": v["name"], "discriminant": v["discriminant"], "payload": payload_descs,
+            })
+        row.variants = variant_descs
+        row.children = flat_children
+        return True
+
+    def enum_payload_expr(self, var: str, path: str, variant: dict, field_index: int, plan: dict) -> str:
+        if variant["kind"] == "tuple":
+            args = ["_" if k != field_index else f"field{k}" for k in range(len(variant["fields"]))]
+            pat = f"{path}::{variant['name']}({', '.join(args)})"
+        elif variant["kind"] == "struct":
+            fname = variant["fields"][field_index]["name"]
+            pat = f"{path}::{variant['name']} {{ {fname}: field{field_index}, .. }}"
+        else:
+            return "ValueSlot::missing()"
+        field_var = f"field{field_index}"
+        if plan["kind"] == "enum":
+            wrapped = f"ValueSlot::i64((*{field_var}).clone() as i64)"
+        else:
+            wrapped = scalar_expr(plan["kind"], f"*{field_var}")
+        if wrapped is None:
+            return "ValueSlot::missing()"
+        return f"match {var} {{ {pat} => {wrapped}, _ => ValueSlot::missing() }}"
+
+    # -- root promotion ----------------------------------------------------
+    def try_promote_root(self, acc):
+        m = acc.member
+        if m is None or acc.state == "implemented" or getattr(acc, "derived", None):
+            return False
+        if m["kind"] == "variant" or m["eligibility"] != "auto":
+            return False
+        if m.get("cfg") or (acc.owner, acc.name) in FEATURE_GATED:
+            return False
+        if m["kind"] == "field":
+            if m.get("const"):
+                return False
+        elif m["kind"] in ("getter", "method"):
+            recv = m.get("receiver")
+            if recv != "&self" and not (recv == "self" and self.inv.is_by_value_copy_getter(m)):
+                return False
+        else:
+            return False
+        if acc.reason in PHASE2_SKIP_REASONS:
+            return False
+        parse = self.param_parse(m.get("params") or [])
+        if parse is None:
+            return False
+        snapshot = {slot: getattr(acc, slot) for slot in acc.__slots__}
+        start = len(self.rows)
+        var, lines, opt = self.bind_member("root", m, parse["call_args"], acc.returns_display, parse["lines"])
+        self_path = [{"kind": m["kind"], "name": m["name"], "optional": opt}]
+        tokens = [self.member_token(m)]
+        self.apply_param_parse(acc, parse)
+        acc.prologue = ""
+        ok = self.expand_node(acc, acc.returns_display, lines, var, self_path, tokens, 0, acc, acc.owner, None)
+        if not ok:
+            self.remove_rows_from(start)
+            for slot, value in snapshot.items():
+                setattr(acc, slot, value)
+            return False
+        return True
+
+    def run(self):
+        initial = list(self.rows)
+        for owner in ROOTS:
+            for acc in initial:
+                if acc.owner != owner:
+                    continue
+                try:
+                    self.try_promote_root(acc)
+                except Exception as exc:  # keep batch generation resilient; report loudly
+                    print(f"phase2 expansion failed for {acc.key}: {exc}", file=sys.stderr)
+                    raise
+        return self.rows
+
+
+def expand_phase2(inv: Inventory, accessors: list, paths: dict):
+    return Phase2Builder(inv, accessors, paths).run()
+
+
+# ---------------------------------------------------------------------------
 # Rust output
 # ---------------------------------------------------------------------------
 HEADER = """//! GENERATED by `tools/readmodel_gen/full_rust_accessors_gen.py`; do not edit.
@@ -1223,19 +2404,11 @@ HEADER = """//! GENERATED by `tools/readmodel_gen/full_rust_accessors_gen.py`; d
 //! Accessor ids are FNV-1a32 of `owner#kind:name#index`; see
 //! `specs/readmodel/full-surface.v1.json` for the complete mapping.
 
+#![allow(unused_variables)]
+
 use oreo_ext_readmodel::provider::{ReadTarget, ValueSlot};
 
 use crate::OreoPort;
-
-/// Reads one generated full-surface accessor for `target`.
-pub(crate) fn read_full_accessor(
-    port: &OreoPort<'_>,
-    target: ReadTarget,
-    accessor_id: u32,
-    arg: &str,
-) -> ValueSlot {
-    let _ = arg;
-    match accessor_id {
 """
 
 ARG_HELPERS = """/// Reads one netstring `<byte_len>:<utf8 bytes>` argument from the front of
@@ -1280,27 +2453,58 @@ FOOTER = """        _ => ValueSlot::unsupported(),
 def render_rust(accessors: list[Accessor]) -> str:
     lines = [HEADER]
     implemented = [a for a in accessors if a.state == "implemented"]
+    implemented.sort(key=lambda a: a.accessor_id)
     enum_helpers = {}
     for acc in implemented:
         for helper, path, variants in acc.enum_helpers or []:
             enum_helpers[helper] = (path, variants)
-    # Group by the starting OreoPort root owner so each arm gets the right
-    # root-resolution prelude; nested receiver paths extend that prelude.
-    by_root = collections.defaultdict(list)
-    for acc in implemented:
-        by_root[acc.root_owner].append(acc)
-    for owner in ROOTS:
-        rows = by_root.get(owner)
-        if not rows:
-            continue
-        direct = sum(1 for acc in rows if acc.owner == owner)
+    # The accessor surface is chunked into many small match functions. A single
+    # 17k-arm function balloons rustc memory/time; sorted chunks of 200 arms
+    # keep each function independently type-checked and MIR-sized while the
+    # public entry point dispatches by binary search over chunk upper bounds.
+    CHUNK = 200
+    chunks = [implemented[i:i + CHUNK] for i in range(0, len(implemented), CHUNK)]
+    uppers = [chunk[-1].accessor_id for chunk in chunks]
+    lines.append("const CHUNK_UPPER: [u32; %d] = [\n" % len(uppers))
+    for upper in uppers:
+        lines.append(f"    0x{upper:08X},\n")
+    lines.append("];\n\n")
+    lines.append(
+        "/// Reads one generated full-surface accessor for `target`.\n"
+        "pub(crate) fn read_full_accessor(\n"
+        "    port: &OreoPort<'_>,\n"
+        "    target: ReadTarget,\n"
+        "    accessor_id: u32,\n"
+        "    arg: &str,\n"
+        ") -> ValueSlot {\n"
+        "    let _ = arg;\n"
+        "    let chunk = CHUNK_UPPER.partition_point(|&upper| upper < accessor_id);\n"
+        "    match chunk {\n"
+    )
+    for index in range(len(chunks)):
         lines.append(
-            f"        // ---- {owner} ({len(rows)} accessors: {direct} direct, "
-            f"{len(rows) - direct} via public receiver paths) ----\n"
+            f"        {index} => read_chunk_{index}(port, target, accessor_id, arg),\n"
+        )
+    lines.append("        _ => ValueSlot::unsupported(),\n    }\n}\n\n")
+    for index, rows in enumerate(chunks):
+        lines.append(
+            f"/// Accessor chunk {index}: {len(rows)} arms "
+            f"(0x{rows[0].accessor_id:08X}..=0x{rows[-1].accessor_id:08X}).\n"
+            f"fn read_chunk_{index}(\n"
+            "    port: &OreoPort<'_>,\n"
+            "    target: ReadTarget,\n"
+            "    accessor_id: u32,\n"
+            "    arg: &str,\n"
+            ") -> ValueSlot {\n"
+            "    let _ = arg;\n"
+            "    let _ = target;\n"
+            "    let _ = port;\n"
+            "    match accessor_id {\n"
         )
         for acc in rows:
+            owner = acc.root_owner
             prelude = ROOTS[owner]["prelude"]
-            lines.append(f"        // {acc.key}\n")
+            lines.append(f"        // [{acc.root}] {acc.key}\n")
             lines.append(f"        0x{acc.accessor_id:08X} => {{\n")
             lines.append(f"            {prelude}\n")
             if acc.path_prelude:
@@ -1310,8 +2514,7 @@ def render_rust(accessors: list[Accessor]) -> str:
                 lines.append(f"            {acc.prologue}\n")
             lines.append(f"            {acc.rust_expr}\n")
             lines.append("        }\n")
-    # Close the match and emit argument helpers + enum constructors.
-    lines.append("        _ => ValueSlot::unsupported(),\n    }\n}\n\n")
+        lines.append("        _ => ValueSlot::unsupported(),\n    }\n}\n\n")
     lines.append(ARG_HELPERS)
     for helper in sorted(enum_helpers):
         path, variants = enum_helpers[helper]
@@ -1335,8 +2538,15 @@ def summary(accessors: list[Accessor]):
     by_root_kind = collections.Counter((a.root_owner or a.root, a.kind) for a in implemented)
     by_return = collections.Counter()
     for a in implemented:
-        k = a.plan["kind"] if a.plan else "?"
-        by_return[(k, "option" if a.plan and a.plan["optional"] else "plain")] += 1
+        k = a.plan["kind"] if a.plan else (a.codec or "?")
+        opt = a.plan.get("optional") if a.plan else a.optional
+        by_return[(k, "option" if opt else "plain")] += 1
+    codecs = collections.Counter(a.codec or "scalar" for a in implemented)
+    derived_impl = sum(1 for a in implemented if getattr(a, "derived", None))
+    view_rows = sum(1 for a in implemented if a.codec and a.codec != "scalar")
+    derived_by_codec = collections.Counter(
+        (a.codec or "scalar") for a in implemented if getattr(a, "derived", None)
+    )
     reasons = collections.Counter(a.reason for a in deferred)
     reasons_by_root = collections.Counter(
         ((ROOTS[a.owner]["resolver"] if a.owner in ROOTS else "no-root"), a.reason)
@@ -1349,6 +2559,10 @@ def summary(accessors: list[Accessor]):
         "implemented_by_root": dict(sorted(by_root.items())),
         "implemented_by_root_kind": {f"{r}:{k}": v for (r, k), v in sorted(by_root_kind.items())},
         "implemented_by_return_category": {f"{k}:{o}": v for (k, o), v in sorted(by_return.items())},
+        "implemented_by_codec": dict(sorted(codecs.items())),
+        "implemented_view_rows": view_rows,
+        "implemented_derived_rows": derived_impl,
+        "implemented_derived_by_codec": dict(sorted(derived_by_codec.items())),
         "deferred_reasons": dict(reasons.most_common()),
         "deferred_reasons_by_root": {f"{r}:{reason}": v for (r, reason), v in sorted(reasons_by_root.items())},
     }
@@ -1358,6 +2572,8 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
     report = summary(accessors)
     spec = {
         "schema": SPEC_SCHEMA,
+        "spec_revision": 2,
+        "extensions": ["composite-views-v1"],
         "generated_by": "tools/readmodel_gen/full_rust_accessors_gen.py",
         "inventory": "specs/readmodel/inventory.full.v1.json",
         "inventory_version": inv.raw.get("version"),
@@ -1372,7 +2588,32 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
             "variants": "not accessors; see inventory.members kind=variant",
             "notes": "All three kinds receive stable ids even when deferred. Field/getter/method rows are emitted in inventory order.",
         },
+        "derived_id_scheme": {
+            "algorithm": "FNV-1a32",
+            "input": "UTF-8 bytes of `origin_key + '/' + '/'.join(path_tokens)`",
+            "path_tokens": "m:<kind>:<name>#<index> for a member step, c:<i> tuple component, e:<i> array element, p:<variant>:<field> enum payload, v:item vec leaf, v:byte string byte",
+            "ordering": "derived rows are appended after all inventory rows in deterministic depth-first expansion order of roots (ROOTS insertion order), members in inventory order",
+            "notes": "Every state=implemented row (existing, promoted or derived) has a real Rust match arm. Derived rows are view children/helpers; `exposed` controls top-level emission on the root handle.",
+        },
+        "codecs": {
+            "scalar": "existing scalar semantics (no codec field on legacy rows)",
+            "view": "own arm Bool(true) when present, Missing when optional None; children are field/getter/method/component descriptors",
+            "string": "own arm U64 UTF-8 byte length; Missing when optional None; byte_accessor_id indexed helper returns byte 0..255 (OOB -> Missing)",
+            "vec": "own arm U64 element count; Missing when optional None; scalar item_accessor_id indexed helper, or composite item_codec=view with indexed item_field children",
+            "array": "own arm U64 length N; children ordered elements with index 0..N-1",
+            "tuple": "own arm U64 arity; children ordered components with index 0..arity-1",
+            "enum": "own arm I64 discriminant of a public data-carrying enum; Missing when optional None; variants[].payload and flat children payload accessors return scalar for the active variant and Missing otherwise",
+            "notes": "optional is orthogonal: None => Missing on the row itself and every descendant; optional view Some => Bool(true). Indexed helpers take one netstring decimal usize argument.",
+        },
         "arg_encoding": ARG_ENCODING,
+        "indexed_helper_arg_order": (
+            "Indexed helpers (byte_accessor_id / item_accessor_id / indexed item_field children) take the "
+            "parent accessor's encoded arguments FIRST in declaration order (automatic port-rules args are "
+            "still omitted), followed by ONE netstring decimal usize index. The helper reuses the parent's "
+            "remaining `rest` cursor: parent args + index are parsed in order and only the final trailing "
+            "emptiness check rejects extra bytes. Example: RuleSet.ares_power_plants(id:&str, side:i32) item "
+            "accessor at index k receives `<len(id)>:<id><len(side)>:<side><len(k)>:<k>`."
+        ),
         "resolvers": {
             "subject": "target.subject resolves GameEntity / Projectile / AnimObject; missing -> Gone",
             "type_hash": "target.type_name_hash resolves ObjectType / WeaponType / WarheadType / ArtEntry (object type -> image -> ArtRegistry entry); missing -> Missing",
@@ -1410,6 +2651,10 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
             "implemented_by_root": report["implemented_by_root"],
             "implemented_by_root_kind": report["implemented_by_root_kind"],
             "implemented_by_return_category": report["implemented_by_return_category"],
+            "implemented_by_codec": report["implemented_by_codec"],
+            "implemented_view_rows": report["implemented_view_rows"],
+            "implemented_derived_rows": report["implemented_derived_rows"],
+            "implemented_derived_by_codec": report["implemented_derived_by_codec"],
             "deferred_reasons": report["deferred_reasons"],
         },
         "accessors": [a.to_spec() for a in accessors],
