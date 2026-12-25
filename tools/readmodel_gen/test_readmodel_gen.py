@@ -69,14 +69,15 @@ GENERATED = gen.GENERATED_RELDIR
 INVENTORY_GENERATED = f"{GENERATED}/Inventory"
 INVENTORY_RUST = f"{gen.RUST_GENERATED_RELDIR}/inventory_model.rs"
 INVENTORY_EXTRACTED = f"{INVENTORY_GENERATED}/InventoryExtracted.g.cs"
-# R29/G15 Wave3 baseline guard: the structural extracted layer, the Reader-only
-# Techno record, enums and raw registries stay byte-identical while reviewed
-# existing typed-wire families auto-bind the type-resolved rules roots.
+# R29/G15 baseline guard for the quarantined internal inventory layer: the
+# structural extracted layer, enums and raw registries stay byte-identical while
+# reviewed existing typed-wire families auto-bind the type-resolved rules roots.
+# M1 visibility change: records/enums are internal (C#) and pub(crate) (Rust).
 INVENTORY_BASELINE_UNCHANGED_FILE_HASHES = {
-    f"{INVENTORY_GENERATED}/InventoryEnums.g.cs": "b98ce0773dc38537e48dca40f533dafb9e1def07c60048c74b94b59794581da7",
+    f"{INVENTORY_GENERATED}/InventoryEnums.g.cs": "a51d260eff9abfa456a67c2db1f6ccaa29a520dda223bb639f0448efa39b9a27",
     f"{INVENTORY_GENERATED}/InventoryRegistries.g.cs": "2a6511a244241bfce493864aaec1070792b35feebf5b374c9b30a4715e7b25f3",
-    f"{INVENTORY_GENERATED}/InventoryExtracted.g.cs": "7e48fa4adb23a139c80a0274ce3f6b366dc74881324bf94ea3f7afa7b328c842",
-    f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs": "677b94ccff9cd951f80518ec8ca257fae4a424f7c0feb7d3ce64c1201f9a9bbc",
+    f"{INVENTORY_GENERATED}/InventoryExtracted.g.cs": "5e0c8a6a95c34909d41c3b4552449f77188d2d1f7b1d73e6ac89590f716e94b5",
+    f"{INVENTORY_GENERATED}/TechnoInventoryRecord.g.cs": "150f91f359e3a5723345bc3a7eb66c76acd10503e1f6b1a7f092aa5450c58000",
 }
 INVENTORY_WAVE3_SUBSET_DIGEST = "b022c20bc93418a15cb07d7524c45de9b60ca4e053c37167e37af3f7ed45e5f1"
 READ_TECHNO_LIVE = f"{GENERATED}/techno/FixtureTechno.g.cs"
@@ -3350,11 +3351,11 @@ class InventoryGeneratorTests(unittest.TestCase):
 
     def test_inventory_model_schema_digests_and_generator_identity(self) -> None:
         self.assertEqual(self.schema["schema"], "oreo.readmodel.inventory-model.v1")
-        self.assertEqual(self.schema["version"], "1.2.0")
+        self.assertEqual(self.schema["version"], "1.3.0")
         self.assertEqual(self.schema["generator"]["name"], "inventory_gen")
         self.assertEqual(self.schema["generator"]["version"], inventory_gen.GENERATOR_VERSION)
-        self.assertEqual(inventory_gen.GENERATOR_VERSION, "1.2.0")
-        self.assertEqual(inventory_gen.MODEL_VERSION, "1.2.0")
+        self.assertEqual(inventory_gen.GENERATOR_VERSION, "1.3.0")
+        self.assertEqual(inventory_gen.MODEL_VERSION, "1.3.0")
         self.assertEqual(self.schema["generator"]["source"], "tools/readmodel_gen/inventory_gen.py")
         self.assertEqual(self.schema["inventory"]["digest"], self.inventory_digest)
         self.assertEqual(self.schema["overlay"]["digest"], self.overlay_digest)
@@ -3363,7 +3364,7 @@ class InventoryGeneratorTests(unittest.TestCase):
         body = {key: value for key, value in self.schema.items() if key != "schema_hash"}
         self.assertEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(body).encode("utf-8")).hexdigest())
         # The generator version is part of the canonical body and therefore the schema hash.
-        self.assertIn('"version":"1.2.0"', inventory_gen.canonical_json(self.schema["generator"]))
+        self.assertIn('"version":"1.3.0"', inventory_gen.canonical_json(self.schema["generator"]))
         version_bumped = copy.deepcopy(body)
         version_bumped["generator"]["version"] = "9.9.9"
         self.assertNotEqual(self.schema["schema_hash"], hashlib.sha256(inventory_gen.canonical_json(version_bumped).encode("utf-8")).hexdigest())
@@ -3413,7 +3414,7 @@ class InventoryGeneratorTests(unittest.TestCase):
         rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
         self.assertIn("SourceSpec::type_field(TypeField::Cost, Conversion::NarrowI32)", rust_text)
         self.assertIn("SourceSpec::art_presence(ArtField::Cameo, Conversion::BoolNonzero)", rust_text)
-        self.assertIn("// Extracted structural contracts", rust_text)
+        self.assertIn("// Internal extracted structural contracts", rust_text)
         # Existing legacy generated outputs stay exactly as before.
         legacy = gen.generate_outputs(PROD_MODEL_DIR)
         full = gen.generate_outputs(PROD_MODEL_DIR, PROD_INVENTORY, PROD_OVERLAY)
@@ -3582,52 +3583,53 @@ class InventoryGeneratorTests(unittest.TestCase):
 
     def test_generated_names_are_collision_proof_and_every_field_has_status(self) -> None:
         enum_text = (ROOT / INVENTORY_GENERATED / "InventoryEnums.g.cs").read_text(encoding="utf-8")
-        cs_types = re.findall(r"\bpublic\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", enum_text)
+        cs_types = re.findall(r"\binternal\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", enum_text)
         extracted_cs = (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8")
-        extracted_cs_types = re.findall(r"\bpublic\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", extracted_cs)
+        extracted_cs_types = re.findall(r"\binternal\s+(?:readonly\s+record\s+struct|enum)\s+(\w+)", extracted_cs)
         self.assertEqual(len(extracted_cs_types), 42 + 12)
         cs_types += extracted_cs_types
         record_files = sorted((ROOT / INVENTORY_GENERATED).glob("*InventoryRecord.g.cs"))
         self.assertEqual(len(record_files), 5)
         for path in record_files:
             text = path.read_text(encoding="utf-8")
-            cs_types += re.findall(r"\bpublic\s+readonly\s+record\s+struct\s+(\w+)", text)
+            cs_types += re.findall(r"\binternal\s+readonly\s+record\s+struct\s+(\w+)", text)
             record_name = path.name.replace(".g.cs", "")
-            self.assertIn(f"public readonly record struct {record_name}(", text)
+            self.assertIn(f"internal readonly record struct {record_name}(", text)
+            self.assertNotIn(f"public readonly record struct {record_name}(", text)
             self.assertIn("ReadStatus Status);", text)
-        self.assertEqual(len(cs_types), len(set(cs_types)), f"duplicate generated C# public types: {cs_types}")
+        self.assertEqual(len(cs_types), len(set(cs_types)), f"duplicate generated C# internal types: {cs_types}")
         rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
-        rust_types = re.findall(r"^pub\s+(?:struct|enum)\s+(\w+)", rust_text, re.M)
-        extracted_module = rust_text[rust_text.index("pub mod extracted {"):]
-        rust_extracted_types = re.findall(r"^    pub\s+(?:struct|enum)\s+(\w+)", extracted_module, re.M)
+        rust_types = re.findall(r"^pub\(crate\)\s+(?:struct|enum)\s+(\w+)", rust_text, re.M)
+        extracted_module = rust_text[rust_text.index("pub(crate) mod extracted {"):]
+        rust_extracted_types = re.findall(r"^    pub\(crate\)\s+(?:struct|enum)\s+(\w+)", extracted_module, re.M)
         self.assertEqual(len(rust_extracted_types), 42 + 12)
         rust_types += rust_extracted_types
-        self.assertEqual(len(rust_types), len(set(rust_types)), f"duplicate generated Rust public types: {rust_types}")
+        self.assertEqual(len(rust_types), len(set(rust_types)), f"duplicate generated Rust internal types: {rust_types}")
         for model in self.schema["models"]:
             text = (ROOT / INVENTORY_GENERATED / f"{model['canonical']}InventoryRecord.g.cs").read_text(encoding="utf-8")
             for field in model["fields"]:
                 self.assertIn(f"{field['cs_type']} {field['cs_name']},", text)
                 self.assertIn(f"ReadStatus {field['status_cs_name']},", text)
-                self.assertIn(f"    pub {field['name']}: {field['rust_type']},", rust_text)
-                self.assertIn(f"    pub {field['status_name']}: ReadStatus,", rust_text)
+                self.assertIn(f"    pub(crate) {field['name']}: {field['rust_type']},", rust_text)
+                self.assertIn(f"    pub(crate) {field['status_name']}: ReadStatus,", rust_text)
         # Extracted structural contracts: every struct field has an optional
         # typed property plus a per-field status; record status is always present.
         extracted_schema = self.schema["extracted"]
         self.assertIn("namespace Oreo.Extensions.Bindings.Inventory.Extracted;", extracted_cs)
-        self.assertIn("pub mod extracted {", rust_text)
+        self.assertIn("pub(crate) mod extracted {", rust_text)
         for struct in extracted_schema["structs"]:
-            self.assertIn(f"public readonly record struct {struct['cs_name']}(", extracted_cs)
-            self.assertIn(f"    pub struct {struct['rust_name']} {{", extracted_module)
+            self.assertIn(f"internal readonly record struct {struct['cs_name']}(", extracted_cs)
+            self.assertIn(f"    pub(crate) struct {struct['rust_name']} {{", extracted_module)
             self.assertIn("    ReadStatus Status = ReadStatus.Unsupported);", extracted_cs)
-            self.assertIn("        pub status: ReadStatus,", extracted_module)
+            self.assertIn("        pub(crate) status: ReadStatus,", extracted_module)
             for field in struct["fields"]:
                 self.assertIn(f"    {field['cs_type_nullable']} {field['cs_name']} = null,", extracted_cs)
                 self.assertIn(f"    ReadStatus {field['status_cs_name']} = ReadStatus.Unsupported,", extracted_cs)
-                self.assertIn(f"        pub {field['name']}: {field['rust_type_optional']},", extracted_module)
-                self.assertIn(f"        pub {field['status_name']}: ReadStatus,", extracted_module)
+                self.assertIn(f"        pub(crate) {field['name']}: {field['rust_type_optional']},", extracted_module)
+                self.assertIn(f"        pub(crate) {field['status_name']}: ReadStatus,", extracted_module)
         for enum in extracted_schema["enums"]:
-            self.assertIn(f"public enum {enum['cs_name']} : int", extracted_cs)
-            self.assertIn(f"    pub enum {enum['rust_name']} {{", extracted_module)
+            self.assertIn(f"internal enum {enum['cs_name']} : int", extracted_cs)
+            self.assertIn(f"    pub(crate) enum {enum['rust_name']} {{", extracted_module)
         # Extracted layer is structural only: no descriptors, routes, batch requests or providers.
         for forbidden in ("ReadFieldRoute", "ReadSourceFamily.Reader", "ReadSlotRequest", "ReadModelBatchRuntime", "IBatchReadModelPort", "BatchPort"):
             self.assertNotIn(forbidden, extracted_cs)
@@ -3654,10 +3656,10 @@ class InventoryGeneratorTests(unittest.TestCase):
                     descriptors,
                 )
         # Raw ID enums and raw registry data are preserved per surface; collisions never merge ids.
-        self.assertIn("public enum InventoryWasmStockAction", enum_text)
-        self.assertIn("public enum InventoryWasmAtomicAction", enum_text)
-        self.assertIn("public enum InventoryNativeOreoAction", enum_text)
-        self.assertIn("public enum InventoryAbiHook", enum_text)
+        self.assertIn("internal enum InventoryWasmStockAction", enum_text)
+        self.assertIn("internal enum InventoryWasmAtomicAction", enum_text)
+        self.assertIn("internal enum InventoryNativeOreoAction", enum_text)
+        self.assertIn("internal enum InventoryAbiHook", enum_text)
         self.assertIn("FireWeapon = 1000,", enum_text)
         self.assertIn("Log = 1033,", enum_text)
         self.assertIn("Log = 1034,", enum_text)
@@ -3667,6 +3669,80 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertIn("new InventoryRegistryDescriptor(\"native-host-get\", \"host_get\", 82L, \"Money\")", registries)
         self.assertIn("WASM_ATOMIC_ACTIONS", rust_text)
         self.assertIn("ABI_HOOKS", rust_text)
+
+    def test_generated_inventory_layer_is_internal_quarantined_plumbing(self) -> None:
+        """M1: no second public Oreo.Extensions.Bindings.Inventory.* user layer."""
+        visibility = self.schema["visibility"]
+        self.assertEqual(visibility["csharp"], "internal")
+        self.assertEqual(visibility["csharp_namespace"], "Oreo.Extensions.Bindings.Inventory")
+        self.assertEqual(visibility["rust"], "pub(crate)")
+        for key in ("public_sdk_api", "user_facing", "progress_counted"):
+            self.assertIs(visibility[key], False, key)
+        self.assertIn("never a second public", visibility["note"])
+        self.assertEqual(self.schema["extracted"]["visibility"], {
+            "csharp": "internal",
+            "rust": "pub(crate)",
+            "public_sdk_api": False,
+            "user_facing": False,
+            "progress_counted": False,
+        })
+        self.assertIs(self.schema["coverage"]["execution"]["progress_counted"], False)
+        self.assertIs(self.schema["coverage"]["extracted_layer"]["visibility"]["public_sdk_api"], False)
+        self.assertIn("never M1 progress", self.schema["coverage"]["execution"]["note"])
+        # No generated C# file may declare an externally visible top-level type.
+        public_type = re.compile(
+            r"(?m)^\s*public\s+(?:(?:static|sealed|abstract|partial|readonly)\s+)*"
+            r"(?:record(?:\s+struct)?|class|struct|enum|interface|delegate)\b"
+        )
+        generated_dir = ROOT / INVENTORY_GENERATED
+        files = sorted(generated_dir.glob("*.cs"))
+        self.assertEqual(len(files), 10)
+        for path in files:
+            text = path.read_text(encoding="utf-8")
+            self.assertIsNone(public_type.search(text), f"public generated Inventory type leaked in {path.name}")
+            self.assertNotIn("public readonly record struct", text, path.name)
+            self.assertNotRegex(text, r"(?m)^\s*public\s+enum\b", path.name)
+        # Runtime models: internal records; enum layer: internal generated + raw id enums.
+        enum_text = (generated_dir / "InventoryEnums.g.cs").read_text(encoding="utf-8")
+        for enum in self.schema["enums"]:
+            self.assertIn(f"internal enum {enum['cs_name']} : int", enum_text)
+        raw_enums = [enum for enum in self.schema["raw_id_enums"] if enum["members"]]
+        self.assertTrue(raw_enums)
+        for raw in raw_enums:
+            self.assertIn(f"internal enum {raw['name']} : int", enum_text)
+        for model in self.schema["models"]:
+            record_text = (generated_dir / f"{model['canonical']}InventoryRecord.g.cs").read_text(encoding="utf-8")
+            self.assertIn(f"internal readonly record struct {model['record']}(", record_text)
+        # Extracted structural layer: internal records/enums, no public user-facing types.
+        extracted_cs = (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8")
+        self.assertIn("namespace Oreo.Extensions.Bindings.Inventory.Extracted;", extracted_cs)
+        for struct in self.schema["extracted"]["structs"]:
+            self.assertIn(f"internal readonly record struct {struct['cs_name']}(", extracted_cs)
+        for enum in self.schema["extracted"]["enums"]:
+            self.assertIn(f"internal enum {enum['cs_name']} : int", extracted_cs)
+        # Internal scaffolding stays internal (batch, descriptors, registries).
+        self.assertIn("internal static class InventoryBatchRuntime", (generated_dir / "InventoryBatch.g.cs").read_text(encoding="utf-8"))
+        self.assertIn("internal static class InventoryDescriptors", (generated_dir / "InventoryDescriptors.g.cs").read_text(encoding="utf-8"))
+        registries_text = (generated_dir / "InventoryRegistries.g.cs").read_text(encoding="utf-8")
+        self.assertIn("internal readonly struct InventoryRegistryDescriptor", registries_text)
+        self.assertIn("internal static class InventoryRegistries", registries_text)
+        # Rust: crate-internal pub(crate) only; no public item or re-exported inventory module.
+        rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
+        self.assertNotRegex(rust_text, r"(?m)^\s*pub\s+(?:enum|struct|static|fn|mod|type|trait|const)\b")
+        self.assertIn("pub(crate) mod extracted {", rust_text)
+        self.assertIn("#![allow(dead_code)]", rust_text)
+        for enum in self.schema["enums"]:
+            self.assertIn(f"pub(crate) enum {enum['rust_name']} {{", rust_text)
+        for model in self.schema["models"]:
+            self.assertIn(f"pub(crate) struct {model['snapshot']} {{", rust_text)
+        # Coverage doc states internal/non-user-facing quarantine and non-progress explicitly.
+        doc = (ROOT / INVENTORY_DOCS).read_text(encoding="utf-8")
+        self.assertIn("Visibility / quarantine", doc)
+        self.assertIn("not public SDK API", doc)
+        self.assertIn("never count as M1 progress", doc)
+        self.assertIn("No second public `Oreo.Extensions.Bindings.Inventory.*` user layer", doc)
+        self.assertIn("every generated inventory C# type is `internal`", doc)
+        self.assertIn("every generated inventory Rust item is `pub(crate)`", doc)
 
     def test_typed_wire_auto_mapping_cost_route_and_generated_bindings_compile(self) -> None:
         # Reviewed static vocabulary: existing provider.rs enums, legacy
@@ -3907,8 +3983,8 @@ class InventoryGeneratorTests(unittest.TestCase):
             "adapter.read_slot(&target, &OBJECT_TYPE_INVENTORY_SOURCES[1].source).to_i32()",
             "adapter.read_slot(&target, &WARHEAD_TYPE_INVENTORY_SOURCES[0].source).to_f64()",
             "adapter.read_slot(&target, &ART_ENTRY_INVENTORY_SOURCES[0].source).to_bool()",
-            "    pub cameo: bool,",
-            "    pub alt_cameo: bool,",
+            "    pub(crate) cameo: bool,",
+            "    pub(crate) alt_cameo: bool,",
         ):
             self.assertIn(expected, rust_text)
         self.assertNotIn("WarheadField::CellInsetF32", rust_text)
@@ -4023,13 +4099,13 @@ class InventoryGeneratorTests(unittest.TestCase):
         # has no runtime route/descriptor/batch code.
         cs_text = (ROOT / INVENTORY_EXTRACTED).read_text(encoding="utf-8")
         rust_text = (ROOT / INVENTORY_RUST).read_text(encoding="utf-8")
-        extracted_module = rust_text[rust_text.index("pub mod extracted {"):]
+        extracted_module = rust_text[rust_text.index("pub(crate) mod extracted {"):]
         for struct in extracted["structs"]:
-            self.assertIn(f"public readonly record struct {struct['cs_name']}(", cs_text)
-            self.assertIn(f"    pub struct {struct['rust_name']} {{", extracted_module)
+            self.assertIn(f"internal readonly record struct {struct['cs_name']}(", cs_text)
+            self.assertIn(f"    pub(crate) struct {struct['rust_name']} {{", extracted_module)
         for enum in extracted["enums"]:
-            self.assertIn(f"public enum {enum['cs_name']} : int", cs_text)
-            self.assertIn(f"    pub enum {enum['rust_name']} {{", extracted_module)
+            self.assertIn(f"internal enum {enum['cs_name']} : int", cs_text)
+            self.assertIn(f"    pub(crate) enum {enum['rust_name']} {{", extracted_module)
         for forbidden in ("ReadFieldRoute", "ReadSourceFamily.Reader", "ReadSlotRequest", "ReadModelBatchRuntime", "BatchPort"):
             self.assertNotIn(forbidden, cs_text)
         self.assertNotIn("SourceSpec::reader", extracted_module)
@@ -4044,7 +4120,7 @@ class InventoryGeneratorTests(unittest.TestCase):
         widget = next(s for s in base_schema["extracted"]["structs"] if s["name"] == "Widget")
         self.assertEqual(widget["fields"], [])
         self.assertEqual(base_summary["fields"], 2)
-        self.assertIn("public readonly record struct WidgetExtractedRecord(\n    ReadStatus Status = ReadStatus.Unsupported);", base[INVENTORY_EXTRACTED])
+        self.assertIn("internal readonly record struct WidgetExtractedRecord(\n    ReadStatus Status = ReadStatus.Unsupported);", base[INVENTORY_EXTRACTED])
         # Only the fixture inventory JSON changes: add one public getter to the
         # unscoped (non-overlay-root) fixture type Widget. No generator, C# or
         # handwritten/test code is edited; rerunning the same pure render adds the
@@ -4082,17 +4158,17 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertEqual(aug_summary["deferred_members"], base_summary["deferred_members"])
         # C# extracted record gains nullable typed property + status companion.
         self.assertIn(
-            "public readonly record struct WidgetExtractedRecord(\n"
+            "internal readonly record struct WidgetExtractedRecord(\n"
             "    int? WidgetCount = null,\n"
             "    ReadStatus WidgetCountStatus = ReadStatus.Unsupported,\n"
             "    ReadStatus Status = ReadStatus.Unsupported);",
             aug[INVENTORY_EXTRACTED],
         )
         # Rust extracted struct gains Option<i32> + ReadStatus companion.
-        rust_module = aug[INVENTORY_RUST][aug[INVENTORY_RUST].index("pub mod extracted {"):]
-        self.assertIn("    pub struct WidgetExtracted {", rust_module)
-        self.assertIn("        pub widget_count: Option<i32>,", rust_module)
-        self.assertIn("        pub widget_count_status: ReadStatus,", rust_module)
+        rust_module = aug[INVENTORY_RUST][aug[INVENTORY_RUST].index("pub(crate) mod extracted {"):]
+        self.assertIn("    pub(crate) struct WidgetExtracted {", rust_module)
+        self.assertIn("        pub(crate) widget_count: Option<i32>,", rust_module)
+        self.assertIn("        pub(crate) widget_count_status: ReadStatus,", rust_module)
         # The overlay runtime layer and all non-extracted inventory outputs are untouched.
         for key in ("models", "enums", "raw_id_enums", "registries"):
             self.assertEqual(aug_schema[key], base_schema[key], key)
@@ -4215,12 +4291,12 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertEqual(cfg_out["cfg"], 'feature = "fixture"')
         self.assertEqual(cfg_out["fields"], [])
         self.assertEqual([(d["member"], d["reason"]) for d in cfg_out["deferred_members"]], [("flag", "cfg-conditional-type")])
-        self.assertIn("public readonly record struct CfgStructExtractedRecord(\n    ReadStatus Status = ReadStatus.Unsupported);", outputs[INVENTORY_EXTRACTED])
+        self.assertIn("internal readonly record struct CfgStructExtractedRecord(\n    ReadStatus Status = ReadStatus.Unsupported);", outputs[INVENTORY_EXTRACTED])
         self.assertIn("RulesFixtureADuplicateExtractedRecord", outputs[INVENTORY_EXTRACTED])
         self.assertIn("RulesFixtureBDuplicateExtractedRecord", outputs[INVENTORY_EXTRACTED])
-        rust_module = outputs[INVENTORY_RUST][outputs[INVENTORY_RUST].index("pub mod extracted {"):]
+        rust_module = outputs[INVENTORY_RUST][outputs[INVENTORY_RUST].index("pub(crate) mod extracted {"):]
         for name in ("RulesFixtureADuplicateExtracted", "RulesFixtureBDuplicateExtracted"):
-            self.assertIn(f"    pub struct {name} {{", rust_module)
+            self.assertIn(f"    pub(crate) struct {name} {{", rust_module)
         # Pure function and order-independent name allocation.
         reversed_inv = copy.deepcopy(augmented)
         reversed_inv["types"].reverse()
@@ -4326,8 +4402,8 @@ class InventoryGeneratorTests(unittest.TestCase):
         self.assertIn("ammoStatus", batch)
         # Rust field, companion status, source descriptor and filler accessor.
         rust = aug[INVENTORY_RUST]
-        self.assertIn("    pub ammo: i64,", rust)
-        self.assertIn("    pub ammo_status: ReadStatus,", rust)
+        self.assertIn("    pub(crate) ammo: i64,", rust)
+        self.assertIn("    pub(crate) ammo_status: ReadStatus,", rust)
         self.assertIn('FieldSource::new("TechnoInventorySnapshot", "ammo", 4, SourceSpec::reader(16, Conversion::RawI64)).optional(),', rust)
         self.assertIn("adapter.read_slot(&target, &TECHNO_INVENTORY_SOURCES[4].source).to_i64()", rust)
         # Coverage arithmetic and counts update mechanically (Reader auto routes 3 -> 4).

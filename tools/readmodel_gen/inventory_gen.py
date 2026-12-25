@@ -20,6 +20,13 @@ are executable only for Reader ids served by the existing generic batch port
 (``extensions/readmodel-oreo``); every other generated field is unbound and
 reports ``Unsupported``. Legacy ReadModel/OperationModel outputs are not touched
 by this module.
+
+Quarantine (M1): the generated inventory layer is internal plumbing only, never
+a second public user API. Every generated C# record/enum is ``internal`` in
+the Bindings assembly and every generated Rust item is ``pub(crate)``; neither
+is re-exported as SDK surface. Unbound structural contracts and the ``auto``
+coverage arithmetic are diagnostics, never M1 progress. Only executable
+primary-handle routes count as progress.
 """
 from __future__ import annotations
 
@@ -30,7 +37,7 @@ from pathlib import Path
 from typing import Any
 
 GENERATOR_NAME = "inventory_gen"
-GENERATOR_VERSION = "1.2.0"
+GENERATOR_VERSION = "1.3.0"
 GENERATOR_RELPATH = "tools/readmodel_gen/inventory_gen.py"
 
 INVENTORY_SCHEMA = "oreo.readmodel.inventory.v1"
@@ -38,7 +45,10 @@ INVENTORY_VERSION = "1.0.0"
 OVERLAY_SCHEMA = "oreo.readmodel.inventory-overlay.v1"
 OVERLAY_VERSION = "1.0.0"
 MODEL_SCHEMA = "oreo.readmodel.inventory-model.v1"
-MODEL_VERSION = "1.2.0"
+MODEL_VERSION = "1.3.0"
+
+INVENTORY_CS_VISIBILITY = "internal"
+INVENTORY_RUST_VISIBILITY = "pub(crate)"
 
 INVENTORY_SCHEMA_RELPATH = "specs/readmodel/inventory-model.v1.json"
 INVENTORY_DOCS_RELPATH = "docs/generated/readmodel-inventory-coverage.md"
@@ -1050,8 +1060,17 @@ def _build_extracted_layer(
         "runtime_binding": "none-structural-only",
         "namespace": EXTRACTED_CS_NAMESPACE,
         "rust_module": EXTRACTED_RUST_MODULE,
+        "visibility": {
+            "csharp": INVENTORY_CS_VISIBILITY,
+            "rust": INVENTORY_RUST_VISIBILITY,
+            "public_sdk_api": False,
+            "user_facing": False,
+            "progress_counted": False,
+        },
         "note": (
-            "Structural contracts auto-generated from extracted public inventory facts only. "
+            "Internal structural contracts auto-generated from extracted public inventory facts only; "
+            "C# declarations are internal and Rust items are pub(crate), so this layer is not public SDK API, "
+            "not user-facing and never progress. "
             "Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, "
             "provider request or conversion is generated here. Executable routes exist only in the "
             "overlay-selected model layer (existing Reader and reviewed typed wire families)."
@@ -1975,12 +1994,15 @@ def build_inventory_model(
         "structural_contract_records": extracted_summary["struct_records"],
         "structural_contract_fields": extracted_summary["fields"],
         "structural_executable_routes": 0,
+        "progress_counted": False,
         "note": (
             "Only overlay-selected routes backed by existing public engine ports are executable runtime routes: "
             "Reader routes use ReadSourceFamily.Reader and reviewed type-resolved fields use only the existing "
             "TypeField/WeaponField/WarheadField/ArtPresence families through the same batch port. Extracted structural "
-            "contract properties are compile-time declarations only: no provider request, conversion or route is "
-            "generated for them (0 executable routes)."
+            "contract properties are internal compile-time declarations only (C# internal, Rust pub(crate)): no provider "
+            "request, conversion or route is generated for them (0 executable routes). This inventory layer is internal "
+            "plumbing, not a public user API; unbound structural records and auto coverage counts are diagnostics only, "
+            "never M1 progress."
         ),
     }
     coverage = {
@@ -2027,6 +2049,7 @@ def build_inventory_model(
             "layer": extracted_layer["layer"],
             "namespace": extracted_layer["namespace"],
             "rust_module": extracted_layer["rust_module"],
+            "visibility": extracted_layer["visibility"],
             "executable": False,
             "summary": extracted_summary,
             "note": extracted_layer["note"],
@@ -2068,6 +2091,9 @@ def build_inventory_model(
             "complete": False,
             "inventory_scope": inventory.get("scope", {}),
             "notes": (
+                "The generated inventory layer is internal plumbing only, never a second public user API: generated C# "
+                "records/enums are internal and generated Rust items are pub(crate). Unbound structural records and "
+                "auto coverage counts are not progress. "
                 "Two generated layers: (1) overlay-selected runtime models with executable routes only through existing "
                 "ReadSourceFamily.Reader ids (entity subjects) and reviewed existing type-resolved typed wire families "
                 "(TypeField/WeaponField/WarheadField/ArtPresence); (2) extracted structural contracts for every extracted "
@@ -2081,6 +2107,21 @@ def build_inventory_model(
         "schema": MODEL_SCHEMA,
         "version": MODEL_VERSION,
         "generator": {"name": GENERATOR_NAME, "version": GENERATOR_VERSION, "source": GENERATOR_RELPATH},
+        "visibility": {
+            "csharp": INVENTORY_CS_VISIBILITY,
+            "csharp_namespace": "Oreo.Extensions.Bindings.Inventory",
+            "rust": INVENTORY_RUST_VISIBILITY,
+            "public_sdk_api": False,
+            "user_facing": False,
+            "progress_counted": False,
+            "note": (
+                "Generated inventory types are internal plumbing only, never a second public Oreo.Extensions user layer "
+                "or a public Oreo.Extensions.Bindings.Inventory.* API. C# records/enums are internal in the Bindings "
+                "assembly and Rust items are pub(crate) inside the readmodel crate; no inventory item is re-exported as "
+                "SDK surface. Unbound structural records and auto coverage numbers are diagnostics only and never count "
+                "as M1 progress; only executable primary-handle routes count."
+            ),
+        },
         "inventory": {
             "schema": inventory.get("schema"),
             "version": inventory.get("version"),
@@ -2193,10 +2234,15 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         _header(f"specs/readmodel/inventory.v1.json@{inv_digest[:16]} + specs/readmodel/inventory-overlay.v1.json@{ov_digest[:16]}"),
         "//! Generated inventory snapshots, source descriptors and fillers (RFC 0002 R29/G15).",
         "//! Pure function of the checked-in extracted inventory + thin overlay + generator version.",
+        "//! Crate-internal generated plumbing only (`pub(crate)`): never a public SDK API, user layer or M1 progress.",
+        "//! Unbound structural records and auto coverage counts are diagnostics only; only executable routes count.",
         "//! Every generated field is optional with a companion status; unbound fields report `Unsupported`.",
         "//! Executable routes call the existing generic adapter through existing Reader ids or the",
         "//! reviewed static typed-wire vocabulary (TypeField/WeaponField/WarheadField/ArtPresence),",
         "//! only where a real public engine read path exists. This is not complete G15 coverage of unscoped types.",
+        "",
+        "// Generated inventory items are crate-internal plumbing (`pub(crate)`); allow unused internal shapes.",
+        "#![allow(dead_code)]",
         "",
         "use crate::provider::{",
         *[f"    {name}," for name in rust_imports],
@@ -2217,7 +2263,7 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
             lines.append("/// Values follow extracted explicit discriminants when present, otherwise source declaration order; wire binding is deferred.")
             lines.append("#[derive(Debug, Clone, Copy, PartialEq, Eq)]")
             lines.append("#[repr(i32)]")
-            lines.append(f"pub enum {enum['rust_name']} {{")
+            lines.append(f"pub(crate) enum {enum['rust_name']} {{")
             for v in enum["variants"]:
                 if v["doc"]:
                     lines.append(f"    /// Extracted variant `{v['name']}`: {v['doc']}")
@@ -2234,10 +2280,11 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         lines.append(f"// ---------------------------------------------------------------------------")
         lines.append("")
         lines.append(f"/// Generated inventory snapshot for `{canonical}` root `{model['root']}`.")
+        lines.append("/// Crate-internal generated plumbing only: not a public SDK type and never exported as user API.")
         lines.append("/// Every field is optional: the companion `<field>_status` reports its individual outcome.")
         lines.append("/// Fields without an executable public read route report `Unsupported` and default values.")
         lines.append("#[derive(Debug, Clone, PartialEq)]")
-        lines.append(f"pub struct {snapshot} {{")
+        lines.append(f"pub(crate) struct {snapshot} {{")
         for f in model["fields"]:
             if f["binding"] == "reader":
                 origin = (
@@ -2256,15 +2303,15 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
                     "no executable public read route in this wave."
                 )
             lines.append(f"    /// Auto-generated inventory field `{f['name']}`: {origin}")
-            lines.append(f"    pub {f['name']}: {f['rust_type']},")
+            lines.append(f"    pub(crate) {f['name']}: {f['rust_type']},")
             lines.append(f"    /// Per-field read status companion for `{f['name']}`.")
-            lines.append(f"    pub {f['status_name']}: ReadStatus,")
+            lines.append(f"    pub(crate) {f['status_name']}: ReadStatus,")
         lines.append("    /// Aggregate status: `Present` when every field status is `Present`, otherwise the first non-`Present` status.")
-        lines.append("    pub status: ReadStatus,")
+        lines.append("    pub(crate) status: ReadStatus,")
         lines.append("}")
         lines.append("")
         lines.append(f"/// Source descriptors for every field of `{snapshot}` in stable generated field order.")
-        lines.append(f"pub static {model['sources_rust']}: &[FieldSource] = &[")
+        lines.append(f"pub(crate) static {model['sources_rust']}: &[FieldSource] = &[")
         for index, f in enumerate(model["fields"]):
             if f["binding"] == "reader":
                 source = f"SourceSpec::reader({f['property_id']}, Conversion::{f['cs_conversion']})"
@@ -2280,7 +2327,7 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         lines.append("];")
         lines.append("")
         lines.append(f"/// Fills one `{snapshot}` through the generic adapter; failed fields keep defaults and their status.")
-        lines.append(f"pub fn {model['fill_fn']}(adapter: &Adapter<'_>, target: ReadTarget) -> {snapshot} {{")
+        lines.append(f"pub(crate) fn {model['fill_fn']}(adapter: &Adapter<'_>, target: ReadTarget) -> {snapshot} {{")
         lines.append("    let _ = (adapter, &target);")
         lines.append("    let mut aggregate_status = ReadStatus::Present;")
         for index, f in enumerate(model["fields"]):
@@ -2308,7 +2355,7 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         lines.append("")
         if model["target"] == "subject":
             lines.append(f"/// Collects `{snapshot}` values for entity subject handles in input order.")
-            lines.append(f"pub fn {model['collect_fn']}(adapter: &Adapter<'_>, subjects: &[u64]) -> Vec<{snapshot}> {{")
+            lines.append(f"pub(crate) fn {model['collect_fn']}(adapter: &Adapter<'_>, subjects: &[u64]) -> Vec<{snapshot}> {{")
             lines.append(f"    subjects.iter().map(|&subject| {model['fill_fn']}(adapter, ReadTarget::subject(subject))).collect()")
             lines.append("}")
             lines.append("")
@@ -2321,15 +2368,15 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
         "",
         "/// One source-extracted registry row; numeric ids are only meaningful within `surface` + `namespace`.",
         "#[derive(Debug, Clone, Copy, PartialEq, Eq)]",
-        "pub struct InventoryRegistryEntry {",
+        "pub(crate) struct InventoryRegistryEntry {",
         "    /// Registry surface (for example `wasm-ext`, `native-abi`, `native-host-get`, `ext-modules-exec`, `readmodel`).",
-        "    pub surface: &'static str,",
+        "    pub(crate) surface: &'static str,",
         "    /// Registry namespace/table name within the surface.",
-        "    pub namespace: &'static str,",
+        "    pub(crate) namespace: &'static str,",
         "    /// Numeric id in that surface/namespace; never compared across namespaces.",
-        "    pub id: i64,",
+        "    pub(crate) id: i64,",
         "    /// Extracted row name.",
-        "    pub name: &'static str,",
+        "    pub(crate) name: &'static str,",
         "}",
         "",
     ]
@@ -2347,7 +2394,7 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
     )
     for static_name, key in rust_statics:
         lines.append(f"/// Raw extracted inventory rows for registry `{key}` (surface/namespace preserved).")
-        lines.append(f"pub static {static_name}: &[InventoryRegistryEntry] = &[")
+        lines.append(f"pub(crate) static {static_name}: &[InventoryRegistryEntry] = &[")
         for row in built["registries"].get(key, []):
             r = _registry_row(row)
             lines.append(
@@ -2366,15 +2413,17 @@ def emit_rust_extracted_module(built: dict[str, Any]) -> list[str]:
     summary = ext.get("summary", {})
     lines: list[str] = [
         "// ---------------------------------------------------------------------------",
-        "// Extracted structural contracts: every extracted public type, scalar-safe members only.",
-        "// Compile-time structural declarations with NO executable runtime routes: bindings,",
-        "// provider requests and conversions are deferred (status `Unsupported`).",
+        "// Internal extracted structural contracts: every extracted public type, scalar-safe members only.",
+        "// Crate-internal (`pub(crate)`) compile-time structural declarations only: not public SDK API,",
+        "// not user-facing and never progress. NO executable runtime routes: bindings, provider",
+        "// requests and conversions are deferred (status `Unsupported`).",
         "// ---------------------------------------------------------------------------",
         "",
-        "/// Structural contract layer auto-generated from extracted public inventory facts.",
-        "/// Every property is optional (`Option<T>`) with a per-field `ReadStatus`; nothing here is runtime-bound.",
-        "pub mod extracted {",
-        "    //! Structural contract layer auto-generated from extracted inventory facts only.",
+        "/// Internal structural contract layer auto-generated from extracted public inventory facts; crate-internal only.",
+        "/// Every property is optional (`Option<T>`) with a per-field `ReadStatus`; nothing here is runtime-bound or public API.",
+        "pub(crate) mod extracted {",
+        "    //! Internal structural contract layer auto-generated from extracted inventory facts only.",
+        "    //! Crate-internal (`pub(crate)`) declarations: not public SDK API, not user-facing, never progress.",
         "    //! Properties are optional (`Option<T>`) and have no executable runtime route in this wave;",
         "    //! complex named types, references, tuples, arrays, methods and mutating/unsafe/cfg items are deferred.",
         "",
@@ -2389,7 +2438,7 @@ def emit_rust_extracted_module(built: dict[str, Any]) -> list[str]:
         lines.append("    /// wire/runtime binding is deferred and this enum has no executable route.")
         lines.append("    #[derive(Debug, Clone, Copy, PartialEq, Eq)]")
         lines.append("    #[repr(i32)]")
-        lines.append(f"    pub enum {enum['rust_name']} {{")
+        lines.append(f"    pub(crate) enum {enum['rust_name']} {{")
         for v in enum["variants"]:
             if v["doc"]:
                 lines.append(f"        /// Extracted variant `{v['name']}`: {v['doc']}")
@@ -2405,17 +2454,17 @@ def emit_rust_extracted_module(built: dict[str, Any]) -> list[str]:
             lines.append(f"    /// Extracted declaration is cfg-conditional (`{_doc(struct['cfg'])}`); its members stay deferred while the structural record is emitted.")
             lines.append("    /// The record carries no populated contract fields for that conditional declaration.")
         lines.append("    #[derive(Debug, Clone, PartialEq)]")
-        lines.append(f"    pub struct {struct['rust_name']} {{")
+        lines.append(f"    pub(crate) struct {struct['rust_name']} {{")
         for f in struct["fields"]:
             lines.append(
                 f"        /// Auto-generated structural field `{f['name']}` from extracted member `{f['source_member']}` "
                 f"({f['member_kind']}) returning `{f['source_return_display']}`: optional and unbound (structural contract only)."
             )
-            lines.append(f"        pub {f['name']}: {f['rust_type_optional']},")
+            lines.append(f"        pub(crate) {f['name']}: {f['rust_type_optional']},")
             lines.append(f"        /// Per-field status companion for `{f['name']}`; no runtime binding is generated.")
-            lines.append(f"        pub {f['status_name']}: ReadStatus,")
+            lines.append(f"        pub(crate) {f['status_name']}: ReadStatus,")
         lines.append("        /// Aggregate status: `Unsupported` because this structural contract has no executable runtime route.")
-        lines.append("        pub status: ReadStatus,")
+        lines.append("        pub(crate) status: ReadStatus,")
         lines.append("    }")
         lines.append("")
     lines.append("}")
@@ -2441,6 +2490,8 @@ def emit_cs_enums(built: dict[str, Any]) -> str:
         _header("specs/readmodel/inventory.v1.json"),
         "#nullable enable",
         "",
+        "// Internal generated inventory plumbing only: never a public SDK API or user-facing layer.",
+        "",
         "namespace Oreo.Extensions.Bindings.Inventory;",
         "",
     ]
@@ -2449,8 +2500,8 @@ def emit_cs_enums(built: dict[str, Any]) -> str:
         if not first:
             lines.append("")
         first = False
-        lines.append(f"/// <summary>Generated inventory enum mirrored from extracted fieldless public enum <c>{enum['type_id']}</c>. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred.</summary>")
-        lines.append(f"public enum {enum['cs_name']} : int")
+        lines.append(f"/// <summary>Internal generated inventory enum mirrored from extracted fieldless public enum <c>{enum['type_id']}</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order; runtime/wire binding is deferred and this enum never counts as progress.</summary>")
+        lines.append(f"internal enum {enum['cs_name']} : int")
         lines.append("{")
         for v in enum["variants"]:
             lines.append(f"    /// <summary>Extracted variant <c>{v['name']}</c>.</summary>")
@@ -2462,8 +2513,8 @@ def emit_cs_enums(built: dict[str, Any]) -> str:
         if not first:
             lines.append("")
         first = False
-        lines.append(f"/// <summary>{raw['doc']}. Raw inventory id enum only; typed execution/dispatch is deferred and ids are never merged across surfaces.</summary>")
-        lines.append(f"public enum {raw['name']} : int")
+        lines.append(f"/// <summary>Internal generated inventory enum. {raw['doc']}. Raw inventory id enum only; not public SDK API and not user-facing. Typed execution/dispatch is deferred, ids are never merged across surfaces and this enum never counts as progress.</summary>")
+        lines.append(f"internal enum {raw['name']} : int")
         lines.append("{")
         for member in raw["members"]:
             lines.append(f"    /// <summary>Raw row <c>{_doc(member['row_name'])}</c> ({member['surface']}) with id {member['id']}.</summary>")
@@ -2482,6 +2533,8 @@ def emit_cs_extracted(built: dict[str, Any]) -> str:
         _header(f"specs/readmodel/inventory.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
         "#nullable enable",
         "",
+        "// Internal generated structural contracts only: never a public SDK API or user-facing layer.",
+        "",
         "using Oreo.Extensions.Bindings;",
         "",
         f"namespace {EXTRACTED_CS_NAMESPACE};",
@@ -2492,8 +2545,8 @@ def emit_cs_extracted(built: dict[str, Any]) -> str:
         if not first:
             lines.append("")
         first = False
-        lines.append(f"/// <summary>Generated structural enum mirrored from extracted fieldless public enum <c>{enum['type_id']}</c>. Values follow extracted explicit discriminants when present, otherwise declaration order. Wire/runtime binding is deferred and this enum has no executable route.</summary>")
-        lines.append(f"public enum {enum['cs_name']} : int")
+        lines.append(f"/// <summary>Internal generated structural enum mirrored from extracted fieldless public enum <c>{enum['type_id']}</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Values follow extracted explicit discriminants when present, otherwise declaration order. Wire/runtime binding is deferred, this enum has no executable route and never counts as progress.</summary>")
+        lines.append(f"internal enum {enum['cs_name']} : int")
         lines.append("{")
         for v in enum["variants"]:
             if v["doc"]:
@@ -2506,8 +2559,8 @@ def emit_cs_extracted(built: dict[str, Any]) -> str:
         if not first:
             lines.append("")
         first = False
-        lines.append(f"/// <summary>Generated structural contract for extracted public struct <c>{struct['type_id']}</c>. Typed properties are optional/nullable and carry a companion <see cref=\"ReadStatus\"/> defaulting to Unsupported; complex named types, methods and mutating/unsafe/cfg members are deferred. This contract has no executable runtime route, provider request or conversion.</summary>")
-        lines.append(f"public readonly record struct {struct['cs_name']}(")
+        lines.append(f"/// <summary>Internal generated structural contract for extracted public struct <c>{struct['type_id']}</c>. Internal Bindings plumbing only, not public SDK API and not user-facing. Typed properties are optional/nullable and carry a companion <see cref=\"ReadStatus\"/> defaulting to Unsupported; complex named types, methods and mutating/unsafe/cfg members are deferred. This contract has no executable runtime route, provider request or conversion and never counts as progress.</summary>")
+        lines.append(f"internal readonly record struct {struct['cs_name']}(")
         for f in struct["fields"]:
             lines.append(f"    {f['cs_type_nullable']} {f['cs_name']} = null,")
             lines.append(f"    ReadStatus {f['status_cs_name']} = ReadStatus.Unsupported,")
@@ -2584,12 +2637,14 @@ def emit_cs_record(model: dict[str, Any], built: dict[str, Any]) -> str:
         _header(f"specs/readmodel/inventory.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
         "#nullable enable",
         "",
+        "// Internal generated inventory record only: never a public SDK API or user-facing layer.",
+        "",
         "using Oreo.Extensions.Bindings;",
         "",
         "namespace Oreo.Extensions.Bindings.Inventory;",
         "",
-        f"/// <summary>Generated inventory record for selected root <c>{model['root']}</c> ({model['target']} target). Every field is optional and carries a companion <see cref=\"ReadStatus\"/>; unbound fields report Unsupported with default values.</summary>",
-        f"public readonly record struct {model['record_cs']}(",
+        f"/// <summary>Internal generated inventory record for selected root <c>{model['root']}</c> ({model['target']} target). Internal Bindings plumbing only, not public SDK API and not user-facing. Every field is optional and carries a companion <see cref=\"ReadStatus\"/>; unbound fields report Unsupported with default values.</summary>",
+        f"internal readonly record struct {model['record_cs']}(",
     ]
     for f in model["fields"]:
         lines.append(f"    {f['cs_type']} {f['cs_name']},")
@@ -2817,11 +2872,12 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         f"- Generator: `{GENERATOR_NAME}` `{GENERATOR_VERSION}`; model schema `{MODEL_SCHEMA}` hash `{schema['schema_hash']}`",
         f"- Oreo commit (inventory source): `{schema['inventory'].get('oreo_commit')}`",
         f"- Inventory scope `complete`: `{str((cov['scope'].get('inventory_scope') or {}).get('complete', False)).lower()}`",
-        "- **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds. Two generated layers exist: (1) the overlay-selected runtime model layer, whose executable routes use only existing Reader ids or the reviewed static vocabulary of existing typed wire families (TypeField/WeaponField/WarheadField/ArtPresence); and (2) the extracted structural contract layer for every extracted public type, which has zero executable routes. Every other facet is explicitly deferred below.",
+        f"- **Visibility / quarantine:** generated C# inventory records and enums are `{INVENTORY_CS_VISIBILITY}` plumbing in the Bindings assembly and generated Rust inventory items are `{INVENTORY_RUST_VISIBILITY}` inside the readmodel crate. They are **not public SDK API, not a user-facing `Oreo.Extensions.*` layer and not re-exported SDK surface**. Unbound structural records and the `auto` coverage numbers below are internal diagnostics only and **never count as M1 progress**; only executable primary-handle routes count.",
+        "- **This is not complete G15 coverage.** Raw counts are syntactic public AST upper bounds. Two generated layers exist: (1) the internal overlay-selected runtime model layer, whose executable routes use only existing Reader ids or the reviewed static vocabulary of existing typed wire families (TypeField/WeaponField/WarheadField/ArtPresence); and (2) the internal extracted structural contract layer for every extracted public type, which has zero executable routes. Every other facet is explicitly deferred below.",
         "",
         "## Selected scope",
         "",
-        "| Model | Overlay root | Target | Generated C# record | Generated Rust snapshot | Auto fields | Bound runtime fields | Unbound fields |",
+        "| Model | Overlay root | Target | Generated internal C# record | Generated crate-internal Rust snapshot | Auto fields | Bound runtime fields | Unbound fields |",
         "|---|---|---|---|---|---:|---:|---:|",
     ]
     for m in models:
@@ -2835,7 +2891,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         "## Generated model counts",
         "",
-        "### Layer 1 — overlay-selected runtime inventory models (existing Reader + reviewed typed-wire families)",
+        "### Layer 1 — internal overlay-selected runtime inventory models (existing Reader + reviewed typed-wire families)",
         "",
         f"- Selected inventory models/records: **{g['models']}**; record fields: **{g['record_fields']}**; per-field statuses: **{g['field_statuses']}**; aggregate statuses: **{g['record_statuses']}**",
         f"- Executable Reader routes (existing `ReadSourceFamily.Reader` batch path): **{g['executable_reader_routes']}**; executable typed-wire routes (existing `TypeField`/`WeaponField`/`WarheadField`/`ArtPresence` batch path): **{g['executable_typed_wire_routes']}**; total executable runtime routes: **{g['executable_runtime_routes']}**; unbound record fields (`Unsupported`): **{g['unbound_record_fields']}**",
@@ -2844,14 +2900,14 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         f"- Generated fieldless extracted enums: **{g['extracted_enums']}** ({g['extracted_enum_variants']} variants; structural declaration order, runtime binding deferred)",
         f"- Raw inventory ID enums: **{g['raw_id_enums']}** ({g['raw_id_enum_members']} members); raw registry rows emitted as C# + Rust data entries: **{g['raw_registry_rows']}**",
         "",
-        "### Layer 2 — extracted structural contracts (auto-generated from every extracted public type; not executable)",
+        "### Layer 2 — internal extracted structural contracts (auto-generated from every extracted public type; not public API, not executable, never progress)",
         "",
         f"- Extracted public struct records: **{g['contract_records']}**; optional typed fields/properties: **{g['contract_fields']}**; per-field statuses: **{g['contract_field_statuses']}**; aggregate record statuses: **{g['contract_record_statuses']}**",
         f"- Extracted fieldless public enums: **{g['contract_enums']}** ({g['contract_enum_variants']} variants); deferred enums: **{g['contract_deferred_enums']}**; deferred non-struct types: **{g['contract_deferred_types']}**",
         f"- Deferred members of extracted structs (complex named/reference/tuple/array returns, methods, mutating/unsafe/cfg items, collisions): **{g['contract_deferred_members']}**. These are structural-layer deferrals: {g['runtime_layer_structural_deferred_overlap']} of them are complex fields that the overlay runtime layer types through executable routes (so they count as `auto` in the union facets below), and 2 deferred methods belong to enum owners and are counted only in the `method` facet.",
         f"- Executable runtime routes generated for this layer: **{g['contract_executable_routes']}**; structurally generated but runtime-unbound properties: **{g['contract_unbound_fields']}**",
         f"- Name disambiguations applied to keep generated C#/Rust names unique: **{g['contract_name_disambiguations']}**",
-        f"- C# namespace: `{EXTRACTED_CS_NAMESPACE}`; Rust module: `{EXTRACTED_RUST_MODULE}`",
+        f"- C# namespace: `{EXTRACTED_CS_NAMESPACE}` (every generated type is `internal`, not public SDK API); Rust module: `{EXTRACTED_RUST_MODULE}` (every generated item is `pub(crate)`, not re-exported)",
         "",
         "| Extracted type | Kind | Module | C# contract | Rust contract | Typed fields | Deferred members |",
         "|---|---|---|---|---|---:|---:|",
@@ -2878,11 +2934,11 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
             lines.append(f"- `{row['type_id']}` → C# `{row['cs_name']}`, Rust `{row['rust_name']}` (raw candidates `{row['raw_cs_candidate']}` / `{row['raw_rust_candidate']}`; {row['resolution']})")
     lines += [
         "",
-        "Every extracted structural property is optional/nullable (`T?` in C#, `Option<T>` in Rust) with a per-field `ReadStatus` companion. No runtime binding, provider request, conversion, descriptor or filler is generated for this layer; statuses are unbound/`Unsupported` and the schema records `executable: false`. C# records default nullable properties to `null` and statuses to `ReadStatus.Unsupported`.",
+        "Every extracted structural property is optional/nullable (`T?` in C#, `Option<T>` in Rust) with a per-field `ReadStatus` companion. All generated C# records/enums in this layer are `internal`; all generated Rust items are `pub(crate)`. No runtime binding, provider request, conversion, descriptor or filler is generated for this layer; statuses are unbound/`Unsupported` and the schema records `executable: false`. C# records default nullable properties to `null` and statuses to `ReadStatus.Unsupported`. This layer is internal diagnostic plumbing only: it is not a second public user layer and never counts as progress.",
         "",
         "## Coverage arithmetic (raw = auto + overlay + deferred)",
         "",
-        "`auto` = generated typed coverage from extracted facts, counting each inventory member once when it received a typed property in either the overlay runtime layer or the extracted structural contract layer. Structural auto is **not** executable: only `coverage.executable_routes` (and its `generated.executable_runtime_routes` count) are runtime routes. `overlay` = overlay-only additions (not refinements); `deferred` = explicit non-coverage with reasons. Each row is guarded in the generator and must satisfy the identity.",
+        "`auto` = internal diagnostic count of generated typed shapes from extracted facts, counting each inventory member once when it received a typed property in either the internal overlay runtime layer or the internal extracted structural contract layer. It is **not an M1 progress metric**, and structural auto is **not** executable: only `coverage.executable_routes` (and its `generated.executable_runtime_routes` count) are executable runtime routes, and only executable primary-handle routes count as progress. `overlay` = overlay-only additions (not refinements); `deferred` = explicit non-coverage with reasons. Each row is guarded in the generator and must satisfy the identity.",
         "",
         "| Facet | Raw | Auto | Overlay | Deferred | Identity |",
         "|---|---:|---:|---:|---:|---|",
@@ -2956,7 +3012,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "- Reader routes are emitted as `ReadFieldRoute` descriptors and internal C# batch fillers that send `ReadSourceFamily.Reader` requests through the existing `ReadModelBatchRuntime.BatchPort`, plus Rust `SourceSpec::reader` descriptors/fillers calling `Adapter::read_slot`.",
         "- Typed-wire routes are emitted as `ReadFieldRoute` descriptors and internal C# batch fillers that send `ReadSlotRequest.Provider(target, ReadSourceFamily.<ExistingFamily>, <numeric field id>, ReadConversion.<ExistingConversion>)` through the same existing batch port, plus Rust `SourceSpec::type_field`/`weapon_field`/`warhead_field`/`art_presence` descriptors/fillers calling `Adapter::read_slot`. Numeric ids, conversions and resolvers mirror `provider.rs`/OreoPort and the legacy descriptors; no new wire family, enum variant, numeric id, conversion or handwritten provider code is introduced.",
         "- Unbound fields are generated into records/descriptors/source tables with `Deferred` routes and `Unsupported` status; they are **not** counted as executable coverage.",
-        "- Extracted structural contracts are compile-time declarations only: they emit C# records/enums in `Oreo.Extensions.Bindings.Inventory.Extracted` and Rust items in `oreo_ext_readmodel::generated::inventory_model::extracted`. They emit **zero** `ReadFieldRoute` descriptors, zero batch requests, zero provider calls and zero conversions, and are never counted as executable runtime coverage.",
+        f"- Extracted structural contracts are internal compile-time declarations only: they emit `{INVENTORY_CS_VISIBILITY}` C# records/enums in `{EXTRACTED_CS_NAMESPACE}` and `{INVENTORY_RUST_VISIBILITY}` Rust items in `{EXTRACTED_RUST_MODULE}`. They are not public SDK API or user-facing, emit **zero** `ReadFieldRoute` descriptors, zero batch requests, zero provider calls and zero conversions, and are never counted as executable runtime coverage or M1 progress.",
         "- The inventory C# runtime path and inventory-specific end-to-end host reads are compile-tested only in this pass; no fake executable coverage for typed actions, hooks, native properties or arbitrary methods is claimed.",
         "- Every overlay-layer field is optional with a per-field `ReadStatus` companion; Reader fields default to `raw_i64` unless the overlay assigns a reviewed typed conversion, and typed-wire fields use only the reviewed conversion from the static vocabulary that is type-compatible with the extracted return. Every extracted structural property is optional/nullable with a per-field `ReadStatus` companion but has no runtime binding at all.",
         "",
@@ -3001,6 +3057,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "",
         "## Deferred / not claimed",
         "",
+        "- No second public `Oreo.Extensions.Bindings.Inventory.*` user layer: every generated inventory C# type is `internal` (not public) and every generated inventory Rust item is `pub(crate)` (not re-exported). Unbound structural records and `auto` coverage counts are internal diagnostics only and never count as progress.",
         "- Runtime routes for unscoped extracted types/members: the thin overlay still selects only its five runtime models; all other types are structurally represented only, with no executable read route.",
         "- Extracted structural layer: complex named types (structs, `Option`, `Vec`, `String`, maps/sets, handles, wrappers), references, tuples, arrays, slices, pointers and other non-scalar returns are deferred with explicit `non-scalar-return:*` reasons; no conversion or layout is fabricated.",
         "- Extracted structural enums: only fieldless, non-generic, public, non-cfg-conditional enums with valid literal/declaration-order discriminants and collision-free variant names are emitted. Payload (`enum-not-fieldless`), generic (`generic-enum-deferred`), cfg-conditional, unsafe/cfg variant and invalid-discriminant cases are deferred with explicit reasons. The current inventory's only deferred enum is generic `SoundReferenceSource<'a>`.",

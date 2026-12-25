@@ -1,10 +1,19 @@
 {
   "schema": "oreo.readmodel.inventory-model.v1",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "generator": {
     "name": "inventory_gen",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "source": "tools/readmodel_gen/inventory_gen.py"
+  },
+  "visibility": {
+    "csharp": "internal",
+    "csharp_namespace": "Oreo.Extensions.Bindings.Inventory",
+    "rust": "pub(crate)",
+    "public_sdk_api": false,
+    "user_facing": false,
+    "progress_counted": false,
+    "note": "Generated inventory types are internal plumbing only, never a second public Oreo.Extensions user layer or a public Oreo.Extensions.Bindings.Inventory.* API. C# records/enums are internal in the Bindings assembly and Rust items are pub(crate) inside the readmodel crate; no inventory item is re-exported as SDK surface. Unbound structural records and auto coverage numbers are diagnostics only and never count as M1 progress; only executable primary-handle routes count."
   },
   "inventory": {
     "schema": "oreo.readmodel.inventory.v1",
@@ -105,7 +114,7 @@
         "specs/readmodel/operation-model.v1.json"
       ]
     },
-    "notes": "Two generated layers: (1) overlay-selected runtime models with executable routes only through existing ReadSourceFamily.Reader ids (entity subjects) and reviewed existing type-resolved typed wire families (TypeField/WeaponField/WarheadField/ArtPresence); (2) extracted structural contracts for every extracted public type with zero executable routes. AST-derived raw counts are syntactic public upper bounds. This is not complete G15 coverage."
+    "notes": "The generated inventory layer is internal plumbing only, never a second public user API: generated C# records/enums are internal and generated Rust items are pub(crate). Unbound structural records and auto coverage counts are not progress. Two generated layers: (1) overlay-selected runtime models with executable routes only through existing ReadSourceFamily.Reader ids (entity subjects) and reviewed existing type-resolved typed wire families (TypeField/WeaponField/WarheadField/ArtPresence); (2) extracted structural contracts for every extracted public type with zero executable routes. AST-derived raw counts are syntactic public upper bounds. This is not complete G15 coverage."
   },
   "models": [
     {
@@ -14293,7 +14302,14 @@
     "runtime_binding": "none-structural-only",
     "namespace": "Oreo.Extensions.Bindings.Inventory.Extracted",
     "rust_module": "oreo_ext_readmodel::generated::inventory_model::extracted",
-    "note": "Structural contracts auto-generated from extracted public inventory facts only. Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, provider request or conversion is generated here. Executable routes exist only in the overlay-selected model layer (existing Reader and reviewed typed wire families).",
+    "visibility": {
+      "csharp": "internal",
+      "rust": "pub(crate)",
+      "public_sdk_api": false,
+      "user_facing": false,
+      "progress_counted": false
+    },
+    "note": "Internal structural contracts auto-generated from extracted public inventory facts only; C# declarations are internal and Rust items are pub(crate), so this layer is not public SDK API, not user-facing and never progress. Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, provider request or conversion is generated here. Executable routes exist only in the overlay-selected model layer (existing Reader and reviewed typed wire families).",
     "summary": {
       "inventory_types": 55,
       "inventory_structs": 42,
@@ -37796,12 +37812,20 @@
       "structural_contract_records": 42,
       "structural_contract_fields": 700,
       "structural_executable_routes": 0,
-      "note": "Only overlay-selected routes backed by existing public engine ports are executable runtime routes: Reader routes use ReadSourceFamily.Reader and reviewed type-resolved fields use only the existing TypeField/WeaponField/WarheadField/ArtPresence families through the same batch port. Extracted structural contract properties are compile-time declarations only: no provider request, conversion or route is generated for them (0 executable routes)."
+      "progress_counted": false,
+      "note": "Only overlay-selected routes backed by existing public engine ports are executable runtime routes: Reader routes use ReadSourceFamily.Reader and reviewed type-resolved fields use only the existing TypeField/WeaponField/WarheadField/ArtPresence families through the same batch port. Extracted structural contract properties are internal compile-time declarations only (C# internal, Rust pub(crate)): no provider request, conversion or route is generated for them (0 executable routes). This inventory layer is internal plumbing, not a public user API; unbound structural records and auto coverage counts are diagnostics only, never M1 progress."
     },
     "extracted_layer": {
       "layer": "structural-contracts",
       "namespace": "Oreo.Extensions.Bindings.Inventory.Extracted",
       "rust_module": "oreo_ext_readmodel::generated::inventory_model::extracted",
+      "visibility": {
+        "csharp": "internal",
+        "rust": "pub(crate)",
+        "public_sdk_api": false,
+        "user_facing": false,
+        "progress_counted": false
+      },
       "executable": false,
       "summary": {
         "inventory_types": 55,
@@ -37821,7 +37845,7 @@
         "executable_routes": 0,
         "unbound_fields": 700
       },
-      "note": "Structural contracts auto-generated from extracted public inventory facts only. Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, provider request or conversion is generated here. Executable routes exist only in the overlay-selected model layer (existing Reader and reviewed typed wire families)."
+      "note": "Internal structural contracts auto-generated from extracted public inventory facts only; C# declarations are internal and Rust items are pub(crate), so this layer is not public SDK API, not user-facing and never progress. Properties are optional/nullable and carry per-field ReadStatus companions; no runtime route, provider request or conversion is generated here. Executable routes exist only in the overlay-selected model layer (existing Reader and reviewed typed wire families)."
     },
     "overlay_only_additions": {
       "models_declared_by_overlay": 5,
@@ -40152,5 +40176,5 @@
       ]
     }
   ],
-  "schema_hash": "1ef0c2749af3500934981e8fb24cb33097c7f6efb3bb61eb1a72fad09337d00b"
+  "schema_hash": "ac697f9a4e4881d14dde6301c8646fccf66fabdd67d9791edb06ab15721754ff"
 }
