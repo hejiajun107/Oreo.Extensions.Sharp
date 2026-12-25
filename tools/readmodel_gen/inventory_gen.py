@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Inventory-driven bulk generator for Oreo ReadModel extensions (RFC 0002 R29/G15).
 
-Source of truth: the checked-in, source-extracted ``specs/readmodel/inventory.v1.json``
-(produced by ``tools/readmodel_extract``) plus the thin reviewed overlay
+Source of truth: the checked-in, source-extracted full-scope
+``specs/readmodel/inventory.full.v1.json`` (produced by ``tools/readmodel_extract``)
+plus the thin reviewed overlay
 ``specs/readmodel/inventory-overlay.v1.json`` which resolves model names/root
 types and reviewed Reader property conversions only. It never enumerates source
 members and may not override extracted facts.
@@ -37,7 +38,7 @@ from pathlib import Path
 from typing import Any
 
 GENERATOR_NAME = "inventory_gen"
-GENERATOR_VERSION = "1.3.0"
+GENERATOR_VERSION = "1.4.0"
 GENERATOR_RELPATH = "tools/readmodel_gen/inventory_gen.py"
 
 INVENTORY_SCHEMA = "oreo.readmodel.inventory.v1"
@@ -45,7 +46,7 @@ INVENTORY_VERSION = "1.0.0"
 OVERLAY_SCHEMA = "oreo.readmodel.inventory-overlay.v1"
 OVERLAY_VERSION = "1.0.0"
 MODEL_SCHEMA = "oreo.readmodel.inventory-model.v1"
-MODEL_VERSION = "1.3.0"
+MODEL_VERSION = "1.4.0"
 
 INVENTORY_CS_VISIBILITY = "internal"
 INVENTORY_RUST_VISIBILITY = "pub(crate)"
@@ -364,6 +365,9 @@ def _camel(name: str) -> str:
 def _snake(name: str) -> str:
     s = name.strip().removeprefix("r#")
     s = re.sub(r"[^A-Za-z0-9_]", "_", s)
+    # A raw trailing underscore is legal Rust but would produce a doubled
+    # underscore in generated companion names (for example `move__status`).
+    s = s.rstrip("_")
     if s and s[0].isdigit():
         s = "_" + s
     if s in RUST_KEYWORDS:
@@ -921,7 +925,7 @@ def _build_extracted_layer(
                 deferred_members.append({"member": member_name, "member_id": mid, "member_kind": kind, "reason": reason})
                 member_reasons[mid] = reason
                 continue
-            status_rust = f"{rust_field}_status"
+            status_rust = f"{rust_field.rstrip('_')}_status"
             status_cs = f"{cs_field}Status"
             if rust_field in used_rust or cs_field in used_cs:
                 reason = "generated-field-name-collision"
@@ -1048,7 +1052,8 @@ def _build_extracted_layer(
         "executable_routes": 0,
         "unbound_fields": total_fields,
     }
-    _require(summary["struct_records"] + summary["deferred_types"] == summary["inventory_structs"],
+    deferred_structs = sum(1 for d in deferred_types if d.get("kind") == "struct")
+    _require(summary["struct_records"] + deferred_structs == summary["inventory_structs"],
              "extracted struct coverage arithmetic failed")
     _require(summary["enums"] + summary["deferred_enums"] == summary["inventory_enums"],
              "extracted enum coverage arithmetic failed")
@@ -1556,7 +1561,7 @@ def build_inventory_model(
             if rust_field in used_rust_fields or cs_field in used_cs_fields:
                 deferred_member_reason[mid] = "generated-field-name-collision"
                 continue
-            status_rust = f"{rust_field}_status"
+            status_rust = f"{rust_field.rstrip('_')}_status"
             status_cs = f"{cs_field}Status"
             if status_rust in used_rust_fields or status_cs in used_cs_fields or status_rust == "status" or status_cs == "Status":
                 deferred_member_reason[mid] = "status-companion-name-collision"
@@ -2231,7 +2236,7 @@ def emit_rust_inventory(built: dict[str, Any]) -> str:
     })
     rust_imports = ["Adapter", *used_typed_enums, "Conversion", "FieldSource", "ReadTarget", "SourceSpec"]
     lines: list[str] = [
-        _header(f"specs/readmodel/inventory.v1.json@{inv_digest[:16]} + specs/readmodel/inventory-overlay.v1.json@{ov_digest[:16]}"),
+        _header(f"specs/readmodel/inventory.full.v1.json@{inv_digest[:16]} + specs/readmodel/inventory-overlay.v1.json@{ov_digest[:16]}"),
         "//! Generated inventory snapshots, source descriptors and fillers (RFC 0002 R29/G15).",
         "//! Pure function of the checked-in extracted inventory + thin overlay + generator version.",
         "//! Crate-internal generated plumbing only (`pub(crate)`): never a public SDK API, user layer or M1 progress.",
@@ -2487,7 +2492,7 @@ def emit_cs_enums(built: dict[str, Any]) -> str:
     enums = built["enums"]
     raw_enums = built["raw_id_enums"]
     lines = [
-        _header("specs/readmodel/inventory.v1.json"),
+        _header("specs/readmodel/inventory.full.v1.json"),
         "#nullable enable",
         "",
         "// Internal generated inventory plumbing only: never a public SDK API or user-facing layer.",
@@ -2530,7 +2535,7 @@ def emit_cs_extracted(built: dict[str, Any]) -> str:
     ext = built.get("extracted") or {"structs": [], "enums": []}
     schema = built["schema"]
     lines = [
-        _header(f"specs/readmodel/inventory.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
+        _header(f"specs/readmodel/inventory.full.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
         "#nullable enable",
         "",
         "// Internal generated structural contracts only: never a public SDK API or user-facing layer.",
@@ -2573,7 +2578,7 @@ def emit_cs_extracted(built: dict[str, Any]) -> str:
 def emit_cs_raw_registries(built: dict[str, Any]) -> str:
     registries = built["registries"]
     lines = [
-        _header("specs/readmodel/inventory.v1.json"),
+        _header("specs/readmodel/inventory.full.v1.json"),
         "#nullable enable",
         "",
         "namespace Oreo.Extensions.Bindings.Generated.Inventory;",
@@ -2634,7 +2639,7 @@ def emit_cs_raw_registries(built: dict[str, Any]) -> str:
 def emit_cs_record(model: dict[str, Any], built: dict[str, Any]) -> str:
     schema = built["schema"]
     lines = [
-        _header(f"specs/readmodel/inventory.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
+        _header(f"specs/readmodel/inventory.full.v1.json@{schema['inventory']['digest'][:16]} + specs/readmodel/inventory-overlay.v1.json@{schema['overlay']['digest'][:16]}"),
         "#nullable enable",
         "",
         "// Internal generated inventory record only: never a public SDK API or user-facing layer.",
@@ -2657,7 +2662,7 @@ def emit_cs_record(model: dict[str, Any], built: dict[str, Any]) -> str:
 def emit_cs_descriptors(built: dict[str, Any]) -> str:
     models = built["models"]
     lines = [
-        _header("specs/readmodel/inventory.v1.json + specs/readmodel/inventory-overlay.v1.json"),
+        _header("specs/readmodel/inventory.full.v1.json + specs/readmodel/inventory-overlay.v1.json"),
         "#nullable enable",
         "",
         "using Oreo.Extensions.Bindings.Generated;",
@@ -2703,7 +2708,7 @@ def emit_cs_batch(built: dict[str, Any]) -> str:
     models = built["models"]
     executable_models = [m for m in models if m["executable_fields"]]
     lines = [
-        _header("specs/readmodel/inventory.v1.json + specs/readmodel/inventory-overlay.v1.json"),
+        _header("specs/readmodel/inventory.full.v1.json + specs/readmodel/inventory-overlay.v1.json"),
         "#nullable enable",
         "",
         "using System;",
@@ -2862,7 +2867,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "# Generated inventory-model coverage (RFC 0002 R29/G15)",
         "",
         "> Generated by `tools/readmodel_gen/inventory_gen.py` (generator version "
-        f"`{GENERATOR_VERSION}`) from `specs/readmodel/inventory.v1.json` + "
+        f"`{GENERATOR_VERSION}`) from `specs/readmodel/inventory.full.v1.json` + "
         "`specs/readmodel/inventory-overlay.v1.json`. Do not edit by hand.",
         "",
         "## Provenance",
@@ -3060,7 +3065,7 @@ def emit_coverage_md(built: dict[str, Any]) -> str:
         "- No second public `Oreo.Extensions.Bindings.Inventory.*` user layer: every generated inventory C# type is `internal` (not public) and every generated inventory Rust item is `pub(crate)` (not re-exported). Unbound structural records and `auto` coverage counts are internal diagnostics only and never count as progress.",
         "- Runtime routes for unscoped extracted types/members: the thin overlay still selects only its five runtime models; all other types are structurally represented only, with no executable read route.",
         "- Extracted structural layer: complex named types (structs, `Option`, `Vec`, `String`, maps/sets, handles, wrappers), references, tuples, arrays, slices, pointers and other non-scalar returns are deferred with explicit `non-scalar-return:*` reasons; no conversion or layout is fabricated.",
-        "- Extracted structural enums: only fieldless, non-generic, public, non-cfg-conditional enums with valid literal/declaration-order discriminants and collision-free variant names are emitted. Payload (`enum-not-fieldless`), generic (`generic-enum-deferred`), cfg-conditional, unsafe/cfg variant and invalid-discriminant cases are deferred with explicit reasons. The current inventory's only deferred enum is generic `SoundReferenceSource<'a>`.",
+        "- Extracted structural enums: only fieldless, non-generic, public, non-cfg-conditional enums with valid literal/declaration-order discriminants and collision-free variant names are emitted. Payload (`enum-not-fieldless`), generic (`generic-enum-deferred`), cfg-conditional, unsafe/cfg variant and invalid-discriminant cases are deferred with explicit reasons; each deferred enum is listed with its reason above.",
         "- Extracted structural layer: typed methods, getters with parameters, mutating/unsafe/cfg-conditional items and generated-name collisions are deferred with explicit reasons and listed per struct in `schema.extracted.structs[].deferred_members`.",
         "- `usize` is represented structurally as `ulong` (C#) / `u64` (Rust) as an unsigned width widening only; no runtime conversion is implied.",
         "- Non-Reader/native properties: no typed inventory route; native `host_get` ids are not Reader-family and remain deferred.",

@@ -7142,7 +7142,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=None, help="repository root (default: this script's repository)")
     parser.add_argument("--model-dir", type=Path, default=None, help="ReadModel Rust src directory (default: <root>/extensions/readmodel/src)")
     parser.add_argument("--out-root", type=Path, default=None, help="output root for generated files (default: <root>)")
-    parser.add_argument("--inventory", type=Path, default=None, help="extracted inventory JSON (default: <out-root>/specs/readmodel/inventory.v1.json when present; absent keeps legacy-only output)")
+    parser.add_argument("--inventory", type=Path, default=None, help="extracted inventory JSON (default: <out-root>/specs/readmodel/inventory.full.v1.json when present; absent keeps legacy-only output)")
     parser.add_argument("--overlay", type=Path, default=None, help="thin inventory overlay JSON (default: sibling inventory-overlay.v1.json, else <repo>/specs/readmodel/inventory-overlay.v1.json)")
     args = parser.parse_args(argv)
     root = (args.root or ROOT).resolve()
@@ -7152,7 +7152,7 @@ def main(argv: list[str] | None = None) -> int:
     inventory_path = args.inventory
     overlay_path = args.overlay
     if inventory_path is None and overlay_path is None:
-        candidate = out_root / "specs" / "readmodel" / "inventory.v1.json"
+        candidate = out_root / "specs" / "readmodel" / "inventory.full.v1.json"
         if candidate.is_file():
             inventory_path = candidate
     elif inventory_path is None:
