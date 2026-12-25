@@ -643,3 +643,54 @@ models and legacy outputs untouched.
   返回/方法/typed actions/hooks未生成可执行；W2/W3 尚未重建 native exes 或重跑
   full natural gate（真实 muted 证据仍固定旧 exes/旧 Oreo 生产源码）；不得宣称
   G15 完成或平台可用。
+
+## 12:30 M1 中午轮结论：**FAILED（未完成；不是“基础进展”）**
+
+按用户 08:38 硬口径，本轮唯一交付 M1；M1 未全部完成即失败。详细逐项报告见
+`artifacts/round86/m1/REPORT.md`（ignored evidence）。中午实际完成且已推动的
+只有两项绿色切片，**不等同 M1**；用户未提交 README/ROADMAP/RFC/migration
+review 编辑原样保留、未纳入提交。
+
+- **已完成切片 `2b9bbe7`（部分 req2）**：把生成 Inventory 层隔离为内部 plumbing：
+  72 个生成 C# 类型 `public→internal`（10个 `.g.cs` 顶层0个 public Inventory
+  类型）；Rust `inventory_model.rs` 全部 item `pub(crate)`、零 public item；
+  `inventory_gen1.3` schema/coverage 标 `visibility=internal`、
+  `progress_counted=false`，明确无第二套公共 `Oreo.Extensions.Bindings.Inventory.*`
+  用户层，unbound structural/auto 不计进展。该切片没有新增任何可用主句柄 API/
+  executable routes。验证：gen `--check`62；Python**64/64**；Bindings+SDK
+  Release 0 warnings/0 errors；Rust readmodel20/20；外部临时 consumer 引用
+  `TechnoInventoryRecord` 得到 CS0122 证明不可公共访问。
+- **已完成切片 `621c120`（req1 提取完成）**：extractor 删除6-root限制，真实
+  full-scope 解析 Oreo `Oreo/src`3,257 + `wasm-ext/src`23 = **3,280个 `.rs`**
+  （83,772,466B，syn parse_fail=0；live2,049/cfg-test-only1,231 经module graph
+  传播；3,282 hashed inputs）。checked-in `specs/readmodel/inventory.full.v1.json`
+  **16,902,800B sha256 `1c283834…e0db26`**，`scope.complete=true`；**2,424 public
+  types**（1,785 struct、593 enum、46 alias）、**17,255 members**（15,310 auto
+  +1,945 deferred；7,836 fields、3,341 variants、4,289 getters、1,789 methods）；
+  private/restricted/cfg-test/traits/unresolved impls/function-local 等排除数
+  全部记录，宏未展开限制明确（1个 macro-generated `ObjectKind` impl unresolved、
+  44 trait impl unresolved）；注册表计数/23 conflicts 不变。extractor tests
+  **8/8**、`--check` exit0（lead 独立重跑同结果）。旧 `inventory.v1.json` 保留。
+- **M1 未完成/失败项：**
+  1. generator 仍读取旧55-type `inventory.v1.json`，**未适配/消费 full
+     inventory**，未实现“一次生成全部声明”；没有把任何新生成声明投影到唯一
+     `Oreo.Extensions.Techno/House/ObjectType/Weapon/Warhead/Art/MapCell/...`
+     主句柄（仅把内部Inventory层改成internal）；没有新增可用主句柄 API。
+  2. 现有 runtime 机制**远未接满**：只有此前内部5-model40 routes（Reader7+
+     typed-wire33）；Reader161未全量绑定到生成主句柄；Projectile/Anim/MapCell/
+     ArtField全部family未接；`cell_inset_f32` conversion缺口未修仍deferred；
+     actions/context ops/引擎已支持hooks的typed主句柄/回调未生成；full inventory
+     private/unsafe/无路径 deferral catalog未产出。
+  3. R28新M1主句柄语义enum/handles/typed receipts未生成；旧手写void/wrapper
+     主句柄未删除/替换。
+  4. **未重建最终debug/release exe**；无T1 muted debug、无T2 NativeAOT+CoreCLR
+     muted parity、无T3 natural/fastloop（现有exes仍为早期`4997683a…`/
+     `95fa0f72…`，早于Oreo `a6b4367`）。
+  5. 未编译运行新的 `using Oreo.Extensions;`-only M1 user consumer；未完成M1
+     full-inventory fixture新增公开字段/动作零手改 proof；parity未达，legacy
+     handwritten models未删除/替换。
+  6. req7：代码切片已commit/push；本状态/报告已更新；用户未提交ROADMAP/review
+     文档保持原样未覆盖；CI见最终检查。
+- **结论：中午 M1 轮 FAILED。** 不能把上述两个绿色切片改称完成；未宣称G15/M2/
+  平台可用。18:00 继续轮已排程（schedule-d802f47d-8f79-4d37-a416-c791cf98f30a，
+  prompt已更新为从 full-inventory generator适配/主句柄投影开始继续全部M1）。
