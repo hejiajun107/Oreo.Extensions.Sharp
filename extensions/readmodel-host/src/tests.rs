@@ -489,9 +489,11 @@ fn techno_batch_matches_oreo_port_for_all_32_requests() {
     // Reader 252 SizeLimit (index 12): final F64Bits conversion -> F64 10.5.
     assert_eq!(results[12].kind, ReadValueKind::F64 as u32);
     assert_eq!(f64::from_bits(results[12].payload), 10.5);
-    // Reader 36 DoorOpen / 37 Animating on a vehicle: honest Unsupported, no value.
-    assert_eq!(results[19].status, ReadStatus::Unsupported as i32);
-    assert_eq!(results[19].kind, ReadValueKind::None as u32);
+    // Reader 36 DoorOpen is now served by the generic registered host_get
+    // export: a passenger-capable MTNK carrier reports Present/closed (0).
+    // Animating 37 remains honestly Unsupported for a non-structure.
+    assert_eq!(results[19].status, ReadStatus::Present as i32);
+    assert_eq!(results[19].payload, 0);
     assert_eq!(results[20].status, ReadStatus::Unsupported as i32);
     // Reader 1 Owner is a packed house reference (registration index 1).
     assert_eq!(results[1].payload, (1u64 << 47) | 1);
