@@ -2870,4 +2870,63 @@ Conventional=yes\n";
             "byte helper requires the parent's encoded argument first"
         );
     }
+
+    #[test]
+    fn full_accessors_phase3_promotion_string_vec_and_result() {
+        let (rules, sim, carrier, _rider) = fixture();
+        let port = OreoPort::new(&sim, &rules);
+        let subject = ReadTarget::subject(carrier);
+        let root = ReadTarget::default();
+
+        // Promoted inventory row reuses the already-proven derived arm:
+        // Health.ratio (original id) <- GameEntity.health.ratio() (source id).
+        let ratio_arg = netstring("300");
+        let ratio = port.read_full_accessor(subject, 0x99619FF1, &ratio_arg);
+        assert_eq!(
+            ratio,
+            port.read_full_accessor(subject, 0x8D5986E0, &ratio_arg),
+            "original Health.ratio(id 0x99619FF1) must reuse the derived arm"
+        );
+        assert_eq!(ratio, ValueSlot::bool(true));
+
+        // Vec<String>: own arm is the element count; indexed item_len gives
+        // each element's UTF-8 byte length; item_byte takes (index, offset).
+        let expected = rules.vehicle_ids.clone();
+        let len = port.read_full_accessor(root, 0xC4690F36, "");
+        assert_eq!(len, ValueSlot::u64(expected.len() as u64));
+        for (index, item) in expected.iter().enumerate() {
+            let index_arg = netstring(&index.to_string());
+            assert_eq!(
+                port.read_full_accessor(root, 0x3F361A2B, &index_arg),
+                ValueSlot::u64(item.len() as u64),
+                "vehicle_ids[{index}] len"
+            );
+            for (offset, byte) in item.as_bytes().iter().enumerate() {
+                let args = format!("{index_arg}{}", netstring(&offset.to_string()));
+                assert_eq!(
+                    port.read_full_accessor(root, 0x9A8C32CE, &args),
+                    ValueSlot::u64(u64::from(*byte)),
+                    "vehicle_ids[{index}][{offset}]"
+                );
+            }
+        }
+        let oob = netstring(&expected.len().to_string());
+        assert_eq!(port.read_full_accessor(root, 0x3F361A2B, &oob), ValueSlot::missing());
+        assert_eq!(
+            port.read_full_accessor(root, 0x9A8C32CE, &format!("{oob}{}", netstring("0"))),
+            ValueSlot::missing()
+        );
+        // Missing byte offset is InvalidArgument, not a fake zero.
+        assert_eq!(
+            port.read_full_accessor(root, 0x9A8C32CE, &netstring("0")),
+            ValueSlot::invalid_argument()
+        );
+
+        // Result<T,E> codec: I64 status tag, 1 Ok / 0 Err.
+        let expected_tag = if sim.parity_digest().to_json_line().is_ok() { 1 } else { 0 };
+        assert_eq!(
+            port.read_full_accessor(root, 0xA8F0D540, ""),
+            ValueSlot::i64(expected_tag)
+        );
+    }
 }

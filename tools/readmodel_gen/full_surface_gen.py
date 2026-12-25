@@ -117,6 +117,7 @@ _PARAM_CS_TYPES = {
     "NativeF32Bits": "uint", "NativeF64Bits": "ulong", "SimFixed": "int",
     "TypeHandle": "uint", "CountryIdx": "ushort", "SideIdx": "byte",
     "VoxelAnimTypeId": "uint", "ParticleTypeId": "uint", "ParticleSystemTypeId": "uint",
+    "TubeId": "ushort", "TiberiumTypeId": "byte",
 }
 
 _OBJECT_MEMBERS = frozenset({
@@ -772,8 +773,61 @@ def _normalize_param_type(rust_type: str) -> str:
     return rust_type.strip()
 
 
+def _param_cs_type(type_text: str, catalog: EnumCatalog) -> str | None:
+    """Maps one Rust parameter/component type to its public C# type."""
+    norm = str(type_text or "").strip()
+    while norm.startswith("&"):
+        inner = norm[1:].strip()
+        if inner.startswith("'"):
+            pieces = inner.split(None, 1)
+            inner = pieces[1].strip() if len(pieces) > 1 else ""
+        if inner.startswith("mut "):
+            inner = inner[4:].strip()
+        norm = inner
+    if norm in _PARAM_CS_TYPES:
+        return _PARAM_CS_TYPES[norm]
+    if norm in ("String", "str", "&str"):
+        return "string"
+    if norm.startswith("Option<") and norm.endswith(">"):
+        inner_cs = _param_cs_type(norm[len("Option<"):-1], catalog)
+        return (inner_cs + "?") if inner_cs is not None else None
+    leaf = norm.rsplit("::", 1)[-1] if "::" in norm else norm
+    if leaf in _PARAM_CS_TYPES:
+        return _PARAM_CS_TYPES[leaf]
+    enum = catalog.resolve_semantic(norm)
+    if enum is None and leaf != norm:
+        enum = catalog.resolve_semantic(leaf)
+    if enum is not None:
+        return enum["public_name"]
+    return None
+
+
+def _encode_scalar_arg(expr: str, cs_type: str, encoding: str) -> tuple[str | None, str | None]:
+    """Encodes one scalar/enum/wrapper/string expression as a netstring arg."""
+    if encoding == "netstring:bool":
+        if cs_type != "bool":
+            return None, f"parameter-encoding-mismatch:{encoding}:{cs_type}"
+        return f"FullSurfaceReads.Arg({expr})", None
+    if encoding == "netstring:utf8":
+        if cs_type != "string":
+            return None, f"parameter-encoding-mismatch:{encoding}:{cs_type}"
+        return f"FullSurfaceReads.Arg({expr})", None
+    if encoding == "netstring:decimal" or encoding.startswith("netstring:decimal:") or encoding.startswith("netstring:enum-i64:"):
+        if cs_type in ("ulong", "double", "float"):
+            return f"FullSurfaceReads.Arg({expr})", None
+        if cs_type in ("bool", "string"):
+            return None, f"parameter-encoding-mismatch:{encoding}:{cs_type}"
+        return f"FullSurfaceReads.Arg((long){expr})", None
+    return None, f"unsupported-parameter-encoding:{encoding or 'missing'}"
+
+
 def _resolve_params(accessor: dict[str, Any], catalog: EnumCatalog) -> tuple[list[dict[str, Any]] | None, str | None]:
-    """Returns the encoded (non-automatic) C# parameters and their arg encoders."""
+    """Returns the encoded (non-automatic) C# parameters and their arg encoders.
+
+    Supports scalar, enum/wrapper, string, tuple (netstring:tuple), Option<T>
+    (netstring:option) and refs to enums/wrappers/str. Automatic port-rules
+    arguments are omitted from both the C# signature and customArg.
+    """
     params = accessor.get("params") or []
     if not isinstance(params, list):
         return None, "invalid-params"
@@ -811,72 +865,86 @@ def _resolve_params(accessor: dict[str, Any], catalog: EnumCatalog) -> tuple[lis
         if cs_name in used_names:
             cs_name = _cs_ident(f"{raw_name}_{index}", f"arg{index}")
         used_names.add(cs_name)
-        # Determine C# parameter type.
-        norm = ptype.strip()
-        base_type: str | None = None
-        cs_enum = None
-        if norm in _PARAM_CS_TYPES:
-            base_type = _PARAM_CS_TYPES[norm]
-        elif norm.startswith("&"):
-            inner = norm[1:].strip()
-            if inner.startswith("'"):
-                pieces = inner.split(None, 1)
-                inner = pieces[1].strip() if len(pieces) > 1 else ""
-            if inner in ("str", "String"):
-                base_type = "string"
-            elif inner.startswith("mut "):
-                inner = inner[4:].strip()
-            if base_type is None and "::" in inner:
-                leaf = inner.rsplit("::", 1)[-1]
-                base_type = _PARAM_CS_TYPES.get(leaf)
-        elif "::" in norm:
-            leaf = norm.rsplit("::", 1)[-1]
-            base_type = _PARAM_CS_TYPES.get(leaf)
-            if base_type is None:
-                cs_enum = catalog.resolve_semantic(norm)
-                if cs_enum is None:
-                    cs_enum = catalog.resolve_semantic(leaf)
-                if cs_enum is not None:
-                    base_type = cs_enum["public_name"]
-        else:
-            cs_enum = catalog.resolve_semantic(norm)
-            if cs_enum is not None:
-                base_type = cs_enum["public_name"]
-        if base_type is None:
-            return None, f"unsupported-parameter-type:{ptype or 'missing'}"
-        arg_expr = None
-        if encoding == "netstring:bool":
-            if base_type != "bool":
-                return None, f"parameter-encoding-mismatch:{encoding}:{ptype}"
-            arg_expr = f"FullSurfaceReads.Arg({cs_name})"
-        elif encoding == "netstring:utf8":
-            if base_type != "string":
-                return None, f"parameter-encoding-mismatch:{encoding}:{ptype}"
-            arg_expr = f"FullSurfaceReads.Arg({cs_name})"
-        elif encoding == "netstring:decimal" or encoding.startswith("netstring:decimal:") or encoding.startswith("netstring:enum-i64:"):
-            if base_type in ("ulong",):
-                arg_expr = f"FullSurfaceReads.Arg({cs_name})"
-            elif base_type in ("double",):
-                arg_expr = f"FullSurfaceReads.Arg({cs_name})"
-            elif base_type in ("float",):
-                arg_expr = f"FullSurfaceReads.Arg({cs_name})"
-            elif base_type in ("bool", "string"):
-                return None, f"parameter-encoding-mismatch:{encoding}:{ptype}"
+
+        if encoding == "netstring:tuple":
+            components = enc.get("components") or enc.get("elements")
+            if not isinstance(components, list) or not components:
+                return None, f"tuple-missing-components:{ptype or 'missing'}"
+            component_types: list[str] = []
+            component_exprs: list[str] = []
+            for cindex, comp in enumerate(components):
+                comp = comp or {}
+                ctype = str(comp.get("type") or "")
+                cenc = str(comp.get("encoding") or enc.get("component_encoding") or "")
+                ccs = _param_cs_type(ctype, catalog)
+                if ccs is None:
+                    return None, f"unsupported-parameter-type:{ctype or 'tuple-component'}"
+                component_types.append(ccs)
+                cexpr = f"{cs_name}.Item{cindex + 1}"
+                expr, reason = _encode_scalar_arg(cexpr, ccs, cenc)
+                if expr is None:
+                    return None, reason or f"unsupported-parameter-encoding:{cenc or 'missing'}"
+                component_exprs.append(expr)
+            if len(component_types) == 1:
+                cs_type = f"ValueTuple<{component_types[0]}>"
             else:
-                # signed/unsigned small integers, wrappers and enums all encode as decimal i64
-                arg_expr = f"FullSurfaceReads.Arg((long){cs_name})"
-        else:
-            return None, f"unsupported-parameter-encoding:{encoding or 'missing'}"
+                cs_type = "(" + ", ".join(component_types) + ")"
+            arg_expr = component_exprs[0] if len(component_exprs) == 1 else "string.Concat(" + ", ".join(component_exprs) + ")"
+            resolved.append({
+                "index": index, "rust_name": raw_name, "cs_name": cs_name,
+                "rust_type": ptype, "cs_type": cs_type, "encoding": encoding,
+                "arg_expr": arg_expr, "kind": "tuple",
+            })
+            continue
+
+        if encoding == "netstring:option":
+            inner_type = str(enc.get("inner_type") or "")
+            inner_encoding = str(enc.get("inner_encoding") or "")
+            inner_components = enc.get("components") or enc.get("inner_components")
+            if isinstance(inner_components, list) and len(inner_components) == 1 and isinstance(inner_components[0], dict):
+                inner_type = inner_type or str(inner_components[0].get("type") or "")
+                inner_encoding = inner_encoding or str(inner_components[0].get("encoding") or "")
+            if not inner_type and ptype.startswith("Option<") and ptype.endswith(">"):
+                inner_type = ptype[len("Option<"):-1].strip()
+            if not inner_type or not inner_encoding:
+                return None, f"option-missing-inner:{ptype or 'missing'}"
+            inner_cs = _param_cs_type(inner_type, catalog)
+            if inner_cs is None:
+                return None, f"unsupported-parameter-type:{inner_type or 'option-inner'}"
+            cs_type = inner_cs + "?"
+            if inner_cs == "string":
+                some_expr, reason = _encode_scalar_arg(cs_name, inner_cs, inner_encoding)
+                if some_expr is None:
+                    return None, reason or f"unsupported-parameter-encoding:{inner_encoding or 'missing'}"
+                arg_expr = f'({cs_name} is null ? "1:0" : string.Concat("1:1", {some_expr}))'
+            else:
+                some_expr, reason = _encode_scalar_arg(f"{cs_name}.Value", inner_cs, inner_encoding)
+                if some_expr is None:
+                    return None, reason or f"unsupported-parameter-encoding:{inner_encoding or 'missing'}"
+                arg_expr = f'({cs_name}.HasValue ? string.Concat("1:1", {some_expr}) : "1:0")'
+            resolved.append({
+                "index": index, "rust_name": raw_name, "cs_name": cs_name,
+                "rust_type": ptype, "cs_type": cs_type, "encoding": encoding,
+                "arg_expr": arg_expr, "kind": "option",
+            })
+            continue
+
+        cs_type = _param_cs_type(ptype, catalog)
+        if cs_type is None:
+            return None, f"unsupported-parameter-type:{ptype or 'missing'}"
+        arg_expr, reason = _encode_scalar_arg(cs_name, cs_type, encoding)
+        if arg_expr is None:
+            return None, reason or f"unsupported-parameter-encoding:{encoding or 'missing'}"
         resolved.append({
             "index": index, "rust_name": raw_name, "cs_name": cs_name,
-            "rust_type": ptype, "cs_type": base_type, "encoding": encoding,
+            "rust_type": ptype, "cs_type": cs_type, "encoding": encoding,
             "arg_expr": arg_expr,
         })
     return resolved, None
 
 
-_VIEW_TYPE_CODECS = frozenset({"view", "sparse", "vec", "array", "tuple", "enum"})
-_VIEW_CODECS = frozenset({"view", "sparse", "string", "vec", "array", "tuple", "enum"})
+_VIEW_TYPE_CODECS = frozenset({"view", "sparse", "vec", "array", "tuple", "enum", "result"})
+_VIEW_CODECS = frozenset({"view", "sparse", "string", "vec", "array", "tuple", "enum", "result"})
 
 
 def _row_codec(a: dict[str, Any]) -> str:
@@ -1127,6 +1195,41 @@ class _ViewPlanner:
                 node["item_node"] = item_node
                 node["item_public_type"] = item_type_name
                 node["item_is_view"] = True
+            elif item_codec == "string":
+                raw_children = effective.get("children") or []
+                item_len_id = effective.get("item_accessor_id")
+                item_byte_id = effective.get("byte_accessor_id")
+                if not isinstance(item_byte_id, int):
+                    item_byte_id = effective.get("item_byte_accessor_id")
+                if isinstance(raw_children, list):
+                    for desc in raw_children:
+                        if not isinstance(desc, dict):
+                            continue
+                        role = str(desc.get("role") or "")
+                        if role == "item" and isinstance(desc.get("accessor_id"), int):
+                            item_len_id = desc["accessor_id"]
+                        elif role == "item_byte" and isinstance(desc.get("accessor_id"), int):
+                            item_byte_id = desc["accessor_id"]
+                if not isinstance(item_len_id, int) or not isinstance(item_byte_id, int):
+                    raise _ViewBuildError("vec-string-missing-item-accessor")
+                semantic = str(effective.get("semantic") or "")
+                inner_semantic = semantic
+                if inner_semantic.startswith("Option<") and inner_semantic.endswith(">"):
+                    inner_semantic = inner_semantic[len("Option<"):-1]
+                item_optional = (
+                    bool(effective.get("item_optional"))
+                    or str(effective.get("item_cs_type") or "").endswith("?")
+                    or "Option<" in inner_semantic
+                )
+                item_str = "string" + ("?" if item_optional else "")
+                node["item_node"] = {
+                    "codec": "string", "optional": item_optional, "accessor_id": item_len_id,
+                    "byte_accessor_id": item_byte_id, "public_type": item_str,
+                    "indexed": True, "is_method": False, "params": [], "arg_expr": None,
+                }
+                node["item_public_type"] = item_str
+                node["item_is_view"] = False
+                node["item_is_string"] = True
             else:
                 if item_codec != "scalar":
                     raise _ViewBuildError(f"unsupported-vec-item-codec:{item_codec}")
@@ -1171,7 +1274,7 @@ class _ViewPlanner:
             node["expected_count"] = len(children)
             self.registry.types.append(node)
             return node
-        if codec == "enum":
+        if codec in ("enum", "result"):
             raw_variants = effective.get("variants") or []
             variants: list[dict[str, Any]] = []
             if isinstance(raw_variants, list):
@@ -1210,6 +1313,8 @@ class _ViewPlanner:
                 raw_name = str((desc.get("name") if isinstance(desc, dict) and desc.get("name") is not None else eff.get("name")) or pidx)
                 base_name = self._raw_member_name(raw_name, pidx)
                 vprefix = _safe_pascal(vname) or f"Variant{_view_int(vidx, pidx)}"
+                if codec == "result":
+                    base_name = vprefix + base_name
                 pnode = self._build_node(eff, type_base=f"{type_name}{vprefix}{base_name}View", member_name=base_name)
                 pnode["payload_raw_name"] = raw_name
                 pnode["variant"] = vname
@@ -1263,7 +1368,7 @@ def _plan_surface(
     handles: dict[str, dict[str, Any]] = {
         h: {
             "handle": h, "implemented": 0, "emitted_property": 0, "emitted_method": 0,
-            "satisfied_existing": 0, "skipped": 0, "helper": 0, "root_owner": "",
+            "satisfied_existing": 0, "skipped": 0, "helper": 0, "promoted": 0, "root_owner": "",
             "owners": set(), "nested_owners": set(), "members": [],
         }
         for h in _HANDLE_ORDER
@@ -1281,6 +1386,24 @@ def _plan_surface(
     }
     view_registry = _ViewRegistry(public_type_names)
     view_planner = _ViewPlanner(accessors_by_id, catalog, view_registry, public_type_names)
+    # Phase3 promoted inventory rows whose referenced derived implementation is
+    # already an exposed public member: alias them to that public member instead
+    # of emitting a duplicate top-level member. Promoted rows whose target is a
+    # helper-only derived row are emitted as normal public members below.
+    promoted_alias_targets: set[int] = set()
+    for _a in implemented:
+        _pid = _a.get("promoted_from_accessor_id")
+        if not isinstance(_pid, int):
+            continue
+        _target = accessors_by_id.get(_pid)
+        if (
+            _target is not None
+            and _target.get("derived") is True
+            and _target.get("exposed") is True
+            and _target.get("state") == "implemented"
+        ):
+            promoted_alias_targets.add(_pid)
+    promoted_aliases: dict[int, int] = {}
 
     # ---- Phase 1: validate each implemented row and resolve its wire shape.
     for order, a in enumerate(implemented):
@@ -1303,6 +1426,7 @@ def _plan_surface(
             "derived": derived, "exposed": exposed, "codec": codec,
             "origin_accessor_id": a.get("origin_accessor_id"),
             "parent_accessor_id": a.get("parent_accessor_id"),
+            "promoted_from_accessor_id": a.get("promoted_from_accessor_id"),
         }
 
         def skip_row(reason: str, handle: str | None = None, member: str | None = None) -> None:
@@ -1350,6 +1474,19 @@ def _plan_surface(
             hinfo["owners"].add(owner_id)
         else:
             hinfo["nested_owners"].add(owner_id)
+        promoted_from = a.get("promoted_from_accessor_id")
+        if isinstance(promoted_from, int) and promoted_from in promoted_alias_targets:
+            row = dict(base_row)
+            row.update({
+                "handle": handle, "member": "", "member_kind": "alias",
+                "cs_type": "", "cs_signature": "", "status": "promoted",
+                "reason": "promoted-from-derived-exposed",
+                "promoted_alias_of": promoted_from,
+            })
+            rows_by_order[order] = row
+            promoted_aliases[order] = promoted_from
+            hinfo["promoted"] += 1
+            continue
         if derived and not exposed:
             # Helper-only derived row (indexed byte/item or view leaf): has a
             # real Rust arm but is never emitted as a public handle member.
@@ -1598,6 +1735,31 @@ def _plan_surface(
         else:
             hinfo["emitted_property"] += 1
 
+    # Resolve promoted aliases now that every target row has its final public
+    # member/signature; aliases reuse the target's public member and idempotent
+    # coverage mapping without adding a duplicate top-level member.
+    row_by_accessor = {r["accessor_id"]: r for r in rows_by_order.values()}
+    for alias_order, target_id in promoted_aliases.items():
+        alias_row = rows_by_order[alias_order]
+        target_row = row_by_accessor.get(target_id)
+        if target_row is not None and target_row.get("status") in ("emitted", "existing"):
+            alias_row.update({
+                "member": target_row["member"],
+                "member_kind": target_row["member_kind"],
+                "cs_type": target_row["cs_type"],
+                "cs_signature": target_row["cs_signature"],
+                "status": "promoted",
+                "reason": "promoted-from-derived-exposed",
+                "promoted_alias_of": target_id,
+            })
+        else:
+            alias_row.update({"status": "skipped", "reason": "promoted-target-unavailable"})
+            skipped.append({
+                "accessor_id": alias_row["accessor_id"], "key": alias_row["key"],
+                "handle": alias_row["handle"], "reason": "promoted-target-unavailable",
+            })
+            handles[alias_row["handle"]]["promoted"] -= 1
+            handles[alias_row["handle"]]["skipped"] += 1
     rows = [rows_by_order[o] for o in sorted(rows_by_order)]
     for h in handles.values():
         h["members"].sort(key=lambda r: r["spec_order"])
@@ -1608,10 +1770,11 @@ def _plan_surface(
     emitted_method = sum(h["emitted_method"] for h in handles.values())
     satisfied_existing = sum(h["satisfied_existing"] for h in handles.values())
     helper_only = sum(h["helper"] for h in handles.values())
+    promoted_alias = sum(h["promoted"] for h in handles.values())
     skipped_count = len(skipped)
     _require(
-        emitted_property + emitted_method + satisfied_existing + helper_only + skipped_count == len(implemented),
-        f"full-surface accounting mismatch: {emitted_property}+{emitted_method}+{satisfied_existing}+{helper_only}+{skipped_count} != {len(implemented)}",
+        emitted_property + emitted_method + satisfied_existing + helper_only + promoted_alias + skipped_count == len(implemented),
+        f"full-surface accounting mismatch: {emitted_property}+{emitted_method}+{satisfied_existing}+{helper_only}+{promoted_alias}+{skipped_count} != {len(implemented)}",
     )
     _require(len(rows) == len(implemented), "full-surface row count mismatch")
     deferred_reasons = collections.Counter(str(a.get("reason") or "deferred") for a in deferred)
@@ -1619,6 +1782,11 @@ def _plan_surface(
     nested_owner_types = sorted({o for h in handles.values() for o in h["nested_owners"]})
     derived_rows = sum(1 for a in implemented if a.get("derived"))
     exposed_derived = sum(1 for a in implemented if a.get("derived") and a.get("exposed"))
+    promoted_rows_total = sum(1 for a in implemented if a.get("promoted_from_accessor_id"))
+    promoted_emitted = sum(
+        1 for r in rows
+        if r.get("status") == "emitted" and r.get("promoted_from_accessor_id") is not None
+    )
     view_members_total = sum(1 for t in view_registry.types if t.get("codec") == "view")
     view_type_summaries = [
         {
@@ -1653,6 +1821,9 @@ def _plan_surface(
             "emitted_total": emitted_property + emitted_method,
             "satisfied_existing": satisfied_existing,
             "helper_only": helper_only,
+            "promoted_alias": promoted_alias,
+            "promoted_emitted": promoted_emitted,
+            "promoted_rows": promoted_rows_total,
             "derived_rows": derived_rows,
             "exposed_derived": exposed_derived,
             "view_types": len(view_registry.types),
@@ -1832,7 +2003,7 @@ def _view_arm_lines(
                 f'if (__count != {expected}UL) throw new InvalidOperationException($"'
                 f'{operation} failed: expected {expected} components but the provider returned {{__count}}.");'
             )
-    elif codec == "enum":
+    elif codec in ("enum", "result"):
         if optional:
             lines.append(f'long? __tag = FullSurfaceReads.TryReadI64(__fullSurfaceSlot, "{operation}");')
             lines.append("if (__tag is null) return null;")
@@ -2051,6 +2222,14 @@ def _emit_view_type(node: dict[str, Any]) -> list[str]:
         ]
         if node.get("item_is_view"):
             lines.append(f"            return new {item_type}(_target, _customArg, index);")
+        elif node.get("item_is_string"):
+            item_str_node = node["item_node"]
+            item_helper = "TryReadIndexedString" if item_str_node.get("optional") else "ReadIndexedString"
+            lines.append("            string? __itemBase = FullSurfaceReads.CombineArgs(_customArg, FullSurfaceReads.Arg((ulong)index));")
+            lines.append(
+                f'            return FullSurfaceReads.{item_helper}(_target, {item_str_node["accessor_id"]}u, '
+                f'{item_str_node["byte_accessor_id"]}u, __itemBase, __itemBase, "{type_name}.this");'
+            )
         else:
             index_arg = "FullSurfaceReads.CombineArgs(_customArg, FullSurfaceReads.Arg((ulong)index))"
             read = _target_read_call("_target", item_node["accessor_id"], index_arg)
@@ -2145,7 +2324,7 @@ def _emit_view_type(node: dict[str, Any]) -> list[str]:
             lines.append("        return Array.Empty<object?>();")
         lines.append("    }")
         lines.append("")
-    elif codec == "enum":
+    elif codec in ("enum", "result"):
         lines += [
             "    /// <summary>Live discriminant/tag of the active enum variant.</summary>",
             "    public long Discriminant",
@@ -2174,6 +2353,15 @@ def _emit_view_type(node: dict[str, Any]) -> list[str]:
             "    }",
             "",
         ]
+        if codec == "result":
+            lines += [
+                "    /// <summary>True when this Result is the Ok branch (tag 1).</summary>",
+                "    public bool IsOk => Discriminant == 1L;",
+                "",
+                "    /// <summary>True when this Result is the Err branch (tag 0).</summary>",
+                "    public bool IsErr => Discriminant == 0L;",
+                "",
+            ]
         for payload in node.get("payloads") or []:
             lines.extend(_emit_child_member(payload, type_name))
             lines.append("")
@@ -2477,12 +2665,34 @@ def _emit_sdk_runtime(source: str) -> str:
         "",
         "    private static string MaterializeString(FullSurfaceTarget target, ulong length, uint byteAccessorId, string operation, string? customArgPrefix)",
         "    {",
+        "        return MaterializeIndexedString(target, length, byteAccessorId, customArgPrefix, operation);",
+        "    }",
+        "",
+        "    /// <summary>Materializes an indexed Vec&lt;String&gt; item: length arm and byte arm both take the item index argument before the byte index.</summary>",
+        "    internal static string ReadIndexedString(FullSurfaceTarget target, uint lengthAccessorId, uint byteAccessorId, string? lengthArg, string? byteArgBase, string operation)",
+        "    {",
+        "        FullSurfaceValue lengthSlot = target.Read(lengthAccessorId, lengthArg);",
+        "        ulong length = ReadU64(lengthSlot, operation);",
+        "        return MaterializeIndexedString(target, length, byteAccessorId, byteArgBase, operation);",
+        "    }",
+        "",
+        "    /// <summary>Option variant of <see cref=\"ReadIndexedString\"/>: host Missing maps to null.</summary>",
+        "    internal static string? TryReadIndexedString(FullSurfaceTarget target, uint lengthAccessorId, uint byteAccessorId, string? lengthArg, string? byteArgBase, string operation)",
+        "    {",
+        "        FullSurfaceValue lengthSlot = target.Read(lengthAccessorId, lengthArg);",
+        "        ulong? length = TryReadU64(lengthSlot, operation);",
+        "        if (length is null) return null;",
+        "        return MaterializeIndexedString(target, length.GetValueOrDefault(), byteAccessorId, byteArgBase, operation);",
+        "    }",
+        "",
+        "    private static string MaterializeIndexedString(FullSurfaceTarget target, ulong length, uint byteAccessorId, string? byteArgBase, string operation)",
+        "    {",
         "        if (length > 67_108_864UL)",
         "            throw new InvalidOperationException($\"{operation} failed: the provider returned a string length above 64 MiB.\");",
         "        byte[] bytes = new byte[unchecked((int)length)];",
         "        for (ulong index = 0UL; index < length; index++)",
         "        {",
-        "            FullSurfaceValue slot = target.Read(byteAccessorId, CombineArgs(customArgPrefix, Arg(index)));",
+        "            FullSurfaceValue slot = target.Read(byteAccessorId, CombineArgs(byteArgBase, Arg(index)));",
         "            bytes[unchecked((int)index)] = ReadStringByte(slot, operation);",
         "        }",
         "        return Encoding.UTF8.GetString(bytes);",
@@ -2685,6 +2895,9 @@ def _summary_marker(report: dict[str, Any]) -> str:
         "emitted_method": report["accessors"]["emitted_method"],
         "satisfied_existing": report["accessors"]["satisfied_existing"],
         "helper_only": report["accessors"].get("helper_only", 0),
+        "promoted_alias": report["accessors"].get("promoted_alias", 0),
+        "promoted_emitted": report["accessors"].get("promoted_emitted", 0),
+        "promoted_rows": report["accessors"].get("promoted_rows", 0),
         "derived_rows": report["accessors"].get("derived_rows", 0),
         "exposed_derived": report["accessors"].get("exposed_derived", 0),
         "view_types": report["accessors"].get("view_types", 0),
@@ -2724,6 +2937,7 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         f"| Public parameterized methods emitted by this generator | {a['emitted_method']} |",
         f"| Implemented accessors satisfied by an existing primary-handle member | {a['satisfied_existing']} |",
         f"| Helper-only derived accessors (view leaf/index helpers, not standalone public members) | {a.get('helper_only', 0)} |",
+        f"| Phase3 promoted rows (emitted {a.get('promoted_emitted', 0)} / alias to exposed derived member {a.get('promoted_alias', 0)}) | {a.get('promoted_rows', 0)} |",
         f"| Generated public view types | {a.get('view_types', 0)} |",
         f"| Implemented accessors skipped (unsupported/deferred by CS generator) | {a['skipped']} |",
         f"| Owner Rust types with >=1 implemented accessor | {report['owner_type_count']} |",
@@ -2731,12 +2945,12 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         f"| Generated public fieldless enums | {en['emitted']} (of {en['inventory_total']} inventory enums; {en['deferred']} not emitted) |",
         f"| Spec deferred accessors (not emitted) | {sc['deferred']} |",
         "",
-        f"Accounting: {a['emitted_property']} + {a['emitted_method']} + {a['satisfied_existing']} + {a.get('helper_only', 0)} + {a['skipped']} = {a['implemented']} implemented accessors.",
+        f"Accounting: {a['emitted_property']} + {a['emitted_method']} + {a['satisfied_existing']} + {a.get('helper_only', 0)} + {a.get('promoted_alias', 0)} + {a['skipped']} = {a['implemented']} implemented accessors.",
         "",
         "## Handles",
         "",
-        "| Handle | Flavor | Resolver | Rust owner type(s) | Implemented | Properties emitted | Methods emitted | Existing member satisfies | Helpers | Skipped |",
-        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| Handle | Flavor | Resolver | Rust owner type(s) | Implemented | Properties emitted | Methods emitted | Existing member satisfies | Helpers | Promoted aliases | Skipped |",
+        "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for h in report["handles"]:
         info = next((value for value in ROOT_OWNERS.values() if value["handle"] == h["handle"]), None)
@@ -2745,7 +2959,7 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
         owners = f"`{_xml(h.get('root_owner') or '')}`"
         nested = f" + {len(h.get('nested_owners') or [])} nested owner type(s)"
         lines.append(
-            f"| `{h['handle']}` | {flavor} | `{resolver}` | {owners}{nested if h.get('nested_owners') else ''} | {h['implemented']} | {h['emitted_property']} | {h['emitted_method']} | {h['satisfied_existing']} | {h.get('helper', 0)} | {h['skipped']} |"
+            f"| `{h['handle']}` | {flavor} | `{resolver}` | {owners}{nested if h.get('nested_owners') else ''} | {h['implemented']} | {h['emitted_property']} | {h['emitted_method']} | {h['satisfied_existing']} | {h.get('helper', 0)} | {h.get('promoted', 0)} | {h['skipped']} |"
         )
     lines += ["", "## Owner types", ""]
     lines.append(f"Rust root owner types with implemented accessors ({report['owner_type_count']}):")
@@ -2847,6 +3061,8 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
             status_text = "existing primary-handle member"
         elif status == "helper":
             status_text = "helper-only derived accessor (view leaf/index)"
+        elif status == "promoted":
+            status_text = "promoted from derived implementation (alias to exposed member)"
         elif status == "skipped":
             status_text = f"skipped: {row['reason']}"
         else:
@@ -2946,6 +3162,9 @@ def summarize_outputs(outputs: dict[str, str]) -> dict[str, Any]:
         "emitted_method": int(summary.get("emitted_method", 0)),
         "satisfied_existing": int(summary.get("satisfied_existing", 0)),
         "helper_only": int(summary.get("helper_only", 0)),
+        "promoted_alias": int(summary.get("promoted_alias", 0)),
+        "promoted_emitted": int(summary.get("promoted_emitted", 0)),
+        "promoted_rows": int(summary.get("promoted_rows", 0)),
         "derived_rows": int(summary.get("derived_rows", 0)),
         "exposed_derived": int(summary.get("exposed_derived", 0)),
         "view_types": int(summary.get("view_types", 0)),

@@ -78,7 +78,7 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         self.assertEqual(accessors["skipped"], 0, self.report["skipped"][:10])
         self.assertEqual(
             accessors["emitted_property"] + accessors["emitted_method"] + accessors["satisfied_existing"]
-            + accessors.get("helper_only", 0),
+            + accessors.get("helper_only", 0) + accessors.get("promoted_alias", 0),
             len(self.implemented),
         )
         rows = self.report["rows"]
@@ -88,6 +88,7 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         self.assertEqual(sum(1 for r in rows if r["status"] == "emitted" and r["member_kind"] == "method"), accessors["emitted_method"])
         self.assertEqual(sum(1 for r in rows if r["status"] == "existing"), accessors["satisfied_existing"])
         self.assertEqual(sum(1 for r in rows if r["status"] == "helper"), accessors.get("helper_only", 0))
+        self.assertEqual(sum(1 for r in rows if r["status"] == "promoted"), accessors.get("promoted_alias", 0))
         # Every emitter signature is represented by exactly one generated public member.
         emitted = [r for r in rows if r["status"] == "emitted"]
         self.assertEqual(len(emitted), accessors["emitted_property"] + accessors["emitted_method"])
@@ -109,7 +110,7 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
         for h in self.report["handles"]:
             self.assertEqual(
                 h["emitted_property"] + h["emitted_method"] + h["satisfied_existing"]
-                + h.get("helper", 0) + h["skipped"],
+                + h.get("helper", 0) + h.get("promoted", 0) + h["skipped"],
                 h["implemented"],
             )
             self.assertTrue(h["implemented"] > 0)
@@ -222,7 +223,7 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
                 self.assertIsNotNone(entry, f"unresolved enum semantic {semantic!r} for {a['key']}")
                 self.assertIn(f"public enum {entry['public_name']} : long", self.outputs[f"{SDK_FULL_RELDIR}/Enums.g.cs"])
                 row = self.rows_by_id[a["accessor_id"]]
-                if row["status"] in ("emitted", "existing"):
+                if row["status"] in ("emitted", "existing", "promoted"):
                     self.assertTrue(row["cs_type"].startswith(entry["public_name"]), (row["cs_type"], entry["public_name"]))
         self.assertGreater(enum_accessors, 0)
         # Data-carrying/generic enums are not emitted as public enums.
@@ -272,20 +273,63 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
                 self.assertEqual(row["reason"], "view-helper")
                 self.assertEqual(row["cs_signature"], "")
                 self.assertEqual(row["cs_type"], "")
-        # All root composite codecs in the spec are represented in the emitted surface.
+        # All exposed root composite codecs are covered by an emitted member or an
+        # alias to an already emitted exposed derived member.
         root_rows = [
             a for a in self.implemented
             if (a.get("exposed") is True or not a.get("derived"))
             and str(a.get("codec") or "scalar") not in ("scalar", "None", "none")
         ]
         root_codecs = collections.Counter(str(a.get("codec")) for a in root_rows)
-        emitted_codecs = collections.Counter(
-            str((r.get("return") or {}).get("codec")) for r in view_rows
-        )
+        emitted_codecs = collections.Counter(str((r.get("return") or {}).get("codec")) for r in view_rows)
+        covered_codecs: collections.Counter[str] = collections.Counter()
+        for row in self.report["rows"]:
+            if row["status"] == "promoted":
+                target = self.rows_by_id.get(row.get("promoted_alias_of"))
+                ret = (target or {}).get("return") or {}
+            elif row["status"] == "emitted":
+                ret = row.get("return") or {}
+            else:
+                continue
+            codec = ret.get("codec")
+            if codec:
+                covered_codecs[str(codec)] += 1
         for codec, count in root_codecs.items():
-            self.assertEqual(emitted_codecs.get(codec, 0), count, f"codec {codec} root rows not all emitted")
+            self.assertEqual(covered_codecs.get(codec, 0), count, f"codec {codec} root rows not all emitted/aliased")
+        # Phase3 promoted rows: aliases reuse an existing exposed derived member;
+        # promoted rows whose target is helper-only become normal public members.
+        promoted_rows = [
+            r for r in self.report["rows"] if r.get("promoted_from_accessor_id") is not None
+        ]
+        if promoted_rows:
+            self.assertEqual(len(promoted_rows), accessors.get("promoted_rows", 0))
+            self.assertEqual(
+                accessors.get("promoted_alias", 0),
+                sum(1 for r in promoted_rows if r["status"] == "promoted"),
+            )
+            self.assertEqual(
+                accessors.get("promoted_emitted", 0),
+                sum(1 for r in promoted_rows if r["status"] == "emitted"),
+            )
+            self.assertEqual(
+                accessors["promoted_rows"],
+                accessors.get("promoted_alias", 0) + accessors.get("promoted_emitted", 0),
+            )
+            emitted_members = {
+                (r["handle"], r["member"], r["cs_signature"])
+                for r in self.report["rows"] if r["status"] == "emitted"
+            }
+            for row in promoted_rows:
+                if row["status"] != "promoted":
+                    continue
+                target = self.rows_by_id.get(row.get("promoted_alias_of"))
+                self.assertIsNotNone(target, row.get("promoted_alias_of"))
+                self.assertIn(target["status"], ("emitted", "existing"))
+                self.assertEqual(row["member"], target["member"])
+                self.assertEqual(row["cs_signature"], target["cs_signature"])
+                self.assertIn((row["handle"], row["member"], row["cs_signature"]), emitted_members)
         # Codec-specific public shapes.
-        for codec in ("view", "string", "vec", "array", "tuple", "enum"):
+        for codec in ("view", "string", "vec", "array", "tuple", "enum", "result"):
             if not emitted_codecs.get(codec):
                 continue
             if codec == "string":
@@ -311,6 +355,11 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
             elif codec == "enum":
                 self.assertIn("public long Discriminant", views)
                 self.assertIn("public string Variant", views)
+            elif codec == "result":
+                self.assertIn("public long Discriminant", views)
+                self.assertIn("public string Variant", views)
+                self.assertIn("public bool IsOk => Discriminant == 1L;", views)
+                self.assertIn("public bool IsErr => Discriminant == 0L;", views)
         # Parameterized composite/string rows become public methods; views carry encoded parent args.
         param_rows = [r for r in view_rows if (r.get("params") or [])]
         if param_rows:

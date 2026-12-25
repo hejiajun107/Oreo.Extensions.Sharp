@@ -966,6 +966,9 @@ WRAPPER_ARG_CTORS = {
     "VoxelAnimTypeId": ("u32", "vera20k_core::rules::voxel_anim_type::VoxelAnimTypeId"),
     "ParticleTypeId": ("u32", "vera20k_core::rules::particle_type::ParticleTypeId"),
     "ParticleSystemTypeId": ("u32", "vera20k_core::rules::particle_system_type::ParticleSystemTypeId"),
+    "HouseColorIndex": ("u8", "vera20k_core::rules::house_colors::HouseColorIndex"),
+    "TubeId": ("u16", "vera20k_core::map::tube_facts::TubeId"),
+    "TiberiumTypeId": ("u8", "vera20k_core::rules::tiberium_type::TiberiumTypeId"),
 }
 
 
@@ -973,44 +976,56 @@ def enum_helper_name(tid: str) -> str:
     return f"__enum_{fnv1a32(tid.encode('utf-8')):08x}"
 
 
-def param_plan(inv: Inventory, param: dict):
-    """Returns a parameter decoding plan, or None when the parameter is not
-    representable in the netstring customArg channel."""
-    node = parse_type(param.get("type", ""))
-    if node["k"] == "ref":
-        inner = node["inner"]
-        if inner["k"] != "named":
-            return None
-        base = inner["base"]
-        if base == "str":
-            return {
-                "enc": "str", "rust_type": "&str", "encoding": "netstring:utf8",
-                "mode": "str",
-            }
-        if base == "RuleSet":
-            t = inv.resolve_named(inner)
-            if t is not None and t["id"] == RULESET_ID:
-                return {
-                    "enc": "auto", "rust_type": "&RuleSet", "encoding": "automatic:port-rules",
-                    "mode": "auto", "expr": "port.rules",
-                }
+def plan_encoding(pp: dict) -> str:
+    mode = pp["mode"]
+    if mode == "bool":
+        return "netstring:bool"
+    if mode in ("str", "string"):
+        return "netstring:utf8"
+    if mode == "wrapper":
+        return f"netstring:decimal:{pp['rust_type']}"
+    if mode == "enum":
+        return f"netstring:enum-i64:{pp['rust_type']}"
+    if mode == "tuple":
+        return "netstring:tuple"
+    if mode == "option":
+        return "netstring:option"
+    return "netstring:decimal"
+
+
+def plan_local_type(pp: dict) -> str:
+    mode = pp["mode"]
+    if mode == "bool":
+        return "bool"
+    if mode == "str":
+        return "&str"
+    if mode == "string":
+        return "String"
+    if mode == "wrapper":
+        return pp["type_path"]
+    if mode == "enum":
+        return pp["enum_path"]
+    if mode == "option":
+        return f"Option<{plan_local_type(pp['inner_plan'])}>"
+    if mode == "tuple":
+        return pp["rust_type"]
+    return pp["rust_type"]
+
+
+def _scalar_component_plan(inv: Inventory, display: str):
+    """Param plan restricted to single-netstring scalar forms (tuple members)."""
+    pp = param_plan(inv, {"type": display})
+    if pp is None:
         return None
-    if node["k"] != "named":
+    if pp["mode"] not in ("bool", "str", "string", "wrapper", "enum", *SIGNED, *UNSIGNED, *FLOATS, "u64"):
         return None
-    base = node["base"]
-    if base == "bool":
-        return {"enc": "bool", "rust_type": "bool", "encoding": "netstring:bool", "mode": "bool"}
-    if base in SIGNED or base in UNSIGNED or base in FLOATS:
-        return {
-            "enc": base, "rust_type": base,
-            "encoding": "netstring:decimal", "mode": base,
-        }
-    if base == "AnimId":
-        return {"enc": "u64", "rust_type": "u64", "encoding": "netstring:decimal", "mode": "u64"}
-    if base == "String":
-        return {"enc": "string", "rust_type": "String", "encoding": "netstring:utf8", "mode": "string"}
-    if base == "str":
-        return {"enc": "str", "rust_type": "&str", "encoding": "netstring:utf8", "mode": "str"}
+    if pp.get("pass_ref"):
+        return None
+    return pp
+
+
+def _make_enum_or_wrapper_plan(inv: Inventory, node: dict, pass_ref: bool = False):
+    base = node.get("base")
     if base in WRAPPER_ARG_CTORS:
         raw, ctor = WRAPPER_ARG_CTORS[base]
         t = inv.resolve_named(node)
@@ -1024,6 +1039,7 @@ def param_plan(inv: Inventory, param: dict):
         return {
             "enc": raw, "rust_type": base, "ctor": ctor, "type_path": type_path,
             "encoding": f"netstring:decimal:{base}", "mode": "wrapper", "raw": raw,
+            "pass_ref": pass_ref,
         }
     t = inv.resolve_named(node)
     if t is not None and t["kind"] == "enum" and inv.is_fieldless_enum(t):
@@ -1034,9 +1050,95 @@ def param_plan(inv: Inventory, param: dict):
                 "enc": "enum", "rust_type": t["name"], "enum_id": t["id"],
                 "enum_path": enum_path, "variants": variants,
                 "encoding": f"netstring:enum-i64:{t['name']}", "mode": "enum",
-                "helper": enum_helper_name(t["id"]),
+                "helper": enum_helper_name(t["id"]), "pass_ref": pass_ref,
             }
     return None
+
+
+def param_plan(inv: Inventory, param: dict):
+    """Returns a parameter decoding plan, or None when the parameter is not
+    representable in the netstring customArg channel.
+
+    Modes: scalar primitives/wrappers/enums/str/String, auto (&RuleSet),
+    tuple(components...) [flattened netstrings], option(inner) [tag netstring
+    "0"/"1" then inner netstring when Some], and pass_ref for &Enum/&Wrapper.
+    """
+    raw = (param.get("type") or "").strip()
+    node = parse_type(raw)
+    pass_ref = False
+    if node["k"] == "ref":
+        inner = node["inner"]
+        if inner["k"] == "named":
+            base = inner["base"]
+            if base == "str":
+                return {
+                    "enc": "str", "rust_type": "&str", "encoding": "netstring:utf8",
+                    "mode": "str",
+                }
+            if base == "RuleSet":
+                t = inv.resolve_named(inner)
+                if t is not None and t["id"] == RULESET_ID:
+                    return {
+                        "enc": "auto", "rust_type": "&RuleSet", "encoding": "automatic:port-rules",
+                        "mode": "auto", "expr": "port.rules",
+                    }
+            ew = _make_enum_or_wrapper_plan(inv, inner, pass_ref=True)
+            if ew is not None:
+                return ew
+            return None
+        if inner["k"] == "tuple":
+            node = inner
+            raw = inner["text"]
+            pass_ref = True
+        else:
+            return None
+    if node["k"] == "tuple":
+        inner_text = node["text"].strip()
+        elems = [e.strip() for e in split_top_level(inner_text[1:-1], ",") if e.strip()]
+        if not elems:
+            return None
+        components = []
+        for i, elem in enumerate(elems):
+            cp = _scalar_component_plan(inv, elem)
+            if cp is None:
+                return None
+            components.append({
+                "name": str(i), "type": elem, "encoding": plan_encoding(cp),
+                "mode": cp["mode"], "plan": cp,
+            })
+        return {
+            "enc": "tuple", "rust_type": inner_text, "encoding": "netstring:tuple",
+            "mode": "tuple", "components": components, "pass_ref": pass_ref,
+        }
+    if node["k"] != "named":
+        return None
+    base = node["base"]
+    if base == "Option" and len(node["args"]) == 1:
+        inner_raw = node["args"][0].strip()
+        ip = _scalar_component_plan(inv, inner_raw)
+        if ip is None or ip.get("pass_ref"):
+            return None
+        return {
+            "enc": "option", "rust_type": raw, "encoding": "netstring:option",
+            "mode": "option", "inner_plan": ip,
+            "inner_type": plan_local_type(ip),
+            "inner_encoding": plan_encoding(ip),
+            "inner_spec_type": ip["rust_type"],
+        }
+    if base == "bool":
+        return {"enc": "bool", "rust_type": "bool", "encoding": "netstring:bool", "mode": "bool"}
+    if base in SIGNED or base in UNSIGNED or base in FLOATS:
+        return {
+            "enc": base, "rust_type": base,
+            "encoding": "netstring:decimal", "mode": base,
+        }
+    if base == "AnimId":
+        return {"enc": "u64", "rust_type": "u64", "encoding": "netstring:decimal", "mode": "u64"}
+    if base == "String":
+        return {"enc": "string", "rust_type": "String", "encoding": "netstring:utf8", "mode": "string"}
+    if base == "str":
+        return {"enc": "str", "rust_type": "&str", "encoding": "netstring:utf8", "mode": "str"}
+    return _make_enum_or_wrapper_plan(inv, node, pass_ref=False)
 
 
 # ---------------------------------------------------------------------------
@@ -1200,7 +1302,7 @@ class Accessor:
         "derived", "origin_accessor_id", "parent_accessor_id", "exposed",
         "member_name", "codec", "optional", "children", "length_accessor_id",
         "byte_accessor_id", "item_accessor_id", "item_codec", "item_cs_type",
-        "variants",
+        "item_byte_accessor_id", "variants", "promoted_from_accessor_id",
     )
 
     def __init__(self, **kw):
@@ -1237,7 +1339,7 @@ class Accessor:
             "derived", "origin_accessor_id", "parent_accessor_id", "exposed",
             "member_name", "codec", "optional", "children", "length_accessor_id",
             "byte_accessor_id", "item_accessor_id", "item_codec", "item_cs_type",
-            "variants",
+            "item_byte_accessor_id", "variants", "promoted_from_accessor_id",
         ):
             value = getattr(self, key)
             if value is not None:
@@ -1343,6 +1445,14 @@ def evaluate(inv: Inventory, acc: Accessor, paths: dict):
         return
     if acc.params:
         param_plans = [param_plan(inv, p) for p in acc.params]
+        if any(
+            pp is not None and (pp.get("pass_ref") or pp["mode"] in ("tuple", "option"))
+            for pp in param_plans
+        ):
+            # Tuple/Option/ref-passed parameters use the phase-2 argument
+            # channel; leave the canonical row for view expansion/promotion.
+            acc.reason = "phase2-parameter-encoding"
+            return
         acc.param_encoding = []
         acc.enum_helpers = []
         for p, pp in zip(acc.params, param_plans):
@@ -1464,6 +1574,10 @@ ARG_INDEX_PARSE = (
     "let index: usize = match arg_str(&mut rest).and_then(|value| value.parse::<usize>().ok()) "
     "{ Some(value) => value, None => return ValueSlot::invalid_argument() };"
 )
+ARG_BYTE_INDEX_PARSE = (
+    "let byte_index: usize = match arg_str(&mut rest).and_then(|value| value.parse::<usize>().ok()) "
+    "{ Some(value) => value, None => return ValueSlot::invalid_argument() };"
+)
 # Documented panicking getters that have an equivalent public Option-returning
 # safe form. Generated arms read the safe form and report Missing when the
 # receiver has no value for that component (never call the panicking form).
@@ -1555,11 +1669,48 @@ class Phase2Builder:
             return "tuple"
         if codec == "enum":
             return shape["type"]["name"]
+        if codec == "result":
+            return "Result"
         if codec == "sparse":
             return "Sparse"
         return "object"
 
     # -- parameter parsing (mirrors evaluate's netstring channel) ----------
+    def _emit_scalar_param(self, pp: dict, var: str, lines: list, enum_helpers: list) -> bool:
+        mode = pp["mode"]
+        if mode == "bool":
+            lines.append(
+                f"let {var}: bool = match arg_bool(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+            )
+        elif mode in SIGNED or mode in UNSIGNED or mode in FLOATS or mode == "u64":
+            lines.append(
+                f"let {var}: {pp['rust_type']} = match arg_str(&mut rest).and_then(|value| value.parse::<{pp['rust_type']}>().ok()) "
+                f"{{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+            )
+        elif mode == "str":
+            lines.append(
+                f"let {var}: &str = match arg_str(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+            )
+        elif mode == "string":
+            lines.append(
+                f"let {var}: String = match arg_str(&mut rest) {{ Some(value) => value.to_owned(), None => return ValueSlot::invalid_argument() }};"
+            )
+        elif mode == "wrapper":
+            raw = pp["raw"]
+            lines.append(
+                f"let {var}: {pp['type_path']} = match arg_str(&mut rest).and_then(|value| value.parse::<{raw}>().ok()) "
+                f"{{ Some(value) => {pp['ctor']}(value), None => return ValueSlot::invalid_argument() }};"
+            )
+        elif mode == "enum":
+            enum_helpers.append((pp["helper"], pp["enum_path"], pp["variants"]))
+            lines.append(
+                f"let {var}: {pp['enum_path']} = match arg_i64(&mut rest).and_then({pp['helper']}) "
+                f"{{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+            )
+        else:
+            return False
+        return True
+
     def param_parse(self, params: list):
         if not params:
             return {"encoding": [], "enum_helpers": [], "lines": [], "call_args": [], "custom_arg": False}
@@ -1572,13 +1723,33 @@ class Phase2Builder:
         for p, pp in zip(params, plans):
             if pp is None:
                 return None
-            encoding.append({
-                "name": p.get("name"), "type": p.get("type"),
-                "encoded": pp["mode"] != "auto", "encoding": pp["encoding"],
-                "rust_type": pp["rust_type"],
-            })
             if pp["mode"] != "auto":
                 encoded_count += 1
+            if pp["mode"] == "tuple":
+                encoding.append({
+                    "name": p.get("name"), "type": p.get("type"), "encoded": True,
+                    "encoding": "netstring:tuple",
+                    "arg_count": len(pp["components"]),
+                    "components": [
+                        {"name": c["name"], "type": c["type"], "encoding": c["encoding"]}
+                        for c in pp["components"]
+                    ],
+                    "rust_type": pp["rust_type"],
+                })
+            elif pp["mode"] == "option":
+                encoding.append({
+                    "name": p.get("name"), "type": p.get("type"), "encoded": True,
+                    "encoding": "netstring:option",
+                    "inner_type": pp["inner_spec_type"],
+                    "inner_encoding": pp["inner_encoding"],
+                    "rust_type": pp["rust_type"],
+                })
+            else:
+                encoding.append({
+                    "name": p.get("name"), "type": p.get("type"),
+                    "encoded": pp["mode"] != "auto", "encoding": pp["encoding"],
+                    "rust_type": pp["rust_type"],
+                })
         if encoded_count:
             lines.append("let mut rest: &str = arg;")
         for i, (p, pp) in enumerate(zip(params, plans)):
@@ -1587,38 +1758,35 @@ class Phase2Builder:
             if mode == "auto":
                 call_args.append(pp["expr"])
                 continue
-            if mode == "bool":
+            if mode == "tuple":
+                comp_vars = []
+                for j, comp in enumerate(pp["components"]):
+                    cv = f"{var}_c{j}"
+                    if not self._emit_scalar_param(comp["plan"], cv, lines, enum_helpers):
+                        return None
+                    comp_vars.append(cv)
+                lines.append(f"let {var} = ({', '.join(comp_vars)});")
+                call_args.append(f"&{var}" if pp.get("pass_ref") else var)
+                continue
+            if mode == "option":
+                tag = f"{var}_tag"
+                inner_var = f"{var}_inner"
+                inner_plan = pp["inner_plan"]
                 lines.append(
-                    f"let {var}: bool = match arg_bool(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+                    f"let {tag}: bool = match arg_bool(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
                 )
-            elif mode in SIGNED or mode in UNSIGNED or mode in FLOATS or mode == "u64":
-                lines.append(
-                    f"let {var}: {pp['rust_type']} = match arg_str(&mut rest).and_then(|value| value.parse::<{pp['rust_type']}>().ok()) "
-                    f"{{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
-                )
-            elif mode == "str":
-                lines.append(
-                    f"let {var}: &str = match arg_str(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
-                )
-            elif mode == "string":
-                lines.append(
-                    f"let {var}: String = match arg_str(&mut rest) {{ Some(value) => value.to_owned(), None => return ValueSlot::invalid_argument() }};"
-                )
-            elif mode == "wrapper":
-                raw = pp["raw"]
-                lines.append(
-                    f"let {var}: {pp['type_path']} = match arg_str(&mut rest).and_then(|value| value.parse::<{raw}>().ok()) "
-                    f"{{ Some(value) => {pp['ctor']}(value), None => return ValueSlot::invalid_argument() }};"
-                )
-            elif mode == "enum":
-                enum_helpers.append((pp["helper"], pp["enum_path"], pp["variants"]))
-                lines.append(
-                    f"let {var}: {pp['enum_path']} = match arg_i64(&mut rest).and_then({pp['helper']}) "
-                    f"{{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
-                )
-            else:
+                inner_lines = []
+                if not self._emit_scalar_param(inner_plan, inner_var, inner_lines, enum_helpers):
+                    return None
+                lines.append(f"let {var}: Option<{plan_local_type(inner_plan)}> = if {tag} {{")
+                lines.extend("    " + line for line in inner_lines)
+                lines.append(f"    Some({inner_var})")
+                lines.append("} else { None };")
+                call_args.append(var)
+                continue
+            if not self._emit_scalar_param(pp, var, lines, enum_helpers):
                 return None
-            call_args.append(var)
+            call_args.append(f"&{var}" if pp.get("pass_ref") else var)
         if encoded_count:
             lines.append("if !rest.is_empty() { return ValueSlot::invalid_argument(); }")
         return {"encoding": encoding, "enum_helpers": enum_helpers, "lines": lines,
@@ -1767,6 +1935,11 @@ class Phase2Builder:
             if base in ("Vec", "VecDeque") and len(node["args"]) == 1:
                 return {"codec": "vec", "optional": optional,
                         "elem_display": node["args"][0].strip(), "semantic": display.strip()}
+            if base == "Result" and len(node["args"]) == 2:
+                return {"codec": "result", "optional": optional,
+                        "ok_display": node["args"][0].strip(),
+                        "err_display": node["args"][1].strip(),
+                        "semantic": display.strip()}
             if base == "Sparse" and len(node["args"]) == 1:
                 return {"codec": "sparse", "optional": optional,
                         "arg_display": node["args"][0].strip(), "semantic": display.strip()}
@@ -1870,7 +2043,7 @@ class Phase2Builder:
         if row.codec and row.codec != "scalar":
             for key in (
                 "children", "length_accessor_id", "byte_accessor_id", "item_accessor_id",
-                "item_codec", "item_cs_type", "variants",
+                "item_codec", "item_cs_type", "item_byte_accessor_id", "variants",
             ):
                 value = getattr(row, key)
                 if value is not None:
@@ -1890,7 +2063,8 @@ class Phase2Builder:
 
     # -- main node expansion ----------------------------------------------
     def expand_node(self, row, display: str, prelude: list, var: str, self_path: list,
-                    tokens: list, depth: int, origin, root_owner: str, parent_id):
+                    tokens: list, depth: int, origin, root_owner: str, parent_id,
+                    skip_self_return: bool = False):
         if depth > MAX_VIEW_DEPTH:
             return False
         row.state = "implemented"
@@ -1938,7 +2112,19 @@ class Phase2Builder:
         codec = shape["codec"]
         if codec == "view":
             row.rust_expr = "ValueSlot::bool(true)"
-            row.children = self.expand_struct_children(row, shape["type"]["id"], None, var, self_path, tokens, depth, origin, root_owner)
+            if skip_self_return:
+                # A by-value `Self`-returning builder/method: the call yields a
+                # fresh owner value. Executing it proves presence; expanding
+                # the returned value's members again would duplicate the whole
+                # owner tree at every by-value call site (RulePolicy.with_*),
+                # so the returned view is presence-only and the method's own
+                # scalar accessors remain reachable through the receiver.
+                row.children = []
+            else:
+                row.children = self.expand_struct_children(
+                    row, shape["type"]["id"], None, var, self_path, tokens, depth, origin, root_owner,
+                    skip_self_return=False,
+                )
             return True
         if codec == "sparse":
             row.rust_expr = "ValueSlot::bool(true)"
@@ -1963,12 +2149,29 @@ class Phase2Builder:
             return self.expand_fixed_children(row, shape, var, self_path, tokens, depth, origin, root_owner, "component", "c")
         if codec == "enum":
             return self.expand_enum(row, shape, var, self_path, tokens, depth, origin, root_owner)
+        if codec == "result":
+            return self.expand_result(row, shape, var, self_path, tokens, depth, origin, root_owner)
         if codec == "private_enum_view":
             row.codec = "view"
             row.rust_expr = "ValueSlot::bool(true)"
             row.children = self.expand_struct_children(row, shape["type"]["id"], None, var, self_path, tokens, depth, origin, root_owner)
             return True
         return False
+
+    def expand_result(self, row, shape, var, self_path, tokens, depth, origin, root_owner):
+        """Result<T, E> view: own arm is the I64 tag (1 Ok / 0 Err).
+
+        Payload accessors are emitted only when a payload shape can be bound and
+        read honestly; first pass exposes the tag with empty payload lists for
+        payload shapes not yet expanded (the Err String / Ok scalar cases can
+        be added without changing this contract)."""
+        row.rust_expr = f"ValueSlot::i64(match {var} {{ Ok(_) => 1, Err(_) => 0 }})"
+        row.variants = [
+            {"name": "Ok", "discriminant": 1, "payload": []},
+            {"name": "Err", "discriminant": 0, "payload": []},
+        ]
+        row.children = []
+        return True
 
     def member_readable(self, m: dict, type_info) -> bool:
         if m["kind"] == "variant":
@@ -2001,7 +2204,8 @@ class Phase2Builder:
         return None
 
     def expand_struct_children(self, parent_row, owner_id: str, _unused, parent_var: str,
-                               self_path: list, tokens: list, depth: int, origin, root_owner: str):
+                               self_path: list, tokens: list, depth: int, origin, root_owner: str,
+                               skip_self_return: bool = False):
         if depth >= MAX_VIEW_DEPTH:
             return []
         parent_prelude = parent_row.path_prelude.split("\n") if parent_row.path_prelude else []
@@ -2012,7 +2216,11 @@ class Phase2Builder:
         for m in self.inv.members_by_owner.get(owner_id, []):
             if not self.member_readable(m, type_info):
                 continue
-            display = m["returns"]["display"]
+            raw_display = m["returns"]["display"]
+            is_self_return = raw_display.strip() == "Self"
+            if is_self_return and skip_self_return:
+                continue
+            display = owner_id if is_self_return else raw_display
             token = self.member_token(m)
             params = m.get("params") or []
             existing = self.find_existing_leaf(root_owner, owner_id, self_path, m)
@@ -2032,12 +2240,16 @@ class Phase2Builder:
             child_row = self.register_derived(
                 origin, parent_row, child_tokens, owner_id=owner_id,
                 owner_name=type_info["name"], name=m["name"], kind=m["kind"], index=child_index,
-                display=display, returns_kind=m["returns"].get("kind"), params=params, member=m,
+                display=raw_display, returns_kind=m["returns"].get("kind"), params=params, member=m,
                 exposed=True, member_name=None,
             )
             self.apply_param_parse(child_row, parse)
             start = len(self.rows) - 1
-            ok = self.expand_node(child_row, display, lines, var, child_steps, child_tokens, depth + 1, origin, root_owner, parent_row.accessor_id)
+            ok = self.expand_node(
+                child_row, display, lines, var, child_steps, child_tokens, depth + 1,
+                origin, root_owner, parent_row.accessor_id,
+                skip_self_return=is_self_return,
+            )
             if not ok:
                 self.remove_rows_from(start)
                 continue
@@ -2189,6 +2401,77 @@ class Phase2Builder:
             parent_row.children = [self.descriptor(helper, role="item", name="item", indexed=True)]
             return True
         elem_shape = self.shape_of(elem_display)
+        if elem_shape is not None and elem_shape["codec"] == "string":
+            # Vec<String> / &[String] / Vec<&str> / Vec<Option<String>>:
+            # item len helper takes the element index; item byte helper takes
+            # index then byte offset (parent args always come first).
+            optional_elem = bool(elem_shape.get("optional"))
+            lookup_lines = base_lines + idx_lines + [lookup]
+            if optional_elem:
+                lookup_lines.append(
+                    f"let Some({elem_name}) = {elem_name}.as_ref() else {{ return ValueSlot::missing(); }};"
+                )
+            len_helper = self.register_derived(
+                origin, parent_row, tokens + ["v:item:len"], owner_id=parent_row.owner,
+                owner_name=parent_row.owner_name, name="item_len", kind="component", index=0,
+                display="usize", exposed=False, member_name=None,
+            )
+            len_helper.codec = "scalar"
+            len_helper.optional = False
+            len_helper.cs_type = "ulong"
+            len_helper.semantic = "usize"
+            len_helper.state = "implemented"
+            len_helper.custom_arg = True
+            len_helper.param_encoding = [{
+                "name": "index", "type": "usize", "encoded": True,
+                "encoding": "netstring:decimal", "rust_type": "usize",
+            }]
+            len_helper.root = ROOTS[root_owner]["resolver"]
+            len_helper.root_owner = root_owner
+            len_helper.path_prelude = "\n".join(lookup_lines)
+            len_helper.rust_expr = f"ValueSlot::u64({elem_name}.len() as u64)"
+            len_helper.path = self.path_for(root_owner, self_path + [{"kind": "item", "name": "item", "optional": False}])
+            len_helper.access_path = self_path + [{"kind": "item", "name": "item", "optional": False}]
+            byte_lines = base_lines + [ARG_INDEX_PARSE, ARG_BYTE_INDEX_PARSE, EMPTY_ARG_CHECK, lookup]
+            if optional_elem:
+                byte_lines.append(
+                    f"let Some({elem_name}) = {elem_name}.as_ref() else {{ return ValueSlot::missing(); }};"
+                )
+            byte_helper = self.register_derived(
+                origin, parent_row, tokens + ["v:item:byte"], owner_id=parent_row.owner,
+                owner_name=parent_row.owner_name, name="item_byte", kind="component", index=0,
+                display="u8", exposed=False, member_name=None,
+            )
+            byte_helper.codec = "scalar"
+            byte_helper.optional = False
+            byte_helper.cs_type = "byte"
+            byte_helper.semantic = "u8"
+            byte_helper.state = "implemented"
+            byte_helper.custom_arg = True
+            byte_helper.param_encoding = [
+                {"name": "index", "type": "usize", "encoded": True,
+                 "encoding": "netstring:decimal", "rust_type": "usize"},
+                {"name": "byte_index", "type": "usize", "encoded": True,
+                 "encoding": "netstring:decimal", "rust_type": "usize"},
+            ]
+            byte_helper.root = ROOTS[root_owner]["resolver"]
+            byte_helper.root_owner = root_owner
+            byte_helper.path_prelude = "\n".join(byte_lines)
+            byte_helper.rust_expr = (
+                f"let Some(byte) = {elem_name}.as_bytes().get(byte_index) else {{ return ValueSlot::missing(); }};\n"
+                "            ValueSlot::u64(u64::from(*byte))"
+            )
+            byte_helper.path = self.path_for(root_owner, self_path + [{"kind": "item", "name": "item_byte", "optional": False}])
+            byte_helper.access_path = self_path + [{"kind": "item", "name": "item_byte", "optional": False}]
+            parent_row.item_accessor_id = len_helper.accessor_id
+            parent_row.item_byte_accessor_id = byte_helper.accessor_id
+            parent_row.item_codec = "string"
+            parent_row.item_cs_type = "string"
+            parent_row.children = [
+                self.descriptor(len_helper, role="item", name="item", indexed=True),
+                self.descriptor(byte_helper, role="item_byte", name="item_byte", indexed=True),
+            ]
+            return True
         if elem_shape is not None and elem_shape["codec"] == "view":
             base_prelude = base_lines + idx_lines + [lookup]
             helpers = []
@@ -2364,7 +2647,12 @@ class Phase2Builder:
         tokens = [self.member_token(m)]
         self.apply_param_parse(acc, parse)
         acc.prologue = ""
-        ok = self.expand_node(acc, acc.returns_display, lines, var, self_path, tokens, 0, acc, acc.owner, None)
+        is_self_return = (acc.returns_display or "").strip() == "Self"
+        effective_display = acc.owner if is_self_return else acc.returns_display
+        ok = self.expand_node(
+            acc, effective_display, lines, var, self_path, tokens, 0, acc, acc.owner, None,
+            skip_self_return=is_self_return,
+        )
         if not ok:
             self.remove_rows_from(start)
             for slot, value in snapshot.items():
@@ -2383,7 +2671,52 @@ class Phase2Builder:
                 except Exception as exc:  # keep batch generation resilient; report loudly
                     print(f"phase2 expansion failed for {acc.key}: {exc}", file=sys.stderr)
                     raise
+        self.promote_rows_with_derived_impls()
         return self.rows
+
+    def promote_rows_with_derived_impls(self):
+        """Promotes deferred inventory rows that already have a non-indexed
+        derived implementation for the same member at a reached instance.
+
+        The derived arm is already self-contained from the root prelude, so the
+        inventory row can reuse it under its original stable id/key (e.g.
+        ``Health.ratio`` gets the implementation already proven at
+        ``GameEntity.health.ratio``). Indexed helpers (``v:item``/``v:byte``)
+        are never used as a source because a member row without parameters
+        cannot supply their index argument.
+        """
+        sources = collections.defaultdict(list)
+        for row in self.rows:
+            if row.state != "implemented" or not row.derived:
+                continue
+            key = row.key or ""
+            if "/v:item/" in key or key.endswith("/v:item") or key.endswith("/v:byte"):
+                continue
+            sources[(row.owner, row.kind, row.name, row.index)].append(row)
+        copied = (
+            "root", "root_owner", "path_prelude", "prologue", "rust_expr", "plan",
+            "codec", "optional", "children", "length_accessor_id",
+            "byte_accessor_id", "item_accessor_id", "item_byte_accessor_id", "item_codec", "item_cs_type",
+            "variants", "semantic", "cs_type", "custom_arg", "param_encoding",
+            "enum_helpers", "path", "access_path",
+        )
+        for row in self.rows:
+            if row.state == "implemented" or row.derived:
+                continue
+            if row.kind not in ("field", "getter"):
+                continue
+            candidates = [
+                src for src in sources.get((row.owner, row.kind, row.name, row.index), [])
+                if (src.params or []) == (row.params or [])
+            ]
+            if not candidates:
+                continue
+            src = candidates[0]
+            for slot in copied:
+                setattr(row, slot, getattr(src, slot))
+            row.state = "implemented"
+            row.reason = None
+            row.promoted_from_accessor_id = src.accessor_id
 
 
 def expand_phase2(inv: Inventory, accessors: list, paths: dict):
@@ -2544,6 +2877,7 @@ def summary(accessors: list[Accessor]):
     codecs = collections.Counter(a.codec or "scalar" for a in implemented)
     derived_impl = sum(1 for a in implemented if getattr(a, "derived", None))
     view_rows = sum(1 for a in implemented if a.codec and a.codec != "scalar")
+    promoted_impl = sum(1 for a in implemented if getattr(a, "promoted_from_accessor_id", None) is not None)
     derived_by_codec = collections.Counter(
         (a.codec or "scalar") for a in implemented if getattr(a, "derived", None)
     )
@@ -2562,6 +2896,7 @@ def summary(accessors: list[Accessor]):
         "implemented_by_codec": dict(sorted(codecs.items())),
         "implemented_view_rows": view_rows,
         "implemented_derived_rows": derived_impl,
+        "implemented_promoted_rows": promoted_impl,
         "implemented_derived_by_codec": dict(sorted(derived_by_codec.items())),
         "deferred_reasons": dict(reasons.most_common()),
         "deferred_reasons_by_root": {f"{r}:{reason}": v for (r, reason), v in sorted(reasons_by_root.items())},
@@ -2572,8 +2907,8 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
     report = summary(accessors)
     spec = {
         "schema": SPEC_SCHEMA,
-        "spec_revision": 2,
-        "extensions": ["composite-views-v1"],
+        "spec_revision": 3,
+        "extensions": ["composite-views-v1", "phase3-fields"],
         "generated_by": "tools/readmodel_gen/full_rust_accessors_gen.py",
         "inventory": "specs/readmodel/inventory.full.v1.json",
         "inventory_version": inv.raw.get("version"),
@@ -2599,13 +2934,21 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
             "scalar": "existing scalar semantics (no codec field on legacy rows)",
             "view": "own arm Bool(true) when present, Missing when optional None; children are field/getter/method/component descriptors",
             "string": "own arm U64 UTF-8 byte length; Missing when optional None; byte_accessor_id indexed helper returns byte 0..255 (OOB -> Missing)",
-            "vec": "own arm U64 element count; Missing when optional None; scalar item_accessor_id indexed helper, or composite item_codec=view with indexed item_field children",
+            "vec": "own arm U64 element count; Missing when optional None; scalar item_accessor_id indexed helper, composite item_codec=view with indexed item_field children, or string elements item_codec=string with item_accessor_id=indexed item_len (U64 byte length) and item_byte_accessor_id=indexed item_byte (U64 byte 0..255)",
             "array": "own arm U64 length N; children ordered elements with index 0..N-1",
             "tuple": "own arm U64 arity; children ordered components with index 0..arity-1",
             "enum": "own arm I64 discriminant of a public data-carrying enum; Missing when optional None; variants[].payload and flat children payload accessors return scalar for the active variant and Missing otherwise",
+            "result": "own arm I64 tag: 1=Ok, 0=Err (always Present once the receiver resolves; optional wrapper None => Missing). variants is [{name:'Ok',discriminant:1,payload:[...]},{name:'Err',discriminant:0,payload:[...]}], flat children carry role='payload', variant, variant_index; payload arrays may be empty when a payload shape is not yet expanded",
             "notes": "optional is orthogonal: None => Missing on the row itself and every descendant; optional view Some => Bool(true). Indexed helpers take one netstring decimal usize argument.",
         },
         "arg_encoding": ARG_ENCODING,
+        "parameterized_arg_encodings": {
+            "scalar/enum/wrapper": "one netstring per parameter as before: netstring:decimal | netstring:decimal:<Wrapper> | netstring:enum-i64:<Enum> | netstring:bool | netstring:utf8",
+            "tuple": "encoding='netstring:tuple', arg_count=n, components=[{name:'0',type,encoding},...]; emit one netstring per component in order using each component encoding; Rust rebuilds the tuple value",
+            "option": "encoding='netstring:option', inner_type, inner_encoding; None emits one netstring '0' (bool false); Some emits netstring '1' (bool true) followed by the inner value in inner_encoding; Rust parses tag then optional inner",
+            "references": "&Enum / &Wrapper params encode exactly like the by-value enum/wrapper (netstring:enum-i64:<Enum> or netstring:decimal:<Wrapper>); Rust constructs the value and passes a reference; &str and &RuleSet unchanged",
+            "automatic": "automatic:port-rules (&RuleSet / &crate::...::RuleSet) is supplied by Rust from OreoPort.rules and is never encoded",
+        },
         "indexed_helper_arg_order": (
             "Indexed helpers (byte_accessor_id / item_accessor_id / indexed item_field children) take the "
             "parent accessor's encoded arguments FIRST in declaration order (automatic port-rules args are "
@@ -2613,6 +2956,13 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
             "remaining `rest` cursor: parent args + index are parsed in order and only the final trailing "
             "emptiness check rejects extra bytes. Example: RuleSet.ares_power_plants(id:&str, side:i32) item "
             "accessor at index k receives `<len(id)>:<id><len(side)>:<side><len(k)>:<k>`."
+        ),
+        "vec_string_item_arg_order": (
+            "When a vec row has item_codec='string': item_accessor_id is the indexed item_len helper "
+            "(parent encoded args, then element index netstring) returning U64 UTF-8 byte length; "
+            "item_byte_accessor_id is the indexed item_byte helper receiving parent encoded args, then "
+            "element index netstring, then byte offset netstring. Out-of-range index/offset or a None "
+            "optional element returns Missing; malformed/extra args return InvalidArgument."
         ),
         "resolvers": {
             "subject": "target.subject resolves GameEntity / Projectile / AnimObject; missing -> Gone",
@@ -2654,6 +3004,7 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
             "implemented_by_codec": report["implemented_by_codec"],
             "implemented_view_rows": report["implemented_view_rows"],
             "implemented_derived_rows": report["implemented_derived_rows"],
+            "implemented_promoted_rows": report["implemented_promoted_rows"],
             "implemented_derived_by_codec": report["implemented_derived_by_codec"],
             "deferred_reasons": report["deferred_reasons"],
         },

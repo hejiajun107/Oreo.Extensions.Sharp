@@ -7322,6 +7322,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"{full_summary['satisfied_existing']} existing primary-handle members, "
                 f"{full_summary.get('helper_only', 0)} helper-only view rows, "
                 f"{full_summary.get('view_types', 0)} public view types, "
+                f"{full_summary.get('promoted_alias', 0)} promoted aliases, "
                 f"{full_summary['skipped']} skipped; {full_summary['enums_emitted']} fieldless enums; "
                 f"{full_summary['files']} generated files"
             )
