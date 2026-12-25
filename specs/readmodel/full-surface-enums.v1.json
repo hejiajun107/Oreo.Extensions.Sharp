@@ -1,0 +1,10332 @@
+{
+ "deferred": [
+  {
+   "name": "AppLaunchMode",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::diagnostics::shell_capture::AppLaunchMode"
+  },
+  {
+   "name": "ShellCaptureCheckpoint",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::diagnostics::shell_capture::ShellCaptureCheckpoint"
+  },
+  {
+   "name": "OpeningTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::diagnostics::shell_capture::movies::opening::OpeningTarget"
+  },
+  {
+   "name": "WolTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::diagnostics::shell_capture::movies::wol::WolTarget"
+  },
+  {
+   "name": "AppLaunchMode",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::frontend::launch::AppLaunchMode"
+  },
+  {
+   "name": "CoopSave",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::frontend::skirmish_session::cooperative::CoopSave"
+  },
+  {
+   "name": "CooperativeError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::frontend::skirmish_session::cooperative::CooperativeError"
+  },
+  {
+   "name": "LoadingStartup",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::match_bootstrap::LoadingStartup"
+  },
+  {
+   "name": "StartupSessionClassification",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::match_bootstrap::StartupSessionClassification"
+  },
+  {
+   "name": "UnverifiedStartupReason",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::match_bootstrap::UnverifiedStartupReason"
+  },
+  {
+   "name": "ModSwitch",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::app::mods::ModSwitch"
+  },
+  {
+   "name": "Verb",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::asset_tools::args::Verb"
+  },
+  {
+   "name": "InfoBody",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::asset_tools::report::InfoBody"
+  },
+  {
+   "name": "IniQuery",
+   "reason": "generic-enum",
+   "type_id": "vera20k::asset_tools::verb_ini::IniQuery"
+  },
+  {
+   "name": "ArbiterAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::audio::arbiter::ArbiterAction"
+  },
+  {
+   "name": "HandleOwner",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::audio::arbiter::HandleOwner"
+  },
+  {
+   "name": "GameSoundEvent",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::audio::events::GameSoundEvent"
+  },
+  {
+   "name": "CellWindow",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::cell_window::CellWindow"
+  },
+  {
+   "name": "FrameReadbackError",
+   "reason": "cfg-conditional-variant",
+   "type_id": "vera20k::render::frame_readback::FrameReadbackError"
+  },
+  {
+   "name": "PictureSizes",
+   "reason": "generic-enum",
+   "type_id": "vera20k::render::interface_picture::PictureSizes"
+  },
+  {
+   "name": "ShpPaletteContext",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::sprite_atlas::ShpPaletteContext"
+  },
+  {
+   "name": "TacticalCompatError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::tactical_compat::TacticalCompatError"
+  },
+  {
+   "name": "LayerEntry",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::tactical_draw_plan::LayerEntry"
+  },
+  {
+   "name": "TacticalDrawInput",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::tactical_draw_plan::TacticalDrawInput"
+  },
+  {
+   "name": "PoseTilt",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::unit_atlas::PoseTilt"
+  },
+  {
+   "name": "BodyTilt",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::render::vxl_raster::BodyTilt"
+  },
+  {
+   "name": "AddedKind",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::added_parts::AddedKind"
+  },
+  {
+   "name": "Holder",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::added_parts::Holder"
+  },
+  {
+   "name": "TextShows",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::added_parts::TextShows"
+  },
+  {
+   "name": "CampaignMenu",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::campaign_shell::CampaignMenu"
+  },
+  {
+   "name": "CoopScoreAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::coop_score_shell::CoopScoreAction"
+  },
+  {
+   "name": "GameScreen",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::game_screen::GameScreen"
+  },
+  {
+   "name": "LayoutProblemKind",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::match_layout::LayoutProblemKind"
+  },
+  {
+   "name": "EditInput",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::messages::EditInput"
+  },
+  {
+   "name": "EditKey",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::messages::EditKey"
+  },
+  {
+   "name": "InGameMenuState",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::pause_menu::InGameMenuState"
+  },
+  {
+   "name": "ModalOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::pause_menu::ModalOutcome"
+  },
+  {
+   "name": "ConnectionButton",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::connection::ConnectionButton"
+  },
+  {
+   "name": "ConnectionControl",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::connection::ConnectionControl"
+  },
+  {
+   "name": "AnchorRule",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::descriptor::AnchorRule"
+  },
+  {
+   "name": "DiplomacyControl",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::diplomacy::DiplomacyControl"
+  },
+  {
+   "name": "KeyboardControl",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::keyboard::KeyboardControl"
+  },
+  {
+   "name": "PageEvent",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::page::PageEvent"
+  },
+  {
+   "name": "BrowserInputResult",
+   "reason": "generic-enum",
+   "type_id": "vera20k::ui::shell::saved_file_input::BrowserInputResult"
+  },
+  {
+   "name": "SoundControl",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::shell::sound::SoundControl"
+  },
+  {
+   "name": "SidebarAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::sidebar::SidebarAction"
+  },
+  {
+   "name": "ArmedSidebarEntry",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::sidebar::sidebar_view::ArmedSidebarEntry"
+  },
+  {
+   "name": "GameOptionsControl",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::game_options::GameOptionsControl"
+  },
+  {
+   "name": "RandomMapSetupControl",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::layout::RandomMapSetupControl"
+  },
+  {
+   "name": "ChooseMapHoverTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::ChooseMapHoverTarget"
+  },
+  {
+   "name": "SkirmishComboId",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::SkirmishComboId"
+  },
+  {
+   "name": "SkirmishComboItem",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::SkirmishComboItem"
+  },
+  {
+   "name": "SkirmishCountryChoice",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::SkirmishCountryChoice"
+  },
+  {
+   "name": "SkirmishHoverTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::SkirmishHoverTarget"
+  },
+  {
+   "name": "ChooseMapContext",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::choose_map::ChooseMapContext"
+  },
+  {
+   "name": "ExtrasOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_extras::ExtrasOutcome"
+  },
+  {
+   "name": "ExtrasRow",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_extras::ExtrasRow"
+  },
+  {
+   "name": "ExtrasValue",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_extras::ExtrasValue"
+  },
+  {
+   "name": "AcceptOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_setup::AcceptOutcome"
+  },
+  {
+   "name": "RandomMapPreset",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_setup::RandomMapPreset"
+  },
+  {
+   "name": "SavedSeedOutcome",
+   "reason": "generic-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::saved_seed_browser::SavedSeedOutcome"
+  },
+  {
+   "name": "SavedSeedPromptPurpose",
+   "reason": "generic-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::saved_seed_browser::SavedSeedPromptPurpose"
+  },
+  {
+   "name": "MenuPick",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::skirmish_shell::state::team_menus::MenuPick"
+  },
+  {
+   "name": "Seat",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::team_tools::Seat"
+  },
+  {
+   "name": "SeatAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::team_tools::SeatAction"
+  },
+  {
+   "name": "TeamPreset",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::team_tools::TeamPreset"
+  },
+  {
+   "name": "TeamTool",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::team_tools::TeamTool"
+  },
+  {
+   "name": "ToolRefusal",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::team_tools::ToolRefusal"
+  },
+  {
+   "name": "WolWelcomeAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k::ui::wol_shell::WolWelcomeAction"
+  },
+  {
+   "name": "MediaArchiveMode",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::assets::asset_manager::MediaArchiveMode"
+  },
+  {
+   "name": "CsfArg",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::assets::csf_file::CsfArg"
+  },
+  {
+   "name": "AssetError",
+   "reason": "enum-has-no-variants",
+   "type_id": "vera20k_core::assets::error::AssetError"
+  },
+  {
+   "name": "ModelError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::assets::model_file::ModelError"
+  },
+  {
+   "name": "ModelPart",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::assets::model_file::ModelPart"
+  },
+  {
+   "name": "NodeTransform",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::assets::model_file::NodeTransform"
+  },
+  {
+   "name": "MovieMedia",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::assets::movie_media::MovieMedia"
+  },
+  {
+   "name": "PictureError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::assets::picture_file::PictureError"
+  },
+  {
+   "name": "AuthoredOverlayFinalizeError",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::map::authored_overlay::AuthoredOverlayFinalizeError"
+  },
+  {
+   "name": "BridgeDestroyabilityMode",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::basic::BridgeDestroyabilityMode"
+  },
+  {
+   "name": "NativeCellIdentity",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::cell_index::NativeCellIdentity"
+  },
+  {
+   "name": "RmgConstructionOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::construction_trace::RmgConstructionOutcome"
+  },
+  {
+   "name": "MapError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::map_file::MapError"
+  },
+  {
+   "name": "PreviewDecodeError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::preview::PreviewDecodeError"
+  },
+  {
+   "name": "SavedTerrainError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::resolved_terrain::saved_terrain::SavedTerrainError"
+  },
+  {
+   "name": "NativeTubeRegistryBindError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::resolved_terrain::tubes::NativeTubeRegistryBindError"
+  },
+  {
+   "name": "GenerationPoint",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::rmg::build::GenerationPoint"
+  },
+  {
+   "name": "CellRef",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::rmg::grid::CellRef"
+  },
+  {
+   "name": "SkirmishScenarioSource",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::skirmish_scenarios::SkirmishScenarioSource"
+  },
+  {
+   "name": "LoadedMapSource",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::source::LoadedMapSource"
+  },
+  {
+   "name": "TransferContent",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::source::TransferContent"
+  },
+  {
+   "name": "TransferMapSource",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::source::TransferMapSource"
+  },
+  {
+   "name": "TacticalInverseResult",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::terrain::TacticalInverseResult"
+  },
+  {
+   "name": "AllocatedTubeParseError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::tubes::AllocatedTubeParseError"
+  },
+  {
+   "name": "TubeConstructionError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::map::tubes::TubeConstructionError"
+  },
+  {
+   "name": "CommandExchangeError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::command_exchange::CommandExchangeError"
+  },
+  {
+   "name": "SendPoll",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::command_exchange::SendPoll"
+  },
+  {
+   "name": "DecodeFailureKind",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::event_packet::DecodeFailureKind"
+  },
+  {
+   "name": "EncodeBlock",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::event_packet::EncodeBlock"
+  },
+  {
+   "name": "EventPacketHeader",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::event_packet::EventPacketHeader"
+  },
+  {
+   "name": "PacketEncodeError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::event_packet::PacketEncodeError"
+  },
+  {
+   "name": "GlobalDestination",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::global::GlobalDestination"
+  },
+  {
+   "name": "GlobalReceiveError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::global::GlobalReceiveError"
+  },
+  {
+   "name": "LanMessageError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lan_messages::LanMessageError"
+  },
+  {
+   "name": "LanMessageKind",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lan_messages::LanMessageKind"
+  },
+  {
+   "name": "LanPayload",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::net::lan_messages::LanPayload"
+  },
+  {
+   "name": "Signal",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lan_messages::extended_setup::campaign::Signal"
+  },
+  {
+   "name": "StageChoice",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lan_messages::extended_setup::campaign::StageChoice"
+  },
+  {
+   "name": "BeaconRecord",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lan_messages::ingame::BeaconRecord"
+  },
+  {
+   "name": "InGameMessageError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lan_messages::ingame::InGameMessageError"
+  },
+  {
+   "name": "LiveCommandError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::live_commands::LiveCommandError"
+  },
+  {
+   "name": "NetworkRecoveryStatus",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::live_commands::NetworkRecoveryStatus"
+  },
+  {
+   "name": "MatchSpeedChange",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::live_commands::sequenced::MatchSpeedChange"
+  },
+  {
+   "name": "NetworkSendPolicy",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::lockstep::NetworkSendPolicy"
+  },
+  {
+   "name": "PeerAdmissionError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::reliable::PeerAdmissionError"
+  },
+  {
+   "name": "ReceiveError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::net::reliable::ReceiveError"
+  },
+  {
+   "name": "LoopMode",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::animation_sequence::LoopMode"
+  },
+  {
+   "name": "AnimLayer",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::art_data::AnimLayer"
+  },
+  {
+   "name": "RulesError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::error::RulesError"
+  },
+  {
+   "name": "ExtensionIniState",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::rules::extension_ini::ExtensionIniState"
+  },
+  {
+   "name": "ExtensionIniValue",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::extension_ini::ExtensionIniValue"
+  },
+  {
+   "name": "Foundation",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::foundation::Foundation"
+  },
+  {
+   "name": "NativeIni",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::native_ini_hash::NativeIni"
+  },
+  {
+   "name": "TiberiumImageError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::overlay_types::TiberiumImageError"
+  },
+  {
+   "name": "Prerequisite",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::prerequisite::Prerequisite"
+  },
+  {
+   "name": "NativeScenarioRulesPrefix",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::rules::process_owner::NativeScenarioRulesPrefix"
+  },
+  {
+   "name": "ShippedCopy",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::rules::retail_sources::ShippedCopy"
+  },
+  {
+   "name": "ScoreTheme",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::ruleset::ScoreTheme"
+  },
+  {
+   "name": "SoundReferenceSource",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::rules::ruleset::SoundReferenceSource"
+  },
+  {
+   "name": "SoundName",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::ruleset::sound_names::SoundName"
+  },
+  {
+   "name": "SoundReference",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::sound_ini::SoundReference"
+  },
+  {
+   "name": "AiTriggerOwnerIni",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::team_ai_ini::AiTriggerOwnerIni"
+  },
+  {
+   "name": "TeamAiIniDiagnostic",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::rules::team_ai_ini::TeamAiIniDiagnostic"
+  },
+  {
+   "name": "AnimSpawnError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::anim_class::AnimSpawnError"
+  },
+  {
+   "name": "AnimRemap",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::anim_class::object::AnimRemap"
+  },
+  {
+   "name": "ShpFrameDefinition",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::animation::ShpFrameDefinition"
+  },
+  {
+   "name": "AttachOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::attach_effect::AttachOutcome"
+  },
+  {
+   "name": "DamageState",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::bridge_state::DamageState"
+  },
+  {
+   "name": "StageCarryOverError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::campaign_carry_over::StageCarryOverError"
+  },
+  {
+   "name": "CellRef",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::cell_rect::CellRef"
+  },
+  {
+   "name": "BuildingShot",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::BuildingShot"
+  },
+  {
+   "name": "TargetKind",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::attack_target::TargetKind"
+  },
+  {
+   "name": "DeathAnimFollowUp",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::destruction_effects::DeathAnimFollowUp"
+  },
+  {
+   "name": "CombatLightRequest",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::effects::CombatLightRequest"
+  },
+  {
+   "name": "SmudgeSpawnRequest",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::effects::SmudgeSpawnRequest"
+  },
+  {
+   "name": "UnderAttackLine",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::effects::UnderAttackLine"
+  },
+  {
+   "name": "MaplessTarget",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::combat::in_range::MaplessTarget"
+  },
+  {
+   "name": "LaserColor",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::laser::LaserColor"
+  },
+  {
+   "name": "DamageWriteback",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::receiver_call::DamageWriteback"
+  },
+  {
+   "name": "FatalLifecycleStage",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::techno_death::FatalLifecycleStage"
+  },
+  {
+   "name": "ScanMission",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::threat_range::ScanMission"
+  },
+  {
+   "name": "FireVisit",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::combat::world_fire::FireVisit"
+  },
+  {
+   "name": "Command",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::command::Command"
+  },
+  {
+   "name": "CommandRecordError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::command::CommandRecordError"
+  },
+  {
+   "name": "MegaMissionOrder",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::command::MegaMissionOrder"
+  },
+  {
+   "name": "MegaMissionTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::command::MegaMissionTarget"
+  },
+  {
+   "name": "NavTargetRef",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::components::NavTargetRef"
+  },
+  {
+   "name": "ControlGrantError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::control_authority::ControlGrantError"
+  },
+  {
+   "name": "DebugEventKind",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::debug_event_log::DebugEventKind"
+  },
+  {
+   "name": "BunkerLink",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::docking::bunker_link::BunkerLink"
+  },
+  {
+   "name": "IniValueBuffer",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::ext_native::test_support::IniValueBuffer"
+  },
+  {
+   "name": "HouseUiName",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::house_state::HouseUiName"
+  },
+  {
+   "name": "InternKey",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::intern::InternKey"
+  },
+  {
+   "name": "LightingEvent",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::light_sources::LightingEvent"
+  },
+  {
+   "name": "PaletteUpdate",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::light_sources::PaletteUpdate"
+  },
+  {
+   "name": "MissionAuthorityError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::mission::authority::MissionAuthorityError"
+  },
+  {
+   "name": "AuthorityUnavailable",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::mission::concrete_effects::AuthorityUnavailable"
+  },
+  {
+   "name": "MissionLeafState",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::mission::leaf::MissionLeafState"
+  },
+  {
+   "name": "ReadyUnavailable",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::mission::readiness::ReadyUnavailable"
+  },
+  {
+   "name": "LocomotorRuntimePayload",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::movement::locomotion::piggyback::LocomotorRuntimePayload"
+  },
+  {
+   "name": "SlopeRenderPhase",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::movement::slope_transition::SlopeRenderPhase"
+  },
+  {
+   "name": "MultiplayerChecksumError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::multiplayer_checksum::MultiplayerChecksumError"
+  },
+  {
+   "name": "NativeMapTubeConstructionError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::native_identity::NativeMapTubeConstructionError"
+  },
+  {
+   "name": "CellObjectMember",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::occupancy::CellObjectMember"
+  },
+  {
+   "name": "RuntimeOverlayError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::overlay_mark_host::RuntimeOverlayError"
+  },
+  {
+   "name": "DisplayParticlePlace",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::particles::DisplayParticlePlace"
+  },
+  {
+   "name": "SparkKernelError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::particles::spark::SparkKernelError"
+  },
+  {
+   "name": "SparkWorldError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::particles::spark_world::SparkWorldError"
+  },
+  {
+   "name": "DepartureFailure",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::passenger::departure::DepartureFailure"
+  },
+  {
+   "name": "SearchEntryCandidate",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::pathfinding::core::SearchEntryCandidate"
+  },
+  {
+   "name": "ZonePrecheckOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::pathfinding::zone_hierarchy::ZonePrecheckOutcome"
+  },
+  {
+   "name": "PathSearchFailure",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::pathfinding::zone_search::PathSearchFailure"
+  },
+  {
+   "name": "AresObjectFactory",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::production::can_build::AresObjectFactory"
+  },
+  {
+   "name": "CancelOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::production::factory::CancelOutcome"
+  },
+  {
+   "name": "FactoryHolder",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::production::factory::FactoryHolder"
+  },
+  {
+   "name": "ProductionCancellation",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::production::factory_lifecycle::ProductionCancellation"
+  },
+  {
+   "name": "SellOrder",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::production::production_sell::SellOrder"
+  },
+  {
+   "name": "ProductionPlacement",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::production::production_types::ProductionPlacement"
+  },
+  {
+   "name": "ProjectileCollisionPhase",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::projectile::ProjectileCollisionPhase"
+  },
+  {
+   "name": "ProjectileCollisionResponse",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::projectile::ProjectileCollisionResponse"
+  },
+  {
+   "name": "ProjectileDetonationReason",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::projectile::ProjectileDetonationReason"
+  },
+  {
+   "name": "ProjectileTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::projectile::ProjectileTarget"
+  },
+  {
+   "name": "ProjectileTrajectory",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::projectile::ProjectileTrajectory"
+  },
+  {
+   "name": "NativeReplayError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::replay::NativeReplayError"
+  },
+  {
+   "name": "RecordedServiceInput",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::replay::RecordedServiceInput"
+  },
+  {
+   "name": "CampaignReplayStart",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::replay::blueprint::CampaignReplayStart"
+  },
+  {
+   "name": "ReplayLaunch",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::replay::blueprint::ReplayLaunch"
+  },
+  {
+   "name": "ReplayLaunchInput",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::replay::blueprint::ReplayLaunchInput"
+  },
+  {
+   "name": "AuthoredScenarioLoadError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::runtime::AuthoredScenarioLoadError"
+  },
+  {
+   "name": "ScenarioFinalizeError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::runtime::ScenarioFinalizeError"
+  },
+  {
+   "name": "ScenarioPopulationError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::runtime::ScenarioPopulationError"
+  },
+  {
+   "name": "FreshScenarioPrefix",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::scenario_bootstrap::prefix_plan::FreshScenarioPrefix"
+  },
+  {
+   "name": "FreshScenarioPrefixError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::scenario_bootstrap::prefix_plan::FreshScenarioPrefixError"
+  },
+  {
+   "name": "PreFillScenarioPrefixPlanError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::scenario_bootstrap::prefix_plan::PreFillScenarioPrefixPlanError"
+  },
+  {
+   "name": "CampaignScenarioStartupError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::scenario_session::CampaignScenarioStartupError"
+  },
+  {
+   "name": "ScenarioPauseChange",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::scenario_session::pause::ScenarioPauseChange"
+  },
+  {
+   "name": "DragPhase",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::selection::DragPhase"
+  },
+  {
+   "name": "SelectAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::selection::SelectAction"
+  },
+  {
+   "name": "CheatEffect",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::skirmish_cheats::CheatEffect"
+  },
+  {
+   "name": "SkirmishCheat",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::skirmish_cheats::SkirmishCheat"
+  },
+  {
+   "name": "PlayerSaveCells",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::snapshot::PlayerSaveCells"
+  },
+  {
+   "name": "SavedCameoId",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::SavedCameoId"
+  },
+  {
+   "name": "SnapshotError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::SnapshotError"
+  },
+  {
+   "name": "SnapshotRestoreError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::SnapshotRestoreError"
+  },
+  {
+   "name": "MigrationError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::migration::MigrationError"
+  },
+  {
+   "name": "SavedIdError",
+   "reason": "enum-has-no-variants",
+   "type_id": "vera20k_core::sim::snapshot::saved_ids::SavedIdError"
+  },
+  {
+   "name": "SavedLocalViewError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::saved_local_view::SavedLocalViewError"
+  },
+  {
+   "name": "SavedTargeting",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::saved_local_view::SavedTargeting"
+  },
+  {
+   "name": "Error",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::snapshot::storage::Error"
+  },
+  {
+   "name": "InfiltrationEffect",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::spy_infiltration::InfiltrationEffect"
+  },
+  {
+   "name": "ChronoScreenCommand",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::superweapon::chrono_screen::ChronoScreenCommand"
+  },
+  {
+   "name": "TeamAiInstallDiagnostic",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::team_script_vm::TeamAiInstallDiagnostic"
+  },
+  {
+   "name": "TeamAiTriggerOwner",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::team_script_vm::TeamAiTriggerOwner"
+  },
+  {
+   "name": "TeamScriptRefusal",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::team_script_vm::TeamScriptRefusal"
+  },
+  {
+   "name": "TeamTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::team_script_vm::TeamTarget"
+  },
+  {
+   "name": "TerrainConstructionError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::terrain_spawn::TerrainConstructionError"
+  },
+  {
+   "name": "TerrainConstructionMode",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::terrain_spawn::TerrainConstructionMode"
+  },
+  {
+   "name": "TerrainConstructionRules",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::terrain_spawn::TerrainConstructionRules"
+  },
+  {
+   "name": "Touched",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::touch_log::Touched"
+  },
+  {
+   "name": "ThemeRequest",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::trigger_runtime::ThemeRequest"
+  },
+  {
+   "name": "TriggerEffect",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::trigger_runtime::TriggerEffect"
+  },
+  {
+   "name": "WaveCellIdentity",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::wave::WaveCellIdentity"
+  },
+  {
+   "name": "SnapshotProcessState",
+   "reason": "generic-enum",
+   "type_id": "vera20k_core::sim::world::SnapshotProcessState"
+  },
+  {
+   "name": "SimulationAuthoredLoadError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::authored_load_host::SimulationAuthoredLoadError"
+  },
+  {
+   "name": "FlyStopOrder",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::fly_orders::FlyStopOrder"
+  },
+  {
+   "name": "NetworkCommandError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::frame_effects::NetworkCommandError"
+  },
+  {
+   "name": "LifecycleOutput",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::lifecycle::LifecycleOutput"
+  },
+  {
+   "name": "RevealOutcome",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::lifecycle::RevealOutcome"
+  },
+  {
+   "name": "LoadOverlayLifecycleError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::load_object_lifecycle::LoadOverlayLifecycleError"
+  },
+  {
+   "name": "NetworkQueueError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::network_commands::NetworkQueueError"
+  },
+  {
+   "name": "SimSoundEvent",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::sim_events::SimSoundEvent"
+  },
+  {
+   "name": "TriggerSoundTarget",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::sim_events::TriggerSoundTarget"
+  },
+  {
+   "name": "DeferredDeleteTicket",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::substrate::DeferredDeleteTicket"
+  },
+  {
+   "name": "DelayedFire",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::techno_ai::building_missions::DelayedFire"
+  },
+  {
+   "name": "EngineerBuildingAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::world_orders::EngineerBuildingAction"
+  },
+  {
+   "name": "InfantryHealAction",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::world_orders::InfantryHealAction"
+  },
+  {
+   "name": "GeneratedTechnoInitError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::sim::world::world_spawn::GeneratedTechnoInitError"
+  },
+  {
+   "name": "LaunchHumanRole",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::skirmish_launch::LaunchHumanRole"
+  },
+  {
+   "name": "LaunchStartPosition",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::skirmish_launch::LaunchStartPosition"
+  },
+  {
+   "name": "LaunchTeam",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::skirmish_launch::LaunchTeam"
+  },
+  {
+   "name": "LaunchValidationError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::skirmish_launch::LaunchValidationError"
+  },
+  {
+   "name": "RandomCountryRole",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::skirmish_launch::RandomCountryRole"
+  },
+  {
+   "name": "SkirmishModeLoadError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::skirmish_modes::SkirmishModeLoadError"
+  },
+  {
+   "name": "UiRequest",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::ext_ui_mailbox::UiRequest"
+  },
+  {
+   "name": "UiSubmitOp",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::ext_ui_wire::UiSubmitOp"
+  },
+  {
+   "name": "UiWireError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::ext_ui_wire::UiWireError"
+  },
+  {
+   "name": "FlhBasis",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::flh_transform::FlhBasis"
+  },
+  {
+   "name": "ImportEvent",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::import_status::ImportEvent"
+  },
+  {
+   "name": "LcwError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::lcw::LcwError"
+  },
+  {
+   "name": "LzoError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::lzo::LzoError"
+  },
+  {
+   "name": "NativeX87Error",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::native_x87::NativeX87Error"
+  },
+  {
+   "name": "Error",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::save_codec::Error"
+  },
+  {
+   "name": "Error",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::save_codec::layout::Error"
+  },
+  {
+   "name": "SingleInstance",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_core::util::single_instance::SingleInstance"
+  },
+  {
+   "name": "Area",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_wasm_ext::Area"
+  },
+  {
+   "name": "ClauseSubject",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_wasm_ext::ClauseSubject"
+  },
+  {
+   "name": "Fault",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_wasm_ext::Fault"
+  },
+  {
+   "name": "LoadError",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_wasm_ext::LoadError"
+  },
+  {
+   "name": "FilterSubject",
+   "reason": "data-carrying-enum",
+   "type_id": "vera20k_wasm_ext::triggers::FilterSubject"
+  }
+ ],
+ "deferred_reasons": {
+  "cfg-conditional-variant": 1,
+  "data-carrying-enum": 240,
+  "enum-has-no-variants": 2,
+  "generic-enum": 25
+ },
+ "disambiguated": [
+  {
+   "public_name": "FrameEdge",
+   "rust_name": "Edge",
+   "type_id": "vera20k::ui::sidebar::frame::Edge"
+  },
+  {
+   "public_name": "MissionDataMissionType",
+   "rust_name": "MissionType",
+   "type_id": "vera20k_core::rules::mission_data::MissionType"
+  },
+  {
+   "public_name": "ObjectTypeObjectCategory",
+   "rust_name": "ObjectCategory",
+   "type_id": "vera20k_core::rules::object_type::ObjectCategory"
+  },
+  {
+   "public_name": "CombatVeterancyRank",
+   "rust_name": "VeterancyRank",
+   "type_id": "vera20k_core::sim::combat::veterancy::VeterancyRank"
+  },
+  {
+   "public_name": "ModifiersModifierOp",
+   "rust_name": "ModifierOp",
+   "type_id": "vera20k_core::sim::ext_modules::modifiers::ModifierOp"
+  },
+  {
+   "public_name": "EdgeCellEdge",
+   "rust_name": "Edge",
+   "type_id": "vera20k_core::sim::world::edge_cell::Edge"
+  },
+  {
+   "public_name": "ExtUiWireUiNodeKind",
+   "rust_name": "UiNodeKind",
+   "type_id": "vera20k_core::util::ext_ui_wire::UiNodeKind"
+  },
+  {
+   "public_name": "ExtUiWireUiProp",
+   "rust_name": "UiProp",
+   "type_id": "vera20k_core::util::ext_ui_wire::UiProp"
+  }
+ ],
+ "entries": [
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "Ability",
+   "rust_name": "Ability",
+   "type_id": "vera20k_core::rules::object_type::Ability",
+   "variants": [
+    [
+     "Faster",
+     0
+    ],
+    [
+     "Stronger",
+     1
+    ],
+    [
+     "Firepower",
+     2
+    ],
+    [
+     "Scatter",
+     3
+    ],
+    [
+     "Rof",
+     4
+    ],
+    [
+     "Sight",
+     5
+    ],
+    [
+     "Cloak",
+     6
+    ],
+    [
+     "TiberiumProof",
+     7
+    ],
+    [
+     "VeinProof",
+     8
+    ],
+    [
+     "SelfHeal",
+     9
+    ],
+    [
+     "Explodes",
+     10
+    ],
+    [
+     "RadarInvisible",
+     11
+    ],
+    [
+     "Sensors",
+     12
+    ],
+    [
+     "Fearless",
+     13
+    ],
+    [
+     "C4",
+     14
+    ],
+    [
+     "TiberiumHeal",
+     15
+    ],
+    [
+     "GuardArea",
+     16
+    ],
+    [
+     "Crusher",
+     17
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::abort",
+   "public_name": "AbortButton",
+   "rust_name": "AbortButton",
+   "type_id": "vera20k::ui::shell::abort::AbortButton",
+   "variants": [
+    [
+     "Leave",
+     0
+    ],
+    [
+     "Secondary",
+     1
+    ],
+    [
+     "Resume",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::pause_menu",
+   "public_name": "AbortConfirmAction",
+   "rust_name": "AbortConfirmAction",
+   "type_id": "vera20k::ui::pause_menu::AbortConfirmAction",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Cancel",
+     1
+    ],
+    [
+     "Leave",
+     2
+    ],
+    [
+     "Restart",
+     3
+    ],
+    [
+     "LeaveDestruct",
+     4
+    ],
+    [
+     "Observe",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::abort",
+   "public_name": "AbortSecondary",
+   "rust_name": "AbortSecondary",
+   "type_id": "vera20k::ui::shell::abort::AbortSecondary",
+   "variants": [
+    [
+     "Restart",
+     0
+    ],
+    [
+     "Observe",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext::triggers",
+   "public_name": "ActionTarget",
+   "rust_name": "ActionTarget",
+   "type_id": "vera20k_wasm_ext::triggers::ActionTarget",
+   "variants": [
+    [
+     "Subject",
+     0
+    ],
+    [
+     "Other",
+     1
+    ],
+    [
+     "TagHolder",
+     2
+    ],
+    [
+     "Projectile",
+     3
+    ],
+    [
+     "House",
+     4
+    ],
+    [
+     "Cell",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::layout",
+   "public_name": "AdvancedField",
+   "rust_name": "AdvancedField",
+   "type_id": "vera20k::ui::skirmish_shell::layout::AdvancedField",
+   "variants": [
+    [
+     "Water",
+     0
+    ],
+    [
+     "Hills",
+     1
+    ],
+    [
+     "Buildings",
+     2
+    ],
+    [
+     "Vegetation",
+     3
+    ],
+    [
+     "OreFields",
+     4
+    ],
+    [
+     "PlateauSize",
+     5
+    ],
+    [
+     "Accessibility",
+     6
+    ],
+    [
+     "TechBuildings",
+     7
+    ],
+    [
+     "Derelicts",
+     8
+    ],
+    [
+     "Damage",
+     9
+    ],
+    [
+     "Civilians",
+     10
+    ],
+    [
+     "Animals",
+     11
+    ],
+    [
+     "Wild",
+     12
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::rule_policy",
+   "public_name": "AiBasePolicy",
+   "rust_name": "AiBasePolicy",
+   "type_id": "vera20k_core::rules::rule_policy::AiBasePolicy",
+   "variants": [
+    [
+     "RetainAuthoredNodes",
+     0
+    ],
+    [
+     "ReplaceUnavailableNodes",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::skirmish_launch",
+   "public_name": "AiDifficulty",
+   "rust_name": "AiDifficulty",
+   "type_id": "vera20k_core::skirmish_launch::AiDifficulty",
+   "variants": [
+    [
+     "Easy",
+     0
+    ],
+    [
+     "Normal",
+     1
+    ],
+    [
+     "Hard",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::retail_sources",
+   "public_name": "AiFile",
+   "rust_name": "AiFile",
+   "type_id": "vera20k_core::rules::retail_sources::AiFile",
+   "variants": [
+    [
+     "GameFolder",
+     0
+    ],
+    [
+     "Original",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::vera_ai",
+   "public_name": "AiProfile",
+   "rust_name": "AiProfile",
+   "type_id": "vera20k_core::rules::vera_ai::AiProfile",
+   "variants": [
+    [
+     "Vera",
+     0
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::airstrike_targets",
+   "public_name": "AirstrikeKind",
+   "rust_name": "AirstrikeKind",
+   "type_id": "vera20k_core::rules::airstrike_targets::AirstrikeKind",
+   "variants": [
+    [
+     "Infantry",
+     0
+    ],
+    [
+     "Unit",
+     1
+    ],
+    [
+     "Aircraft",
+     2
+    ],
+    [
+     "Building",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::sim_events",
+   "public_name": "AllianceEva",
+   "rust_name": "AllianceEva",
+   "type_id": "vera20k_core::sim::world::sim_events::AllianceEva",
+   "variants": [
+    [
+     "Formed",
+     0
+    ],
+    [
+     "EnemyFormed",
+     1
+    ],
+    [
+     "Requesting",
+     2
+    ],
+    [
+     "Requested",
+     3
+    ],
+    [
+     "Broken",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::rule_policy",
+   "public_name": "AllowWinTagsPolicy",
+   "rust_name": "AllowWinTagsPolicy",
+   "type_id": "vera20k_core::rules::rule_policy::AllowWinTagsPolicy",
+   "variants": [
+    [
+     "RequireClear",
+     0
+    ],
+    [
+     "Ignore",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::field_layout",
+   "public_name": "Along",
+   "rust_name": "Along",
+   "type_id": "vera20k::ui::field_layout::Along",
+   "variants": [
+    [
+     "Middle",
+     0
+    ],
+    [
+     "End",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::assets::model_file",
+   "public_name": "AlphaMode",
+   "rust_name": "AlphaMode",
+   "type_id": "vera20k_core::assets::model_file::AlphaMode",
+   "variants": [
+    [
+     "Opaque",
+     0
+    ],
+    [
+     "Mask",
+     1
+    ],
+    [
+     "Blend",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::art_data",
+   "public_name": "AnimDrawPalette",
+   "rust_name": "AnimDrawPalette",
+   "type_id": "vera20k_core::rules::art_data::AnimDrawPalette",
+   "variants": [
+    [
+     "Anim",
+     0
+    ],
+    [
+     "Unit",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::assets::model_file",
+   "public_name": "AnimationPath",
+   "rust_name": "AnimationPath",
+   "type_id": "vera20k_core::assets::model_file::AnimationPath",
+   "variants": [
+    [
+     "Translation",
+     0
+    ],
+    [
+     "Rotation",
+     1
+    ],
+    [
+     "Scale",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::pathfinding::core::passage",
+   "public_name": "Approach",
+   "rust_name": "Approach",
+   "type_id": "vera20k_core::sim::pathfinding::core::passage::Approach",
+   "variants": [
+    [
+     "Single",
+     0
+    ],
+    [
+     "Pair",
+     1
+    ],
+    [
+     "Counterflow",
+     2
+    ],
+    [
+     "Spread",
+     3
+    ],
+    [
+     "Offset",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::superweapon",
+   "public_name": "AresCameoRefusal",
+   "rust_name": "AresCameoRefusal",
+   "type_id": "vera20k_core::sim::superweapon::AresCameoRefusal",
+   "variants": [
+    [
+     "NotReady",
+     0
+    ],
+    [
+     "InsufficientFunds",
+     1
+    ],
+    [
+     "CannotFire",
+     2
+    ],
+    [
+     "ManualFireDisabled",
+     3
+    ],
+    [
+     "Unstoppable",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::destruction_effects",
+   "public_name": "AresMakeInfTail",
+   "rust_name": "AresMakeInfTail",
+   "type_id": "vera20k_core::sim::combat::destruction_effects::AresMakeInfTail",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "ClearInvokerRemap",
+     1
+    ],
+    [
+     "MarkCellOccupancy",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::ares_launch",
+   "public_name": "AresSetting",
+   "rust_name": "AresSetting",
+   "type_id": "vera20k_core::util::ares_launch::AresSetting",
+   "variants": [
+    [
+     "On",
+     0
+    ],
+    [
+     "Off",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::superweapon_type",
+   "public_name": "AresSuperWeaponMessage",
+   "rust_name": "AresSuperWeaponMessage",
+   "type_id": "vera20k_core::rules::superweapon_type::AresSuperWeaponMessage",
+   "variants": [
+    [
+     "Detected",
+     0
+    ],
+    [
+     "Ready",
+     1
+    ],
+    [
+     "Launch",
+     2
+    ],
+    [
+     "Activate",
+     3
+    ],
+    [
+     "Abort",
+     4
+    ],
+    [
+     "InsufficientFunds",
+     5
+    ],
+    [
+     "CannotFire",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::particles::ares_system",
+   "public_name": "AresSystemMode",
+   "rust_name": "AresSystemMode",
+   "type_id": "vera20k_core::sim::particles::ares_system::AresSystemMode",
+   "variants": [
+    [
+     "Spark",
+     0
+    ],
+    [
+     "Railgun",
+     1
+    ],
+    [
+     "Smoke",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::sidebar::layout_spec",
+   "public_name": "ArtKey",
+   "rust_name": "ArtKey",
+   "type_id": "vera20k::ui::sidebar::layout_spec::ArtKey",
+   "variants": [
+    [
+     "Art",
+     0
+    ],
+    [
+     "RowArt",
+     1
+    ],
+    [
+     "EmptyRowArt",
+     2
+    ],
+    [
+     "EndArt",
+     3
+    ],
+    [
+     "FootArt",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::attach_effect",
+   "public_name": "AttachedAnimFlag",
+   "rust_name": "AttachedAnimFlag",
+   "type_id": "vera20k_core::rules::attach_effect::AttachedAnimFlag",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Hides",
+     1
+    ],
+    [
+     "Temporal",
+     2
+    ],
+    [
+     "Paused",
+     3
+    ],
+    [
+     "PausedTemporal",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::rule_policy",
+   "public_name": "AuthoredCratePolicy",
+   "rust_name": "AuthoredCratePolicy",
+   "type_id": "vera20k_core::rules::rule_policy::AuthoredCratePolicy",
+   "variants": [
+    [
+     "Keep",
+     0
+    ],
+    [
+     "Skip",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::phobos_auto_death",
+   "public_name": "AutoDeathBehavior",
+   "rust_name": "AutoDeathBehavior",
+   "type_id": "vera20k_core::rules::phobos_auto_death::AutoDeathBehavior",
+   "variants": [
+    [
+     "Vanish",
+     0
+    ],
+    [
+     "Sell",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::phobos_auto_death",
+   "public_name": "AutoDeathPowerStatus",
+   "rust_name": "AutoDeathPowerStatus",
+   "type_id": "vera20k_core::rules::phobos_auto_death::AutoDeathPowerStatus",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Full",
+     1
+    ],
+    [
+     "Low",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::bridge_facts",
+   "public_name": "Axis",
+   "rust_name": "Axis",
+   "type_id": "vera20k_core::map::bridge_facts::Axis",
+   "variants": [
+    [
+     "NS",
+     0
+    ],
+    [
+     "EW",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::radiation_beam",
+   "public_name": "BeamHouseColor",
+   "rust_name": "BeamHouseColor",
+   "type_id": "vera20k_core::sim::combat::radiation_beam::BeamHouseColor",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Laser",
+     1
+    ],
+    [
+     "House",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::movement::locomotion::piggyback",
+   "public_name": "BeginOutcome",
+   "rust_name": "BeginOutcome",
+   "type_id": "vera20k_core::sim::movement::locomotion::piggyback::BeginOutcome",
+   "variants": [
+    [
+     "Installed",
+     0
+    ],
+    [
+     "RefusedNull",
+     1
+    ],
+    [
+     "RefusedNested",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::bink_movie",
+   "public_name": "BinkMovieStep",
+   "rust_name": "BinkMovieStep",
+   "type_id": "vera20k::render::bink_movie::BinkMovieStep",
+   "variants": [
+    [
+     "Unchanged",
+     0
+    ],
+    [
+     "FrameUploaded",
+     1
+    ],
+    [
+     "Ended",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::assets::bink_file",
+   "public_name": "BinkVersion",
+   "rust_name": "BinkVersion",
+   "type_id": "vera20k_core::assets::bink_file::BinkVersion",
+   "variants": [
+    [
+     "BikI",
+     0
+    ],
+    [
+     "BikK",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::rule_policy",
+   "public_name": "BootstrapRuleProfile",
+   "rust_name": "BootstrapRuleProfile",
+   "type_id": "vera20k_core::rules::rule_policy::BootstrapRuleProfile",
+   "variants": [
+    [
+     "Campaign",
+     0
+    ],
+    [
+     "Multiplayer",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::bounce",
+   "public_name": "BounceOutcome",
+   "rust_name": "BounceOutcome",
+   "type_id": "vera20k_core::sim::bounce::BounceOutcome",
+   "variants": [
+    [
+     "Falling",
+     0
+    ],
+    [
+     "Bounced",
+     1
+    ],
+    [
+     "Stopped",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::resolved_terrain",
+   "public_name": "BridgeDirection",
+   "rust_name": "BridgeDirection",
+   "type_id": "vera20k_core::map::resolved_terrain::BridgeDirection",
+   "variants": [
+    [
+     "EastWest",
+     0
+    ],
+    [
+     "NorthSouth",
+     1
+    ],
+    [
+     "Low",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::bridge_atlas",
+   "public_name": "BridgeFrameKind",
+   "rust_name": "BridgeFrameKind",
+   "type_id": "vera20k::render::bridge_atlas::BridgeFrameKind",
+   "variants": [
+    [
+     "Body",
+     0
+    ],
+    [
+     "Shadow",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::bridge_state",
+   "public_name": "BridgeRecordKind",
+   "rust_name": "BridgeRecordKind",
+   "type_id": "vera20k_core::sim::bridge_state::BridgeRecordKind",
+   "variants": [
+    [
+     "High",
+     0
+    ],
+    [
+     "Low",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::bridge_facts",
+   "public_name": "BridgeStampFamily",
+   "rust_name": "BridgeStampFamily",
+   "type_id": "vera20k_core::map::bridge_facts::BridgeStampFamily",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Nesw",
+     1
+    ],
+    [
+     "Nwse",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::bridge_facts",
+   "public_name": "BridgeStampSlot",
+   "rust_name": "BridgeStampSlot",
+   "type_id": "vera20k_core::map::bridge_facts::BridgeStampSlot",
+   "variants": [
+    [
+     "Anchor",
+     0
+    ],
+    [
+     "Forward1",
+     1
+    ],
+    [
+     "Forward2",
+     2
+    ],
+    [
+     "Forward3",
+     3
+    ],
+    [
+     "Opposite",
+     4
+    ],
+    [
+     "ExtraDir6",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "BuildCategory",
+   "rust_name": "BuildCategory",
+   "type_id": "vera20k_core::rules::object_type::BuildCategory",
+   "variants": [
+    [
+     "Tech",
+     0
+    ],
+    [
+     "Resource",
+     1
+    ],
+    [
+     "Power",
+     2
+    ],
+    [
+     "Infrastructure",
+     3
+    ],
+    [
+     "Combat",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::production_types",
+   "public_name": "BuildDisabledReason",
+   "rust_name": "BuildDisabledReason",
+   "type_id": "vera20k_core::sim::production::production_types::BuildDisabledReason",
+   "variants": [
+    [
+     "NoFactory",
+     0
+    ],
+    [
+     "CannotBuild",
+     1
+    ],
+    [
+     "NoReadyFactory",
+     2
+    ],
+    [
+     "AtBuildLimit",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::production_types",
+   "public_name": "BuildQueueState",
+   "rust_name": "BuildQueueState",
+   "type_id": "vera20k_core::sim::production::production_types::BuildQueueState",
+   "variants": [
+    [
+     "Queued",
+     0
+    ],
+    [
+     "Building",
+     1
+    ],
+    [
+     "Paused",
+     2
+    ],
+    [
+     "Done",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::art_data",
+   "public_name": "BuildingAnimKind",
+   "rust_name": "BuildingAnimKind",
+   "type_id": "vera20k_core::rules::art_data::BuildingAnimKind",
+   "variants": [
+    [
+     "Active",
+     0
+    ],
+    [
+     "Idle",
+     1
+    ],
+    [
+     "Super",
+     2
+    ],
+    [
+     "Special",
+     3
+    ],
+    [
+     "Production",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::building_art",
+   "public_name": "BuildingImage",
+   "rust_name": "BuildingImage",
+   "type_id": "vera20k_core::sim::building_art::BuildingImage",
+   "variants": [
+    [
+     "Body",
+     0
+    ],
+    [
+     "Buildup",
+     1
+    ],
+    [
+     "Null",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::tactical_draw_plan",
+   "public_name": "BuildingPieceKind",
+   "rust_name": "BuildingPieceKind",
+   "type_id": "vera20k::render::tactical_draw_plan::BuildingPieceKind",
+   "variants": [
+    [
+     "BuildupOrSpecial",
+     0
+    ],
+    [
+     "Body",
+     1
+    ],
+    [
+     "Shadow",
+     2
+    ],
+    [
+     "Bib",
+     3
+    ],
+    [
+     "BibShadow",
+     4
+    ],
+    [
+     "UnderDoor",
+     5
+    ],
+    [
+     "PoweredOrActiveOverlay",
+     6
+    ],
+    [
+     "SplitBack",
+     7
+    ],
+    [
+     "SplitFront",
+     8
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::production_types",
+   "public_name": "BuildingPlacementError",
+   "rust_name": "BuildingPlacementError",
+   "type_id": "vera20k_core::sim::production::production_types::BuildingPlacementError",
+   "variants": [
+    [
+     "NotReady",
+     0
+    ],
+    [
+     "NotBuilding",
+     1
+    ],
+    [
+     "BlockedTerrain",
+     2
+    ],
+    [
+     "OverlapsStructure",
+     3
+    ],
+    [
+     "OutOfBuildArea",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::building_select_bracket",
+   "public_name": "BuildingSelectBracketPosition",
+   "rust_name": "BuildingSelectBracketPosition",
+   "type_id": "vera20k_core::rules::building_select_bracket::BuildingSelectBracketPosition",
+   "variants": [
+    [
+     "Top",
+     0
+    ],
+    [
+     "LeftTop",
+     1
+    ],
+    [
+     "LeftBottom",
+     2
+    ],
+    [
+     "Bottom",
+     3
+    ],
+    [
+     "RightBottom",
+     4
+    ],
+    [
+     "RightTop",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::docking::bunker_install",
+   "public_name": "BunkerState",
+   "rust_name": "BunkerState",
+   "type_id": "vera20k_core::sim::docking::bunker_install::BunkerState",
+   "variants": [
+    [
+     "ClearWait",
+     0
+    ],
+    [
+     "TurnToBuilding",
+     1
+    ],
+    [
+     "TrackStep",
+     2
+    ],
+    [
+     "TurnSouth",
+     3
+    ],
+    [
+     "WallsUp",
+     4
+    ],
+    [
+     "Occupied",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::campaign_score_shell",
+   "public_name": "CampaignScoreDialog",
+   "rust_name": "CampaignScoreDialog",
+   "type_id": "vera20k::ui::campaign_score_shell::CampaignScoreDialog",
+   "variants": [
+    [
+     "CampaignEnd",
+     0
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::campaign_shell",
+   "public_name": "CampaignSide",
+   "rust_name": "CampaignSide",
+   "type_id": "vera20k::ui::campaign_shell::CampaignSide",
+   "variants": [
+    [
+     "Allied",
+     0
+    ],
+    [
+     "Soviet",
+     1
+    ],
+    [
+     "BootCamp",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::can_build",
+   "public_name": "CanBuild",
+   "rust_name": "CanBuild",
+   "type_id": "vera20k_core::sim::production::can_build::CanBuild",
+   "variants": [
+    [
+     "No",
+     0
+    ],
+    [
+     "Yes",
+     1
+    ],
+    [
+     "AtLimit",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::mind_control_rules",
+   "public_name": "CaptureReason",
+   "rust_name": "CaptureReason",
+   "type_id": "vera20k_core::rules::mind_control_rules::CaptureReason",
+   "variants": [
+    [
+     "LowMoney",
+     0
+    ],
+    [
+     "LowPower",
+     1
+    ],
+    [
+     "Wounded",
+     2
+    ],
+    [
+     "Normal",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::aircraft::carryall",
+   "public_name": "CarryallTote",
+   "rust_name": "CarryallTote",
+   "type_id": "vera20k_core::sim::aircraft::carryall::CarryallTote",
+   "variants": [
+    [
+     "Tote",
+     0
+    ],
+    [
+     "Nothing",
+     1
+    ],
+    [
+     "Kept",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::main_menu_dialogs::options",
+   "public_name": "Category",
+   "rust_name": "Category",
+   "type_id": "vera20k::ui::main_menu_dialogs::options::Category",
+   "variants": [
+    [
+     "Gameplay",
+     0
+    ],
+    [
+     "Interface",
+     1
+    ],
+    [
+     "Audio",
+     2
+    ],
+    [
+     "Controls",
+     3
+    ],
+    [
+     "General",
+     4
+    ],
+    [
+     "LauncherMain",
+     5
+    ],
+    [
+     "Enhancements",
+     6
+    ],
+    [
+     "Experimental",
+     7
+    ],
+    [
+     "Extensions",
+     8
+    ],
+    [
+     "GameControls",
+     9
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::cell_index",
+   "public_name": "CellGrid",
+   "rust_name": "CellGrid",
+   "type_id": "vera20k_core::map::cell_index::CellGrid",
+   "variants": [
+    [
+     "Retail",
+     0
+    ],
+    [
+     "Extended",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::occupancy",
+   "public_name": "CellListInsertion",
+   "rust_name": "CellListInsertion",
+   "type_id": "vera20k_core::sim::occupancy::CellListInsertion",
+   "variants": [
+    [
+     "PrependNonBuilding",
+     0
+    ],
+    [
+     "AppendBuilding",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::checkbox",
+   "public_name": "CheckboxFace",
+   "rust_name": "CheckboxFace",
+   "type_id": "vera20k::ui::shell::checkbox::CheckboxFace",
+   "variants": [
+    [
+     "Unchecked",
+     0
+    ],
+    [
+     "Checked",
+     1
+    ],
+    [
+     "CheckedAlone",
+     2
+    ],
+    [
+     "AnsweredAlone",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::layout",
+   "public_name": "ChooseMapModalButton",
+   "rust_name": "ChooseMapModalButton",
+   "type_id": "vera20k::ui::skirmish_shell::layout::ChooseMapModalButton",
+   "variants": [
+    [
+     "UseMap0x6c5",
+     0
+    ],
+    [
+     "Cancel0x5c0",
+     1
+    ],
+    [
+     "CreateRandomMap0x583",
+     2
+    ],
+    [
+     "Favorite",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state::choose_map",
+   "public_name": "ChooseMapPromptAnswer",
+   "rust_name": "ChooseMapPromptAnswer",
+   "type_id": "vera20k::ui::skirmish_shell::state::choose_map::ChooseMapPromptAnswer",
+   "variants": [
+    [
+     "UseMap",
+     0
+    ],
+    [
+     "Download",
+     1
+    ],
+    [
+     "Close",
+     2
+    ],
+    [
+     "Wait",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state::choose_map",
+   "public_name": "ChooseMapPromptButton",
+   "rust_name": "ChooseMapPromptButton",
+   "type_id": "vera20k::ui::skirmish_shell::state::choose_map::ChooseMapPromptButton",
+   "variants": [
+    [
+     "Ok",
+     0
+    ],
+    [
+     "Cancel",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state::choose_map",
+   "public_name": "ChooseMapPromptKind",
+   "rust_name": "ChooseMapPromptKind",
+   "type_id": "vera20k::ui::skirmish_shell::state::choose_map::ChooseMapPromptKind",
+   "variants": [
+    [
+     "EjectAi",
+     0
+    ],
+    [
+     "Download",
+     1
+    ],
+    [
+     "Downloading",
+     2
+    ],
+    [
+     "DownloadFailed",
+     3
+    ],
+    [
+     "SaveFailed",
+     4
+    ],
+    [
+     "Downloaded",
+     5
+    ],
+    [
+     "RandomMapFailed",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::assets::bink_decode",
+   "public_name": "ColorRange",
+   "rust_name": "ColorRange",
+   "type_id": "vera20k_core::assets::bink_decode::ColorRange",
+   "variants": [
+    [
+     "Mpeg",
+     0
+    ],
+    [
+     "Jpeg",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::veterancy",
+   "public_name": "CombatVeterancyRank",
+   "rust_name": "VeterancyRank",
+   "type_id": "vera20k_core::sim::combat::veterancy::VeterancyRank",
+   "variants": [
+    [
+     "Rookie",
+     0
+    ],
+    [
+     "Veteran",
+     1
+    ],
+    [
+     "Elite",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::command_queue::dispatch",
+   "public_name": "CommandDispatchMode",
+   "rust_name": "CommandDispatchMode",
+   "type_id": "vera20k_core::sim::command_queue::dispatch::CommandDispatchMode",
+   "variants": [
+    [
+     "Offline",
+     0
+    ],
+    [
+     "SinglePlayer",
+     1
+    ],
+    [
+     "Network",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world",
+   "public_name": "CommandQueueRoute",
+   "rust_name": "CommandQueueRoute",
+   "type_id": "vera20k_core::sim::world::CommandQueueRoute",
+   "variants": [
+    [
+     "SinglePlayer",
+     0
+    ],
+    [
+     "Multiplayer",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::command",
+   "public_name": "CommandRefusal",
+   "rust_name": "CommandRefusal",
+   "type_id": "vera20k_core::sim::command::CommandRefusal",
+   "variants": [
+    [
+     "Other",
+     0
+    ],
+    [
+     "Gone",
+     1
+    ],
+    [
+     "IllegalTarget",
+     3
+    ],
+    [
+     "Prerequisite",
+     4
+    ],
+    [
+     "QueueFull",
+     6
+    ],
+    [
+     "CannotPlace",
+     7
+    ],
+    [
+     "NotReady",
+     8
+    ],
+    [
+     "Vetoed",
+     9
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::rule_policy",
+   "public_name": "ComputerParanoidPolicy",
+   "rust_name": "ComputerParanoidPolicy",
+   "type_id": "vera20k_core::rules::rule_policy::ComputerParanoidPolicy",
+   "variants": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "React",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::lifecycle",
+   "public_name": "ConcealOutcome",
+   "rust_name": "ConcealOutcome",
+   "type_id": "vera20k_core::sim::world::lifecycle::ConcealOutcome",
+   "variants": [
+    [
+     "Concealed",
+     0
+    ],
+    [
+     "AlreadyConcealed",
+     1
+    ],
+    [
+     "MissingOrDead",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::control_authority",
+   "public_name": "ControlGrantLevel",
+   "rust_name": "ControlGrantLevel",
+   "type_id": "vera20k_core::sim::control_authority::ControlGrantLevel",
+   "variants": [
+    [
+     "FullControl",
+     0
+    ],
+    [
+     "UnitsOnly",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::control_authority",
+   "public_name": "ControlScope",
+   "rust_name": "ControlScope",
+   "type_id": "vera20k_core::sim::control_authority::ControlScope",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "OwnFull",
+     1
+    ],
+    [
+     "FullControl",
+     2
+    ],
+    [
+     "UnitsOnly",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::frontend::skirmish_session::cooperative",
+   "public_name": "CooperativeAiDifficulty",
+   "rust_name": "CooperativeAiDifficulty",
+   "type_id": "vera20k::app::frontend::skirmish_session::cooperative::CooperativeAiDifficulty",
+   "variants": [
+    [
+     "Easy",
+     0
+    ],
+    [
+     "Normal",
+     1
+    ],
+    [
+     "Hard",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::frontend::skirmish_session::cooperative",
+   "public_name": "CooperativeCountryRole",
+   "rust_name": "CooperativeCountryRole",
+   "type_id": "vera20k::app::frontend::skirmish_session::cooperative::CooperativeCountryRole",
+   "variants": [
+    [
+     "Player",
+     0
+    ],
+    [
+     "Enemy",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::lan_messages::cooperative",
+   "public_name": "CooperativeSignal",
+   "rust_name": "CooperativeSignal",
+   "type_id": "vera20k_core::net::lan_messages::cooperative::CooperativeSignal",
+   "variants": [
+    [
+     "Ack",
+     0
+    ],
+    [
+     "Left",
+     1
+    ],
+    [
+     "Waiting",
+     2
+    ],
+    [
+     "Ready",
+     3
+    ],
+    [
+     "Go",
+     4
+    ],
+    [
+     "Begin",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::damage",
+   "public_name": "DamageState",
+   "rust_name": "DamageState",
+   "type_id": "vera20k_core::sim::combat::damage::DamageState",
+   "variants": [
+    [
+     "Unaffected",
+     0
+    ],
+    [
+     "Damaged",
+     1
+    ],
+    [
+     "Yellow",
+     2
+    ],
+    [
+     "Red",
+     3
+    ],
+    [
+     "Dead",
+     4
+    ],
+    [
+     "AlreadyDead",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::ares_cloak_power",
+   "public_name": "DeactivateDim",
+   "rust_name": "DeactivateDim",
+   "type_id": "vera20k_core::rules::ares_cloak_power::DeactivateDim",
+   "variants": [
+    [
+     "Powered",
+     0
+    ],
+    [
+     "Emp",
+     1
+    ],
+    [
+     "Operator",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::cheats",
+   "public_name": "DebugSessionContext",
+   "rust_name": "DebugSessionContext",
+   "type_id": "vera20k_core::sim::cheats::DebugSessionContext",
+   "variants": [
+    [
+     "Disabled",
+     0
+    ],
+    [
+     "Offline",
+     1
+    ],
+    [
+     "Network",
+     2
+    ],
+    [
+     "Replay",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::cheats",
+   "public_name": "DebugToolsError",
+   "rust_name": "DebugToolsError",
+   "type_id": "vera20k_core::sim::cheats::DebugToolsError",
+   "variants": [
+    [
+     "Unavailable",
+     0
+    ],
+    [
+     "NoLocalHouse",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::reliable",
+   "public_name": "Delivery",
+   "rust_name": "Delivery",
+   "type_id": "vera20k_core::net::reliable::Delivery",
+   "variants": [
+    [
+     "Reliable",
+     0
+    ],
+    [
+     "Unreliable",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::superweapon_type",
+   "public_name": "DeliveryOwner",
+   "rust_name": "DeliveryOwner",
+   "type_id": "vera20k_core::rules::superweapon_type::DeliveryOwner",
+   "variants": [
+    [
+     "Invoker",
+     0
+    ],
+    [
+     "Neutral",
+     1
+    ],
+    [
+     "Special",
+     2
+    ],
+    [
+     "Civilian",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::passenger::departure",
+   "public_name": "DepartureRoute",
+   "rust_name": "DepartureRoute",
+   "type_id": "vera20k_core::sim::passenger::departure::DepartureRoute",
+   "variants": [
+    [
+     "Vehicle",
+     0
+    ],
+    [
+     "LandedAircraft",
+     1
+    ],
+    [
+     "Paradrop",
+     2
+    ],
+    [
+     "Absorber",
+     3
+    ],
+    [
+     "Hospital",
+     4
+    ],
+    [
+     "Carryall",
+     5
+    ],
+    [
+     "DeathEscape",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::ini_parser::directives",
+   "public_name": "DiagnosticKind",
+   "rust_name": "DiagnosticKind",
+   "type_id": "vera20k_core::rules::ini_parser::directives::DiagnosticKind",
+   "variants": [
+    [
+     "InvalidDepth",
+     0
+    ],
+    [
+     "IncludeCycle",
+     1
+    ],
+    [
+     "IncludeDepthLimit",
+     2
+    ],
+    [
+     "IncludeWorkLimit",
+     3
+    ],
+    [
+     "IncludeMissing",
+     4
+    ],
+    [
+     "IncludeLoadFailed",
+     5
+    ],
+    [
+     "InheritanceCycle",
+     6
+    ],
+    [
+     "InheritanceDepthLimit",
+     7
+    ],
+    [
+     "InheritanceParentMissing",
+     8
+    ],
+    [
+     "InheritanceWorkLimit",
+     9
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::ini_parser",
+   "public_name": "DigestVerification",
+   "rust_name": "DigestVerification",
+   "type_id": "vera20k_core::rules::ini_parser::DigestVerification",
+   "variants": [
+    [
+     "Empty",
+     0
+    ],
+    [
+     "Missing",
+     1
+    ],
+    [
+     "Valid",
+     2
+    ],
+    [
+     "Invalid",
+     3
+    ],
+    [
+     "Indeterminate",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::digital_display",
+   "public_name": "DigitalHorizontalAnchor",
+   "rust_name": "DigitalHorizontalAnchor",
+   "type_id": "vera20k_core::rules::digital_display::DigitalHorizontalAnchor",
+   "variants": [
+    [
+     "Left",
+     0
+    ],
+    [
+     "Center",
+     1
+    ],
+    [
+     "Right",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::digital_display",
+   "public_name": "DigitalInfoType",
+   "rust_name": "DigitalInfoType",
+   "type_id": "vera20k_core::rules::digital_display::DigitalInfoType",
+   "variants": [
+    [
+     "Health",
+     0
+    ],
+    [
+     "Shield",
+     1
+    ],
+    [
+     "Ammo",
+     2
+    ],
+    [
+     "MindControl",
+     3
+    ],
+    [
+     "Spawns",
+     4
+    ],
+    [
+     "Passengers",
+     5
+    ],
+    [
+     "Tiberium",
+     6
+    ],
+    [
+     "Experience",
+     7
+    ],
+    [
+     "Occupants",
+     8
+    ],
+    [
+     "GattlingStage",
+     9
+    ],
+    [
+     "Rof",
+     10
+    ],
+    [
+     "Reload",
+     11
+    ],
+    [
+     "SpawnTimer",
+     12
+    ],
+    [
+     "GattlingTimer",
+     13
+    ],
+    [
+     "ProduceCash",
+     14
+    ],
+    [
+     "PassengerKill",
+     15
+    ],
+    [
+     "AutoDeath",
+     16
+    ],
+    [
+     "SuperWeapon",
+     17
+    ],
+    [
+     "IronCurtain",
+     18
+    ],
+    [
+     "TemporalLife",
+     19
+    ],
+    [
+     "FactoryProcess",
+     20
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::digital_display",
+   "public_name": "DigitalTextAlign",
+   "rust_name": "DigitalTextAlign",
+   "type_id": "vera20k_core::rules::digital_display::DigitalTextAlign",
+   "variants": [
+    [
+     "Left",
+     0
+    ],
+    [
+     "Center",
+     1
+    ],
+    [
+     "Right",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::digital_display",
+   "public_name": "DigitalVerticalAnchor",
+   "rust_name": "DigitalVerticalAnchor",
+   "type_id": "vera20k_core::rules::digital_display::DigitalVerticalAnchor",
+   "variants": [
+    [
+     "Top",
+     0
+    ],
+    [
+     "Center",
+     1
+    ],
+    [
+     "Bottom",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::diplomacy",
+   "public_name": "DiplomacyHeader",
+   "rust_name": "DiplomacyHeader",
+   "type_id": "vera20k::ui::shell::diplomacy::DiplomacyHeader",
+   "variants": [
+    [
+     "Player",
+     0
+    ],
+    [
+     "Allies",
+     1
+    ],
+    [
+     "Chat",
+     2
+    ],
+    [
+     "Kills",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::cloak_disguise",
+   "public_name": "DisguiseGateOutcome",
+   "rust_name": "DisguiseGateOutcome",
+   "type_id": "vera20k_core::sim::cloak_disguise::DisguiseGateOutcome",
+   "variants": [
+    [
+     "Accept",
+     0
+    ],
+    [
+     "Reject",
+     1
+    ],
+    [
+     "AiDetectionRoll",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::bridge_state",
+   "public_name": "DispatchPath",
+   "rust_name": "DispatchPath",
+   "type_id": "vera20k_core::sim::bridge_state::DispatchPath",
+   "variants": [
+    [
+     "HighStateMachine",
+     0
+    ],
+    [
+     "LowStateMachine",
+     1
+    ],
+    [
+     "LowDirect",
+     2
+    ],
+    [
+     "HighDirect",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::command_queue::dispatch",
+   "public_name": "DoListInsertion",
+   "rust_name": "DoListInsertion",
+   "type_id": "vera20k_core::sim::command_queue::dispatch::DoListInsertion",
+   "variants": [
+    [
+     "Back",
+     0
+    ],
+    [
+     "Front",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::rule_policy",
+   "public_name": "DoubleOwnedPolicy",
+   "rust_name": "DoubleOwnedPolicy",
+   "type_id": "vera20k_core::rules::rule_policy::DoubleOwnedPolicy",
+   "variants": [
+    [
+     "OwnerMask",
+     0
+    ],
+    [
+     "AllCountries",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::selection",
+   "public_name": "DragTransition",
+   "rust_name": "DragTransition",
+   "type_id": "vera20k_core::sim::selection::DragTransition",
+   "variants": [
+    [
+     "NoChange",
+     0
+    ],
+    [
+     "Activated",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state",
+   "public_name": "DropdownScrollbarPart",
+   "rust_name": "DropdownScrollbarPart",
+   "type_id": "vera20k::ui::skirmish_shell::state::DropdownScrollbarPart",
+   "variants": [
+    [
+     "UpArrow",
+     0
+    ],
+    [
+     "DownArrow",
+     1
+    ],
+    [
+     "Thumb",
+     2
+    ],
+    [
+     "Track",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::edge_cell",
+   "public_name": "EdgeCellEdge",
+   "rust_name": "Edge",
+   "type_id": "vera20k_core::sim::world::edge_cell::Edge",
+   "variants": [
+    [
+     "North",
+     0
+    ],
+    [
+     "East",
+     1
+    ],
+    [
+     "South",
+     2
+    ],
+    [
+     "West",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::art_data",
+   "public_name": "EffectImageKind",
+   "rust_name": "EffectImageKind",
+   "type_id": "vera20k_core::rules::art_data::EffectImageKind",
+   "variants": [
+    [
+     "Animation",
+     0
+    ],
+    [
+     "Particle",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::end_game",
+   "public_name": "EndGameKind",
+   "rust_name": "EndGameKind",
+   "type_id": "vera20k_core::rules::end_game::EndGameKind",
+   "variants": [
+    [
+     "Victory",
+     0
+    ],
+    [
+     "Defeat",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::entities",
+   "public_name": "EntityCategory",
+   "rust_name": "EntityCategory",
+   "type_id": "vera20k_core::map::entities::EntityCategory",
+   "variants": [
+    [
+     "Unit",
+     0
+    ],
+    [
+     "Infantry",
+     1
+    ],
+    [
+     "Structure",
+     2
+    ],
+    [
+     "Aircraft",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::world_orders",
+   "public_name": "EntryBaseAction",
+   "rust_name": "EntryBaseAction",
+   "type_id": "vera20k_core::sim::world::world_orders::EntryBaseAction",
+   "variants": [
+    [
+     "Select",
+     0
+    ],
+    [
+     "Other",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::world_orders",
+   "public_name": "EntryClickAction",
+   "rust_name": "EntryClickAction",
+   "type_id": "vera20k_core::sim::world::world_orders::EntryClickAction",
+   "variants": [
+    [
+     "Enter",
+     0
+    ],
+    [
+     "Grind",
+     1
+    ],
+    [
+     "NoEnter",
+     2
+    ],
+    [
+     "Tote",
+     3
+    ],
+    [
+     "Nothing",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::sound_ini",
+   "public_name": "EvaPriority",
+   "rust_name": "EvaPriority",
+   "type_id": "vera20k_core::rules::sound_ini::EvaPriority",
+   "variants": [
+    [
+     "Low",
+     0
+    ],
+    [
+     "Normal",
+     1
+    ],
+    [
+     "Important",
+     2
+    ],
+    [
+     "Critical",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::sound_ini",
+   "public_name": "EvaSide",
+   "rust_name": "EvaSide",
+   "type_id": "vera20k_core::rules::sound_ini::EvaSide",
+   "variants": [
+    [
+     "Allied",
+     0
+    ],
+    [
+     "Russian",
+     1
+    ],
+    [
+     "Yuri",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::sound_ini",
+   "public_name": "EvaType",
+   "rust_name": "EvaType",
+   "type_id": "vera20k_core::rules::sound_ini::EvaType",
+   "variants": [
+    [
+     "Standard",
+     0
+    ],
+    [
+     "Queue",
+     1
+    ],
+    [
+     "Interrupt",
+     2
+    ],
+    [
+     "QueuedInterrupt",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::audio::arbiter",
+   "public_name": "EventState",
+   "rust_name": "EventState",
+   "type_id": "vera20k::audio::arbiter::EventState",
+   "variants": [
+    [
+     "NeedsChannel",
+     0
+    ],
+    [
+     "Ready",
+     1
+    ],
+    [
+     "PreDelay",
+     2
+    ],
+    [
+     "Playing",
+     3
+    ],
+    [
+     "Finished",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::scenario_session",
+   "public_name": "ExecutionTopology",
+   "rust_name": "ExecutionTopology",
+   "type_id": "vera20k_core::sim::scenario_session::ExecutionTopology",
+   "variants": [
+    [
+     "LocalOffline",
+     0
+    ],
+    [
+     "LockstepNetwork",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext",
+   "public_name": "Export",
+   "rust_name": "Export",
+   "type_id": "vera20k_wasm_ext::Export",
+   "variants": [
+    [
+     "Init",
+     0
+    ],
+    [
+     "ScenarioStart",
+     1
+    ],
+    [
+     "Frame",
+     2
+    ],
+    [
+     "Rules",
+     3
+    ],
+    [
+     "Events",
+     4
+    ],
+    [
+     "Decide",
+     5
+    ],
+    [
+     "Message",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::native_processing",
+   "public_name": "ExtRulesLayer",
+   "rust_name": "ExtRulesLayer",
+   "type_id": "vera20k_core::rules::native_processing::ExtRulesLayer",
+   "variants": [
+    [
+     "Mod",
+     0
+    ],
+    [
+     "Map",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::ext_ui::host",
+   "public_name": "ExtUiKey",
+   "rust_name": "ExtUiKey",
+   "type_id": "vera20k::app::ext_ui::host::ExtUiKey",
+   "variants": [
+    [
+     "Tab",
+     0
+    ],
+    [
+     "BackTab",
+     1
+    ],
+    [
+     "Enter",
+     2
+    ],
+    [
+     "Escape",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::ext_ui_wire",
+   "public_name": "ExtUiWireUiNodeKind",
+   "rust_name": "UiNodeKind",
+   "type_id": "vera20k_core::util::ext_ui_wire::UiNodeKind",
+   "variants": [
+    [
+     "Panel",
+     0
+    ],
+    [
+     "Dialog",
+     1
+    ],
+    [
+     "Text",
+     2
+    ],
+    [
+     "Button",
+     3
+    ],
+    [
+     "Checkbox",
+     4
+    ],
+    [
+     "Combo",
+     5
+    ],
+    [
+     "List",
+     6
+    ],
+    [
+     "Trackbar",
+     7
+    ],
+    [
+     "Edit",
+     8
+    ],
+    [
+     "ScrollBar",
+     9
+    ],
+    [
+     "Image",
+     10
+    ],
+    [
+     "Bar",
+     11
+    ],
+    [
+     "External",
+     12
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::ext_ui_wire",
+   "public_name": "ExtUiWireUiProp",
+   "rust_name": "UiProp",
+   "type_id": "vera20k_core::util::ext_ui_wire::UiProp",
+   "variants": [
+    [
+     "X",
+     1
+    ],
+    [
+     "Y",
+     2
+    ],
+    [
+     "Width",
+     3
+    ],
+    [
+     "Height",
+     4
+    ],
+    [
+     "Visible",
+     5
+    ],
+    [
+     "Enabled",
+     6
+    ],
+    [
+     "Clickable",
+     7
+    ],
+    [
+     "Hoverable",
+     8
+    ],
+    [
+     "Focusable",
+     9
+    ],
+    [
+     "Name",
+     10
+    ],
+    [
+     "Label",
+     11
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::extension_setting",
+   "public_name": "ExtensionSetting",
+   "rust_name": "ExtensionSetting",
+   "type_id": "vera20k_core::util::extension_setting::ExtensionSetting",
+   "variants": [
+    [
+     "On",
+     0
+    ],
+    [
+     "Off",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::rmg::extras",
+   "public_name": "Extra",
+   "rust_name": "Extra",
+   "type_id": "vera20k_core::map::rmg::extras::Extra",
+   "variants": [
+    [
+     "OreVariant",
+     0
+    ],
+    [
+     "TownVariant",
+     1
+    ],
+    [
+     "Mood",
+     2
+    ],
+    [
+     "Ruins",
+     3
+    ],
+    [
+     "Countryside",
+     4
+    ],
+    [
+     "Landmark",
+     5
+    ],
+    [
+     "Fences",
+     6
+    ],
+    [
+     "CentreGems",
+     7
+    ],
+    [
+     "FairTech",
+     8
+    ],
+    [
+     "Roads",
+     9
+    ],
+    [
+     "BaseRoom",
+     10
+    ],
+    [
+     "SeaAccess",
+     11
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state::random_map_extras",
+   "public_name": "ExtrasAction",
+   "rust_name": "ExtrasAction",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_extras::ExtrasAction",
+   "variants": [
+    [
+     "CopyCode",
+     0
+    ],
+    [
+     "PasteCode",
+     1
+    ],
+    [
+     "PreviousMap",
+     2
+    ],
+    [
+     "SavePreset",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::infantry_sequence",
+   "public_name": "FacingHint",
+   "rust_name": "FacingHint",
+   "type_id": "vera20k_core::rules::infantry_sequence::FacingHint",
+   "variants": [
+    [
+     "N",
+     0
+    ],
+    [
+     "NE",
+     1
+    ],
+    [
+     "E",
+     2
+    ],
+    [
+     "SE",
+     3
+    ],
+    [
+     "S",
+     4
+    ],
+    [
+     "SW",
+     5
+    ],
+    [
+     "W",
+     6
+    ],
+    [
+     "NW",
+     7
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::animation_sequence",
+   "public_name": "FacingSlots",
+   "rust_name": "FacingSlots",
+   "type_id": "vera20k_core::rules::animation_sequence::FacingSlots",
+   "variants": [
+    [
+     "VehicleOctant",
+     0
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::house_tracking",
+   "public_name": "FactorySlot",
+   "rust_name": "FactorySlot",
+   "type_id": "vera20k_core::sim::house_tracking::FactorySlot",
+   "variants": [
+    [
+     "Aircraft",
+     0
+    ],
+    [
+     "Infantry",
+     1
+    ],
+    [
+     "Vehicle",
+     2
+    ],
+    [
+     "Building",
+     3
+    ],
+    [
+     "Naval",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "FactoryType",
+   "rust_name": "FactoryType",
+   "type_id": "vera20k_core::rules::object_type::FactoryType",
+   "variants": [
+    [
+     "BuildingType",
+     0
+    ],
+    [
+     "InfantryType",
+     1
+    ],
+    [
+     "UnitType",
+     2
+    ],
+    [
+     "AircraftType",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::bridge_state::ramp_repair",
+   "public_name": "Family",
+   "rust_name": "Family",
+   "type_id": "vera20k_core::sim::bridge_state::ramp_repair::Family",
+   "variants": [
+    [
+     "High",
+     0
+    ],
+    [
+     "Low",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::personality",
+   "public_name": "FeedbackEvent",
+   "rust_name": "FeedbackEvent",
+   "type_id": "vera20k_core::rules::personality::FeedbackEvent",
+   "variants": [
+    [
+     "StartGame",
+     0
+    ],
+    [
+     "InTrouble",
+     1
+    ],
+    [
+     "FirstSeen",
+     2
+    ],
+    [
+     "DefeatedLocalPlayer",
+     3
+    ],
+    [
+     "DefeatedByLocalPlayer",
+     4
+    ],
+    [
+     "Lost",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::field_layout",
+   "public_name": "FieldPart",
+   "rust_name": "FieldPart",
+   "type_id": "vera20k::ui::field_layout::FieldPart",
+   "variants": [
+    [
+     "Messages",
+     0
+    ],
+    [
+     "Timers",
+     1
+    ],
+    [
+     "Banner",
+     2
+    ],
+    [
+     "Powers",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::fire_error",
+   "public_name": "FireError",
+   "rust_name": "FireError",
+   "type_id": "vera20k_core::sim::combat::fire_error::FireError",
+   "variants": [
+    [
+     "Ok",
+     0
+    ],
+    [
+     "Ammo",
+     1
+    ],
+    [
+     "Facing",
+     2
+    ],
+    [
+     "Rearm",
+     3
+    ],
+    [
+     "Rotating",
+     4
+    ],
+    [
+     "Illegal",
+     5
+    ],
+    [
+     "Cant",
+     6
+    ],
+    [
+     "Moving",
+     7
+    ],
+    [
+     "Range",
+     8
+    ],
+    [
+     "Cloaked",
+     9
+    ],
+    [
+     "Busy",
+     10
+    ],
+    [
+     "MustDeploy",
+     11
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::vision::fog_objects",
+   "public_name": "FoggedDrawKind",
+   "rust_name": "FoggedDrawKind",
+   "type_id": "vera20k_core::sim::vision::fog_objects::FoggedDrawKind",
+   "variants": [
+    [
+     "Building",
+     0
+    ],
+    [
+     "Animation",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::house_tracking",
+   "public_name": "ForceKind",
+   "rust_name": "ForceKind",
+   "type_id": "vera20k_core::sim::house_tracking::ForceKind",
+   "variants": [
+    [
+     "Infantry",
+     0
+    ],
+    [
+     "Vehicles",
+     1
+    ],
+    [
+     "Air",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::sidebar::frame",
+   "public_name": "FrameEdge",
+   "rust_name": "Edge",
+   "type_id": "vera20k::ui::sidebar::frame::Edge",
+   "variants": [
+    [
+     "Left",
+     0
+    ],
+    [
+     "Right",
+     1
+    ],
+    [
+     "Top",
+     2
+    ],
+    [
+     "Bottom",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::main_menu_dialogs::options",
+   "public_name": "FrameShape",
+   "rust_name": "FrameShape",
+   "type_id": "vera20k::ui::main_menu_dialogs::options::FrameShape",
+   "variants": [
+    [
+     "Original",
+     0
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::game_options",
+   "public_name": "GameOptionsSlider",
+   "rust_name": "GameOptionsSlider",
+   "type_id": "vera20k::ui::skirmish_shell::game_options::GameOptionsSlider",
+   "variants": [
+    [
+     "SuperweaponLimit",
+     0
+    ],
+    [
+     "TechLevel",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::global",
+   "public_name": "GlobalAcknowledgments",
+   "rust_name": "GlobalAcknowledgments",
+   "type_id": "vera20k_core::net::global::GlobalAcknowledgments",
+   "variants": [
+    [
+     "Native",
+     0
+    ],
+    [
+     "AuthenticatedSource",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::global",
+   "public_name": "GlobalReceiveOutcome",
+   "rust_name": "GlobalReceiveOutcome",
+   "type_id": "vera20k_core::net::global::GlobalReceiveOutcome",
+   "variants": [
+    [
+     "Queued",
+     0
+    ],
+    [
+     "DuplicateAcknowledged",
+     1
+    ],
+    [
+     "Acknowledgment",
+     2
+    ],
+    [
+     "DroppedFull",
+     3
+    ],
+    [
+     "IgnoredKind",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::locomotor_visual",
+   "public_name": "HighTerrainLift",
+   "rust_name": "HighTerrainLift",
+   "type_id": "vera20k::render::locomotor_visual::HighTerrainLift",
+   "variants": [
+    [
+     "Native",
+     0
+    ],
+    [
+     "TileRow",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::house_state",
+   "public_name": "HouseDifficulty",
+   "rust_name": "HouseDifficulty",
+   "type_id": "vera20k_core::sim::house_state::HouseDifficulty",
+   "variants": [
+    [
+     "Hard",
+     0
+    ],
+    [
+     "Normal",
+     1
+    ],
+    [
+     "Easy",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::house_state",
+   "public_name": "HouseOutcomeKind",
+   "rust_name": "HouseOutcomeKind",
+   "type_id": "vera20k_core::sim::house_state::HouseOutcomeKind",
+   "variants": [
+    [
+     "Victory",
+     0
+    ],
+    [
+     "Defeat",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::diagnostics::shell_capture::skirmish",
+   "public_name": "InGameMenuTarget",
+   "rust_name": "InGameMenuTarget",
+   "type_id": "vera20k::app::diagnostics::shell_capture::skirmish::InGameMenuTarget",
+   "variants": [
+    [
+     "Menu",
+     0
+    ],
+    [
+     "Sound",
+     1
+    ],
+    [
+     "Keyboard",
+     2
+    ],
+    [
+     "AbortConfirm",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::infantry_death",
+   "public_name": "InfantryDeathSequence",
+   "rust_name": "InfantryDeathSequence",
+   "type_id": "vera20k_core::sim::world::infantry_death::InfantryDeathSequence",
+   "variants": [
+    [
+     "Die1",
+     0
+    ],
+    [
+     "Die2",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::world_orders",
+   "public_name": "InfiltrateAction",
+   "rust_name": "InfiltrateAction",
+   "type_id": "vera20k_core::sim::world::world_orders::InfiltrateAction",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Spy",
+     1
+    ],
+    [
+     "Sabotage",
+     2
+    ],
+    [
+     "Capture",
+     3
+    ],
+    [
+     "C4",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::ini_roots",
+   "public_name": "IniProfile",
+   "rust_name": "IniProfile",
+   "type_id": "vera20k_core::util::ini_roots::IniProfile",
+   "variants": [
+    [
+     "Yr",
+     0
+    ],
+    [
+     "Auto",
+     1
+    ],
+    [
+     "Ra2",
+     2
+    ],
+    [
+     "Custom",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::pause_menu",
+   "public_name": "InternetSlider",
+   "rust_name": "InternetSlider",
+   "type_id": "vera20k::ui::shell::pause_menu::InternetSlider",
+   "variants": [
+    [
+     "Connection",
+     0
+    ],
+    [
+     "Speed",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::assets::model_file",
+   "public_name": "Interpolation",
+   "rust_name": "Interpolation",
+   "type_id": "vera20k_core::assets::model_file::Interpolation",
+   "variants": [
+    [
+     "Linear",
+     0
+    ],
+    [
+     "Step",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::superweapon::invulnerability",
+   "public_name": "InvulnKind",
+   "rust_name": "InvulnKind",
+   "type_id": "vera20k_core::sim::superweapon::invulnerability::InvulnKind",
+   "variants": [
+    [
+     "IronCurtain",
+     0
+    ],
+    [
+     "ForceShield",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::invulnerability_rules",
+   "public_name": "IronCurtainEffect",
+   "rust_name": "IronCurtainEffect",
+   "type_id": "vera20k_core::rules::invulnerability_rules::IronCurtainEffect",
+   "variants": [
+    [
+     "Kill",
+     0
+    ],
+    [
+     "Invulnerable",
+     1
+    ],
+    [
+     "Ignore",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::keyboard",
+   "public_name": "KeyboardButton",
+   "rust_name": "KeyboardButton",
+   "type_id": "vera20k::ui::shell::keyboard::KeyboardButton",
+   "variants": [
+    [
+     "Back",
+     0
+    ],
+    [
+     "Assign",
+     1
+    ],
+    [
+     "ResetAll",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::keyboard",
+   "public_name": "KeyboardParent",
+   "rust_name": "KeyboardParent",
+   "type_id": "vera20k::ui::shell::keyboard::KeyboardParent",
+   "variants": [
+    [
+     "Launcher",
+     0
+    ],
+    [
+     "GameControls",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::lan_messages",
+   "public_name": "LanNamedMessage",
+   "rust_name": "LanNamedMessage",
+   "type_id": "vera20k_core::net::lan_messages::LanNamedMessage",
+   "variants": [
+    [
+     "Discovery",
+     0
+    ],
+    [
+     "GameQuery",
+     1
+    ],
+    [
+     "Keepalive",
+     2
+    ],
+    [
+     "Departure",
+     3
+    ],
+    [
+     "JoinConfirm",
+     4
+    ],
+    [
+     "CancelJoin",
+     5
+    ],
+    [
+     "JoinCanceled",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::diagnostics::shell_capture::movies::lan",
+   "public_name": "LanTarget",
+   "rust_name": "LanTarget",
+   "type_id": "vera20k::app::diagnostics::shell_capture::movies::lan::LanTarget",
+   "variants": [
+    [
+     "OnlineHost",
+     0
+    ],
+    [
+     "OnlineGuest",
+     1
+    ],
+    [
+     "OnlineTimeoutHost",
+     2
+    ],
+    [
+     "OnlineQuitHost",
+     3
+    ],
+    [
+     "OnlineFailureGuest",
+     4
+    ],
+    [
+     "OnlineCoopHost",
+     5
+    ],
+    [
+     "OnlineCoopGuest",
+     6
+    ],
+    [
+     "OnlineWatch",
+     7
+    ],
+    [
+     "LiveHost",
+     8
+    ],
+    [
+     "LiveGuest",
+     9
+    ],
+    [
+     "LiveTimeoutHost",
+     10
+    ],
+    [
+     "LiveQuitHost",
+     11
+    ],
+    [
+     "LiveFailureGuest",
+     12
+    ],
+    [
+     "LiveDesyncHost",
+     13
+    ],
+    [
+     "LiveDesyncGuest",
+     14
+    ],
+    [
+     "LiveCoopHost",
+     15
+    ],
+    [
+     "LiveCoopSavedHost",
+     16
+    ],
+    [
+     "LiveCoopGuest",
+     17
+    ],
+    [
+     "LiveCoopFinalHost",
+     18
+    ],
+    [
+     "LiveCoopFinalGuest",
+     19
+    ],
+    [
+     "BattleHost",
+     20
+    ],
+    [
+     "BattleGuest",
+     21
+    ],
+    [
+     "Lobby",
+     22
+    ],
+    [
+     "Chat",
+     23
+    ],
+    [
+     "Discovery",
+     24
+    ],
+    [
+     "Back",
+     25
+    ],
+    [
+     "Host",
+     26
+    ],
+    [
+     "HostSettings",
+     27
+    ],
+    [
+     "SoloStart",
+     28
+    ],
+    [
+     "ChooseMap",
+     29
+    ],
+    [
+     "ChooseMapCancel",
+     30
+    ],
+    [
+     "HostBack",
+     31
+    ],
+    [
+     "HostMissingMap",
+     32
+    ],
+    [
+     "HostReadiness",
+     33
+    ],
+    [
+     "HostGo",
+     34
+    ],
+    [
+     "GuestUnconfigured",
+     35
+    ],
+    [
+     "Guest",
+     36
+    ],
+    [
+     "Accepted",
+     37
+    ],
+    [
+     "HostChange",
+     38
+    ],
+    [
+     "ColorChange",
+     39
+    ],
+    [
+     "Kick",
+     40
+    ],
+    [
+     "HostLeft",
+     41
+    ],
+    [
+     "ModernHostLeft",
+     42
+    ],
+    [
+     "ModernCreate",
+     43
+    ],
+    [
+     "ModernHost",
+     44
+    ],
+    [
+     "ModernChooseMap",
+     45
+    ],
+    [
+     "ModernRandomMap",
+     46
+    ],
+    [
+     "ModernSeedBrowser",
+     47
+    ],
+    [
+     "NoMap",
+     48
+    ],
+    [
+     "TransferEligible",
+     49
+    ],
+    [
+     "GoMapFailure",
+     50
+    ],
+    [
+     "GoMapFailureReturn",
+     51
+    ],
+    [
+     "GuestGo",
+     52
+    ],
+    [
+     "HostAbortReturn",
+     53
+    ],
+    [
+     "HostDiplomacy",
+     54
+    ],
+    [
+     "HostPeerLeft",
+     55
+    ],
+    [
+     "Score",
+     56
+    ],
+    [
+     "IngameAlly",
+     57
+    ],
+    [
+     "IngameChat",
+     58
+    ],
+    [
+     "IngameTaunt",
+     59
+    ],
+    [
+     "HostRandomMap",
+     60
+    ],
+    [
+     "HostObserve",
+     61
+    ],
+    [
+     "HostObserveOffered",
+     62
+    ],
+    [
+     "GuestAbortReturn",
+     63
+    ],
+    [
+     "RemoteLoadingProgress",
+     64
+    ],
+    [
+     "HostObserver",
+     65
+    ],
+    [
+     "HostObserverGo",
+     66
+    ],
+    [
+     "JoinDenied",
+     67
+    ],
+    [
+     "JoinDeniedReturn",
+     68
+    ],
+    [
+     "JoinTimeoutReturn",
+     69
+    ],
+    [
+     "ParticipantLeft",
+     70
+    ],
+    [
+     "StartPrompt",
+     71
+    ],
+    [
+     "StartPromptAccepted",
+     72
+    ],
+    [
+     "LoadingTimeoutReturn",
+     73
+    ],
+    [
+     "CoopChooser",
+     74
+    ],
+    [
+     "CoopHost",
+     75
+    ],
+    [
+     "CoopJoin",
+     76
+    ],
+    [
+     "CoopHostGo",
+     77
+    ],
+    [
+     "CoopGuest",
+     78
+    ],
+    [
+     "CoopResult",
+     79
+    ],
+    [
+     "CoopNext",
+     80
+    ],
+    [
+     "CoopRetry",
+     81
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::terrain_rules",
+   "public_name": "LandType",
+   "rust_name": "LandType",
+   "type_id": "vera20k_core::rules::terrain_rules::LandType",
+   "variants": [
+    [
+     "Clear",
+     0
+    ],
+    [
+     "Road",
+     1
+    ],
+    [
+     "Water",
+     2
+    ],
+    [
+     "Rock",
+     3
+    ],
+    [
+     "Wall",
+     4
+    ],
+    [
+     "Tiberium",
+     5
+    ],
+    [
+     "Beach",
+     6
+    ],
+    [
+     "Rough",
+     7
+    ],
+    [
+     "Ice",
+     8
+    ],
+    [
+     "Railroad",
+     9
+    ],
+    [
+     "Tunnel",
+     10
+    ],
+    [
+     "Weeds",
+     11
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::map::bridge_topology",
+   "public_name": "ListLayer",
+   "rust_name": "ListLayer",
+   "type_id": "vera20k_core::sim::map::bridge_topology::ListLayer",
+   "variants": [
+    [
+     "Ground",
+     0
+    ],
+    [
+     "Bridge",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::live_commands",
+   "public_name": "LiveCommandMode",
+   "rust_name": "LiveCommandMode",
+   "type_id": "vera20k_core::net::live_commands::LiveCommandMode",
+   "variants": [
+    [
+     "Lan",
+     0
+    ],
+    [
+     "Wol",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::live_commands",
+   "public_name": "LiveCommandPhase",
+   "rust_name": "LiveCommandPhase",
+   "type_id": "vera20k_core::net::live_commands::LiveCommandPhase",
+   "variants": [
+    [
+     "InitialBarrier",
+     0
+    ],
+    [
+     "Sending",
+     1
+    ],
+    [
+     "Waiting",
+     2
+    ],
+    [
+     "Finished",
+     3
+    ],
+    [
+     "Failed",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::unit_pose_cache",
+   "public_name": "LivePage",
+   "rust_name": "LivePage",
+   "type_id": "vera20k::render::unit_pose_cache::LivePage",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Retained",
+     1
+    ],
+    [
+     "Frame",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::live_commands",
+   "public_name": "LiveWaitKind",
+   "rust_name": "LiveWaitKind",
+   "type_id": "vera20k_core::net::live_commands::LiveWaitKind",
+   "variants": [
+    [
+     "Initial",
+     0
+    ],
+    [
+     "Ordinary",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::live_rules",
+   "public_name": "LiveWrite",
+   "rust_name": "LiveWrite",
+   "type_id": "vera20k_core::sim::production::live_rules::LiveWrite",
+   "variants": [
+    [
+     "Written",
+     0
+    ],
+    [
+     "NotAllowed",
+     1
+    ],
+    [
+     "NoSuchType",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::load_object_lifecycle",
+   "public_name": "LoadObjectRegistryKind",
+   "rust_name": "LoadObjectRegistryKind",
+   "type_id": "vera20k_core::sim::world::load_object_lifecycle::LoadObjectRegistryKind",
+   "variants": [
+    [
+     "Object",
+     0
+    ],
+    [
+     "PointerExpiration",
+     1
+    ],
+    [
+     "AllAbstract",
+     2
+    ],
+    [
+     "TagRemoval",
+     3
+    ],
+    [
+     "Overlay",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::loading_screen_chrome",
+   "public_name": "LoadingArtVariant",
+   "rust_name": "LoadingArtVariant",
+   "type_id": "vera20k::render::loading_screen_chrome::LoadingArtVariant",
+   "variants": [
+    [
+     "Yuri",
+     0
+    ],
+    [
+     "Observer",
+     1
+    ],
+    [
+     "Americans",
+     2
+    ],
+    [
+     "Russians",
+     3
+    ],
+    [
+     "Africans",
+     4
+    ],
+    [
+     "Alliance",
+     5
+    ],
+    [
+     "Arabs",
+     6
+    ],
+    [
+     "Germans",
+     7
+    ],
+    [
+     "French",
+     8
+    ],
+    [
+     "Confederation",
+     9
+    ],
+    [
+     "British",
+     10
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::loading_screen_chrome",
+   "public_name": "LoadingScreenWidth",
+   "rust_name": "LoadingScreenWidth",
+   "type_id": "vera20k::render::loading_screen_chrome::LoadingScreenWidth",
+   "variants": [
+    [
+     "W640",
+     0
+    ],
+    [
+     "W800",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::locomotor_type",
+   "public_name": "LocomotorKind",
+   "rust_name": "LocomotorKind",
+   "type_id": "vera20k_core::rules::locomotor_type::LocomotorKind",
+   "variants": [
+    [
+     "Drive",
+     0
+    ],
+    [
+     "Hover",
+     1
+    ],
+    [
+     "Walk",
+     2
+    ],
+    [
+     "Fly",
+     3
+    ],
+    [
+     "Teleport",
+     4
+    ],
+    [
+     "Ship",
+     5
+    ],
+    [
+     "Jumpjet",
+     6
+    ],
+    [
+     "Rocket",
+     7
+    ],
+    [
+     "Tunnel",
+     8
+    ],
+    [
+     "Mech",
+     9
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::main_menu_shell::state",
+   "public_name": "MainMenuControlId",
+   "rust_name": "MainMenuControlId",
+   "type_id": "vera20k::ui::main_menu_shell::state::MainMenuControlId",
+   "variants": [
+    [
+     "SinglePlayer0x683",
+     0
+    ],
+    [
+     "WwOnline0x684",
+     1
+    ],
+    [
+     "Network0x578",
+     2
+    ],
+    [
+     "Replays",
+     3
+    ],
+    [
+     "MoviesAndCredits0x686",
+     4
+    ],
+    [
+     "Options0x55c",
+     5
+    ],
+    [
+     "ExitGame0x3ee",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::main_menu_shell::layout",
+   "public_name": "MainMenuMovieBase",
+   "rust_name": "MainMenuMovieBase",
+   "type_id": "vera20k::ui::main_menu_shell::layout::MainMenuMovieBase",
+   "variants": [
+    [
+     "Ra2tsS",
+     0
+    ],
+    [
+     "Ra2tsL",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::main_menu_shell::state",
+   "public_name": "MainMenuShellAction",
+   "rust_name": "MainMenuShellAction",
+   "type_id": "vera20k::ui::main_menu_shell::state::MainMenuShellAction",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "SinglePlayer",
+     1
+    ],
+    [
+     "WwOnline",
+     2
+    ],
+    [
+     "Network",
+     3
+    ],
+    [
+     "Replays",
+     4
+    ],
+    [
+     "MoviesAndCredits",
+     5
+    ],
+    [
+     "Options",
+     6
+    ],
+    [
+     "ExitGame",
+     7
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::main_menu_shell::typed_codes",
+   "public_name": "MainMenuTypedCode",
+   "rust_name": "MainMenuTypedCode",
+   "type_id": "vera20k::ui::main_menu_shell::typed_codes::MainMenuTypedCode",
+   "variants": [
+    [
+     "Pengo",
+     0
+    ],
+    [
+     "TheTeam",
+     1
+    ],
+    [
+     "HiRes",
+     2
+    ],
+    [
+     "Toggle",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::slave_manager",
+   "public_name": "ManagerState",
+   "rust_name": "ManagerState",
+   "type_id": "vera20k_core::sim::slave_manager::ManagerState",
+   "variants": [
+    [
+     "Ready",
+     0
+    ],
+    [
+     "Scanning",
+     1
+    ],
+    [
+     "Travelling",
+     2
+    ],
+    [
+     "Deploying",
+     3
+    ],
+    [
+     "Deployed",
+     4
+    ],
+    [
+     "Working",
+     5
+    ],
+    [
+     "PackingUp",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::campaign_manifest",
+   "public_name": "ManifestControlScope",
+   "rust_name": "ManifestControlScope",
+   "type_id": "vera20k_core::map::campaign_manifest::ManifestControlScope",
+   "variants": [
+    [
+     "FullControl",
+     0
+    ],
+    [
+     "UnitsOnly",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::asset_tools::vxl_preview",
+   "public_name": "MapTime",
+   "rust_name": "MapTime",
+   "type_id": "vera20k::asset_tools::vxl_preview::MapTime",
+   "variants": [
+    [
+     "Day",
+     0
+    ],
+    [
+     "Dusk",
+     1
+    ],
+    [
+     "Night",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::ext_modules::rules",
+   "public_name": "MapUi",
+   "rust_name": "MapUi",
+   "type_id": "vera20k_core::sim::ext_modules::rules::MapUi",
+   "variants": [
+    [
+     "Overlay",
+     0
+    ],
+    [
+     "Full",
+     1
+    ],
+    [
+     "No",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::native_x87::masked",
+   "public_name": "MaskedX87Ordering",
+   "rust_name": "MaskedX87Ordering",
+   "type_id": "vera20k_core::util::native_x87::masked::MaskedX87Ordering",
+   "variants": [
+    [
+     "Less",
+     0
+    ],
+    [
+     "Equal",
+     1
+    ],
+    [
+     "Greater",
+     2
+    ],
+    [
+     "Unordered",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::match_bootstrap",
+   "public_name": "MatchCorrelationError",
+   "rust_name": "MatchCorrelationError",
+   "type_id": "vera20k::app::match_bootstrap::MatchCorrelationError",
+   "variants": [
+    [
+     "Exhausted",
+     0
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::match_bootstrap",
+   "public_name": "MatchSeedSource",
+   "rust_name": "MatchSeedSource",
+   "type_id": "vera20k::app::match_bootstrap::MatchSeedSource",
+   "variants": [
+    [
+     "WindowsGetTickCount",
+     0
+    ],
+    [
+     "Controlled",
+     1
+    ],
+    [
+     "NonWindowsDevelopmentFallback",
+     2
+    ],
+    [
+     "AgreedNetworkHost",
+     3
+    ],
+    [
+     "SavedScenario",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::miner",
+   "public_name": "MinerKind",
+   "rust_name": "MinerKind",
+   "type_id": "vera20k_core::sim::miner::MinerKind",
+   "variants": [
+    [
+     "War",
+     0
+    ],
+    [
+     "Chrono",
+     1
+    ],
+    [
+     "Slave",
+     2
+    ],
+    [
+     "Inactive",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::miner",
+   "public_name": "MinerState",
+   "rust_name": "MinerState",
+   "type_id": "vera20k_core::sim::miner::MinerState",
+   "variants": [
+    [
+     "SearchOre",
+     0
+    ],
+    [
+     "Harvest",
+     1
+    ],
+    [
+     "ReturnToRefinery",
+     2
+    ],
+    [
+     "Dock",
+     3
+    ],
+    [
+     "WaitNoOre",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::missile_spawn",
+   "public_name": "MissileFamily",
+   "rust_name": "MissileFamily",
+   "type_id": "vera20k_core::rules::missile_spawn::MissileFamily",
+   "variants": [
+    [
+     "V3Rocket",
+     0
+    ],
+    [
+     "DMisl",
+     1
+    ],
+    [
+     "CMisl",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::mission_data",
+   "public_name": "MissionDataMissionType",
+   "rust_name": "MissionType",
+   "type_id": "vera20k_core::rules::mission_data::MissionType",
+   "variants": [
+    [
+     "Sleep",
+     0
+    ],
+    [
+     "Attack",
+     1
+    ],
+    [
+     "Move",
+     2
+    ],
+    [
+     "QMove",
+     3
+    ],
+    [
+     "Retreat",
+     4
+    ],
+    [
+     "Guard",
+     5
+    ],
+    [
+     "Sticky",
+     6
+    ],
+    [
+     "Enter",
+     7
+    ],
+    [
+     "Capture",
+     8
+    ],
+    [
+     "Eaten",
+     9
+    ],
+    [
+     "Harvest",
+     10
+    ],
+    [
+     "AreaGuard",
+     11
+    ],
+    [
+     "Return",
+     12
+    ],
+    [
+     "Stop",
+     13
+    ],
+    [
+     "Ambush",
+     14
+    ],
+    [
+     "Hunt",
+     15
+    ],
+    [
+     "Unload",
+     16
+    ],
+    [
+     "Sabotage",
+     17
+    ],
+    [
+     "Construction",
+     18
+    ],
+    [
+     "Selling",
+     19
+    ],
+    [
+     "Repair",
+     20
+    ],
+    [
+     "Rescue",
+     21
+    ],
+    [
+     "Missile",
+     22
+    ],
+    [
+     "Harmless",
+     23
+    ],
+    [
+     "Open",
+     24
+    ],
+    [
+     "Patrol",
+     25
+    ],
+    [
+     "ParadropApproach",
+     26
+    ],
+    [
+     "ParadropOverfly",
+     27
+    ],
+    [
+     "Deliberate",
+     28
+    ],
+    [
+     "AttackMove",
+     29
+    ],
+    [
+     "SpyplaneApproach",
+     30
+    ],
+    [
+     "SpyplaneOverfly",
+     31
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::skirmish_modes",
+   "public_name": "ModeStartEffect",
+   "rust_name": "ModeStartEffect",
+   "type_id": "vera20k_core::skirmish_modes::ModeStartEffect",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "FreeForAllSourceRoles",
+     1
+    ],
+    [
+     "CooperativePartners",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::ext_modules::modifiers",
+   "public_name": "ModifiersModifierOp",
+   "rust_name": "ModifierOp",
+   "type_id": "vera20k_core::sim::ext_modules::modifiers::ModifierOp",
+   "variants": [
+    [
+     "Add",
+     0
+    ],
+    [
+     "Multiply",
+     1
+    ],
+    [
+     "Override",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::ext_modules",
+   "public_name": "ModuleSource",
+   "rust_name": "ModuleSource",
+   "type_id": "vera20k_core::sim::ext_modules::ModuleSource",
+   "variants": [
+    [
+     "Mod",
+     0
+    ],
+    [
+     "Map",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::move_cell_input",
+   "public_name": "MoveAction",
+   "rust_name": "MoveAction",
+   "type_id": "vera20k_core::sim::world::move_cell_input::MoveAction",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Move",
+     1
+    ],
+    [
+     "NoMove",
+     2
+    ],
+    [
+     "Harvest",
+     3
+    ],
+    [
+     "EnterTunnel",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::movement::locomotor",
+   "public_name": "MovementLayer",
+   "rust_name": "MovementLayer",
+   "type_id": "vera20k_core::sim::movement::locomotor::MovementLayer",
+   "variants": [
+    [
+     "Ground",
+     0
+    ],
+    [
+     "Bridge",
+     1
+    ],
+    [
+     "Air",
+     2
+    ],
+    [
+     "Underground",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::locomotor_type",
+   "public_name": "MovementZone",
+   "rust_name": "MovementZone",
+   "type_id": "vera20k_core::rules::locomotor_type::MovementZone",
+   "variants": [
+    [
+     "Invalid",
+     -1
+    ],
+    [
+     "Crusher",
+     1
+    ],
+    [
+     "Destroyer",
+     2
+    ],
+    [
+     "AmphibiousDestroyer",
+     3
+    ],
+    [
+     "AmphibiousCrusher",
+     4
+    ],
+    [
+     "Amphibious",
+     5
+    ],
+    [
+     "Subterranean",
+     6
+    ],
+    [
+     "Infantry",
+     7
+    ],
+    [
+     "InfantryDestroyer",
+     8
+    ],
+    [
+     "Fly",
+     9
+    ],
+    [
+     "Water",
+     10
+    ],
+    [
+     "WaterBeach",
+     11
+    ],
+    [
+     "CrusherAll",
+     12
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::movies_credits_shell::movie_list",
+   "public_name": "MovieCatalog",
+   "rust_name": "MovieCatalog",
+   "type_id": "vera20k::ui::movies_credits_shell::movie_list::MovieCatalog",
+   "variants": [
+    [
+     "YurisRevenge",
+     0
+    ],
+    [
+     "RedAlert2",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::movies_credits_shell::page",
+   "public_name": "MoviesCreditsAction",
+   "rust_name": "MoviesCreditsAction",
+   "type_id": "vera20k::ui::movies_credits_shell::page::MoviesCreditsAction",
+   "variants": [
+    [
+     "SneakPeeks",
+     0
+    ],
+    [
+     "PlayMovies",
+     1
+    ],
+    [
+     "ViewCredits",
+     2
+    ],
+    [
+     "MainMenu",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::skirmish_modes",
+   "public_name": "MpModeClass",
+   "rust_name": "MpModeClass",
+   "type_id": "vera20k_core::skirmish_modes::MpModeClass",
+   "variants": [
+    [
+     "Battle",
+     0
+    ],
+    [
+     "ManBattle",
+     1
+    ],
+    [
+     "Siege",
+     2
+    ],
+    [
+     "Unholy",
+     3
+    ],
+    [
+     "FreeForAll",
+     4
+    ],
+    [
+     "Cooperative",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::asset_tools::report",
+   "public_name": "NameDb",
+   "rust_name": "NameDb",
+   "type_id": "vera20k::asset_tools::report::NameDb",
+   "variants": [
+    [
+     "XccIni",
+     0
+    ],
+    [
+     "IniOnly",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::live_commands::sequenced",
+   "public_name": "NarrativeHold",
+   "rust_name": "NarrativeHold",
+   "type_id": "vera20k_core::net::live_commands::sequenced::NarrativeHold",
+   "variants": [
+    [
+     "Player",
+     0
+    ],
+    [
+     "Host",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::native_identity",
+   "public_name": "NativeIdentityError",
+   "rust_name": "NativeIdentityError",
+   "type_id": "vera20k_core::sim::native_identity::NativeIdentityError",
+   "variants": [
+    [
+     "AcceptedPrefixRequiresPreMapWorld",
+     0
+    ],
+    [
+     "FreshPrefixNotFinished",
+     1
+    ],
+    [
+     "FreshPrefixAlreadyFinished",
+     2
+    ],
+    [
+     "MapReadReservationAlreadyApplied",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::ore_growth",
+   "public_name": "NativeQueueInsert",
+   "rust_name": "NativeQueueInsert",
+   "type_id": "vera20k_core::sim::ore_growth::NativeQueueInsert",
+   "variants": [
+    [
+     "Heaped",
+     0
+    ],
+    [
+     "ArrayOnly",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::network_commands",
+   "public_name": "NetworkInterruption",
+   "rust_name": "NetworkInterruption",
+   "type_id": "vera20k_core::sim::world::network_commands::NetworkInterruption",
+   "variants": [
+    [
+     "ScenariosDiffer",
+     0
+    ],
+    [
+     "QueueFull",
+     1
+    ],
+    [
+     "ConnectionFailed",
+     2
+    ],
+    [
+     "FederationLost",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::network_commands",
+   "public_name": "NetworkQueuePass",
+   "rust_name": "NetworkQueuePass",
+   "type_id": "vera20k_core::sim::world::network_commands::NetworkQueuePass",
+   "variants": [
+    [
+     "Dispatch",
+     0
+    ],
+    [
+     "SkipDispatch",
+     1
+    ],
+    [
+     "Waiting",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::messages",
+   "public_name": "NoticeSlot",
+   "rust_name": "NoticeSlot",
+   "type_id": "vera20k::ui::messages::NoticeSlot",
+   "variants": [
+    [
+     "Network",
+     0
+    ],
+    [
+     "Pause",
+     1
+    ],
+    [
+     "Replay",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::command",
+   "public_name": "ObjectAction",
+   "rust_name": "ObjectAction",
+   "type_id": "vera20k_core::sim::command::ObjectAction",
+   "variants": [
+    [
+     "Sell",
+     0
+    ],
+    [
+     "Primary",
+     1
+    ],
+    [
+     "EjectBunker",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "ObjectTypeObjectCategory",
+   "rust_name": "ObjectCategory",
+   "type_id": "vera20k_core::rules::object_type::ObjectCategory",
+   "variants": [
+    [
+     "Infantry",
+     0
+    ],
+    [
+     "Vehicle",
+     1
+    ],
+    [
+     "Aircraft",
+     2
+    ],
+    [
+     "Building",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext",
+   "public_name": "Op",
+   "rust_name": "Op",
+   "type_id": "vera20k_wasm_ext::Op",
+   "variants": [
+    [
+     "Eq",
+     0
+    ],
+    [
+     "Ne",
+     1
+    ],
+    [
+     "Lt",
+     2
+    ],
+    [
+     "Le",
+     3
+    ],
+    [
+     "Gt",
+     4
+    ],
+    [
+     "Ge",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::radar::helpers",
+   "public_name": "OverlayClassification",
+   "rust_name": "OverlayClassification",
+   "type_id": "vera20k::render::radar::helpers::OverlayClassification",
+   "variants": [
+    [
+     "Ore",
+     0
+    ],
+    [
+     "Gem",
+     1
+    ],
+    [
+     "Wall",
+     2
+    ],
+    [
+     "Bridge",
+     3
+    ],
+    [
+     "TerrainObject",
+     4
+    ],
+    [
+     "Other",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::resolved_terrain::build",
+   "public_name": "OverlayLoadSource",
+   "rust_name": "OverlayLoadSource",
+   "type_id": "vera20k_core::map::resolved_terrain::build::OverlayLoadSource",
+   "variants": [
+    [
+     "Authored",
+     0
+    ],
+    [
+     "GeneratedMaterialized",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::overlay_atlas",
+   "public_name": "OverlayRadarColorSource",
+   "rust_name": "OverlayRadarColorSource",
+   "type_id": "vera20k::render::overlay_atlas::OverlayRadarColorSource",
+   "variants": [
+    [
+     "Cell",
+     0
+    ],
+    [
+     "OverlayType",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state",
+   "public_name": "OwnerDrawButton",
+   "rust_name": "OwnerDrawButton",
+   "type_id": "vera20k::ui::skirmish_shell::state::OwnerDrawButton",
+   "variants": [
+    [
+     "StartGame0x617",
+     0
+    ],
+    [
+     "ChooseMap0x5aa",
+     1
+    ],
+    [
+     "GameOptions",
+     2
+    ],
+    [
+     "Setups",
+     3
+    ],
+    [
+     "SwitchLayout",
+     4
+    ],
+    [
+     "Back0x5c0",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::page",
+   "public_name": "PageCue",
+   "rust_name": "PageCue",
+   "type_id": "vera20k::ui::shell::page::PageCue",
+   "variants": [
+    [
+     "Button",
+     0
+    ],
+    [
+     "Checkbox",
+     1
+    ],
+    [
+     "ComboOpen",
+     2
+    ],
+    [
+     "ComboClose",
+     3
+    ],
+    [
+     "ListClick",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::command",
+   "public_name": "PaidSuperAction",
+   "rust_name": "PaidSuperAction",
+   "type_id": "vera20k_core::sim::command::PaidSuperAction",
+   "variants": [
+    [
+     "Begin",
+     0
+    ],
+    [
+     "Complete",
+     1
+    ],
+    [
+     "Cancel",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::superweapon::paradrop",
+   "public_name": "ParaDropKind",
+   "rust_name": "ParaDropKind",
+   "type_id": "vera20k_core::sim::superweapon::paradrop::ParaDropKind",
+   "variants": [
+    [
+     "Generic",
+     0
+    ],
+    [
+     "American",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::sidebar::layout_spec",
+   "public_name": "PartKind",
+   "rust_name": "PartKind",
+   "type_id": "vera20k::ui::sidebar::layout_spec::PartKind",
+   "variants": [
+    [
+     "Image",
+     0
+    ],
+    [
+     "Text",
+     1
+    ],
+    [
+     "Button",
+     2
+    ],
+    [
+     "Tab",
+     3
+    ],
+    [
+     "Radar",
+     4
+    ],
+    [
+     "Minimap",
+     5
+    ],
+    [
+     "Panel",
+     6
+    ],
+    [
+     "CameoGrid",
+     7
+    ],
+    [
+     "PowerBar",
+     8
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::particle_type",
+   "public_name": "ParticleBehavesLike",
+   "rust_name": "ParticleBehavesLike",
+   "type_id": "vera20k_core::rules::particle_type::ParticleBehavesLike",
+   "variants": [
+    [
+     "Gas",
+     0
+    ],
+    [
+     "Smoke",
+     1
+    ],
+    [
+     "Fire",
+     2
+    ],
+    [
+     "Spark",
+     3
+    ],
+    [
+     "Railgun",
+     4
+    ],
+    [
+     "Unknown",
+     -1
+    ],
+    [
+     "Web",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::particle_system_type",
+   "public_name": "ParticleSystemBehavesLike",
+   "rust_name": "ParticleSystemBehavesLike",
+   "type_id": "vera20k_core::rules::particle_system_type::ParticleSystemBehavesLike",
+   "variants": [
+    [
+     "Smoke",
+     0
+    ],
+    [
+     "Gas",
+     1
+    ],
+    [
+     "Fire",
+     2
+    ],
+    [
+     "Spark",
+     3
+    ],
+    [
+     "Railgun",
+     4
+    ],
+    [
+     "Web",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::pause_menu",
+   "public_name": "PauseMenuButton",
+   "rust_name": "PauseMenuButton",
+   "type_id": "vera20k::ui::shell::pause_menu::PauseMenuButton",
+   "variants": [
+    [
+     "GameControls",
+     0
+    ],
+    [
+     "Load",
+     1
+    ],
+    [
+     "Save",
+     2
+    ],
+    [
+     "Delete",
+     3
+    ],
+    [
+     "Abort",
+     4
+    ],
+    [
+     "Resume",
+     5
+    ],
+    [
+     "SharedPause",
+     6
+    ],
+    [
+     "Keyboard",
+     7
+    ],
+    [
+     "RevealTerrain",
+     8
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::pause_menu",
+   "public_name": "PauseMenuTemplate",
+   "rust_name": "PauseMenuTemplate",
+   "type_id": "vera20k::ui::shell::pause_menu::PauseMenuTemplate",
+   "variants": [
+    [
+     "Network",
+     0
+    ],
+    [
+     "Internet",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::bridge_state",
+   "public_name": "Phase",
+   "rust_name": "Phase",
+   "type_id": "vera20k_core::sim::bridge_state::Phase",
+   "variants": [
+    [
+     "DamageA",
+     0
+    ],
+    [
+     "DamageB",
+     1
+    ],
+    [
+     "CollapseA",
+     2
+    ],
+    [
+     "CollapseB",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::folder_picker",
+   "public_name": "Pick",
+   "rust_name": "Pick",
+   "type_id": "vera20k_core::util::folder_picker::Pick",
+   "variants": [
+    [
+     "Folder",
+     0
+    ],
+    [
+     "Zip",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "PipScale",
+   "rust_name": "PipScale",
+   "type_id": "vera20k_core::rules::object_type::PipScale",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Ammo",
+     1
+    ],
+    [
+     "Tiberium",
+     2
+    ],
+    [
+     "Passengers",
+     3
+    ],
+    [
+     "Power",
+     4
+    ],
+    [
+     "MindControl",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::lifecycle",
+   "public_name": "PlacementEvidence",
+   "rust_name": "PlacementEvidence",
+   "type_id": "vera20k_core::sim::world::lifecycle::PlacementEvidence",
+   "variants": [
+    [
+     "RejectedEarly",
+     0
+    ],
+    [
+     "MarkFailed",
+     1
+    ],
+    [
+     "MarkSucceeded",
+     2
+    ],
+    [
+     "EvaluateMark",
+     3
+    ],
+    [
+     "FootEntryAdmitted",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::planning",
+   "public_name": "PlanningAppendMessage",
+   "rust_name": "PlanningAppendMessage",
+   "type_id": "vera20k_core::sim::world::planning::PlanningAppendMessage",
+   "variants": [
+    [
+     "PostTerminatingCommand",
+     0
+    ],
+    [
+     "PostContinualCommand",
+     1
+    ],
+    [
+     "PostLoop",
+     2
+    ],
+    [
+     "NodeMaximum",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::planning",
+   "public_name": "PlanningBadgeKind",
+   "rust_name": "PlanningBadgeKind",
+   "type_id": "vera20k_core::sim::world::planning::PlanningBadgeKind",
+   "variants": [
+    [
+     "AreaGuard",
+     0
+    ],
+    [
+     "AttackMove",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::planning",
+   "public_name": "PlanningPressRefusal",
+   "rust_name": "PlanningPressRefusal",
+   "type_id": "vera20k_core::sim::world::planning::PlanningPressRefusal",
+   "variants": [
+    [
+     "InvalidNode",
+     0
+    ],
+    [
+     "NoAircraft",
+     1
+    ],
+    [
+     "NoBuildings",
+     2
+    ],
+    [
+     "NoUnknowns",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::planning",
+   "public_name": "PlanningSelectionCheck",
+   "rust_name": "PlanningSelectionCheck",
+   "type_id": "vera20k_core::sim::world::planning::PlanningSelectionCheck",
+   "variants": [
+    [
+     "Admit",
+     0
+    ],
+    [
+     "Refuse",
+     1
+    ],
+    [
+     "Heterogeneous",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::tactical_compat",
+   "public_name": "PointRejectReason",
+   "rust_name": "PointRejectReason",
+   "type_id": "vera20k::render::tactical_compat::PointRejectReason",
+   "variants": [
+    [
+     "Performance",
+     0
+    ],
+    [
+     "ExtraAnimations",
+     1
+    ],
+    [
+     "Fog",
+     2
+    ],
+    [
+     "OutsideClip",
+     3
+    ],
+    [
+     "InvalidColorIndex",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::page",
+   "public_name": "Pointer",
+   "rust_name": "Pointer",
+   "type_id": "vera20k::ui::skirmish_shell::page::Pointer",
+   "variants": [
+    [
+     "Down",
+     0
+    ],
+    [
+     "Move",
+     1
+    ],
+    [
+     "Up",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::skirmish_launch",
+   "public_name": "PreFillFixedHouse",
+   "rust_name": "PreFillFixedHouse",
+   "type_id": "vera20k_core::skirmish_launch::PreFillFixedHouse",
+   "variants": [
+    [
+     "Neutral",
+     0
+    ],
+    [
+     "Special",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::prerequisite",
+   "public_name": "PrerequisiteGroup",
+   "rust_name": "PrerequisiteGroup",
+   "type_id": "vera20k_core::rules::prerequisite::PrerequisiteGroup",
+   "variants": [
+    [
+     "Power",
+     0
+    ],
+    [
+     "Factory",
+     1
+    ],
+    [
+     "Barracks",
+     2
+    ],
+    [
+     "Radar",
+     3
+    ],
+    [
+     "Tech",
+     4
+    ],
+    [
+     "Proc",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::production_types",
+   "public_name": "ProductionCategory",
+   "rust_name": "ProductionCategory",
+   "type_id": "vera20k_core::sim::production::production_types::ProductionCategory",
+   "variants": [
+    [
+     "Defense",
+     0
+    ],
+    [
+     "Infantry",
+     1
+    ],
+    [
+     "Vehicle",
+     2
+    ],
+    [
+     "Aircraft",
+     3
+    ],
+    [
+     "Ship",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::command",
+   "public_name": "ProductionEvent",
+   "rust_name": "ProductionEvent",
+   "type_id": "vera20k_core::sim::command::ProductionEvent",
+   "variants": [
+    [
+     "Produce",
+     0
+    ],
+    [
+     "Suspend",
+     1
+    ],
+    [
+     "Abandon",
+     2
+    ],
+    [
+     "AbandonAll",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::projectile",
+   "public_name": "ProjectileBridgeCrossing",
+   "rust_name": "ProjectileBridgeCrossing",
+   "type_id": "vera20k_core::sim::projectile::ProjectileBridgeCrossing",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Up",
+     1
+    ],
+    [
+     "Down",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::veterancy",
+   "public_name": "Promotion",
+   "rust_name": "Promotion",
+   "type_id": "vera20k_core::sim::combat::veterancy::Promotion",
+   "variants": [
+    [
+     "Veteran",
+     0
+    ],
+    [
+     "Elite",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::direction",
+   "public_name": "Ra2Direction",
+   "rust_name": "Ra2Direction",
+   "type_id": "vera20k_core::util::direction::Ra2Direction",
+   "variants": [
+    [
+     "North",
+     0
+    ],
+    [
+     "NorthEast",
+     1
+    ],
+    [
+     "East",
+     2
+    ],
+    [
+     "SouthEast",
+     3
+    ],
+    [
+     "South",
+     4
+    ],
+    [
+     "SouthWest",
+     5
+    ],
+    [
+     "West",
+     6
+    ],
+    [
+     "NorthWest",
+     7
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::radar::anim",
+   "public_name": "RadarAnimPhase",
+   "rust_name": "RadarAnimPhase",
+   "type_id": "vera20k::render::radar::anim::RadarAnimPhase",
+   "variants": [
+    [
+     "Offline",
+     0
+    ],
+    [
+     "Opening",
+     1
+    ],
+    [
+     "Online",
+     2
+    ],
+    [
+     "Closing",
+     3
+    ],
+    [
+     "MovieOpening",
+     4
+    ],
+    [
+     "MovieRestoring",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::radar::anim",
+   "public_name": "RadarAvailabilityCue",
+   "rust_name": "RadarAvailabilityCue",
+   "type_id": "vera20k::render::radar::anim::RadarAvailabilityCue",
+   "variants": [
+    [
+     "On",
+     0
+    ],
+    [
+     "Off",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::radar",
+   "public_name": "RadarEventType",
+   "rust_name": "RadarEventType",
+   "type_id": "vera20k_core::sim::radar::RadarEventType",
+   "variants": [
+    [
+     "Combat",
+     0
+    ],
+    [
+     "Noncombat",
+     1
+    ],
+    [
+     "Dropzone",
+     2
+    ],
+    [
+     "BaseUnderAttack",
+     3
+    ],
+    [
+     "HarvesterUnderAttack",
+     4
+    ],
+    [
+     "EnemyObjectSensed",
+     5
+    ],
+    [
+     "UnitReady",
+     6
+    ],
+    [
+     "UnitLost",
+     7
+    ],
+    [
+     "UnitRepaired",
+     8
+    ],
+    [
+     "SpyInfiltration",
+     9
+    ],
+    [
+     "BuildingCaptured",
+     10
+    ],
+    [
+     "BeaconPlaced",
+     11
+    ],
+    [
+     "ConstructionComplete",
+     12
+    ],
+    [
+     "ImpactSilent",
+     13
+    ],
+    [
+     "BridgeRepaired",
+     14
+    ],
+    [
+     "StructureAbandoned",
+     15
+    ],
+    [
+     "AllyUnderAttack",
+     16
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::radar::anim",
+   "public_name": "RadarMovieCommand",
+   "rust_name": "RadarMovieCommand",
+   "type_id": "vera20k::render::radar::anim::RadarMovieCommand",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Announce",
+     1
+    ],
+    [
+     "PrepareStreams",
+     2
+    ],
+    [
+     "StartPlayback",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::radio",
+   "public_name": "RadioMessage",
+   "rust_name": "RadioMessage",
+   "type_id": "vera20k_core::sim::radio::RadioMessage",
+   "variants": [
+    [
+     "Hello",
+     2
+    ],
+    [
+     "Break",
+     3
+    ],
+    [
+     "HoldStill",
+     7
+    ],
+    [
+     "RequestClearance",
+     8
+    ],
+    [
+     "TetherBack",
+     9
+    ],
+    [
+     "DockApproach",
+     11
+    ],
+    [
+     "DockArrived",
+     12
+    ],
+    [
+     "AnimStop",
+     13
+    ],
+    [
+     "CanDock",
+     14
+    ],
+    [
+     "CanEnter",
+     15
+    ],
+    [
+     "IsUnitLinked",
+     17
+    ],
+    [
+     "MoveToCell",
+     18
+    ],
+    [
+     "NeedToMove",
+     19
+    ],
+    [
+     "DockNow",
+     21
+    ],
+    [
+     "PrepareToDock",
+     22
+    ],
+    [
+     "RunAway",
+     23
+    ],
+    [
+     "Tether",
+     24
+    ],
+    [
+     "Untether",
+     25
+    ],
+    [
+     "SecondaryLockSet",
+     26
+    ],
+    [
+     "SecondaryLockClear",
+     27
+    ],
+    [
+     "RepairTick",
+     28
+    ],
+    [
+     "QueryReloaded",
+     29
+    ],
+    [
+     "DeploySetNav",
+     30
+    ],
+    [
+     "Reload",
+     31
+    ],
+    [
+     "IsRepairing",
+     34
+    ],
+    [
+     "IsOccupied",
+     35
+    ],
+    [
+     "WantRide",
+     36
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::radio",
+   "public_name": "RadioResponse",
+   "rust_name": "RadioResponse",
+   "type_id": "vera20k_core::sim::radio::RadioResponse",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Roger",
+     1
+    ],
+    [
+     "Negatory",
+     10
+    ],
+    [
+     "Docking",
+     14
+    ],
+    [
+     "AlreadyThere",
+     20
+    ],
+    [
+     "Queued",
+     23
+    ],
+    [
+     "InsufficientFunds",
+     32
+    ],
+    [
+     "RepairComplete",
+     33
+    ],
+    [
+     "Code5",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::resolved_terrain",
+   "public_name": "RampDirection",
+   "rust_name": "RampDirection",
+   "type_id": "vera20k_core::map::resolved_terrain::RampDirection",
+   "variants": [
+    [
+     "West",
+     0
+    ],
+    [
+     "North",
+     1
+    ],
+    [
+     "East",
+     2
+    ],
+    [
+     "South",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::rmg::phases::connector",
+   "public_name": "RampShape",
+   "rust_name": "RampShape",
+   "type_id": "vera20k_core::map::rmg::phases::connector::RampShape",
+   "variants": [
+    [
+     "ClearWest",
+     0
+    ],
+    [
+     "ClearEast",
+     1
+    ],
+    [
+     "ClearNorth",
+     2
+    ],
+    [
+     "ClearSouth",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::reliable",
+   "public_name": "ReceiveOutcome",
+   "rust_name": "ReceiveOutcome",
+   "type_id": "vera20k_core::net::reliable::ReceiveOutcome",
+   "variants": [
+    [
+     "Queued",
+     0
+    ],
+    [
+     "DuplicateAcknowledged",
+     1
+    ],
+    [
+     "Acknowledgment",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::overlay_grid",
+   "public_name": "RecomputeResult",
+   "rust_name": "RecomputeResult",
+   "type_id": "vera20k_core::sim::overlay_grid::RecomputeResult",
+   "variants": [
+    [
+     "NoChange",
+     0
+    ],
+    [
+     "Updated",
+     1
+    ],
+    [
+     "Destroyed",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::tactical_draw_plan",
+   "public_name": "RenderZPolicy",
+   "rust_name": "RenderZPolicy",
+   "type_id": "vera20k::render::tactical_draw_plan::RenderZPolicy",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "ReadWrite",
+     1
+    ],
+    [
+     "ReadOnly",
+     2
+    ],
+    [
+     "AlphaReadWrite",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::production_repair",
+   "public_name": "RepairControl",
+   "rust_name": "RepairControl",
+   "type_id": "vera20k_core::sim::production::production_repair::RepairControl",
+   "variants": [
+    [
+     "Toggle",
+     0
+    ],
+    [
+     "Stop",
+     1
+    ],
+    [
+     "Start",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext::triggers",
+   "public_name": "Repeat",
+   "rust_name": "Repeat",
+   "type_id": "vera20k_wasm_ext::triggers::Repeat",
+   "variants": [
+    [
+     "OneTimeOr",
+     0
+    ],
+    [
+     "OneTimeAnd",
+     1
+    ],
+    [
+     "Repeating",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::miner",
+   "public_name": "ResourceType",
+   "rust_name": "ResourceType",
+   "type_id": "vera20k_core::sim::miner::ResourceType",
+   "variants": [
+    [
+     "Ore",
+     0
+    ],
+    [
+     "Gem",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::restart",
+   "public_name": "Restart",
+   "rust_name": "Restart",
+   "type_id": "vera20k::app::restart::Restart",
+   "variants": [
+    [
+     "Mod",
+     0
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::diagnostics::shell_capture::movies::campaign_restart",
+   "public_name": "RestartTarget",
+   "rust_name": "RestartTarget",
+   "type_id": "vera20k::app::diagnostics::shell_capture::movies::campaign_restart::RestartTarget",
+   "variants": [
+    [
+     "AbortShown",
+     0
+    ],
+    [
+     "AbortRestarted",
+     1
+    ],
+    [
+     "DefeatPrompt",
+     2
+    ],
+    [
+     "DefeatReplayed",
+     3
+    ],
+    [
+     "DefeatReturned",
+     4
+    ],
+    [
+     "DefeatReturnedEnter",
+     5
+    ],
+    [
+     "DefeatReturnedNumpadEnter",
+     6
+    ],
+    [
+     "DefeatReturnedEscape",
+     7
+    ],
+    [
+     "DefeatReturnedRepeatedEnter",
+     8
+    ],
+    [
+     "Restate",
+     9
+    ],
+    [
+     "SavedAbortRestarted",
+     10
+    ],
+    [
+     "MenuDefeatReplayed",
+     11
+    ],
+    [
+     "SavedVictory",
+     12
+    ],
+    [
+     "AlternateHomeVictory",
+     13
+    ],
+    [
+     "InheritedTimerVictory",
+     14
+    ],
+    [
+     "MapSelectFailurePrompt",
+     15
+    ],
+    [
+     "MapSelectFailureReplayed",
+     16
+    ],
+    [
+     "MapSelectFailureEscape",
+     17
+    ],
+    [
+     "ObjectiveExpiry",
+     18
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::restate",
+   "public_name": "RestateControl",
+   "rust_name": "RestateControl",
+   "type_id": "vera20k::ui::shell::restate::RestateControl",
+   "variants": [
+    [
+     "Return",
+     0
+    ],
+    [
+     "Content",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::lifecycle",
+   "public_name": "RevealFailure",
+   "rust_name": "RevealFailure",
+   "type_id": "vera20k_core::sim::world::lifecycle::RevealFailure",
+   "variants": [
+    [
+     "MissingObject",
+     0
+    ],
+    [
+     "RejectedEarly",
+     1
+    ],
+    [
+     "MarkFailed",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::construction_trace",
+   "public_name": "RmgConstructionPhase",
+   "rust_name": "RmgConstructionPhase",
+   "type_id": "vera20k_core::map::construction_trace::RmgConstructionPhase",
+   "variants": [
+    [
+     "BridgeRepairHut",
+     0
+    ],
+    [
+     "NeutralTech",
+     1
+    ],
+    [
+     "UrbanAreas",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::asset_tools::root",
+   "public_name": "RootSource",
+   "rust_name": "RootSource",
+   "type_id": "vera20k::asset_tools::root::RootSource",
+   "variants": [
+    [
+     "Flag",
+     0
+    ],
+    [
+     "Env",
+     1
+    ],
+    [
+     "Config",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::movement::facing_class",
+   "public_name": "RotationDirection",
+   "rust_name": "RotationDirection",
+   "type_id": "vera20k_core::sim::movement::facing_class::RotationDirection",
+   "variants": [
+    [
+     "Positive",
+     0
+    ],
+    [
+     "Negative",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::compatibility",
+   "public_name": "RulesCompatibility",
+   "rust_name": "RulesCompatibility",
+   "type_id": "vera20k_core::rules::compatibility::RulesCompatibility",
+   "variants": [
+    [
+     "Retail",
+     0
+    ],
+    [
+     "Ares",
+     1
+    ],
+    [
+     "Phobos",
+     2
+    ],
+    [
+     "Npatch",
+     3
+    ],
+    [
+     "AresPhobos",
+     4
+    ],
+    [
+     "AresNpatch",
+     5
+    ],
+    [
+     "PhobosNpatch",
+     6
+    ],
+    [
+     "AresPhobosNpatch",
+     7
+    ],
+    [
+     "VeraX",
+     8
+    ],
+    [
+     "AresVeraX",
+     9
+    ],
+    [
+     "PhobosVeraX",
+     10
+    ],
+    [
+     "NpatchVeraX",
+     11
+    ],
+    [
+     "AresPhobosVeraX",
+     12
+    ],
+    [
+     "AresNpatchVeraX",
+     13
+    ],
+    [
+     "PhobosNpatchVeraX",
+     14
+    ],
+    [
+     "AresPhobosNpatchVeraX",
+     15
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::native_processing",
+   "public_name": "RulesLayerKind",
+   "rust_name": "RulesLayerKind",
+   "type_id": "vera20k_core::rules::native_processing::RulesLayerKind",
+   "variants": [
+    [
+     "RulesMd",
+     0
+    ],
+    [
+     "LangRule",
+     1
+    ],
+    [
+     "GameMode",
+     2
+    ],
+    [
+     "Scenario",
+     3
+    ],
+    [
+     "Tmcj4f",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::match_bootstrap",
+   "public_name": "RustL0Error",
+   "rust_name": "RustL0Error",
+   "type_id": "vera20k::app::match_bootstrap::RustL0Error",
+   "variants": [
+    [
+     "DuplicateReceipt",
+     0
+    ],
+    [
+     "CorrelationMismatch",
+     1
+    ],
+    [
+     "SeedMismatch",
+     2
+    ],
+    [
+     "NonzeroTick",
+     3
+    ],
+    [
+     "NonzeroSimulationTime",
+     4
+    ],
+    [
+     "NonzeroBinaryFrame",
+     5
+    ],
+    [
+     "ScreenNotLoading",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::snapshot::saved_local_view",
+   "public_name": "SavedRadarMovie",
+   "rust_name": "SavedRadarMovie",
+   "type_id": "vera20k_core::sim::snapshot::saved_local_view::SavedRadarMovie",
+   "variants": [
+    [
+     "WaitAnnouncement",
+     0
+    ],
+    [
+     "WaitStreams",
+     1
+    ],
+    [
+     "Playback",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::snapshot::saved_local_view",
+   "public_name": "SavedRadarPhase",
+   "rust_name": "SavedRadarPhase",
+   "type_id": "vera20k_core::sim::snapshot::saved_local_view::SavedRadarPhase",
+   "variants": [
+    [
+     "Offline",
+     0
+    ],
+    [
+     "Opening",
+     1
+    ],
+    [
+     "Online",
+     2
+    ],
+    [
+     "Closing",
+     3
+    ],
+    [
+     "MovieOpening",
+     4
+    ],
+    [
+     "MovieRestoring",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::layout",
+   "public_name": "SavedSeedMode",
+   "rust_name": "SavedSeedMode",
+   "type_id": "vera20k::ui::skirmish_shell::layout::SavedSeedMode",
+   "variants": [
+    [
+     "Load",
+     0
+    ],
+    [
+     "Save",
+     1
+    ],
+    [
+     "Delete",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::scenario_session",
+   "public_name": "ScenarioGameMode",
+   "rust_name": "ScenarioGameMode",
+   "type_id": "vera20k_core::sim::scenario_session::ScenarioGameMode",
+   "variants": [
+    [
+     "Campaign",
+     0
+    ],
+    [
+     "Lan",
+     1
+    ],
+    [
+     "Wol",
+     2
+    ],
+    [
+     "Skirmish",
+     3
+    ],
+    [
+     "Other",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::scenario_session",
+   "public_name": "ScenarioLightingProfile",
+   "rust_name": "ScenarioLightingProfile",
+   "type_id": "vera20k_core::sim::scenario_session::ScenarioLightingProfile",
+   "variants": [
+    [
+     "Normal",
+     0
+    ],
+    [
+     "Ion",
+     1
+    ],
+    [
+     "Dominator",
+     2
+    ],
+    [
+     "Nuke",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::replay",
+   "public_name": "ScenarioPauseInput",
+   "rust_name": "ScenarioPauseInput",
+   "type_id": "vera20k_core::sim::replay::ScenarioPauseInput",
+   "variants": [
+    [
+     "Pause",
+     0
+    ],
+    [
+     "Resume",
+     1
+    ],
+    [
+     "ExpireTimedPause",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::replay",
+   "public_name": "ScenarioServiceInput",
+   "rust_name": "ScenarioServiceInput",
+   "type_id": "vera20k_core::sim::replay::ScenarioServiceInput",
+   "variants": [
+    [
+     "Pause",
+     0
+    ],
+    [
+     "Resume",
+     1
+    ],
+    [
+     "ExpireTimedPause",
+     2
+    ],
+    [
+     "StepChronoScreen",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::rmg::saved_seeds",
+   "public_name": "SeedWrite",
+   "rust_name": "SeedWrite",
+   "type_id": "vera20k_core::map::rmg::saved_seeds::SeedWrite",
+   "variants": [
+    [
+     "New",
+     0
+    ],
+    [
+     "Overwrite",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::animation_sequence",
+   "public_name": "SequenceKind",
+   "rust_name": "SequenceKind",
+   "type_id": "vera20k_core::rules::animation_sequence::SequenceKind",
+   "variants": [
+    [
+     "Stand",
+     0
+    ],
+    [
+     "Walk",
+     1
+    ],
+    [
+     "Prone",
+     2
+    ],
+    [
+     "Crawl",
+     3
+    ],
+    [
+     "Attack",
+     4
+    ],
+    [
+     "FireProne",
+     5
+    ],
+    [
+     "Down",
+     6
+    ],
+    [
+     "Up",
+     7
+    ],
+    [
+     "Idle1",
+     8
+    ],
+    [
+     "Idle2",
+     9
+    ],
+    [
+     "Die1",
+     10
+    ],
+    [
+     "Die2",
+     11
+    ],
+    [
+     "Die3",
+     12
+    ],
+    [
+     "Die4",
+     13
+    ],
+    [
+     "Die5",
+     14
+    ],
+    [
+     "Cheer",
+     15
+    ],
+    [
+     "Paradrop",
+     16
+    ],
+    [
+     "Panic",
+     17
+    ],
+    [
+     "Deploy",
+     18
+    ],
+    [
+     "Undeploy",
+     19
+    ],
+    [
+     "Deployed",
+     20
+    ],
+    [
+     "DeployedFire",
+     21
+    ],
+    [
+     "DeployedIdle",
+     22
+    ],
+    [
+     "SecondaryFire",
+     23
+    ],
+    [
+     "SecondaryProne",
+     24
+    ],
+    [
+     "Swim",
+     25
+    ],
+    [
+     "Fly",
+     26
+    ],
+    [
+     "FireFly",
+     27
+    ],
+    [
+     "Hover",
+     28
+    ],
+    [
+     "Tread",
+     29
+    ],
+    [
+     "WetAttack",
+     30
+    ],
+    [
+     "WetIdle1",
+     31
+    ],
+    [
+     "WetIdle2",
+     32
+    ],
+    [
+     "Shovel",
+     33
+    ],
+    [
+     "AirDeathStart",
+     34
+    ],
+    [
+     "AirDeathFalling",
+     35
+    ],
+    [
+     "AirDeathFinish",
+     36
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::live_commands::sequenced",
+   "public_name": "SequencedError",
+   "rust_name": "SequencedError",
+   "type_id": "vera20k_core::net::live_commands::sequenced::SequencedError",
+   "variants": [
+    [
+     "HistoryExpired",
+     0
+    ],
+    [
+     "InvalidTimeline",
+     1
+    ],
+    [
+     "Unavailable",
+     2
+    ],
+    [
+     "FederationLost",
+     3
+    ],
+    [
+     "QueueFull",
+     4
+    ],
+    [
+     "NewerClientRequired",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state::random_map_setup",
+   "public_name": "SetupCombo",
+   "rust_name": "SetupCombo",
+   "type_id": "vera20k::ui::skirmish_shell::state::random_map_setup::SetupCombo",
+   "variants": [
+    [
+     "MapType",
+     0
+    ],
+    [
+     "Time",
+     1
+    ],
+    [
+     "Theater",
+     2
+    ],
+    [
+     "Size",
+     3
+    ],
+    [
+     "Resources",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::lan_messages::extended_setup",
+   "public_name": "SetupKind",
+   "rust_name": "SetupKind",
+   "type_id": "vera20k_core::net::lan_messages::extended_setup::SetupKind",
+   "variants": [
+    [
+     "Options",
+     0
+    ],
+    [
+     "Roster",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::frontend::skirmish_session::persistence",
+   "public_name": "SetupProfile",
+   "rust_name": "SetupProfile",
+   "type_id": "vera20k::app::frontend::skirmish_session::persistence::SetupProfile",
+   "variants": [
+    [
+     "Skirmish",
+     0
+    ],
+    [
+     "Lan",
+     1
+    ],
+    [
+     "Wol",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::voxel_anim",
+   "public_name": "ShpDebrisSource",
+   "rust_name": "ShpDebrisSource",
+   "type_id": "vera20k_core::sim::voxel_anim::ShpDebrisSource",
+   "variants": [
+    [
+     "TypeDebrisAnims",
+     0
+    ],
+    [
+     "RulesMetallicDebris",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::sidebar::layout_spec",
+   "public_name": "SidebarPart",
+   "rust_name": "SidebarPart",
+   "type_id": "vera20k::ui::sidebar::layout_spec::SidebarPart",
+   "variants": [
+    [
+     "Credits",
+     0
+    ],
+    [
+     "Money",
+     1
+    ],
+    [
+     "Top",
+     2
+    ],
+    [
+     "Diplomacy",
+     3
+    ],
+    [
+     "Options",
+     4
+    ],
+    [
+     "Radar",
+     5
+    ],
+    [
+     "Minimap",
+     6
+    ],
+    [
+     "Middle",
+     7
+    ],
+    [
+     "Repair",
+     8
+    ],
+    [
+     "Sell",
+     9
+    ],
+    [
+     "Tabs",
+     10
+    ],
+    [
+     "Buildings",
+     11
+    ],
+    [
+     "Defenses",
+     12
+    ],
+    [
+     "Infantry",
+     13
+    ],
+    [
+     "Vehicles",
+     14
+    ],
+    [
+     "Cameos",
+     15
+    ],
+    [
+     "ScrollDown",
+     16
+    ],
+    [
+     "ScrollUp",
+     17
+    ],
+    [
+     "Power",
+     18
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::sidebar",
+   "public_name": "SidebarTab",
+   "rust_name": "SidebarTab",
+   "type_id": "vera20k::ui::sidebar::SidebarTab",
+   "variants": [
+    [
+     "Building",
+     0
+    ],
+    [
+     "Defense",
+     1
+    ],
+    [
+     "Infantry",
+     2
+    ],
+    [
+     "Vehicle",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::sidebar::layout_spec",
+   "public_name": "SidebarTheme",
+   "rust_name": "SidebarTheme",
+   "type_id": "vera20k::ui::sidebar::layout_spec::SidebarTheme",
+   "variants": [
+    [
+     "Allied",
+     0
+    ],
+    [
+     "Soviet",
+     1
+    ],
+    [
+     "Yuri",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::single_player_shell::state",
+   "public_name": "SinglePlayerControlId",
+   "rust_name": "SinglePlayerControlId",
+   "type_id": "vera20k::ui::single_player_shell::state::SinglePlayerControlId",
+   "variants": [
+    [
+     "NewCampaign0x688",
+     0
+    ],
+    [
+     "LoadSavedGame0x689",
+     1
+    ],
+    [
+     "Skirmish0x579",
+     2
+    ],
+    [
+     "MainMenu0x686",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::single_player_shell::state",
+   "public_name": "SinglePlayerShellAction",
+   "rust_name": "SinglePlayerShellAction",
+   "type_id": "vera20k::ui::single_player_shell::state::SinglePlayerShellAction",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "NewCampaign",
+     1
+    ],
+    [
+     "LoadSavedGame",
+     2
+    ],
+    [
+     "Skirmish",
+     3
+    ],
+    [
+     "MainMenu",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state",
+   "public_name": "SkirmishAiRowType",
+   "rust_name": "SkirmishAiRowType",
+   "type_id": "vera20k::ui::skirmish_shell::state::SkirmishAiRowType",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Easy",
+     1
+    ],
+    [
+     "Normal",
+     2
+    ],
+    [
+     "Hard",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::layout",
+   "public_name": "SkirmishCheckboxId",
+   "rust_name": "SkirmishCheckboxId",
+   "type_id": "vera20k::ui::skirmish_shell::layout::SkirmishCheckboxId",
+   "variants": [
+    [
+     "ShortGame0x54e",
+     0
+    ],
+    [
+     "McvRepacks0x693",
+     1
+    ],
+    [
+     "CratesAppear0x696",
+     2
+    ],
+    [
+     "SuperWeapons0x69a",
+     3
+    ],
+    [
+     "BuildOffAlly0x69d",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::skirmish_scenarios",
+   "public_name": "SkirmishScenarioKind",
+   "rust_name": "SkirmishScenarioKind",
+   "type_id": "vera20k_core::map::skirmish_scenarios::SkirmishScenarioKind",
+   "variants": [
+    [
+     "ConcreteMap",
+     0
+    ],
+    [
+     "RandomMapSentinel",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state",
+   "public_name": "SkirmishShellAction",
+   "rust_name": "SkirmishShellAction",
+   "type_id": "vera20k::ui::skirmish_shell::state::SkirmishShellAction",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "StartGame",
+     1
+    ],
+    [
+     "BackOrExit",
+     2
+    ],
+    [
+     "ChooseMap",
+     3
+    ],
+    [
+     "GameOptions",
+     4
+    ],
+    [
+     "Setups",
+     5
+    ],
+    [
+     "SwitchLayout",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::state::player_name",
+   "public_name": "SkirmishShellDialog",
+   "rust_name": "SkirmishShellDialog",
+   "type_id": "vera20k::ui::skirmish_shell::state::player_name::SkirmishShellDialog",
+   "variants": [
+    [
+     "Skirmish",
+     0
+    ],
+    [
+     "ChooseMap",
+     1
+    ],
+    [
+     "RandomMap",
+     2
+    ],
+    [
+     "SeedBrowser",
+     3
+    ],
+    [
+     "Setups",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::skirmish_shell::layout",
+   "public_name": "SkirmishTrackbarId",
+   "rust_name": "SkirmishTrackbarId",
+   "type_id": "vera20k::ui::skirmish_shell::layout::SkirmishTrackbarId",
+   "variants": [
+    [
+     "GameSpeed0x529",
+     0
+    ],
+    [
+     "Credits0x511",
+     1
+    ],
+    [
+     "UnitCount0x50c",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::smudge_grid",
+   "public_name": "SmudgeKind",
+   "rust_name": "SmudgeKind",
+   "type_id": "vera20k_core::sim::smudge_grid::SmudgeKind",
+   "variants": [
+    [
+     "Burn",
+     0
+    ],
+    [
+     "Crater",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::asset_tools::verb_ls",
+   "public_name": "SortKey",
+   "rust_name": "SortKey",
+   "type_id": "vera20k::asset_tools::verb_ls::SortKey",
+   "variants": [
+    [
+     "Name",
+     0
+    ],
+    [
+     "Size",
+     1
+    ],
+    [
+     "Hash",
+     2
+    ],
+    [
+     "Index",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::sound",
+   "public_name": "SoundButton",
+   "rust_name": "SoundButton",
+   "type_id": "vera20k::ui::shell::sound::SoundButton",
+   "variants": [
+    [
+     "Back",
+     0
+    ],
+    [
+     "Play",
+     1
+    ],
+    [
+     "Stop",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::sound",
+   "public_name": "SoundSlider",
+   "rust_name": "SoundSlider",
+   "type_id": "vera20k::ui::shell::sound::SoundSlider",
+   "variants": [
+    [
+     "Music",
+     0
+    ],
+    [
+     "Sound",
+     1
+    ],
+    [
+     "Voice",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext::client",
+   "public_name": "Source",
+   "rust_name": "Source",
+   "type_id": "vera20k_wasm_ext::client::Source",
+   "variants": [
+    [
+     "Mod",
+     0
+    ],
+    [
+     "Map",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::particles::spark",
+   "public_name": "SparkCollisionKind",
+   "rust_name": "SparkCollisionKind",
+   "type_id": "vera20k_core::sim::particles::spark::SparkCollisionKind",
+   "variants": [
+    [
+     "DescendingBridge",
+     0
+    ],
+    [
+     "AscendingBridge",
+     1
+    ],
+    [
+     "BelowGroundNear",
+     2
+    ],
+    [
+     "BelowGroundDeep",
+     3
+    ],
+    [
+     "Building",
+     4
+    ],
+    [
+     "Wall",
+     5
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::spawn_manager",
+   "public_name": "SpawnManagerMode",
+   "rust_name": "SpawnManagerMode",
+   "type_id": "vera20k_core::sim::spawn_manager::SpawnManagerMode",
+   "variants": [
+    [
+     "Idle",
+     0
+    ],
+    [
+     "Launching",
+     1
+    ],
+    [
+     "Returning",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::spawn_manager",
+   "public_name": "SpawnSlotState",
+   "rust_name": "SpawnSlotState",
+   "type_id": "vera20k_core::sim::spawn_manager::SpawnSlotState",
+   "variants": [
+    [
+     "ReadyDocked",
+     0
+    ],
+    [
+     "KamikazeWait",
+     1
+    ],
+    [
+     "InFlight",
+     2
+    ],
+    [
+     "Attacking",
+     3
+    ],
+    [
+     "ComingHome",
+     4
+    ],
+    [
+     "Reloading",
+     5
+    ],
+    [
+     "Regenerating",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::projectile",
+   "public_name": "SpecialDetonationAction",
+   "rust_name": "SpecialDetonationAction",
+   "type_id": "vera20k_core::sim::projectile::SpecialDetonationAction",
+   "variants": [
+    [
+     "MindControl",
+     0
+    ],
+    [
+     "IvanBomb",
+     1
+    ],
+    [
+     "ElectricAssault",
+     2
+    ],
+    [
+     "Parasite",
+     3
+    ],
+    [
+     "Temporal",
+     4
+    ],
+    [
+     "Locomotor",
+     5
+    ],
+    [
+     "Airstrike",
+     6
+    ],
+    [
+     "DirectRocker",
+     7
+    ],
+    [
+     "BombDisarm",
+     8
+    ],
+    [
+     "MakesDisguise",
+     9
+    ],
+    [
+     "NukeMaker",
+     10
+    ],
+    [
+     "OrdinaryDamage",
+     11
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::shell::game_speed",
+   "public_name": "SpeedContext",
+   "rust_name": "SpeedContext",
+   "type_id": "vera20k::ui::shell::game_speed::SpeedContext",
+   "variants": [
+    [
+     "Offline",
+     0
+    ],
+    [
+     "Network",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::locomotor_type",
+   "public_name": "SpeedType",
+   "rust_name": "SpeedType",
+   "type_id": "vera20k_core::rules::locomotor_type::SpeedType",
+   "variants": [
+    [
+     "Foot",
+     0
+    ],
+    [
+     "Wheel",
+     1
+    ],
+    [
+     "Hover",
+     2
+    ],
+    [
+     "Winged",
+     3
+    ],
+    [
+     "Float",
+     4
+    ],
+    [
+     "Amphibious",
+     5
+    ],
+    [
+     "FloatBeach",
+     6
+    ],
+    [
+     "Invalid",
+     -1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::tactical_draw_plan",
+   "public_name": "SpriteEncoding",
+   "rust_name": "SpriteEncoding",
+   "type_id": "vera20k::render::tactical_draw_plan::SpriteEncoding",
+   "variants": [
+    [
+     "Plain",
+     0
+    ],
+    [
+     "Rle",
+     1
+    ],
+    [
+     "Voxel",
+     2
+    ],
+    [
+     "Terrain",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::rmg",
+   "public_name": "Stage",
+   "rust_name": "Stage",
+   "type_id": "vera20k_core::map::rmg::Stage",
+   "variants": [
+    [
+     "Water",
+     0
+    ],
+    [
+     "WaterFinalize",
+     1
+    ],
+    [
+     "Regions",
+     2
+    ],
+    [
+     "IslandPasses",
+     3
+    ],
+    [
+     "GreenSpread",
+     4
+    ],
+    [
+     "RecalcAfterTerrain",
+     5
+    ],
+    [
+     "Starts",
+     6
+    ],
+    [
+     "TechBuildings",
+     7
+    ],
+    [
+     "Tiberium",
+     8
+    ],
+    [
+     "RegionReset",
+     9
+    ],
+    [
+     "UrbanAreas",
+     10
+    ],
+    [
+     "RecalcAfterTiberium",
+     11
+    ],
+    [
+     "Hills",
+     12
+    ],
+    [
+     "LatPatches",
+     13
+    ],
+    [
+     "RecalcAfterPatches",
+     14
+    ],
+    [
+     "Trees",
+     15
+    ],
+    [
+     "Rocks",
+     16
+    ],
+    [
+     "RecalcFinal",
+     17
+    ],
+    [
+     "Emit",
+     18
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::live_commands::startup",
+   "public_name": "StartupError",
+   "rust_name": "StartupError",
+   "type_id": "vera20k_core::net::live_commands::startup::StartupError",
+   "variants": [
+    [
+     "InvalidAdmission",
+     0
+    ],
+    [
+     "NoMajority",
+     1
+    ],
+    [
+     "Mismatch",
+     2
+    ],
+    [
+     "Aborted",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::frontend::startup_options",
+   "public_name": "StartupExit",
+   "rust_name": "StartupExit",
+   "type_id": "vera20k::app::frontend::startup_options::StartupExit",
+   "variants": [
+    [
+     "Usage",
+     0
+    ],
+    [
+     "InvalidSwitch",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::ext_modules::modifiers",
+   "public_name": "Stat",
+   "rust_name": "Stat",
+   "type_id": "vera20k_core::sim::ext_modules::modifiers::Stat",
+   "variants": [
+    [
+     "Firepower",
+     0
+    ],
+    [
+     "Armor",
+     1
+    ],
+    [
+     "Speed",
+     2
+    ],
+    [
+     "Rof",
+     3
+    ],
+    [
+     "RangeMultiplier",
+     4
+    ],
+    [
+     "RangeExtra",
+     5
+    ],
+    [
+     "CritMultiplier",
+     6
+    ],
+    [
+     "CritExtraChance",
+     7
+    ],
+    [
+     "Unkillable",
+     8
+    ],
+    [
+     "Cloakable",
+     9
+    ],
+    [
+     "ForceDecloak",
+     10
+    ],
+    [
+     "DisableWeapons",
+     11
+    ],
+    [
+     "Immunity",
+     12
+    ],
+    [
+     "Rot",
+     13
+    ],
+    [
+     "TintColor",
+     14
+    ],
+    [
+     "TintIntensity",
+     15
+    ],
+    [
+     "BuildTime",
+     16
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext",
+   "public_name": "Status",
+   "rust_name": "Status",
+   "type_id": "vera20k_wasm_ext::Status",
+   "variants": [
+    [
+     "Ok",
+     0
+    ],
+    [
+     "Gone",
+     1
+    ],
+    [
+     "NotFound",
+     2
+    ],
+    [
+     "Refused",
+     3
+    ],
+    [
+     "Unsupported",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::production::factory",
+   "public_name": "StepOutcome",
+   "rust_name": "StepOutcome",
+   "type_id": "vera20k_core::sim::production::factory::StepOutcome",
+   "variants": [
+    [
+     "Idle",
+     0
+    ],
+    [
+     "Stepped",
+     1
+    ],
+    [
+     "Stalled",
+     2
+    ],
+    [
+     "Completed",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::scenario_bootstrap::prefix_plan",
+   "public_name": "StockOfflineStartCallbackFamily",
+   "rust_name": "StockOfflineStartCallbackFamily",
+   "type_id": "vera20k_core::sim::scenario_bootstrap::prefix_plan::StockOfflineStartCallbackFamily",
+   "variants": [
+    [
+     "Battle",
+     0
+    ],
+    [
+     "Cooperative",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::snapshot::storage",
+   "public_name": "StorageMode",
+   "rust_name": "StorageMode",
+   "type_id": "vera20k_core::sim::snapshot::storage::StorageMode",
+   "variants": [
+    [
+     "Plain",
+     0
+    ],
+    [
+     "Zlib",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::superweapon_type",
+   "public_name": "SuperWeaponKind",
+   "rust_name": "SuperWeaponKind",
+   "type_id": "vera20k_core::rules::superweapon_type::SuperWeaponKind",
+   "variants": [
+    [
+     "MultiMissile",
+     0
+    ],
+    [
+     "IronCurtain",
+     1
+    ],
+    [
+     "LightningStorm",
+     2
+    ],
+    [
+     "ChronoSphere",
+     3
+    ],
+    [
+     "ChronoWarp",
+     4
+    ],
+    [
+     "ParaDrop",
+     5
+    ],
+    [
+     "AmerParaDrop",
+     6
+    ],
+    [
+     "PsychicDominator",
+     7
+    ],
+    [
+     "SpyPlane",
+     8
+    ],
+    [
+     "GeneticConverter",
+     9
+    ],
+    [
+     "ForceShield",
+     10
+    ],
+    [
+     "PsychicReveal",
+     11
+    ],
+    [
+     "GenericWarhead",
+     12
+    ],
+    [
+     "UnitDelivery",
+     13
+    ],
+    [
+     "HunterSeeker",
+     14
+    ],
+    [
+     "Protect",
+     15
+    ],
+    [
+     "Battery",
+     16
+    ],
+    [
+     "SonarPulse",
+     17
+    ],
+    [
+     "EMPulse",
+     18
+    ],
+    [
+     "Firestorm",
+     19
+    ],
+    [
+     "DropPod",
+     20
+    ],
+    [
+     "IonCannon",
+     21
+    ],
+    [
+     "NoEffect",
+     22
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::superweapon",
+   "public_name": "SuperWeaponStatus",
+   "rust_name": "SuperWeaponStatus",
+   "type_id": "vera20k_core::sim::superweapon::SuperWeaponStatus",
+   "variants": [
+    [
+     "Hold",
+     0
+    ],
+    [
+     "Ready",
+     1
+    ],
+    [
+     "Charging",
+     2
+    ],
+    [
+     "Active",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::sw_sidebar_art",
+   "public_name": "SwSidebarArtKind",
+   "rust_name": "SwSidebarArtKind",
+   "type_id": "vera20k::render::sw_sidebar_art::SwSidebarArtKind",
+   "variants": [
+    [
+     "On",
+     0
+    ],
+    [
+     "Off",
+     1
+    ],
+    [
+     "Top",
+     2
+    ],
+    [
+     "Center",
+     3
+    ],
+    [
+     "Bottom",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::app::frontend::launch",
+   "public_name": "TacticalCaptureCheckpoint",
+   "rust_name": "TacticalCaptureCheckpoint",
+   "type_id": "vera20k::app::frontend::launch::TacticalCaptureCheckpoint",
+   "variants": [
+    [
+     "RadarOnlineV2",
+     0
+    ],
+    [
+     "MapObserveV1",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::projectile",
+   "public_name": "TargetExpiryPolicy",
+   "rust_name": "TargetExpiryPolicy",
+   "type_id": "vera20k_core::sim::projectile::TargetExpiryPolicy",
+   "variants": [
+    [
+     "Expire",
+     0
+    ],
+    [
+     "DetonateAtLastKnown",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::superweapon_targeting",
+   "public_name": "TargetReject",
+   "rust_name": "TargetReject",
+   "type_id": "vera20k_core::rules::superweapon_targeting::TargetReject",
+   "variants": [
+    [
+     "InstanceNotFound",
+     0
+    ],
+    [
+     "InvalidPayload",
+     1
+    ],
+    [
+     "TargetRequired",
+     2
+    ],
+    [
+     "TargetOutOfBounds",
+     3
+    ],
+    [
+     "TargetRequiresLand",
+     4
+    ],
+    [
+     "TargetRequiresWater",
+     5
+    ],
+    [
+     "TargetContentMismatch",
+     6
+    ],
+    [
+     "TargetHouseMismatch",
+     7
+    ],
+    [
+     "TargetShrouded",
+     8
+    ],
+    [
+     "InvalidRangeConfiguration",
+     9
+    ],
+    [
+     "NoEligibleLaunchSite",
+     10
+    ],
+    [
+     "NoEligibleDesignator",
+     11
+    ],
+    [
+     "InhibitorInRange",
+     12
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "TargetZoneScanType",
+   "rust_name": "TargetZoneScanType",
+   "type_id": "vera20k_core::rules::object_type::TargetZoneScanType",
+   "variants": [
+    [
+     "Any",
+     0
+    ],
+    [
+     "InRange",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::team_ai_ini",
+   "public_name": "TeamAiDefinitionSource",
+   "rust_name": "TeamAiDefinitionSource",
+   "type_id": "vera20k_core::rules::team_ai_ini::TeamAiDefinitionSource",
+   "variants": [
+    [
+     "FixedAimd",
+     0
+    ],
+    [
+     "Scenario",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::combat_weapon",
+   "public_name": "TechnoKind",
+   "rust_name": "TechnoKind",
+   "type_id": "vera20k_core::sim::combat::combat_weapon::TechnoKind",
+   "variants": [
+    [
+     "Infantry",
+     0
+    ],
+    [
+     "Unit",
+     1
+    ],
+    [
+     "Aircraft",
+     2
+    ],
+    [
+     "Building",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::ini_parser::ini_value",
+   "public_name": "TechnoTypeCategory",
+   "rust_name": "TechnoTypeCategory",
+   "type_id": "vera20k_core::rules::ini_parser::ini_value::TechnoTypeCategory",
+   "variants": [
+    [
+     "Unknown",
+     -1
+    ],
+    [
+     "Soldier",
+     0
+    ],
+    [
+     "Civilian",
+     1
+    ],
+    [
+     "VipAgent",
+     2
+    ],
+    [
+     "ReconVehicle",
+     3
+    ],
+    [
+     "ArmoredFightingVehicle",
+     4
+    ],
+    [
+     "InfantryFightingVehicle",
+     5
+    ],
+    [
+     "LongRangeFireSupport",
+     6
+    ],
+    [
+     "MiscSupportVehicle",
+     7
+    ],
+    [
+     "TransportVehicle",
+     8
+    ],
+    [
+     "AirCombatSupport",
+     9
+    ],
+    [
+     "AirTransport",
+     10
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::movement::teleport_movement",
+   "public_name": "TeleportPhase",
+   "rust_name": "TeleportPhase",
+   "type_id": "vera20k_core::sim::movement::teleport_movement::TeleportPhase",
+   "variants": [
+    [
+     "Relocate",
+     0
+    ],
+    [
+     "ChronoDelay",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::terrain_asset_catalog",
+   "public_name": "TerrainAssetLoadPhase",
+   "rust_name": "TerrainAssetLoadPhase",
+   "type_id": "vera20k_core::rules::terrain_asset_catalog::TerrainAssetLoadPhase",
+   "variants": [
+    [
+     "Fresh",
+     0
+    ],
+    [
+     "Saved",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::theater",
+   "public_name": "TerrainFiles",
+   "rust_name": "TerrainFiles",
+   "type_id": "vera20k_core::map::theater::TerrainFiles",
+   "variants": [
+    [
+     "GameFolder",
+     0
+    ],
+    [
+     "Original",
+     1
+    ],
+    [
+     "BundledIce",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::terrain_object",
+   "public_name": "TerrainObjectLifecycle",
+   "rust_name": "TerrainObjectLifecycle",
+   "type_id": "vera20k_core::sim::terrain_object::TerrainObjectLifecycle",
+   "variants": [
+    [
+     "Live",
+     0
+    ],
+    [
+     "Limbo",
+     1
+    ],
+    [
+     "Destroyed",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::match_layout",
+   "public_name": "TextAlign",
+   "rust_name": "TextAlign",
+   "type_id": "vera20k::ui::match_layout::TextAlign",
+   "variants": [
+    [
+     "Left",
+     0
+    ],
+    [
+     "Center",
+     1
+    ],
+    [
+     "Right",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::added_parts",
+   "public_name": "TextValue",
+   "rust_name": "TextValue",
+   "type_id": "vera20k::ui::added_parts::TextValue",
+   "variants": [
+    [
+     "Credits",
+     0
+    ],
+    [
+     "Power",
+     1
+    ],
+    [
+     "Drain",
+     2
+    ],
+    [
+     "Name",
+     3
+    ],
+    [
+     "Time",
+     4
+    ],
+    [
+     "Kills",
+     5
+    ],
+    [
+     "Losses",
+     6
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world",
+   "public_name": "TickLane",
+   "rust_name": "TickLane",
+   "type_id": "vera20k_core::sim::world::TickLane",
+   "variants": [
+    [
+     "Ordinary",
+     0
+    ],
+    [
+     "NetworkModal",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::movement::track_process",
+   "public_name": "TrackFamily",
+   "rust_name": "TrackFamily",
+   "type_id": "vera20k_core::sim::movement::track_process::TrackFamily",
+   "variants": [
+    [
+     "Drive",
+     0
+    ],
+    [
+     "Ship",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::cheats",
+   "public_name": "TrainerAction",
+   "rust_name": "TrainerAction",
+   "type_id": "vera20k_core::sim::cheats::TrainerAction",
+   "variants": [
+    [
+     "HealAll",
+     0
+    ],
+    [
+     "VeteranAll",
+     1
+    ],
+    [
+     "SuperweaponsReady",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::source",
+   "public_name": "TransferResource",
+   "rust_name": "TransferResource",
+   "type_id": "vera20k_core::map::source::TransferResource",
+   "variants": [
+    [
+     "Map",
+     0
+    ],
+    [
+     "Seed",
+     1
+    ],
+    [
+     "Preview",
+     2
+    ],
+    [
+     "Rules",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::tube_facts",
+   "public_name": "TubeSource",
+   "rust_name": "TubeSource",
+   "type_id": "vera20k_core::map::tube_facts::TubeSource",
+   "variants": [
+    [
+     "AutomaticRecalcShell",
+     0
+    ],
+    [
+     "ExplicitMap",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::movement::tunnel_movement",
+   "public_name": "TunnelState",
+   "rust_name": "TunnelState",
+   "type_id": "vera20k_core::sim::movement::tunnel_movement::TunnelState",
+   "variants": [
+    [
+     "Idle",
+     0
+    ],
+    [
+     "PreDigIn",
+     1
+    ],
+    [
+     "DiggingIn",
+     2
+    ],
+    [
+     "DugIn",
+     3
+    ],
+    [
+     "Digging",
+     4
+    ],
+    [
+     "PreDigOut",
+     5
+    ],
+    [
+     "DiggingOut",
+     6
+    ],
+    [
+     "DugOut",
+     7
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::udp",
+   "public_name": "UdpChannel",
+   "rust_name": "UdpChannel",
+   "type_id": "vera20k_core::net::udp::UdpChannel",
+   "variants": [
+    [
+     "Primary",
+     0
+    ],
+    [
+     "Alternate",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::net::udp",
+   "public_name": "UdpIoOperation",
+   "rust_name": "UdpIoOperation",
+   "type_id": "vera20k_core::net::udp::UdpIoOperation",
+   "variants": [
+    [
+     "Send",
+     0
+    ],
+    [
+     "Receive",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::world::world_orders",
+   "public_name": "UnitRepairAction",
+   "rust_name": "UnitRepairAction",
+   "type_id": "vera20k_core::sim::world::world_orders::UnitRepairAction",
+   "variants": [
+    [
+     "Repair",
+     0
+    ],
+    [
+     "Select",
+     1
+    ],
+    [
+     "Move",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext::sections",
+   "public_name": "VarScope",
+   "rust_name": "VarScope",
+   "type_id": "vera20k_wasm_ext::sections::VarScope",
+   "variants": [
+    [
+     "Global",
+     0
+    ],
+    [
+     "House",
+     1
+    ],
+    [
+     "Object",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext::triggers",
+   "public_name": "VarTarget",
+   "rust_name": "VarTarget",
+   "type_id": "vera20k_wasm_ext::triggers::VarTarget",
+   "variants": [
+    [
+     "Global",
+     0
+    ],
+    [
+     "Subject",
+     1
+    ],
+    [
+     "Other",
+     2
+    ],
+    [
+     "House",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::overkill",
+   "public_name": "VehicleBreakup",
+   "rust_name": "VehicleBreakup",
+   "type_id": "vera20k_core::rules::overkill::VehicleBreakup",
+   "variants": [
+    [
+     "Sections",
+     0
+    ],
+    [
+     "Hybrid",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::object_type",
+   "public_name": "VhpScan",
+   "rust_name": "VhpScan",
+   "type_id": "vera20k_core::rules::object_type::VhpScan",
+   "variants": [
+    [
+     "None",
+     0
+    ],
+    [
+     "Normal",
+     1
+    ],
+    [
+     "Strong",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_wasm_ext::sections",
+   "public_name": "Visibility",
+   "rust_name": "Visibility",
+   "type_id": "vera20k_wasm_ext::sections::Visibility",
+   "variants": [
+    [
+     "Private",
+     0
+    ],
+    [
+     "Allies",
+     1
+    ],
+    [
+     "InSight",
+     2
+    ],
+    [
+     "Public",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::voxel_image_cache",
+   "public_name": "VoxelCache",
+   "rust_name": "VoxelCache",
+   "type_id": "vera20k::render::voxel_image_cache::VoxelCache",
+   "variants": [
+    [
+     "Body",
+     0
+    ],
+    [
+     "Turret",
+     1
+    ],
+    [
+     "Shadow",
+     2
+    ],
+    [
+     "Barrel",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::voxel_frame_catalog",
+   "public_name": "VxlLayer",
+   "rust_name": "VxlLayer",
+   "type_id": "vera20k_core::rules::voxel_frame_catalog::VxlLayer",
+   "variants": [
+    [
+     "Composite",
+     0
+    ],
+    [
+     "Body",
+     1
+    ],
+    [
+     "Turret",
+     2
+    ],
+    [
+     "Barrel",
+     3
+    ],
+    [
+     "Shadow",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::vxl_raster",
+   "public_name": "VxlLighting",
+   "rust_name": "VxlLighting",
+   "type_id": "vera20k::render::vxl_raster::VxlLighting",
+   "variants": [
+    [
+     "BlinnPhong",
+     0
+    ],
+    [
+     "Diffuse",
+     1
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::rules::ares_weapon",
+   "public_name": "WaveReverseTarget",
+   "rust_name": "WaveReverseTarget",
+   "type_id": "vera20k_core::rules::ares_weapon::WaveReverseTarget",
+   "variants": [
+    [
+     "Vehicle",
+     0
+    ],
+    [
+     "Aircraft",
+     1
+    ],
+    [
+     "Building",
+     2
+    ],
+    [
+     "Infantry",
+     3
+    ],
+    [
+     "Other",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::sim::combat::combat_weapon",
+   "public_name": "WeaponSlot",
+   "rust_name": "WeaponSlot",
+   "type_id": "vera20k_core::sim::combat::combat_weapon::WeaponSlot",
+   "variants": [
+    [
+     "Primary",
+     0
+    ],
+    [
+     "Secondary",
+     1
+    ],
+    [
+     "BunkerAir",
+     3
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::ui::wol_shell",
+   "public_name": "WolMode",
+   "rust_name": "WolMode",
+   "type_id": "vera20k::ui::wol_shell::WolMode",
+   "variants": [
+    [
+     "QuickMatch",
+     0
+    ],
+    [
+     "QuickCoop",
+     1
+    ],
+    [
+     "CustomMatch",
+     2
+    ],
+    [
+     "PlayBuddy",
+     3
+    ],
+    [
+     "MyInformation",
+     4
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::util::native_x87",
+   "public_name": "X87Ordering",
+   "rust_name": "X87Ordering",
+   "type_id": "vera20k_core::util::native_x87::X87Ordering",
+   "variants": [
+    [
+     "Less",
+     0
+    ],
+    [
+     "Equal",
+     1
+    ],
+    [
+     "Greater",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k::render::native_z",
+   "public_name": "ZGradient",
+   "rust_name": "ZGradient",
+   "type_id": "vera20k::render::native_z::ZGradient",
+   "variants": [
+    [
+     "Flat",
+     0
+    ],
+    [
+     "Moderate",
+     1
+    ],
+    [
+     "Vertical",
+     2
+    ]
+   ]
+  },
+  {
+   "module": "vera20k_core::map::rmg::phases::zones",
+   "public_name": "ZoneKind",
+   "rust_name": "ZoneKind",
+   "type_id": "vera20k_core::map::rmg::phases::zones::ZoneKind",
+   "variants": [
+    [
+     "Amphibious",
+     0
+    ],
+    [
+     "Normal",
+     1
+    ]
+   ]
+  }
+ ],
+ "inventory_digest": "1c283834557b9eb84d067d43565b0a03ac91f7e084dc5943abcab5f9d9e0db26",
+ "schema": "oreo.readmodel.full-surface-enums.v1"
+}

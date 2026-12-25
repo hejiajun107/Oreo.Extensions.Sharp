@@ -463,6 +463,30 @@ class EnumCatalog:
         _require(isinstance(types, list), "inventory has no types array for enum catalog")
         enum_types = [t for t in types if isinstance(t, dict) and t.get("kind") == "enum"]
         self.total = len(enum_types)
+        # Public CI has no Oreo checkout: consume the checked-in source-verified
+        # enum catalog when present so real generation is a pure function of
+        # checked-in specs. Fixture/unit roots without it still parse their own
+        # synthetic Rust sources below.
+        enum_catalog_path = Path(repo_root) / "specs/readmodel/full-surface-enums.v1.json"
+        if enum_catalog_path.is_file():
+            for t in enum_types:
+                tid = str(t.get("id", ""))
+                if tid:
+                    self._known_ids.add(tid)
+                    self._known_simple[str(t.get("name", ""))].append(tid)
+            enum_catalog = json.loads(enum_catalog_path.read_text(encoding="utf-8"))
+            _require(enum_catalog.get("schema") == "oreo.readmodel.full-surface-enums.v1",
+                     "unsupported full-surface enum catalog schema")
+            self.entries = list(enum_catalog.get("entries", []))
+            self.deferred = list(enum_catalog.get("deferred", []))
+            self.deferred_reasons = collections.Counter(enum_catalog.get("deferred_reasons", {}))
+            self.disambiguated = list(enum_catalog.get("disambiguated", []))
+            for entry in self.entries:
+                self.by_id[entry["type_id"]] = entry
+                self.by_public[entry["public_name"]] = entry
+                self._safe_by_simple[entry["rust_name"]].append(entry)
+            self.entries.sort(key=lambda e: e["public_name"])
+            return
         file_cache: dict[str, str | None] = {}
         raw: list[tuple[dict[str, Any], list[tuple[str, int]]]] = []
         for t in enum_types:
