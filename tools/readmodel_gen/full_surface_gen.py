@@ -478,6 +478,8 @@ class EnumCatalog:
             _require(enum_catalog.get("schema") == "oreo.readmodel.full-surface-enums.v1",
                      "unsupported full-surface enum catalog schema")
             self.entries = list(enum_catalog.get("entries", []))
+            for entry in self.entries:
+                entry["variants"] = [(str(name), int(value)) for name, value in entry.get("variants", [])]
             self.deferred = list(enum_catalog.get("deferred", []))
             self.deferred_reasons = collections.Counter(enum_catalog.get("deferred_reasons", {}))
             self.disambiguated = list(enum_catalog.get("disambiguated", []))
