@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <StripSymbols>true</StripSymbols>
+    <AssemblyName>OreoPack.LoopHud</AssemblyName>
+    <OreoExtensionRuntime>true</OreoExtensionRuntime>
+    <OreoExtensionBackend>nativeaot-component</OreoExtensionBackend>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The pack compiles the package-only component source directly; there is
+         no ProjectReference to platform sources, the sample, or private paths. -->
+    <Compile Include="..\LoopHudDemo\LoopHudComponent.cs" Link="LoopHudComponent.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="OreoExtensionRuntime" />
+    <CompilerVisibleProperty Include="OreoExtensionBackend" />
+    <PackageReference Include="Oreo.Extensions.Sdk" Version="0.1.0-preview.3" />
+    <PackageReference Include="Oreo.Extensions.Generators" Version="0.1.0-preview.3"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

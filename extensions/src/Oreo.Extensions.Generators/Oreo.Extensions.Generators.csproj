@@ -8,7 +8,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <!-- NuGet preview package: the generator ships only as a Roslyn analyzer. -->
     <PackageId>Oreo.Extensions.Generators</PackageId>
-    <Version>0.1.0-preview.2</Version>
+    <Version>0.1.0-preview.3</Version>
     <Authors>Oreo.Extensions.Sharp contributors</Authors>
     <Description>Roslyn source generator/analyzer for Oreo C# extension runtime packs (NativeAOT and CoreCLR).</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
