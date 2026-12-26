@@ -1570,6 +1570,7 @@ PHASE2_SKIP_REASONS = {
 }
 MAX_VIEW_DEPTH = 10
 EMPTY_ARG_CHECK = "if !rest.is_empty() { return ValueSlot::invalid_argument(); }"
+PARSE_CALL_RE = re.compile(r"arg_(?:bool|str|i64)\(&mut rest\)")
 ARG_INDEX_PARSE = (
     "let index: usize = match arg_str(&mut rest).and_then(|value| value.parse::<usize>().ok()) "
     "{ Some(value) => value, None => return ValueSlot::invalid_argument() };"
@@ -1773,7 +1774,8 @@ class Phase2Builder:
                 inner_var = f"{var}_inner"
                 inner_plan = pp["inner_plan"]
                 lines.append(
-                    f"let {tag}: bool = match arg_bool(&mut rest) {{ Some(value) => value, None => return ValueSlot::invalid_argument() }};"
+                    f"let {tag}: bool = match arg_str(&mut rest) {{ Some(\"0\") | Some(\"false\") => false, "
+                    f"Some(\"1\") | Some(\"true\") => true, _ => return ValueSlot::invalid_argument() }};"
                 )
                 inner_lines = []
                 if not self._emit_scalar_param(inner_plan, inner_var, inner_lines, enum_helpers):
@@ -2672,6 +2674,7 @@ class Phase2Builder:
                     print(f"phase2 expansion failed for {acc.key}: {exc}", file=sys.stderr)
                     raise
         self.promote_rows_with_derived_impls()
+        self.finalize_phase3()
         return self.rows
 
     def promote_rows_with_derived_impls(self):
@@ -2686,8 +2689,12 @@ class Phase2Builder:
         cannot supply their index argument.
         """
         sources = collections.defaultdict(list)
+        hidden_sources = collections.defaultdict(list)
         for row in self.rows:
             if row.state != "implemented" or not row.derived:
+                continue
+            if self.has_hidden_args(row):
+                hidden_sources[(row.owner, row.kind, row.name, row.index)].append(row)
                 continue
             key = row.key or ""
             if "/v:item/" in key or key.endswith("/v:item") or key.endswith("/v:byte"):
@@ -2717,6 +2724,121 @@ class Phase2Builder:
             row.state = "implemented"
             row.reason = None
             row.promoted_from_accessor_id = src.accessor_id
+        # Original rows whose only derived implementation needs inherited
+        # parent arguments are not top-level callable without those parents;
+        # report them explicitly instead of promoting a broken arm.
+        for row in self.rows:
+            if row.state == "implemented" or row.derived or row.kind not in ("field", "getter"):
+                continue
+            if row.reason in PHASE2_SKIP_REASONS:
+                continue
+            if (row.owner, row.kind, row.name, row.index) in hidden_sources:
+                row.reason = "requires-parent-arguments"
+
+    @staticmethod
+    def expected_parse_count(row) -> int:
+        n = 0
+        for e in row.param_encoding or []:
+            if not e.get("encoded", True):
+                continue
+            enc = e.get("encoding") or ""
+            if enc == "netstring:tuple":
+                n += int(e.get("arg_count") or len(e.get("components") or []))
+            elif enc == "netstring:option":
+                n += 2
+            else:
+                n += 1
+        return n
+
+    def has_hidden_args(self, row) -> bool:
+        """True when the arm decodes more netstring arguments than the row
+        itself declares (i.e. it inherits a parameterized ancestor getter)."""
+        text = "\n".join(filter(None, [row.path_prelude, row.prologue, row.rust_expr]))
+        return len(PARSE_CALL_RE.findall(text)) > self.expected_parse_count(row)
+
+    def finalize_phase3(self):
+        """Visibility/optionality cleanup after expansion + promotion.
+
+        * A derived arm that decodes an ancestor getter's encoded arguments is
+          only valid when called underneath that parameterized view (the C#
+          view machinery threads the parent customArg). It must never be a
+          top-level zero-argument member, so it becomes helper-only
+          (exposed=false). Original inventory rows that would inherit such
+          arguments stay deferred with reason requires-parent-arguments.
+        * Any row reachable through an optional path step is `optional=true`
+          (nullable in C#) even when its own return type is not Option.
+        """
+        by_id = {a.accessor_id: a for a in self.rows}
+        for row in self.rows:
+            if row.state != "implemented":
+                continue
+            path_optional = any(bool(s.get("optional")) for s in (row.access_path or []))
+            if path_optional and row.optional is not True:
+                row.optional = True
+                if isinstance(row.cs_type, str) and row.cs_type and not row.cs_type.endswith("?"):
+                    row.cs_type += "?"
+                if isinstance(row.plan, dict):
+                    row.plan = dict(row.plan)
+                    row.plan["optional"] = True
+                    if isinstance(row.plan.get("cs_type"), str) and not row.plan["cs_type"].endswith("?"):
+                        row.plan["cs_type"] += "?"
+        for row in self.rows:
+            if row.state != "implemented" or not self.has_hidden_args(row):
+                continue
+            if row.derived:
+                if row.exposed:
+                    row.exposed = False
+                    row.member_name = None
+            else:
+                row.state = "deferred"
+                row.reason = "requires-parent-arguments"
+                row.promoted_from_accessor_id = None
+                for slot in (
+                    "rust_expr", "codec", "optional", "children", "variants",
+                    "length_accessor_id", "byte_accessor_id", "item_accessor_id",
+                    "item_byte_accessor_id", "item_codec", "item_cs_type", "plan",
+                    "semantic", "cs_type", "root_owner", "path", "access_path",
+                ):
+                    setattr(row, slot, None)
+                row.root = "none"
+                row.path_prelude = ""
+                row.prologue = ""
+                row.param_encoding = []
+                row.custom_arg = False
+                row.enum_helpers = []
+        deferred_ids = {a.accessor_id for a in self.rows if a.state != "implemented"}
+        for row in self.rows:
+            if row.state != "implemented":
+                continue
+            if row.children:
+                cleaned = []
+                for d in row.children:
+                    if not isinstance(d, dict) or d.get("accessor_id") in deferred_ids:
+                        continue
+                    target = by_id.get(d.get("accessor_id"))
+                    if target is not None:
+                        if target.optional is not None:
+                            d["optional"] = bool(target.optional)
+                        if target.cs_type is not None:
+                            d["cs_type"] = target.cs_type
+                    cleaned.append(d)
+                row.children = cleaned
+            if row.variants:
+                for v in row.variants:
+                    if isinstance(v, dict) and isinstance(v.get("payload"), list):
+                        v["payload"] = [
+                            p for p in v["payload"]
+                            if not (isinstance(p, dict) and p.get("accessor_id") in deferred_ids)
+                        ]
+            for fld in (
+                "length_accessor_id", "byte_accessor_id", "item_accessor_id",
+                "item_byte_accessor_id",
+            ):
+                if getattr(row, fld) in deferred_ids:
+                    setattr(row, fld, None)
+            if row.item_accessor_id is None and row.item_byte_accessor_id is None and row.item_codec:
+                row.item_codec = None
+                row.item_cs_type = None
 
 
 def expand_phase2(inv: Inventory, accessors: list, paths: dict):
@@ -2907,8 +3029,8 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
     report = summary(accessors)
     spec = {
         "schema": SPEC_SCHEMA,
-        "spec_revision": 3,
-        "extensions": ["composite-views-v1", "phase3-fields"],
+        "spec_revision": 4,
+        "extensions": ["composite-views-v1", "phase3-fields", "runtime-fixes"],
         "generated_by": "tools/readmodel_gen/full_rust_accessors_gen.py",
         "inventory": "specs/readmodel/inventory.full.v1.json",
         "inventory_version": inv.raw.get("version"),
@@ -2948,6 +3070,12 @@ def write_outputs(inv: Inventory, accessors: list[Accessor], check: bool = False
             "option": "encoding='netstring:option', inner_type, inner_encoding; None emits one netstring '0' (bool false); Some emits netstring '1' (bool true) followed by the inner value in inner_encoding; Rust parses tag then optional inner",
             "references": "&Enum / &Wrapper params encode exactly like the by-value enum/wrapper (netstring:enum-i64:<Enum> or netstring:decimal:<Wrapper>); Rust constructs the value and passes a reference; &str and &RuleSet unchanged",
             "automatic": "automatic:port-rules (&RuleSet / &crate::...::RuleSet) is supplied by Rust from OreoPort.rules and is never encoded",
+        },
+        "argument_inheritance": {
+            "helper_only": "Derived arms reached underneath a parameterized getter/method decode that ancestor's encoded arguments from the same customArg prefix. They are valid only through the parent view (the C# view machinery threads the parent customArg to children) and are emitted with exposed=false/member_name=null as helper-only rows; they are never top-level zero-argument members.",
+            "deferred_original": "Original inventory rows whose only derived implementation requires inherited parent arguments remain deferred with reason requires-parent-arguments; they cannot be surfaced as zero-argument properties/methods.",
+            "indexed_helpers": "Indexed item/byte helpers under parameterized parents keep the documented parent encoded args + index(es) order; C# view code combines the inherited parent customArg with the helper index/offset arguments.",
+            "optionality": "Implemented rows with any optional=true step in access_path are emitted with optional=true (and '?' cs_type) so None along the path is nullable/Missing rather than a non-null contract violation.",
         },
         "indexed_helper_arg_order": (
             "Indexed helpers (byte_accessor_id / item_accessor_id / indexed item_field children) take the "

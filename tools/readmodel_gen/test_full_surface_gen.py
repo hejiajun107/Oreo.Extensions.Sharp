@@ -377,6 +377,53 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
             self.assertIn("public string? CameoText", art)
 
     # ------------------------------------------------------------------ legacy / check integration
+    def test_runtime_fix_hidden_arg_deferrals_and_optional_payloads(self) -> None:
+        # Hidden intermediate getter args are deferred by the spec; they must
+        # never reappear as parameterless public C# members.
+        requires = [
+            a for a in self.spec["accessors"]
+            if a.get("state") == "deferred" and a.get("reason") == "requires-parent-arguments"
+        ]
+        emitted_ids = {r["accessor_id"] for r in self.report["rows"]}
+        for a in requires:
+            self.assertNotIn(a["accessor_id"], emitted_ids)
+        # Optional traversal chains are nullable, not throwing non-nullables.
+        expected_nullable = {
+            "PassengerCargoPassengers": "TechnoPassengerCargoPassengersView?",
+            "ShieldStateTypeName": "string?",
+            "ModelDeclFile": "string?",
+            "PictureDeclFile": "string?",
+        }
+        for member, expected_type in expected_nullable.items():
+            row = next((r for r in self.report["rows"] if r["status"] == "emitted" and r["member"] == member), None)
+            if row is None:
+                continue
+            self.assertEqual(row["cs_type"], expected_type)
+            self.assertIn(f"public {expected_type} {member}", row["cs_signature"])
+        # Data-carrying enum / Result payload members are variant-gated and
+        # therefore nullable TryRead members even when the descriptor says
+        # optional=false for the active branch.
+        views = self.outputs.get(f"{SDK_FULL_RELDIR}/Views.g.cs", "")
+        if views:
+            payload_checked = 0
+            for block in re.finditer(r"public readonly partial struct (\w+)\n\{(.*?)\n\}", views, re.S):
+                body = block.group(2)
+                if "public long Discriminant" not in body:
+                    continue
+                for p in re.finditer(
+                    r"public ([A-Za-z0-9_\.\?]+) (\w+)\n\s*\{\n\s*get\n\s*\{\n\s*var __fullSurfaceSlot = _target\.Read\(\d+u, _customArg\);\n\s*return FullSurfaceReads\.(TryRead\w+)\(",
+                    body,
+                ):
+                    payload_checked += 1
+                    self.assertTrue(p.group(1).endswith("?"), f"{block.group(1)}.{p.group(2)} should be nullable")
+            self.assertGreater(payload_checked, 0, "expected at least one nullable enum/Result payload member")
+            if "public readonly partial struct TerrainGridNativeCellIdentityView" in views:
+                block = re.search(
+                    r"public readonly partial struct TerrainGridNativeCellIdentityView\n\{(.*?)\n\}", views, re.S
+                )
+                self.assertIn("public ulong? Item0", block.group(1))
+
+    # ------------------------------------------------------------------ legacy / check integration
     def test_legacy_and_inventory_outputs_stay_byte_identical(self) -> None:
         self.assertEqual(len(self.legacy_outputs), 49)
         self.assertEqual(len(self.base_outputs), 76)

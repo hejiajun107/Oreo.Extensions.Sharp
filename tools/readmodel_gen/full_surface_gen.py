@@ -963,6 +963,22 @@ def _row_optional(a: dict[str, Any]) -> bool:
     return isinstance(cs, str) and cs.endswith("?")
 
 
+def _access_path_optional(a: dict[str, Any]) -> bool:
+    """True when the live traversal crosses an optional getter/field step.
+
+    Promoted inventory rows (and some derived roots) describe the receiver
+    chain in ``access_path``; an optional step there legitimately yields host
+    Missing for an otherwise non-Option leaf type.  Root public members must
+    surface that as nullable/TryRead instead of a throwing non-nullable read.
+    """
+    steps = a.get("access_path")
+    if isinstance(steps, list):
+        for step in steps:
+            if isinstance(step, dict) and step.get("optional") is True:
+                return True
+    return False
+
+
 def _scalar_accessor_shape(effective: dict[str, Any]) -> dict[str, Any]:
     """Normalizes orthogonal optional/cs_type metadata into a scalar-row shape."""
     synth = dict(effective)
@@ -1166,9 +1182,17 @@ class _ViewPlanner:
             self.registry.types.append(node)
             return node
         if codec == "vec":
-            item_codec = str(effective.get("item_codec") or "scalar")
+            item_codec_raw = effective.get("item_codec")
+            item_codec = str(item_codec_raw or "")
             raw_children = effective.get("children") or []
-            if item_codec == "view":
+            has_item_fields = isinstance(raw_children, list) and any(
+                isinstance(desc, dict) and desc.get("role") in ("item_field", "item_view")
+                for desc in raw_children
+            )
+            if item_codec == "view" or (
+                not item_codec
+                and (has_item_fields or not isinstance(effective.get("item_accessor_id"), int))
+            ):
                 item_type_name = self.registry.allocate_type(f"{type_name}ItemView")
                 item_node: dict[str, Any] = {
                     "codec": "view", "optional": False, "accessor_id": None,
@@ -1231,7 +1255,7 @@ class _ViewPlanner:
                 node["item_is_view"] = False
                 node["item_is_string"] = True
             else:
-                if item_codec != "scalar":
+                if item_codec not in ("scalar", ""):
                     raise _ViewBuildError(f"unsupported-vec-item-codec:{item_codec}")
                 item_id = effective.get("item_accessor_id")
                 if not isinstance(item_id, int):
@@ -1315,7 +1339,12 @@ class _ViewPlanner:
                 vprefix = _safe_pascal(vname) or f"Variant{_view_int(vidx, pidx)}"
                 if codec == "result":
                     base_name = vprefix + base_name
-                pnode = self._build_node(eff, type_base=f"{type_name}{vprefix}{base_name}View", member_name=base_name)
+                # Payload accessors return data only for the active variant and
+                # host Missing for every other variant: expose nullable payload
+                # members so inactive branches surface as null instead of throws.
+                payload_eff = dict(eff)
+                payload_eff["optional"] = True
+                pnode = self._build_node(payload_eff, type_base=f"{type_name}{vprefix}{base_name}View", member_name=base_name)
                 pnode["payload_raw_name"] = raw_name
                 pnode["variant"] = vname
                 pnode["variant_index"] = _view_int(vidx, 0)
@@ -1533,16 +1562,27 @@ def _plan_surface(
             skip_row("parameters-on-property", handle, member)
             continue
 
+        # Root public members must propagate optionality of any intermediate
+        # traversal step (e.g. promoted rows whose access_path crosses `?`).
+        root_optional = (
+            _row_optional(a)
+            or _access_path_optional(a)
+            or str(a.get("cs_type") or "").endswith("?")
+        )
         if codec != "scalar":
+            view_effective = dict(a)
+            view_effective["optional"] = root_optional
             candidates.append({
                 "order": order, "base_row": base_row, "handle": handle, "member": member,
                 "preferred": member, "is_method": is_method, "orig_kind": kind,
                 "ret": None, "params": param_plan, "arg_expr": arg_expr,
                 "path_member": _path_member_name(a),
-                "view_candidate": True, "view_effective": dict(a), "codec": codec,
+                "view_candidate": True, "view_effective": view_effective, "codec": codec,
             })
             continue
-        ret, ret_reason = _resolve_return(_scalar_accessor_shape(a), catalog)
+        scalar_shape = dict(a)
+        scalar_shape["optional"] = root_optional
+        ret, ret_reason = _resolve_return(_scalar_accessor_shape(scalar_shape), catalog)
         if ret is None:
             skip_row(ret_reason or "unsupported-return", handle, member)
             continue
@@ -3048,6 +3088,17 @@ def _emit_coverage(report: dict[str, Any], files: list[str], source: str) -> str
     ]
     for reason, count in report["deferred_reasons"].items():
         lines.append(f"| `{reason}` | {count} |")
+    if report.get("spec_revision", 1) >= 4:
+        lines += [
+            "",
+            "## Runtime-fix surface contract (spec revision 4+)",
+            "",
+            "- Rows deferred with `requires-parent-arguments` are never emitted as parameterless C# members; values behind argument-taking intermediate getters are reachable only through their parameterized parent methods/views (whose encoded arguments are threaded to the helper arms).",
+            "- Root members whose `access_path` crosses an optional step are emitted as nullable (`T?`, `string?`, nullable view) `TryRead*` members, so legitimate absence returns `null` instead of throwing.",
+            "- Variant-gated data-carrying enum and Result payload members are always nullable `TryRead*` members (`Missing` on inactive variants maps to `null`); `Discriminant`/`Variant`/`IsOk`/`IsErr` identify the active branch.",
+            "- `Option<T>` method parameters encode numeric netstring tags (`1:0` for None, `1:1` + inner netstring for Some); the Rust decoder accepts both numeric and boolean tag forms.",
+            "- `Vec<T>` with composite elements (`item_codec` absent, `role:item_field` indexed leaf children) emits an item view type with indexed leaf properties, `Count`/`Length`/`IsEmpty`, indexer, and `ToArray()`.",
+        ]
     lines += [
         "",
         "## Accessor -> public member mapping",
