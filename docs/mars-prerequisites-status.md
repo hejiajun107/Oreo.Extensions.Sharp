@@ -53,12 +53,53 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   typed C1/ART not here; C7 reasons/status-rich rejection and authoritative
   boarding command are C8 separate.
 
+### C1 — generic feature-config epoch/revalidation (SDK GREEN; Mars adapter remains in Mars)
+- New generic SDK API `OreoFeatureConfigEpoch` / `OreoFeatureConfigSnapshot` /
+  `OreoFeatureConfigCache<T>` / `OreoFeatureConfigChangeKind`; pull-based
+  process-wide generation increments on initialized/reinitialized/
+  ScenarioChanged/ScenarioRestored/Invalidated/Shutdown. Missing/Empty/Value,
+  explicit-empty persistence and raw feature reads unchanged.
+- Minimal generic generator wiring in `OreoExtensionGenerator`: all component
+  packs (not only `hasTypeExtensions`) receive runtime init/reinit/shutdown
+  and scenario-epoch calls; no engine/ABI/Raw/INI code changed.
+- Verification: `FeatureConfigEpochTests` **53/53** via real generated CoreCLR
+  runtime + fake host (multi-epoch/restore/reinit/shutdown/zero epoch/cache
+  concurrency/exceptions); fast-csharp FeatureEpoch3/3; real muted NativeAOT
+  debug3/release3 pack sha `4cbefd93…`: override/default/invalid/empty 60
+  markers each, exit0/audio0/clean, debug/release normalized diff0. New guide:
+  `docs/feature-config-revalidation.md`.
+- Remaining C1: Mars-side `IMarsIniSource` adapter mapping `Mars.UI.*` →
+  `Oreo.Extensions.Mars.UI.*` belongs in Mars repo; real in-engine rematch/save
+  restore multi-epoch is harness-proven only; no hot reload of loaded rules
+  (explicit `Invalidate()` only); old prebuilt packs keep generation0 until
+  rebuilt; local preview.3 packages need repack before package-only consumers
+  use this new API.
+
+### C7 — production generic ReadQuery bridge (SDK GREEN; real muted debug/release)
+- New `HostReadQueryBridge` exposed as `ExtensionContext.ReadQueryHost`:
+  production `IReadQueryHost` evaluating `CanEnter` through existing generic
+  Custom full-surface route (two `World.EntityStoreContains` checks + relation
+  `World.CanEnterTransport`); no new ABI/exe rebuild/Rust edit.
+- Generic emitted member `Techno.CanEnter(Techno transport)` →
+  `CanEnterOpResult`: `Ok`+`Value=true/false` for live subjects;
+  `InvalidArgument` for zero/unbound/foreign/nonexistent handles (detail
+  distinguishes handle role); `Unavailable` for released/closed/host failures;
+  never collapses invalid into `Ok(false)`. New generated
+  `ReadQueryOperations.g.cs` (total outputs95).
+- Verification: `QueryProbe` only `using Oreo.Extensions;` pack sha
+  `72871227…`, muted debug3/release3 **201 markers each,169/169 real pairs Ok**
+  (12 true/157 false),9 invalid nonzero+2 direct-zero `InvalidArgument`,0
+  exceptions, normalized parity diff0; DomainHandleApiTests119/119,
+  OpsOaHarness91/91, PrimaryHandleCompileProbe28/28, Python82/82,
+  `--check`95 files OK.
+- Remaining C7: engine/OperationStatus has no `Gone`; never-existed and
+  destroyed both `InvalidArgument`; no per-pair refusal reasons yet; probe
+  fixture empty-carrier only; CoreCLR not run for this slice.
+
 ## Not yet closed (general primitives, no Mars-specific hooks)
 
-- **C1** typed feature config text/Missing/Empty/Value is real; still missing
-  generic component-visible feature-config epoch/revalidation and a thin
-  pack-side `IMarsIniSource` adapter mapping `Mars.UI.*` →
-  `Oreo.Extensions.Mars.UI.*` preserving Empty. Proposed SDK-only slice.
+- **C1 Mars integration**: generic epoch/revalidation is now SDK-green; the
+  Mars-side `IMarsIniSource` adapter and feature wiring remain in Mars itself.
 - **C2/C3** local selection read/observe + local select/retain/cancel:
   GP-B04, engine/app authorized local model not exposed; `Command::Select` is
   local sim write + triggers, not pure presentation.
@@ -74,5 +115,6 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 
 The complete dependency-ordered engineering audit (APIs/files/risks/M0–M8) is
 in `artifacts/round86/mars/PRIMITIVES-AUDIT.md`. Mars three features remain
-NOT usable end-to-end; this closes the authoring-package loop and C7 read
-slice only, not Mars product parity or G15.
+NOT usable end-to-end; this closes the authoring-package loop, C1 generic
+epoch/revalidation, and C7 read/query slices only, not Mars product parity or
+G15.

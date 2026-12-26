@@ -644,8 +644,19 @@ public sealed unsafe partial class ExtensionContext
     /// For typed validation (bool/int/long/range/enum/string), required and
     /// default policies, use <see cref="FeatureIniSchema"/> with
     /// <see cref="FeatureKey{T}"/> and
-    /// <see cref="FeatureIniSchema.Bind"/>. Scenario/epoch reload rules are
-    /// still not provided: the result is read-only for the loaded rules.
+    /// <see cref="FeatureIniSchema.Bind"/>. Reads are live against the
+    /// final-merged rules the host currently holds; this method caches
+    /// nothing. When the engine announces a fresh scenario/map/rules epoch, a
+    /// snapshot restore/adoption, or the generated pack runtime is
+    /// (re)initialized or shut down, <see cref="OreoFeatureConfigEpoch"/>
+    /// advances its component-visible
+    /// <see cref="OreoFeatureConfigSnapshot.Generation"/> so a component can
+    /// revalidate cached configuration by re-reading through
+    /// <see cref="TypedFeatureSection"/> (or by using
+    /// <see cref="OreoFeatureConfigCache{T}"/>). Missing, Empty and Found
+    /// semantics are identical before and after such a transition; explicit
+    /// empties and their persistence are unaffected, and no hot-reload of the
+    /// loaded rules is implied. See <c>docs/feature-config-revalidation.md</c>.
     /// </para>
     /// <para>
     /// <paramref name="value"/> is <c>""</c> unless the status is

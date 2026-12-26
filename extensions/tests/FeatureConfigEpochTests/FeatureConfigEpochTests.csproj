@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>FeatureConfigEpochTests</AssemblyName>
+    <RootNamespace>FeatureConfigEpochTests</RootNamespace>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OreoExtensionRuntime>false</OreoExtensionRuntime>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Sdk\Oreo.Extensions.Sdk.csproj" />
+    <ProjectReference Include="..\..\samples\Pack.CoreClr.FeatureEpochProbe\Pack.CoreClr.FeatureEpochProbe.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>OreoPack.CoreClr.FeatureEpochProbe</AssemblyName>
+    <OreoExtensionRuntime>true</OreoExtensionRuntime>
+    <OreoExtensionBackend>coreclr</OreoExtensionBackend>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="OreoExtensionRuntime" />
+    <CompilerVisibleProperty Include="OreoExtensionBackend" />
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Sdk\Oreo.Extensions.Sdk.csproj" />
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Generators\Oreo.Extensions.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\FeatureEpochDemo\FeatureEpochDemo.csproj" />
+  </ItemGroup>
+</Project>

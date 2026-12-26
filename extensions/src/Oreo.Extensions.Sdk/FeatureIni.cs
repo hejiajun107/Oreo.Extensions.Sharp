@@ -898,7 +898,11 @@ public sealed class FeatureIniSchema
 /// <see cref="TryRead{T}"/> when only the resolved value matters. Each read
 /// calls the read-only feature channel and applies the key's validation and
 /// default policy; authored invalid data is reported in the result, never
-/// thrown.
+/// thrown. Reads are live against the currently loaded rules and this type
+/// caches nothing; for a cached parsed value that revalidates after a
+/// scenario/map reload, snapshot restore or runtime reinitialization, pair
+/// <see cref="Read{T}"/> with <see cref="OreoFeatureConfigEpoch"/> or use
+/// <see cref="OreoFeatureConfigCache{T}"/>.
 /// </summary>
 public sealed class TypedFeatureSection
 {

@@ -425,11 +425,11 @@ class FullSurfaceGeneratorTests(unittest.TestCase):
 
     # ------------------------------------------------------------------ legacy / check integration
     def test_legacy_and_inventory_outputs_stay_byte_identical(self) -> None:
-        self.assertEqual(len(self.legacy_outputs), 49)
-        self.assertEqual(len(self.base_outputs), 76)
+        self.assertEqual(len(self.legacy_outputs), 50)
+        self.assertEqual(len(self.base_outputs), 77)
         combined = dict(self.base_outputs)
         combined.update(self.outputs)
-        self.assertEqual(len(combined), 76 + len(self.outputs))
+        self.assertEqual(len(combined), 77 + len(self.outputs))
         for rel, content in self.base_outputs.items():
             self.assertEqual(combined[rel], content, rel)
         for rel in self.outputs:

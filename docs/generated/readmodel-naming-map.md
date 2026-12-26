@@ -64,7 +64,7 @@ A non-status data field may declare `/// @optional` in its Rust ReadModel doc ta
 * The secondary DTO is always `<Canonical>Record`; it must not collide with a canonical type, newtype, enum or internal helper name.
 * No generated public read type may be named `*Snapshot` or reuse an internal helper name; `--check` and the architecture tests enforce this.
 * Rust model names (`TechnoSnapshot`, ...) remain in the machine schema and internal descriptor tables for traceability, never as mod-facing C# types.
-* **Bootstrap overlap (temporary):** the frozen preview.2 handwritten SDK still declares `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, etc. Generated canonical types are `Oreo.Extensions.Bindings.Techno`, `Oreo.Extensions.Bindings.House`, etc. Phase 2 migrates/removes the handwritten bootstrap surface and forwards the SDK to these generated types; until then, mod code should import only the namespace it intends to use. This overlap is tracked in the migration matrix and is not a second generated type.
+* **Bootstrap overlap (temporary):** Phase 2 generated primary-handle inventory projections and full-surface members extend the handwritten mod-facing `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, etc. handles (or add ambient handles) as `partial` types under `extensions/src/Oreo.Extensions.Sdk/Generated/`; the handwritten bootstrap surface has not been removed. Generated canonical `Oreo.Extensions.Bindings.Techno`, `Oreo.Extensions.Bindings.House`, etc. remain the low-level runtime plumbing under `Oreo.Extensions.Bindings`. Mod code should import only the namespace it intends to use. This overlap is tracked in the migration matrix and is not a second generated type.
 
 ## Generic source-routed adapter (R25/G11)
 

@@ -47,6 +47,7 @@ jobs:
               names = set(z.namelist())
               assert 'lib/net10.0/Oreo.Extensions.Sdk.dll' in names, names
               assert 'lib/net10.0/Oreo.Extensions.Sdk.Raw.dll' in names, names
+              assert 'lib/net10.0/Oreo.Extensions.Bindings.dll' in names, names
               nuspec = next(n for n in names if n.endswith('.nuspec'))
               assert '<dependencies>' not in z.read(nuspec).decode('utf-8-sig')
           with zipfile.ZipFile(gen) as z:

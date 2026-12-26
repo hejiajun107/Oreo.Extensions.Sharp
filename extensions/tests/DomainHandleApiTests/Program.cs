@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Text;
 using Oreo.Extensions;
 using Bindings = Oreo.Extensions.Bindings;
 using Operations = Oreo.Extensions.Bindings.Operations;
@@ -24,13 +25,23 @@ internal static class Program
 
     private readonly record struct RawCall(nint Ctx, int Action, ulong Target, long Value);
     private readonly record struct RawModifyCall(nint Ctx, ulong Subject, int Property, int Op, long Value, int Frames, ulong Source, int Group);
+    private readonly record struct RawRead(nint Ctx, uint Family, uint FieldId, uint AuxIndex, uint Conversion, ulong Subject, string Arg);
 
     private static readonly List<RawCall> RawCalls = new();
     private static readonly List<RawModifyCall> ModifyCalls = new();
+    private static readonly List<RawRead> ReadCalls = new();
+    private static readonly HashSet<ulong> LiveEntities = new();
+    private static readonly HashSet<(ulong Passenger, ulong Transport)> TruePairs = new();
+    // Generated full-surface accessor ids for World.EntityStoreContains and
+    // World.CanEnterTransport (Generated/FullSurface/World.g.cs).
+    private const uint EntityStoreContainsAccessor = 3242752826u;
+    private const uint CanEnterTransportAccessor = 1024342274u;
     private static int _rawStatus;
     private static long _rawReceipt = 1;
     private static int _rawModifyStatus;
     private static long _rawModifyReceipt = 1;
+    private static int _entityStoreOverrideStatus = -1;
+    private static int _canEnterOverrideStatus = -1;
     private static readonly nint CtxA = new(0x1111);
     private static readonly nint CtxB = new(0x2222);
 
@@ -57,6 +68,103 @@ internal static class Program
         _rawReceipt = 1;
         _rawModifyStatus = 0;
         _rawModifyReceipt = 1;
+    }
+
+    private static void ResetReadModel()
+    {
+        ReadCalls.Clear();
+        LiveEntities.Clear();
+        TruePairs.Clear();
+        _entityStoreOverrideStatus = -1;
+        _canEnterOverrideStatus = -1;
+    }
+
+    private static string Netstring(ulong value)
+    {
+        string text = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return text.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":" + text;
+    }
+
+    private static List<ulong> DecodeNetstrings(string arg)
+    {
+        var values = new List<ulong>();
+        int index = 0;
+        while (index < arg.Length)
+        {
+            int colon = arg.IndexOf(':', index);
+            if (colon < 0) throw new FormatException("malformed netstring");
+            int length = int.Parse(arg.Substring(index, colon - index), System.Globalization.CultureInfo.InvariantCulture);
+            string body = arg.Substring(colon + 1, length);
+            values.Add(ulong.Parse(body, System.Globalization.CultureInfo.InvariantCulture));
+            index = colon + 1 + length;
+        }
+        return values;
+    }
+
+    private static OreoReadModelResult ReadBoolResult(bool value) => new()
+    {
+        Status = (int)Bindings.ReadStatus.Present,
+        Kind = (uint)OreoReadValueKind.Bool,
+        Payload = value ? 1UL : 0UL,
+    };
+
+    // Fake native read-model provider for the production HostReadQueryBridge
+    // tests. It records every raw Custom-family request and answers only the two
+    // generated full-surface accessors the bridge is expected to use; anything
+    // else is reported Unsupported so an accidental new route fails the tests.
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static unsafe int RawReadModel(nint ctx, OreoReadModelRequest* requests, uint requestCount, OreoReadModelResult* results, uint resultCapacity)
+    {
+        if (requestCount > resultCapacity) return (int)OreoReadModelCallStatus.InvalidArgument;
+        for (int index = 0; index < requestCount; index++)
+        {
+            OreoReadModelRequest request = requests[index];
+            string arg = request.ArgUtf8 == null || request.ArgLen == 0
+                ? string.Empty
+                : Encoding.UTF8.GetString(request.ArgUtf8, (int)request.ArgLen);
+            ReadCalls.Add(new RawRead(ctx, request.Family, request.FieldId, request.AuxIndex, request.Conversion, request.Subject, arg));
+            OreoReadModelResult result = default;
+            if (request.Family != (uint)OreoReadSourceFamily.Custom
+                || request.Conversion != (uint)OreoReadConversion.Identity
+                || request.FieldId != 0u)
+            {
+                result.Status = (int)Bindings.ReadStatus.InvalidArgument;
+            }
+            else if (request.AuxIndex == EntityStoreContainsAccessor)
+            {
+                if (_entityStoreOverrideStatus >= 0)
+                {
+                    result.Status = _entityStoreOverrideStatus;
+                }
+                else
+                {
+                    List<ulong> ids = DecodeNetstrings(arg);
+                    result = ids.Count == 1 && ids[0] != 0UL && LiveEntities.Contains(ids[0])
+                        ? ReadBoolResult(true)
+                        : ReadBoolResult(false);
+                }
+            }
+            else if (request.AuxIndex == CanEnterTransportAccessor)
+            {
+                if (_canEnterOverrideStatus >= 0)
+                {
+                    result.Status = _canEnterOverrideStatus;
+                }
+                else
+                {
+                    List<ulong> ids = DecodeNetstrings(arg);
+                    result = ids.Count == 2 && LiveEntities.Contains(ids[0]) && LiveEntities.Contains(ids[1])
+                        ? ReadBoolResult(TruePairs.Contains((ids[0], ids[1])))
+                        : ReadBoolResult(false);
+                }
+            }
+            else
+            {
+                result.Status = (int)Bindings.ReadStatus.Unsupported;
+            }
+            results[index] = result;
+        }
+        return (int)OreoReadModelCallStatus.Ok;
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -89,6 +197,14 @@ internal static class Program
         api.Ctx = ctx;
         api.Action = &RawAction;
         api.Modify = &RawModify;
+        return api;
+    }
+
+    private static unsafe OreoHostApi MakeReadModelApi(nint ctx)
+    {
+        OreoHostApi api = MakeApi(ctx);
+        api.Capabilities = OreoHostCapabilities.ReadModelV1;
+        api.ReadModel = &RawReadModel;
         return api;
     }
 
@@ -258,6 +374,24 @@ internal static class Program
         Check(!typeof(Techno).GetMethods(statics).Any(m => !m.IsSpecialName)
                 && !typeof(House).GetMethods(statics).Any(m => !m.IsSpecialName),
             "primary handles expose no static proxy methods; generated operations are instance members");
+
+        // Generated ReadQuery projection: CanEnter is an ambient instance method
+        // on the primary Techno handle returning the generated typed result; the
+        // production host lives on ExtensionContext, never on a parallel proxy.
+        MethodInfo? canEnter = typeof(Techno).GetMethod("CanEnter", instance);
+        ParameterInfo[] canEnterParams = canEnter?.GetParameters() ?? Array.Empty<ParameterInfo>();
+        Check(canEnter is not null
+                && canEnter.ReturnType == typeof(Operations.CanEnterOpResult)
+                && canEnterParams.Length == 1
+                && canEnterParams[0].ParameterType == typeof(Techno)
+                && !canEnter.IsDefined(typeof(ExtensionAttribute), false),
+            "generated ambient ReadQuery Techno.CanEnter(Techno transport) is an instance method returning typed CanEnterOpResult");
+        PropertyInfo? readQueryHost = typeof(ExtensionContext).GetProperty("ReadQueryHost", BindingFlags.Public | BindingFlags.Instance);
+        Check(readQueryHost is not null
+                && readQueryHost.PropertyType == typeof(Operations.IReadQueryHost)
+                && readQueryHost.GetMethod is { IsPublic: true }
+                && readQueryHost.SetMethod is null,
+            "ExtensionContext exposes the production IReadQueryHost used by generated ambient ReadQuery methods");
 
         MethodInfo lowMission = typeof(Operations.LocalActionProxy).GetMethod("SetMission", statics)!;
         ParameterInfo[] lowParams = lowMission.GetParameters();
@@ -568,6 +702,7 @@ internal static class Program
                 "host Action refusal maps to typed Refused/Refused sequence 0 through the ambient path");
             _rawStatus = 0;
         }
+        ReadModelBridge.Release(ctx);
     }
 
     private static unsafe void TestGeneratedPrimaryOperationEncoding(OreoHostApi* apiA)
@@ -642,6 +777,193 @@ internal static class Program
         ReadModelBridge.Release(ctx);
     }
 
+    private static unsafe void TestReadQueryProductionBridge()
+    {
+        ResetRaw();
+        ResetReadModel();
+        const ulong passengerId = 0x1001UL;      // 4097
+        const ulong transportId = 0x1002UL;      // 4098
+        const ulong nonCarrierId = 0x1003UL;     // 4099
+        const ulong nowhereId = 0xDEADBEEFUL;    // 3735928559
+        LiveEntities.Add(passengerId);
+        LiveEntities.Add(transportId);
+        LiveEntities.Add(nonCarrierId);
+        TruePairs.Add((passengerId, transportId));
+
+        OreoHostApi apiA = MakeReadModelApi(CtxA);
+        OreoHostApi apiB = MakeReadModelApi(CtxB);
+        var ctx = new ExtensionContext(&apiA);
+        var ctxB = new ExtensionContext(&apiB);
+        Techno passenger = ctx.Techno(passengerId);
+        Techno transport = ctx.Techno(transportId);
+        Techno nonCarrier = ctx.Techno(nonCarrierId);
+        Techno nonexistent = ctx.Techno(nowhereId);
+        Operations.IReadQueryHost productionHost = ctx.ReadQueryHost;
+
+        Check(productionHost.GetType().Assembly == typeof(Techno).Assembly
+                && !productionHost.GetType().Name.Contains("Fake", StringComparison.Ordinal),
+            "ExtensionContext.ReadQueryHost is the SDK production bridge, not generated FakeReadQueryHost");
+
+        // Two live runtimes without a scope are ambiguous: the generated ambient
+        // method fails closed before reaching the host.
+        Operations.CanEnterOpResult ambiguous = passenger.CanEnter(transport);
+        Check(ambiguous.Status == Operations.OperationStatus.Unavailable
+                && !ambiguous.Value && ReadCalls.Count == 0,
+            "generated CanEnter fails closed typed Unavailable with zero host callbacks when active runtimes are ambiguous");
+
+        using (ReadModelBridgeScope.Enter(ctx))
+        {
+            // 1. True pair through the generated ambient method: engine-backed
+            //    existence validation + generated World.CanEnterTransport over
+            //    the generic Custom full-surface accessor route.
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult yes = passenger.CanEnter(transport);
+            Check(yes.Status == Operations.OperationStatus.Ok && yes.Value && yes.Detail.Length == 0,
+                "production bridge: live eligible pair returns typed Ok(true) through generated Techno.CanEnter");
+            Check(ReadCalls.Count == 3
+                    && ReadCalls.All(c => c.Ctx == CtxA && c.Family == (uint)OreoReadSourceFamily.Custom
+                        && c.Conversion == (uint)OreoReadConversion.Identity && c.FieldId == 0u && c.Subject == 0UL)
+                    && ReadCalls[0] == new RawRead(CtxA, (uint)OreoReadSourceFamily.Custom, 0u, EntityStoreContainsAccessor, (uint)OreoReadConversion.Identity, 0UL, Netstring(passengerId))
+                    && ReadCalls[1] == new RawRead(CtxA, (uint)OreoReadSourceFamily.Custom, 0u, EntityStoreContainsAccessor, (uint)OreoReadConversion.Identity, 0UL, Netstring(transportId))
+                    && ReadCalls[2] == new RawRead(CtxA, (uint)OreoReadSourceFamily.Custom, 0u, CanEnterTransportAccessor, (uint)OreoReadConversion.Identity, 0UL, Netstring(passengerId) + Netstring(transportId)),
+                "production bridge uses only existing generic Custom full-surface accessors: entity-store validation then World.CanEnterTransport with netstring args");
+
+            // 2. Definite negative from a live non-carrier is Ok(false), distinct
+            //    from invalid/gone handles.
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult no = passenger.CanEnter(nonCarrier);
+            Check(no.Status == Operations.OperationStatus.Ok && !no.Value && no.Detail.Length == 0,
+                "production bridge: live non-carrier refusal returns typed Ok(false), not an error status");
+            Check(ReadCalls.Count == 3 && ReadCalls[2].AuxIndex == CanEnterTransportAccessor
+                    && ReadCalls[2].Arg == Netstring(passengerId) + Netstring(nonCarrierId),
+                "Ok(false) is produced only after live-handle validation and the engine relation read");
+
+            // 3. Invalid/gone stable handles are rejected by the engine entity
+            //    store and reported as typed InvalidArgument, never Ok(false).
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult gonePassenger = nonexistent.CanEnter(transport);
+            Check(gonePassenger.Status == Operations.OperationStatus.InvalidArgument
+                    && !gonePassenger.Value
+                    && gonePassenger.Detail.Contains("passenger", StringComparison.Ordinal)
+                    && gonePassenger.Detail.Contains("not present", StringComparison.Ordinal),
+                "production bridge: nonzero handle absent from the engine entity store returns typed InvalidArgument (invalid or gone), not Ok(false)");
+            Check(ReadCalls.Count == 1 && ReadCalls[0].AuxIndex == EntityStoreContainsAccessor
+                    && ReadCalls[0].Arg == Netstring(nowhereId),
+                "invalid passenger handle is rejected before the relation read (no CanEnterTransport callback)");
+
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult goneTransport = passenger.CanEnter(nonexistent);
+            Check(goneTransport.Status == Operations.OperationStatus.InvalidArgument
+                    && !goneTransport.Value
+                    && goneTransport.Detail.Contains("transport", StringComparison.Ordinal)
+                    && goneTransport.Detail.Contains("not present", StringComparison.Ordinal),
+                "production bridge: nonzero transport handle absent from the engine entity store returns typed InvalidArgument");
+            Check(ReadCalls.Count == 2
+                    && ReadCalls[0].AuxIndex == EntityStoreContainsAccessor && ReadCalls[0].Arg == Netstring(passengerId)
+                    && ReadCalls[1].AuxIndex == EntityStoreContainsAccessor && ReadCalls[1].Arg == Netstring(nowhereId),
+                "invalid transport handle is rejected after passenger validation and before the relation read");
+
+            // 4. Mechanical guards and direct low-level host calls.
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult zeroPassenger = productionHost.ExecuteCanEnter(
+                new Operations.CanEnterOpRequest(new Bindings.ObjectId(0UL), new Bindings.ObjectId(transportId)));
+            Operations.CanEnterOpResult zeroTransport = productionHost.ExecuteCanEnter(
+                new Operations.CanEnterOpRequest(new Bindings.ObjectId(passengerId), new Bindings.ObjectId(0UL)));
+            Operations.CanEnterOpResult nullRequest = productionHost.ExecuteCanEnter(null!);
+            Check(zeroPassenger.Status == Operations.OperationStatus.InvalidArgument && !zeroPassenger.Value
+                    && zeroTransport.Status == Operations.OperationStatus.InvalidArgument && !zeroTransport.Value
+                    && nullRequest.Status == Operations.OperationStatus.InvalidArgument && !nullRequest.Value
+                    && ReadCalls.Count == 0,
+                "production bridge rejects zero handles and null requests as typed InvalidArgument with zero host callbacks when invoked directly");
+            Throws<ArgumentOutOfRangeException>(() => Operations.ReadQueryProxy.CanEnter(
+                    productionHost, new Bindings.ObjectId(0UL), new Bindings.ObjectId(transportId)),
+                "low-level generated ReadQueryProxy keeps its mechanical nonzero guard (typed result vs direct host contract)");
+            Check(ReadCalls.Count == 0, "low-level zero-handle proxy guard invokes no host callback");
+
+            // Low-level generated proxy with the production host is also usable.
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult lowLevel = Operations.ReadQueryProxy.CanEnter(
+                productionHost, new Bindings.ObjectId(passengerId), new Bindings.ObjectId(transportId));
+            Check(lowLevel.Status == Operations.OperationStatus.Ok && lowLevel.Value && ReadCalls.Count == 3
+                    && ReadCalls[2].AuxIndex == CanEnterTransportAccessor,
+                "low-level generated ReadQueryProxy.CanEnter works with the production host through the same engine route");
+
+            // 5. Unbound and foreign-runtime primary handles fail closed before
+            //    any host callback.
+            ReadCalls.Clear();
+            Techno foreignTransport = ctxB.Techno(transportId);
+            Operations.CanEnterOpResult unboundReceiver = default(Techno).CanEnter(transport);
+            Operations.CanEnterOpResult unboundArgument = passenger.CanEnter(default);
+            Operations.CanEnterOpResult foreignArgument = passenger.CanEnter(foreignTransport);
+            Check(unboundReceiver.Status == Operations.OperationStatus.InvalidArgument && !unboundReceiver.Value
+                    && unboundReceiver.Detail.Contains("unbound", StringComparison.Ordinal)
+                    && unboundArgument.Status == Operations.OperationStatus.InvalidArgument && !unboundArgument.Value
+                    && foreignArgument.Status == Operations.OperationStatus.InvalidArgument && !foreignArgument.Value
+                    && foreignArgument.Detail.Contains("not bound", StringComparison.Ordinal)
+                    && ReadCalls.Count == 0,
+                "generated CanEnter rejects unbound receiver/argument and foreign-runtime handles as typed InvalidArgument with zero host callbacks");
+
+            // 6. Nested scope selects the inner runtime for the ambient query.
+            ReadCalls.Clear();
+            using (ReadModelBridgeScope.Enter(ctxB))
+            {
+                Operations.CanEnterOpResult inner = ctxB.Techno(passengerId).CanEnter(ctxB.Techno(transportId));
+                Check(inner.Status == Operations.OperationStatus.Ok && inner.Value
+                        && ReadCalls.Count == 3 && ReadCalls.All(c => c.Ctx == CtxB),
+                    "nested ambient scope routes the production query to the inner runtime's host only");
+            }
+            ReadModelBridge.Release(ctxB);
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult outerAgain = passenger.CanEnter(transport);
+            Check(outerAgain.Status == Operations.OperationStatus.Ok && outerAgain.Value
+                    && ReadCalls.Count == 3 && ReadCalls.All(c => c.Ctx == CtxA),
+                "disposing the nested scope restores the enclosing runtime for subsequent queries");
+
+            // 7. Host read failures fail closed as typed Unavailable, never a
+            //    fake Ok(false).
+            _canEnterOverrideStatus = (int)Bindings.ReadStatus.HostUnavailable;
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult relationFailure = passenger.CanEnter(transport);
+            Check(relationFailure.Status == Operations.OperationStatus.Unavailable && !relationFailure.Value
+                    && relationFailure.Detail.Contains("could not evaluate", StringComparison.Ordinal)
+                    && ReadCalls.Count == 3 && ReadCalls[2].AuxIndex == CanEnterTransportAccessor,
+                "host non-Present relation read fails closed as typed Unavailable, never Ok(false)");
+            _canEnterOverrideStatus = -1;
+
+            _entityStoreOverrideStatus = (int)Bindings.ReadStatus.HostUnavailable;
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult existenceFailure = passenger.CanEnter(transport);
+            Check(existenceFailure.Status == Operations.OperationStatus.Unavailable && !existenceFailure.Value
+                    && existenceFailure.Detail.Contains("could not evaluate", StringComparison.Ordinal)
+                    && ReadCalls.Count == 1 && ReadCalls[0].AuxIndex == EntityStoreContainsAccessor,
+                "host non-Present entity-store validation read fails closed as typed Unavailable with no relation callback");
+            _entityStoreOverrideStatus = -1;
+        }
+
+        // 8. Released contexts and captured stale hosts fail closed without
+        //    falling through to another runtime or invoking the native provider.
+        ReadModelBridge.Release(ctx);
+        ReadCalls.Clear();
+        Operations.CanEnterOpResult afterRelease = passenger.CanEnter(transport);
+        Check(afterRelease.Status == Operations.OperationStatus.Unavailable && !afterRelease.Value
+                && ReadCalls.Count == 0,
+            "released runtime: generated CanEnter fails closed typed Unavailable with zero host callbacks");
+        Operations.CanEnterOpResult staleHost = productionHost.ExecuteCanEnter(
+            new Operations.CanEnterOpRequest(new Bindings.ObjectId(passengerId), new Bindings.ObjectId(transportId)));
+        Check(staleHost.Status == Operations.OperationStatus.Unavailable && !staleHost.Value
+                && ReadCalls.Count == 0,
+            "captured production host of a released context fails closed typed Unavailable with zero host callbacks");
+
+        var hostless = new ExtensionContext((OreoHostApi*)null);
+        using (ReadModelBridgeScope.Enter(hostless))
+        {
+            ReadCalls.Clear();
+            Operations.CanEnterOpResult noHost = hostless.Techno(passengerId).CanEnter(hostless.Techno(transportId));
+            Check(noHost.Status == Operations.OperationStatus.Unavailable && !noHost.Value && ReadCalls.Count == 0,
+                "host-less context scope: generated CanEnter fails closed typed Unavailable with zero host callbacks");
+        }
+    }
+
     private static int Main()
     {
         TestApiShape();
@@ -655,6 +977,7 @@ internal static class Program
             TestClosedHostlessAndDisposedScopes(&apiA, &apiB);
             TestValidationAndReceiptMapping(&apiA);
             TestGeneratedPrimaryOperationEncoding(&apiA);
+            TestReadQueryProductionBridge();
         }
 
         Console.WriteLine($"DOMAIN-HANDLE-API passed={_passed} failed={_failed} total={_passed + _failed}");

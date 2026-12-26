@@ -5919,6 +5919,97 @@ def emit_sdk_domain_operations(full: OperationModel) -> str:
     return _finish(lines)
 
 
+def _read_query_supports_ambient_handles(o: Operation) -> bool:
+    """True when a ReadQuery can be projected as an ambient mod-facing method.
+
+    The projection binds the first parameter (an ObjectId) to the receiver
+    Techno primary handle; every remaining parameter must also be an ObjectId so
+    it can be accepted as a bound Techno handle. Queries with other parameter
+    shapes remain available through the low-level generated
+    ``ReadQueryProxy`` with an explicit host and are not silently mistranslated.
+    """
+    return (
+        o.cls == "ReadQuery"
+        and o.target == "None"
+        and bool(o.params)
+        and all(p.type == "ObjectId" for p in o.params)
+    )
+
+
+def emit_sdk_read_query_operations(full: OperationModel) -> str:
+    """Emits generated ambient primary-handle ReadQuery methods into the SDK.
+
+    Read queries are synchronous, side-effect free typed results. The generated
+    method resolves the live host ambiently (same fail-closed rules as generated
+    primary-handle actions/commands), validates bound primary handles and calls
+    the generated ``ReadQueryProxy`` with the SDK's production read-query host.
+    No generated mod-facing method accepts a host, port or proxy argument.
+    """
+    queries = [o for o in full.operations if o.cls == "ReadQuery"]
+    lines = [
+        _header("operation_model/queries"), "#nullable enable", "",
+        "using System;",
+        "using Bindings = global::Oreo.Extensions.Bindings;",
+        "using Operations = global::Oreo.Extensions.Bindings.Operations;",
+        "",
+        "namespace Oreo.Extensions;",
+        "",
+        "// Generated mod-facing ambient ReadQuery members (RFC 0002 R27/G13).",
+        "// Queries are synchronous, side-effect free typed results. Hosts are resolved",
+        "// ambiently by DomainOperationRuntime.ResolveContext(); no host/port/proxy",
+        "// argument is accepted. Low-level Oreo.Extensions.Bindings.Operations.ReadQueryProxy",
+        "// remains the explicit-host plumbing for runtime wiring and advanced callers.",
+        "",
+    ]
+    supported = [o for o in queries if _read_query_supports_ambient_handles(o)]
+    for o in queries:
+        if not _read_query_supports_ambient_handles(o):
+            lines += [
+                f"// ReadQuery {o.name} (op id {o.id}) uses a parameter shape that is not projected onto a primary handle; call Operations.ReadQueryProxy.{o.proxy_method} with an explicit host.",
+                "",
+            ]
+    if supported:
+        lines += [
+            "/// <summary>Generated primary-handle ReadQuery members for <see cref=\"global::Oreo.Extensions.Techno\"/> (RFC 0002 R27/G13).</summary>",
+            "public readonly partial struct Techno",
+            "{",
+        ]
+        for o in supported:
+            receiver = o.params[0]
+            rest = list(o.params[1:])
+            result_type = f"Operations.{o.result_type}"
+            params = ", ".join(f"Techno {p.param_name}" for p in rest)
+            lines += [
+                f"    /// <summary>{_xml(o.doc)}</summary>",
+                f"    /// <remarks>Generated ambient primary-handle ReadQuery (RFC 0002 R27/G13), op id {o.id}, capability {_xml(o.capability)}. "
+                f"Call it directly on the primary handle with no host/proxy argument: the receiver Techno binds the first declared parameter ({_xml(receiver.name)}) and every remaining parameter follows declaration order; the host is resolved from the ambient operation/read scope "
+                "(innermost live scope, else a unique active runtime; closed, host-less or ambiguous scopes fail closed). "
+                "Synchronous and side-effect free: the typed result carries Value plus OperationStatus; a non-Ok status means the relation could not be evaluated and Value is default.</remarks>",
+                f"    public {result_type} {o.proxy_method}({params})",
+                "    {",
+                "        if (Subject == 0UL)",
+                f"            return {result_type}.Failed(Operations.OperationStatus.InvalidArgument, {_cs_string('Techno handle is unbound (the default value has no subject); no host callback was invoked.')});",
+                "        ExtensionContext? context = DomainOperationRuntime.ResolveContext();",
+                "        if (context is null)",
+                f"            return {result_type}.Failed(Operations.OperationStatus.Unavailable, {_cs_string('No live ambient operation scope or unique active runtime is available; the query was not evaluated and no host callback was invoked.')});",
+                "        if (!IsBoundTo(context))",
+                f"            return {result_type}.Failed(Operations.OperationStatus.InvalidArgument, {_cs_string(f'{receiver.name} Techno handle is not bound to the resolved runtime context; the query was not evaluated.')});",
+            ]
+            for p in rest:
+                lines += [
+                    f"        if (!{p.param_name}.IsBoundTo(context))",
+                    f"            return {result_type}.Failed(Operations.OperationStatus.InvalidArgument, {_cs_string(f'{p.name} Techno handle is not bound to the resolved runtime context; the query was not evaluated.')});",
+                ]
+            proxy_args = ["context.ReadQueryHost"] + ["new Bindings.ObjectId(Subject)"] + [f"new Bindings.ObjectId({p.param_name}.Subject)" for p in rest]
+            lines += [
+                f"        return Operations.ReadQueryProxy.{o.proxy_method}({', '.join(proxy_args)});",
+                "    }",
+                "",
+            ]
+        lines += ["}", ""]
+    return _finish(lines)
+
+
 def _emit_hook_record(type_name: str, fields: tuple[HookField, ...], summary: str) -> list[str]:
     """Hook DTO record: positional camelCase constructor parameters with mutable PascalCase properties.
 
@@ -6552,7 +6643,7 @@ def emit_naming_map(full: ReadModel, schema: dict) -> str:
         "* The secondary DTO is always `<Canonical>Record`; it must not collide with a canonical type, newtype, enum or internal helper name.",
         "* No generated public read type may be named `*Snapshot` or reuse an internal helper name; `--check` and the architecture tests enforce this.",
         "* Rust model names (`TechnoSnapshot`, ...) remain in the machine schema and internal descriptor tables for traceability, never as mod-facing C# types.",
-        "* **Bootstrap overlap (temporary):** the frozen preview.2 handwritten SDK still declares `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, etc. Generated canonical types are `Oreo.Extensions.Bindings.Techno`, `Oreo.Extensions.Bindings.House`, etc. Phase 2 migrates/removes the handwritten bootstrap surface and forwards the SDK to these generated types; until then, mod code should import only the namespace it intends to use. This overlap is tracked in the migration matrix and is not a second generated type.",
+        "* **Bootstrap overlap (temporary):** Phase 2 generated primary-handle inventory projections and full-surface members extend the handwritten mod-facing `Oreo.Extensions.Techno`, `Oreo.Extensions.House`, etc. handles (or add ambient handles) as `partial` types under `extensions/src/Oreo.Extensions.Sdk/Generated/`; the handwritten bootstrap surface has not been removed. Generated canonical `Oreo.Extensions.Bindings.Techno`, `Oreo.Extensions.Bindings.House`, etc. remain the low-level runtime plumbing under `Oreo.Extensions.Bindings`. Mod code should import only the namespace it intends to use. This overlap is tracked in the migration matrix and is not a second generated type.",
         "",
         "## Generic source-routed adapter (R25/G11)",
         "",
@@ -6973,6 +7064,8 @@ def render_outputs(
     outputs[f"{GENERATED_RELDIR}/Events/Hooks.g.cs"] = emit_hooks(operations, operation_schema)
     outputs[f"{SDK_GENERATED_RELDIR}/Events/HookDispatch.g.cs"] = emit_generated_sdk_hooks(operations)
     outputs[f"{SDK_GENERATED_RELDIR}/Operations/DomainOperations.g.cs"] = emit_sdk_domain_operations(operations)
+    if any(o.cls == "ReadQuery" for o in operations.operations):
+        outputs[f"{SDK_GENERATED_RELDIR}/Operations/ReadQueryOperations.g.cs"] = emit_sdk_read_query_operations(operations)
     outputs[f"{RUST_GENERATED_RELDIR}/mod.rs"] = emit_rust_generated_mod(full, schema, include_inventory=inventory is not None)
     outputs[f"{RUST_GENERATED_RELDIR}/source_table.rs"] = emit_rust_source_table(full, schema)
     outputs[f"{RUST_GENERATED_RELDIR}/snapshots.rs"] = emit_rust_snapshots(full, schema)

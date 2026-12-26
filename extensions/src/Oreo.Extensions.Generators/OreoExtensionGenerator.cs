@@ -777,6 +777,14 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                _lastScenarioEpoch = epoch;");
         sb.AppendLine("                if (_components == null) return 0;");
         sb.AppendLine("                using var __readModelScope = " + ReadModelScopeEnter + "(" + readModelScopeContext + ");");
+        // Round 86 C1 (epoch slice): every pack with components, not only
+        // packs with typed-INI type extensions, exposes the generic
+        // feature-configuration generation to its components. The call only
+        // advances managed bookkeeping; it invokes no user callback and reads
+        // no INI at the loading boundary. Restores advance it too (tagged
+        // ScenarioRestored) so cached feature values are revalidated against
+        // the rules the host has loaded. No Host API/ABI change.
+        sb.AppendLine("                global::Oreo.Extensions.OreoFeatureConfigEpoch.OnScenarioEpoch(scenarioEpoch, restore);");
         if (hasObjectExtensions)
             sb.AppendLine("                _objectHost!.ResetForScenario();");
         if (autoHost)
@@ -906,11 +914,16 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
         sb.AppendLine("                            if (c is OreoExtensionBase b) b.OnRegister(ctx);");
         sb.AppendLine("                        }");
         sb.AppendLine("                    }");
+        // Round 86 C1 (epoch slice): first successful initialize completes the
+        // lifecycle transition only after every component registered; a
+        // failed initialize does not advance the feature-configuration epoch.
+        sb.AppendLine("                    global::Oreo.Extensions.OreoFeatureConfigEpoch.OnRuntimeInitialized();");
         sb.AppendLine("                }");
         sb.AppendLine("                else");
         sb.AppendLine("                {");
         sb.AppendLine("                    // Repeated initialize without shutdown: components and their state survive; refresh only the component context binding for the current host.");
         sb.AppendLine("                    _componentCtx = new ExtensionContext(host" + (hasObjectExtensions ? ", _objectHost" : "") + ");");
+        sb.AppendLine("                    global::Oreo.Extensions.OreoFeatureConfigEpoch.OnRuntimeReinitialized();");
         sb.AppendLine("                }");
         sb.AppendLine("                return 0;");
         sb.AppendLine("            }");
@@ -1027,6 +1040,9 @@ public sealed partial class OreoExtensionGenerator : IIncrementalGenerator
             sb.AppendLine("                " + ReadModelRelease + "(_autoCtx);");
         if (hasObjectExtensions)
             sb.AppendLine("                " + ReadModelRelease + "(_objectCtx);");
+        // Round 86 C1 (epoch slice): a later runtime generation must not trust
+        // values cached by this one, even when teardown throws part-way.
+        sb.AppendLine("                global::Oreo.Extensions.OreoFeatureConfigEpoch.OnRuntimeShutdown();");
         sb.AppendLine("            }");
         sb.AppendLine("        }");
         sb.AppendLine();
