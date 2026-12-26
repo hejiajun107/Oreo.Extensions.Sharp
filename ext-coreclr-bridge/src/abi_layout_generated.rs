@@ -134,6 +134,25 @@ pub struct OreoReadModelResult {
     pub payload: u64,
 }
 
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OreoLocalSelectionInfo {
+    pub revision: u64,
+    pub epoch: u64,
+    pub count: u32,
+    pub flags: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OreoLocalSelectionReceipt {
+    pub status: u32,
+    pub reason: u32,
+    pub sequence: u64,
+    pub epoch: u64,
+    pub revision: u64,
+}
+
 // ---- Generated compile-time ABI layout assertions ----
 #[allow(dead_code)]
 const _: () = {
@@ -215,5 +234,16 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoReadModelResult, status) == 0, "ABI offset mismatch for OreoReadModelResult.Status");
     assert!(core::mem::offset_of!(OreoReadModelResult, kind) == 4, "ABI offset mismatch for OreoReadModelResult.Kind");
     assert!(core::mem::offset_of!(OreoReadModelResult, payload) == 8, "ABI offset mismatch for OreoReadModelResult.Payload");
+    assert!(core::mem::size_of::<OreoLocalSelectionInfo>() == 24, "ABI size mismatch for OreoLocalSelectionInfo");
+    assert!(core::mem::offset_of!(OreoLocalSelectionInfo, revision) == 0, "ABI offset mismatch for OreoLocalSelectionInfo.Revision");
+    assert!(core::mem::offset_of!(OreoLocalSelectionInfo, epoch) == 8, "ABI offset mismatch for OreoLocalSelectionInfo.Epoch");
+    assert!(core::mem::offset_of!(OreoLocalSelectionInfo, count) == 16, "ABI offset mismatch for OreoLocalSelectionInfo.Count");
+    assert!(core::mem::offset_of!(OreoLocalSelectionInfo, flags) == 20, "ABI offset mismatch for OreoLocalSelectionInfo.Flags");
+    assert!(core::mem::size_of::<OreoLocalSelectionReceipt>() == 32, "ABI size mismatch for OreoLocalSelectionReceipt");
+    assert!(core::mem::offset_of!(OreoLocalSelectionReceipt, status) == 0, "ABI offset mismatch for OreoLocalSelectionReceipt.Status");
+    assert!(core::mem::offset_of!(OreoLocalSelectionReceipt, reason) == 4, "ABI offset mismatch for OreoLocalSelectionReceipt.Reason");
+    assert!(core::mem::offset_of!(OreoLocalSelectionReceipt, sequence) == 8, "ABI offset mismatch for OreoLocalSelectionReceipt.Sequence");
+    assert!(core::mem::offset_of!(OreoLocalSelectionReceipt, epoch) == 16, "ABI offset mismatch for OreoLocalSelectionReceipt.Epoch");
+    assert!(core::mem::offset_of!(OreoLocalSelectionReceipt, revision) == 24, "ABI offset mismatch for OreoLocalSelectionReceipt.Revision");
 };
-// structs checked: 8
+// structs checked: 10

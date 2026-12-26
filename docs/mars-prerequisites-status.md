@@ -99,15 +99,67 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   destroyed both `InvalidArgument`; no per-pair refusal reasons yet; probe
   fixture empty-carrier only; CoreCLR not run for this slice.
 
+### C2/C3 — generic local selection read/observe + authorized local mutation (GREEN debug dual-backend slice)
+- Generic engine/SDK primitive (Oreo `84bf47a`, public `3252799`); no Mars names.
+  New `LocalSelection.cs`: ordered snapshot of stable subject IDs with
+  revision/epoch/pending/committed flags, poll-based change coalescing, and
+  authorized generic operations Replace/Add/Remove/Clear returning
+  accepted/receipt + terminal outcomes (Applied/Refused with reason:
+  NotAuthorized/InvalidArgument/Inactive/Replay/Watcher/InputLocked/NoLocalPlayer/
+  QueueLimit/Limit/NoChange etc).
+- Append-only ABI: `OreoHostApi` 152→176 with
+  `LocalSelectionRead@152`, `LocalSelectionApply@160`, `LocalSelectionOutcomes@168`,
+  capability bit2 `LocalSelectionV1=4`; schema/lock/Raw/abi_layout regenerated,
+  `abi_gen --check` OK. Engine `ext_local_selection` mailbox + app
+  `local_selection` pump calls existing `apply_selection_mutation` under ordinary
+  voice policy; local-only (never network), reuses app selection order and
+  terminal teardown; no second selection store, no sim/network changes.
+- Verification: LocalSelectionTests **67/67**; FeatureConfigEpoch53/53,
+  OpsOaHarness91/91 regressions pass; Rust mailbox tests3/3; clean labeled
+  debug exe `target/owned-worktrees/f377…/debug/vera20k.exe` (sha `c95e52db…`
+  mtime12:04:00) + `SelectionDemo` pack released via NativeAOT and CoreCLR
+  (pack sha `464a0835…` CoreCLR): muted debug both backends **32 markers each**,
+  exit0/audio0/clean unload, normalized parity diff0 (only volatile frame
+  ordinals 4/5 and22/23 normalized). Real behavior: initial Inactive→Committed
+  rev1; Replace[166,16c,16d] accepted seq1→Pending [16d,16c,166]→Committed rev3;
+  Add[167]→[167,16d,16c,166]; Remove[16c]→[167,16d,166]; Clear→empty; invalid
+  Replace[0] Refused InvalidArgument; neutral foreign Add[16f] Accepted→Applied
+  NoChange (stock admission refused), membership unchanged.
+- Remaining C2/C3: release-exe parity pending (release build in progress at
+  handoff); Mars UI still not wired to this API; local selection can raise
+  local sim Selected effects (documented, not pure presentation); order is
+  native front-insert; tests fixture only; no observer/replay matrices proven.
+  Report `artifacts/round86/mars/c2c3/REPORT.md`.
+
+### C4 — managed overlay generic local pictures (PARTIAL GREEN: PNG/WebP pipeline, no real GPU pixels yet)
+- Additive VUI1 wire: `UiNodeKind.Image` materialized, `UiProp.Art=12`,
+  SourceX/Y/Width/Height=13..16, Tint=17 packed RGBA, `ImageStatus` event kind17;
+  non-image frames remain byte-identical (UiHeadless116/116, goldens unchanged).
+- SDK `UiImage.cs` (+`UiNode.Image/SourceRect/Tint`, status invalid/pending/
+  missing/failed/limit/ready, FNV name hash) and `UiBridge` create/diff/status
+  events. Engine `ExtUiImages` cache over existing `UiPictures` (local-only
+  PNG/APNG/WebP; name validation; per-epoch clear/teardown; device-loss retry);
+  `HudPaint` picture_size/picture_alpha; `draw_ext_ui` maps `Material::Sheet` to
+  host picture sheet. No ext_native/OreoHostApi/ABI edits.
+- Verification: Rust `cargo test app::ext_ui::` **26/26**; Rust builds/check OK;
+  SDK build0warn; new `UiImageDemo` **123/123** checks; UiHeadless116/116;
+  UiOverlayDemo/Pack.CoreClr.UiOverlay build clean.
+- Honest limits: **no real GPU frame/screenshot/muted real-client picture run
+  yet**; evidence is CPU real Gui/HudPaint draw-list rect/UV/tint/alpha/run and
+  compiling GPU loader/draw branch; draw_ext_ui sheet texture binding not
+  executed. Only local PNG/APNG/WebP (no PCX/SHP/palette/cameo yet); stretch to
+  rect only, no nine-slice/atlas controls; no animation clock; no generic
+  asset resolver/opaque asset handles yet. Report
+  `artifacts/round86/mars/c4/REPORT.md`.
+
 ## Not yet closed (general primitives, no Mars-specific hooks)
 
-- **C1 Mars integration**: generic epoch/revalidation is now SDK-green; the
+- **C1 Mars integration**: generic epoch/revalidation is SDK-green; the
   Mars-side `IMarsIniSource` adapter and feature wiring remain in Mars itself.
-- **C2/C3** local selection read/observe + local select/retain/cancel:
-  GP-B04, engine/app authorized local model not exposed; `Command::Select` is
-  local sim write + triggers, not pure presentation.
-- **C4** generic asset resolution + local image/texture drawing: GP-B05;
-  existing PCX/SHP/HudPaint internals not exposed to managed overlay.
+- **C2/C3** follow-ups: release-exe parity, Mars UI integration; semantics
+  documented.
+- **C4** remaining: generic asset resolver/PCX/SHP/cameo decoding/exposure,
+  real GPU pixel/muted-client proof, optional animation/nine-slice primitive.
 - **C5** per-object local brightness/tint + bounded redraw: GP-B06;
   existing local look/tint internals not exposed.
 - **C6** pointer press/move/release/cancel gesture stream with capture and
@@ -119,5 +171,5 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 The complete dependency-ordered engineering audit (APIs/files/risks/M0–M8) is
 in `artifacts/round86/mars/PRIMITIVES-AUDIT.md`. Mars three features remain
 NOT usable end-to-end; this closes the authoring-package loop, C1 generic
-epoch/revalidation, and C7 read/query slices only, not Mars product parity or
-G15.
+epoch/revalidation, C7 read/query slices, C2/C3 debug dual-backend selection
+slice and C4 PNG/WebP overlay pipeline slice — not Mars product parity or G15.

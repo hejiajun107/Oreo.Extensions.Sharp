@@ -3425,7 +3425,8 @@
       "size": 24,
       "crates": [
         "ext-native",
-        "oreo"
+        "oreo",
+        "bridge"
       ],
       "fields": [
         {
@@ -3459,7 +3460,8 @@
       "size": 32,
       "crates": [
         "ext-native",
-        "oreo"
+        "oreo",
+        "bridge"
       ],
       "fields": [
         {
@@ -3664,7 +3666,9 @@
       "OreoHostApi",
       "OreoUiScreenInfo",
       "OreoReadModelRequest",
-      "OreoReadModelResult"
+      "OreoReadModelResult",
+      "OreoLocalSelectionInfo",
+      "OreoLocalSelectionReceipt"
     ],
     "public_crates": [
       "ext-native",
