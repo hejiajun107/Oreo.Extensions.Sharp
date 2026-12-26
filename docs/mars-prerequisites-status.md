@@ -8,11 +8,11 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 
 ### LOOP-0 — package-only authoring loop, config-driven read-only HUD (GREEN)
 - Local packages built from current sources (`tools/local_pack/build-local-packages.ps1`):
-  - Final repack after `7dcb865`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
-    (3,378,969 B, sha `5fed6695…`) contains Sdk + Raw + **Bindings** plus the
-    C1 epoch, C7 query and C2/C3/C4 generic APIs; analyzer-only
-    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,115 B,
-    `d106f90e…`). The LOOP-0 muted evidence below was collected on the
+  - Final repack after `170214b`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
+    (3,382,614 B, sha `0ed4c080…`) contains Sdk + Raw + **Bindings** plus the
+    C1 epoch, C7 query, C2/C3/C4 and C5 generic APIs; analyzer-only
+    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,101 B,
+    `5e2891f1…`). The LOOP-0 muted evidence below was collected on the
     earlier b697d60 package (3,368,121 B / `4951f3ea…`, Generators 54,009 B /
     `f000b65a…`); it was not rerun after adding C1/C7.
 - Clean local-only-cache external source (no ProjectReferences/private paths)
@@ -156,18 +156,53 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   asset resolver/opaque asset handles yet. Report
   `artifacts/round86/mars/c4/REPORT.md`.
 
+### C5 — generic local presentation contribution + bounded redraw (GREEN muted debug AOT slice)
+- Oreo `562d2df` + public `170214b`; no Mars names. New
+  `ext_local_presentation` bounded mailbox (per-runtime subject → RGB +
+  signed int32 milli intensity + hidden; merged across runtimes; generation/
+  epoch/scope; prune/dead-subject cleanup; unload/teardown).
+- App pump merges managed contributions into existing `LocalLook`/
+  `custom_tint` path (preserving WASM module tint/model_frame); hidden-only
+  and additive tint fold exact (module red 0.5 + managed green 750m →
+  0xFFE0C850 etc); `StillFrame::Battlefield.local_presentation` generation token
+  drives bounded redraw on pulse changes while simulation stays still.
+- Append-only ABI: `OreoHostApi 176→192`, `LocalPresentationApply@176`,
+  `LocalPresentationRead@184`, capability bit3; schema/lock/Raw/Rust regen,
+  `abi_gen --check` OK (49 structs/183 ids).
+- SDK `LocalPresentation.cs` typed API: set per-subject RGB + signed milli
+  intensity + hidden, per-runtime source merge, readback generation/epoch/
+  active/count, clear; fake-host `LocalPresentationTests` **123/123** pass;
+  SDK build0warn.
+- Verification: standalone Rust mailbox unit **7/7**; targeted real-crate app
+  tests **5/5** (tint fold, frame merge preserves WASM model_frame, redraw
+  gate None→Some1 draws→stands→Some2 draws→None once→stands, local_presentation
+  2); ext-native7/7, ext-coreclr-bridge check OK. Muted NativeAOT debug
+  `LocalPresentationDemo` pack sha `ecb93674…`, rebuilt debug exe
+  `7d1cbe07…`: **15 `[LOCAL-PRES]` markers**, exit0/audio0/clean unload;
+  intensities300/700/1100/700/300/700 Accepted generations1→2→3→4→5→6, each
+  readback generation=N epoch1 active=true count4; frame140 clear Accepted
+  generation7 then count0 through180.
+- Limits: **trace/state proof only, no GPU pixel readback**, no two-viewer
+  test; CoreCLR pack built but not muted-run; release not built;
+  draw-class coverage inherited from existing custom_tint/LocalLook.hidden
+  (not extended to Anim/public voxel); managed supports RGB + signed intensity
+  milli + hidden only (no model_frame); local-only by construction/diff, no
+  explicit sim hash/save/replay assertion. Exe build wrapper reported source-
+  changed warning because lead fixed C4's test-only `.unwrap()` in
+  `ext_ui_wire.rs:1224` after build started; binary produced and probe ran,
+  source frozen afterwards. Report `artifacts/round86/mars/c5/REPORT.md`.
+
 ## Not yet closed (general primitives, no Mars-specific hooks)
 
 - **C1 Mars integration**: generic epoch/revalidation is SDK-green; the
   Mars-side `IMarsIniSource` adapter and feature wiring remain in Mars itself.
-- **C2/C3** follow-ups: release-exe parity, Mars UI integration; semantics
-  documented.
+- **C2/C3** follow-ups: Mars UI integration; observer/replay/input-locked real
+  matrix; per-subject admission refusal status refinement.
 - **C4** remaining: generic asset resolver/PCX/SHP/cameo decoding/exposure,
   real GPU pixel/muted-client proof, optional animation/nine-slice primitive.
-- **C5** per-object local brightness/tint + bounded redraw: GP-B06;
-  existing local look/tint internals not exposed.
 - **C6** pointer press/move/release/cancel gesture stream with capture and
-  passthrough: GP-B07.
+  passthrough: GP-B07 — subagent `mars-c6-gesture-w1` started 13:38 from
+  Oreo562d2df/public170214b.
 - **C8** generic authoritative replicated player command channel with terminal
   receipts/security/save/replay: GP-B08; only GrantCredits tentative MVP today.
 - Mars repo still not wired/published to NuGet; no nuget.org action taken.
@@ -175,5 +210,6 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 The complete dependency-ordered engineering audit (APIs/files/risks/M0–M8) is
 in `artifacts/round86/mars/PRIMITIVES-AUDIT.md`. Mars three features remain
 NOT usable end-to-end; this closes the authoring-package loop, C1 generic
-epoch/revalidation, C7 read/query slices, C2/C3 debug dual-backend selection
-slice and C4 PNG/WebP overlay pipeline slice — not Mars product parity or G15.
+epoch/revalidation, C7 read/query slices, C2/C3 four-way dual-backend selection
+slice, C4 PNG/WebP overlay pipeline slice and C5 debug muted local
+presentation/redraw slice — not Mars product parity or G15.
