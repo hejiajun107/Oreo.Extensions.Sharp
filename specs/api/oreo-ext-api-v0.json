@@ -550,7 +550,7 @@
     }
   ],
   "host_api": {
-    "host_struct_size": 232,
+    "host_struct_size": 248,
     "functions": [
       {
         "name": "frame",
@@ -848,6 +848,30 @@
         "returns": "status_i32",
         "status": "implemented",
         "notes": "C6 append at OreoHostApi offset 224. Releases capture owned by token early; 0 also when no capture is active (idempotent), 1 zero token, 2 unknown token, 4 unauthorized or capture owned by another subscription. The remainder of a still-held gesture stays suppressed from stock and is hidden from observers (who already received their terminal Cancel when capture began) until every held button is released. Runtime unload releases capture."
+      },
+      {
+        "name": "player_command_submit",
+        "args": [
+          "action_id:u32",
+          "schema_version:u32",
+          "actor_id:u64",
+          "target_id:u64",
+          "flags:u32",
+          "out_receipt:OreoPlayerCommandReceipt*"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "C8 append at OreoHostApi offset 232; capability bit 5 ReplicatedPlayerCommandV1. Valid only inside the calling runtime's FrameEnd window; ctx must be that runtime's host table. Engine resolves issuer House/source/owner/frame/sequence; body names no House. Allowlisted actions only: 1 EnterTarget(actor,target) -> stock MegaMission MissionType::Enter destination Entity(target); 2 MoveToObject(actor,target) -> stock MoveToObject; 3 Stop(actor,target=0) -> stock Stop. actor/target are stable u64 object ids; zero actor or bad arity -> 1 InvalidArgument; unknown action/schema>u16 -> 5 Unsupported; wrong schema -> 7 VersionMismatch; outside window/foreign ctx/replay/watcher/observer/input-locked/no local issuer -> 4 Refused; >16 pending intents this FrameEnd, >64 outstanding outcomes for this runtime, or owner match cap 1024 -> 6 Limit. On 0 Ok, out_receipt = {Sequence nonzero reserved per-source u32, Status 0, Detail 0, Reserved 0}: TENTATIVE acceptance for next-frame OutList admission only, never execution. Refusals write sequence 0. Every accepted submission later yields exactly one terminal result (Executed status 0 or Refused status 4 with typed Detail) via player_command_poll; admission failure after acceptance resolves Refused Detail 8 AdmissionFailed and burns the sequence."
+      },
+      {
+        "name": "player_command_poll",
+        "args": [
+          "out_outcomes:OreoPlayerCommandOutcome*",
+          "capacity:u32"
+        ],
+        "returns": "copied_or_neg_status_i32",
+        "status": "implemented",
+        "notes": "C8 append at OreoHostApi offset 240; capability bit 5. Copies up to min(capacity, queued for this runtime) terminal outcomes in resolution order into 24-byte OreoPlayerCommandOutcome {Sequence u32@0, Status i32@4 (0 Executed, 4 Refused), Detail i32@8 (0 none, 1 InvalidRecord, 2 MissingOwner, 3 ActorNotFound, 4 ActorNotControlled, 5 TargetNotFound, 6 TargetNotEnterable, 7 StockRefused, 8 AdmissionFailed, 9 LateDropped, 10 Cancelled, 11 Duplicate, 12 Stale, 13 MatchCapReached), ActionId u32@12, Frame u32@16 (resolving binary frame), Reserved u32@20=0}. capacity <= 64; capacity 0 validates and returns 0 without draining; null ctx, null out with capacity>0 or capacity>64 -> 1 InvalidArgument. Outcomes are local-only, never replicated/saved/hashed; scenario epoch, first tick, shutdown and unload clear them. A runtime that never polls stops receiving new submissions at 64 outstanding outcomes (Limit)."
       }
     ],
     "abi_version": 65536

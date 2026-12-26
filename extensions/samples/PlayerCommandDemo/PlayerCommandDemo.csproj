@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>PlayerCommandDemo</AssemblyName>
+    <RootNamespace>PlayerCommandDemo</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Sdk\Oreo.Extensions.Sdk.csproj" />
+    <ProjectReference Include="..\..\src\Oreo.Extensions.Generators\Oreo.Extensions.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

@@ -517,6 +517,58 @@ signature changed. ABI stays 1.0; `specs/api/oreo-ext-api-v0.json` records
   `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
   `native-abi.lock.json` updated append-only (50 wire/Rust structs, 200 IDs).
 
+## C8 / GP-B08 append: generic authoritative replicated player commands
+
+- **Appended fields (232 -> 248 bytes):** `OreoHostApi.PlayerCommandSubmit`
+  (`delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, uint,
+  OreoPlayerCommandReceipt*, int>`) at offset 232 and
+  `OreoHostApi.PlayerCommandPoll` (`delegate* unmanaged[Cdecl]<IntPtr,
+  OreoPlayerCommandOutcome*, uint, int>`) at offset 240. Capability bit 5
+  (`OreoHostCapabilities.ReplicatedPlayerCommandV1` /
+  `OreoAbi.HostCapabilityReplicatedPlayerCommandV1` = 32) is advertised only
+  when both callbacks are wired (always on the engine host table).
+- **Wire structs:** `OreoPlayerCommandReceipt` 16 bytes (`Sequence` u32@0,
+  `Status` i32@4, `Detail` i32@8, `Reserved` u32@12);
+  `OreoPlayerCommandOutcome` 24 bytes (`Sequence` u32@0, `Status` i32@4,
+  `Detail` i32@8, `ActionId` u32@12, `Frame` u32@16, `Reserved` u32@20).
+- **Constants (`OreoPlayerCommand`):** `SchemaVersion=1`, `PayloadBytes=32`,
+  `ActionEnterTarget=1`, `ActionMoveToObject=2`, `ActionStop=3`,
+  `MaxPendingPerFrameEnd=16`, `MaxOutcomes=64`, `MaxPerOwnerPerMatch=1024`,
+  `DedupeWindow=64`, `ReceiptSize=16`, `OutcomeSize=24`, and terminal detail
+  codes `DetailNone=0 .. DetailMatchCapReached=13`.
+- **Semantics:** the engine-owned versioned stock-command table
+  (`Oreo/src/sim/player_commands.rs`, VERA-private opcode `0x38`, 32-byte
+  canonical body on the existing `Command::SynchronizedRecord` carrier) maps
+  only `EnterTarget` (stock MegaMission `MissionType::Enter` with the target
+  entity as destination; the stock boarding/garrison order), `MoveToObject`
+  (stock MoveToObject) and `Stop` (stock Stop). Each mapped order is
+  re-dispatched through the ordinary receiver (`apply_command_with_overlays`);
+  packs cannot register handlers, write raw records, choose a House/source,
+  or use `AddPassenger`. Submission is accepted only from the local live
+  player's FrameEnd window (engine-derived issuer, source, frame, sequence),
+  refuses replay/watcher/observer/input-locked/foreign contexts, and is
+  re-authorized per actor on every peer. `Submit` `Ok` with nonzero sequence
+  is a **tentative** receipt only; one terminal `Executed` (`status=0`) or
+  `Refused` (`status=4`, typed `Detail`) outcome per accepted submission is
+  drained from the bounded per-runtime `PlayerCommandPoll` queue. Caps: 16
+  pending intents per FrameEnd, 64 outstanding terminal outcomes per runtime
+  (reserved at submit; Limit when full), 1024 executed commands per owning
+  House per match, per-source monotonic `u32` sequence and 64-wide sliding
+  dedupe window. Pending/in-flight/receipt state is local-only; serialized
+  cursor + dedupe window + committed counts live in the serde-default
+  `player` sub-state of the trailing `ExtensionCommandState`, like D21. No new
+  checksum domain is added; executed orders affect existing hashed simulation
+  state. See `artifacts/round86/mars/c8/ADR.md` for the full authority/security
+  decision record.
+- **Bridge/loader:** `ext-native` `OreoHostApi::new()` leaves both new slots
+  `None`; `ext-native` and `ext-coreclr-bridge` consume the regenerated layout;
+  the CoreCLR bridge forwards the engine-built host pointer. SDK guardian
+  reads offsets >= 232 only for a non-null host with `StructSize >= 248`, ABI
+  major 1, capability bit 5 and both callbacks non-null.
+- **Regenerated files:** `Raw/Abi.g.cs`, `ext-native/src/abi_layout_generated.rs`,
+  `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
+  `native-abi.lock.json` updated append-only (52 structs, 227 IDs).
+
 ## Raw isolation (review #12)
 
 - The generated ABI lives in its own assembly **`Oreo.Extensions.Sdk.Raw`**;

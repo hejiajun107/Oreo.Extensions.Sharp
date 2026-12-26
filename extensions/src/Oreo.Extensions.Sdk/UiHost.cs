@@ -165,6 +165,49 @@ public sealed unsafe class ExtensionUi
         TryReadScreenInfo(out screenInfo) == OreoStatus.Ok;
 
     /// <summary>
+    /// Host-reported resolution status of a typed local asset handle for the
+    /// currently bound bridge generation, without polled events being
+    /// consumed by the caller (<see cref="Pump"/> dispatches them into the
+    /// bound <see cref="UiBridge"/> first). Returns false when no bridge is
+    /// bound yet (before the first successful <see cref="Pump"/> or after a
+    /// reset); <paramref name="status"/> is then the handle's local status:
+    /// <see cref="UiImageStatus.Invalid"/> for a malformed handle or
+    /// <see cref="UiImage.None"/>, <see cref="UiImageStatus.Unsupported"/> for
+    /// a well-formed unsupported format, else <see cref="UiImageStatus.Pending"/>.
+    /// </summary>
+    public bool TryGetImageStatus(UiImage image, out UiImageStatus status)
+    {
+        var bridge = _bridge;
+        if (bridge != null && _ready)
+            return bridge.TryGetImageStatus(image, out status);
+        status = LocalImageStatus(image);
+        return false;
+    }
+
+    /// <summary>
+    /// Host-reported facts about a typed local asset handle: status, decoded
+    /// pixel dimensions and total frame count. Returns false when no bridge is
+    /// bound yet (the status is then the local status, as in
+    /// <see cref="TryGetImageStatus"/>, and dimensions are zero), or for
+    /// <see cref="UiImage.None"/>.
+    /// </summary>
+    public bool TryGetImageInfo(UiImage image, out UiImageInfo info)
+    {
+        var bridge = _bridge;
+        if (bridge != null && _ready)
+            return bridge.TryGetImageInfo(image, out info);
+        info = new UiImageInfo(LocalImageStatus(image), 0, 0, 0);
+        return false;
+    }
+
+    private static UiImageStatus LocalImageStatus(UiImage image)
+    {
+        if (image.IsNone || !image.IsValid)
+            return UiImageStatus.Invalid;
+        return image.Kind == UiImageKind.Unsupported ? UiImageStatus.Unsupported : UiImageStatus.Pending;
+    }
+
+    /// <summary>
     /// Queries the host screen info through <c>UiScreenInfo</c>. Throws
     /// <see cref="UiHostException"/> with <see cref="OreoStatus.Unsupported"/>
     /// when the guard rejects the host, or with the classified callback status

@@ -108,6 +108,7 @@ public static class OreoAbi
     public const ulong HostCapabilityLocalSelectionV1 = 4UL;
     public const ulong HostCapabilityLocalPresentationV1 = 8UL;
     public const ulong HostCapabilityLocalGestureV1 = 16UL;
+    public const ulong HostCapabilityReplicatedPlayerCommandV1 = 32UL;
 }
 
 public static class OreoHostCapabilities
@@ -117,6 +118,7 @@ public static class OreoHostCapabilities
     public const ulong LocalSelectionV1 = 4UL;
     public const ulong LocalPresentationV1 = 8UL;
     public const ulong LocalGestureV1 = 16UL;
+    public const ulong ReplicatedPlayerCommandV1 = 32UL;
 }
 
 public static class OreoProperty
@@ -256,6 +258,35 @@ public static class OreoLocalGesture
     public const uint PointerMouse = 1;
     public const uint MaxQueueEvents = 128;
     public const uint MaxSubscriptions = 32;
+}
+
+public static class OreoPlayerCommand
+{
+    public const uint SchemaVersion = 1;
+    public const uint PayloadBytes = 32;
+    public const uint ActionEnterTarget = 1;
+    public const uint ActionMoveToObject = 2;
+    public const uint ActionStop = 3;
+    public const uint MaxPendingPerFrameEnd = 16;
+    public const uint MaxOutcomes = 64;
+    public const uint MaxPerOwnerPerMatch = 1024;
+    public const uint DedupeWindow = 64;
+    public const uint ReceiptSize = 16;
+    public const uint OutcomeSize = 24;
+    public const int DetailNone = 0;
+    public const int DetailInvalidRecord = 1;
+    public const int DetailMissingOwner = 2;
+    public const int DetailActorNotFound = 3;
+    public const int DetailActorNotControlled = 4;
+    public const int DetailTargetNotFound = 5;
+    public const int DetailTargetNotEnterable = 6;
+    public const int DetailStockRefused = 7;
+    public const int DetailAdmissionFailed = 8;
+    public const int DetailLateDropped = 9;
+    public const int DetailCancelled = 10;
+    public const int DetailDuplicate = 11;
+    public const int DetailStale = 12;
+    public const int DetailMatchCapReached = 13;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -656,6 +687,8 @@ public unsafe struct OreoHostApi
     public delegate* unmanaged[Cdecl]<IntPtr, ulong, OreoLocalGestureEvent*, uint, int> LocalGesturePoll;
     public delegate* unmanaged[Cdecl]<IntPtr, ulong, int> LocalGestureTryCapture;
     public delegate* unmanaged[Cdecl]<IntPtr, ulong, int> LocalGestureRelease;
+    public delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, uint, OreoPlayerCommandReceipt*, int> PlayerCommandSubmit;
+    public delegate* unmanaged[Cdecl]<IntPtr, OreoPlayerCommandOutcome*, uint, int> PlayerCommandPoll;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -752,6 +785,26 @@ public struct OreoLocalGestureEvent
     public uint Button;
     public uint Modifiers;
     public uint PointerId;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct OreoPlayerCommandReceipt
+{
+    public uint Sequence;
+    public int Status;
+    public int Detail;
+    public uint Reserved;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct OreoPlayerCommandOutcome
+{
+    public uint Sequence;
+    public int Status;
+    public int Detail;
+    public uint ActionId;
+    public uint Frame;
+    public uint Reserved;
 }
 
 /// <summary>Generated raw ABI bit-pack helpers. Do not hand-write these layouts elsewhere.</summary>
@@ -888,7 +941,7 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoStateWriter>("Ctx") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.Ctx: expected 0, got " + Marshal.OffsetOf<OreoStateWriter>("Ctx"));
         if ((long)Marshal.OffsetOf<OreoStateWriter>("Write") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.Write: expected 8, got " + Marshal.OffsetOf<OreoStateWriter>("Write"));
         if ((long)Marshal.OffsetOf<OreoStateWriter>("MaxSize") != 16) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.MaxSize: expected 16, got " + Marshal.OffsetOf<OreoStateWriter>("MaxSize"));
-        if (Unsafe.SizeOf<OreoHostApi>() != 232) throw new InvalidOperationException("ABI size mismatch for OreoHostApi: expected 232, got " + Unsafe.SizeOf<OreoHostApi>());
+        if (Unsafe.SizeOf<OreoHostApi>() != 248) throw new InvalidOperationException("ABI size mismatch for OreoHostApi: expected 248, got " + Unsafe.SizeOf<OreoHostApi>());
         if ((long)Marshal.OffsetOf<OreoHostApi>("AbiVersion") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.AbiVersion: expected 0, got " + Marshal.OffsetOf<OreoHostApi>("AbiVersion"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("StructSize") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.StructSize: expected 4, got " + Marshal.OffsetOf<OreoHostApi>("StructSize"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("Capabilities") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.Capabilities: expected 8, got " + Marshal.OffsetOf<OreoHostApi>("Capabilities"));
@@ -919,6 +972,8 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoHostApi>("LocalGesturePoll") != 208) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.LocalGesturePoll: expected 208, got " + Marshal.OffsetOf<OreoHostApi>("LocalGesturePoll"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("LocalGestureTryCapture") != 216) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.LocalGestureTryCapture: expected 216, got " + Marshal.OffsetOf<OreoHostApi>("LocalGestureTryCapture"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("LocalGestureRelease") != 224) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.LocalGestureRelease: expected 224, got " + Marshal.OffsetOf<OreoHostApi>("LocalGestureRelease"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("PlayerCommandSubmit") != 232) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.PlayerCommandSubmit: expected 232, got " + Marshal.OffsetOf<OreoHostApi>("PlayerCommandSubmit"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("PlayerCommandPoll") != 240) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.PlayerCommandPoll: expected 240, got " + Marshal.OffsetOf<OreoHostApi>("PlayerCommandPoll"));
         if (Unsafe.SizeOf<OreoUiScreenInfo>() != 16) throw new InvalidOperationException("ABI size mismatch for OreoUiScreenInfo: expected 16, got " + Unsafe.SizeOf<OreoUiScreenInfo>());
         if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Width") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Width: expected 0, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Width"));
         if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Height") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Height: expected 4, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Height"));
@@ -979,5 +1034,17 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoLocalGestureEvent>("Button") != 36) throw new InvalidOperationException("ABI offset mismatch for OreoLocalGestureEvent.Button: expected 36, got " + Marshal.OffsetOf<OreoLocalGestureEvent>("Button"));
         if ((long)Marshal.OffsetOf<OreoLocalGestureEvent>("Modifiers") != 40) throw new InvalidOperationException("ABI offset mismatch for OreoLocalGestureEvent.Modifiers: expected 40, got " + Marshal.OffsetOf<OreoLocalGestureEvent>("Modifiers"));
         if ((long)Marshal.OffsetOf<OreoLocalGestureEvent>("PointerId") != 44) throw new InvalidOperationException("ABI offset mismatch for OreoLocalGestureEvent.PointerId: expected 44, got " + Marshal.OffsetOf<OreoLocalGestureEvent>("PointerId"));
+        if (Unsafe.SizeOf<OreoPlayerCommandReceipt>() != 16) throw new InvalidOperationException("ABI size mismatch for OreoPlayerCommandReceipt: expected 16, got " + Unsafe.SizeOf<OreoPlayerCommandReceipt>());
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandReceipt>("Sequence") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandReceipt.Sequence: expected 0, got " + Marshal.OffsetOf<OreoPlayerCommandReceipt>("Sequence"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandReceipt>("Status") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandReceipt.Status: expected 4, got " + Marshal.OffsetOf<OreoPlayerCommandReceipt>("Status"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandReceipt>("Detail") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandReceipt.Detail: expected 8, got " + Marshal.OffsetOf<OreoPlayerCommandReceipt>("Detail"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandReceipt>("Reserved") != 12) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandReceipt.Reserved: expected 12, got " + Marshal.OffsetOf<OreoPlayerCommandReceipt>("Reserved"));
+        if (Unsafe.SizeOf<OreoPlayerCommandOutcome>() != 24) throw new InvalidOperationException("ABI size mismatch for OreoPlayerCommandOutcome: expected 24, got " + Unsafe.SizeOf<OreoPlayerCommandOutcome>());
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandOutcome>("Sequence") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandOutcome.Sequence: expected 0, got " + Marshal.OffsetOf<OreoPlayerCommandOutcome>("Sequence"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandOutcome>("Status") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandOutcome.Status: expected 4, got " + Marshal.OffsetOf<OreoPlayerCommandOutcome>("Status"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandOutcome>("Detail") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandOutcome.Detail: expected 8, got " + Marshal.OffsetOf<OreoPlayerCommandOutcome>("Detail"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandOutcome>("ActionId") != 12) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandOutcome.ActionId: expected 12, got " + Marshal.OffsetOf<OreoPlayerCommandOutcome>("ActionId"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandOutcome>("Frame") != 16) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandOutcome.Frame: expected 16, got " + Marshal.OffsetOf<OreoPlayerCommandOutcome>("Frame"));
+        if ((long)Marshal.OffsetOf<OreoPlayerCommandOutcome>("Reserved") != 20) throw new InvalidOperationException("ABI offset mismatch for OreoPlayerCommandOutcome.Reserved: expected 20, got " + Marshal.OffsetOf<OreoPlayerCommandOutcome>("Reserved"));
     }
 }

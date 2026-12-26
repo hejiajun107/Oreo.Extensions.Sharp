@@ -397,6 +397,11 @@
           "name": "HostCapabilityLocalGestureV1",
           "type": "ulong",
           "expr": "16UL"
+        },
+        {
+          "name": "HostCapabilityReplicatedPlayerCommandV1",
+          "type": "ulong",
+          "expr": "32UL"
         }
       ]
     },
@@ -426,6 +431,11 @@
           "name": "LocalGestureV1",
           "type": "ulong",
           "expr": "16UL"
+        },
+        {
+          "name": "ReplicatedPlayerCommandV1",
+          "type": "ulong",
+          "expr": "32UL"
         }
       ]
     },
@@ -1025,6 +1035,135 @@
           "name": "MaxSubscriptions",
           "type": "uint",
           "expr": "32"
+        }
+      ]
+    },
+    "OreoPlayerCommand": {
+      "consts": [
+        {
+          "name": "SchemaVersion",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "PayloadBytes",
+          "type": "uint",
+          "expr": "32"
+        },
+        {
+          "name": "ActionEnterTarget",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "ActionMoveToObject",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "ActionStop",
+          "type": "uint",
+          "expr": "3"
+        },
+        {
+          "name": "MaxPendingPerFrameEnd",
+          "type": "uint",
+          "expr": "16"
+        },
+        {
+          "name": "MaxOutcomes",
+          "type": "uint",
+          "expr": "64"
+        },
+        {
+          "name": "MaxPerOwnerPerMatch",
+          "type": "uint",
+          "expr": "1024"
+        },
+        {
+          "name": "DedupeWindow",
+          "type": "uint",
+          "expr": "64"
+        },
+        {
+          "name": "ReceiptSize",
+          "type": "uint",
+          "expr": "16"
+        },
+        {
+          "name": "OutcomeSize",
+          "type": "uint",
+          "expr": "24"
+        },
+        {
+          "name": "DetailNone",
+          "type": "int",
+          "expr": "0"
+        },
+        {
+          "name": "DetailInvalidRecord",
+          "type": "int",
+          "expr": "1"
+        },
+        {
+          "name": "DetailMissingOwner",
+          "type": "int",
+          "expr": "2"
+        },
+        {
+          "name": "DetailActorNotFound",
+          "type": "int",
+          "expr": "3"
+        },
+        {
+          "name": "DetailActorNotControlled",
+          "type": "int",
+          "expr": "4"
+        },
+        {
+          "name": "DetailTargetNotFound",
+          "type": "int",
+          "expr": "5"
+        },
+        {
+          "name": "DetailTargetNotEnterable",
+          "type": "int",
+          "expr": "6"
+        },
+        {
+          "name": "DetailStockRefused",
+          "type": "int",
+          "expr": "7"
+        },
+        {
+          "name": "DetailAdmissionFailed",
+          "type": "int",
+          "expr": "8"
+        },
+        {
+          "name": "DetailLateDropped",
+          "type": "int",
+          "expr": "9"
+        },
+        {
+          "name": "DetailCancelled",
+          "type": "int",
+          "expr": "10"
+        },
+        {
+          "name": "DetailDuplicate",
+          "type": "int",
+          "expr": "11"
+        },
+        {
+          "name": "DetailStale",
+          "type": "int",
+          "expr": "12"
+        },
+        {
+          "name": "DetailMatchCapReached",
+          "type": "int",
+          "expr": "13"
         }
       ]
     }
@@ -2349,6 +2488,16 @@
           "name": "LocalGestureRelease",
           "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong, int>",
           "access": "public"
+        },
+        {
+          "name": "PlayerCommandSubmit",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, uint, ulong, ulong, uint, OreoPlayerCommandReceipt*, int>",
+          "access": "public"
+        },
+        {
+          "name": "PlayerCommandPoll",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoPlayerCommandOutcome*, uint, int>",
+          "access": "public"
         }
       ]
     },
@@ -2648,6 +2797,66 @@
         },
         {
           "name": "PointerId",
+          "type": "uint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoPlayerCommandReceipt": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Status",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Detail",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Reserved",
+          "type": "uint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoPlayerCommandOutcome": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Sequence",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Status",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Detail",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "ActionId",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Frame",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Reserved",
           "type": "uint",
           "access": "public"
         }
@@ -3451,7 +3660,7 @@
     },
     "OreoHostApi": {
       "rust_name": "OreoHostApi",
-      "size": 232,
+      "size": 248,
       "crates": [
         "ext-native",
         "oreo",
@@ -3636,6 +3845,18 @@
           "name": "LocalGestureRelease",
           "rust": "local_gesture_release",
           "offset": 224,
+          "size": 8
+        },
+        {
+          "name": "PlayerCommandSubmit",
+          "rust": "player_command_submit",
+          "offset": 232,
+          "size": 8
+        },
+        {
+          "name": "PlayerCommandPoll",
+          "rust": "player_command_poll",
+          "offset": 240,
           "size": 8
         }
       ]
@@ -4046,6 +4267,88 @@
           "size": 4
         }
       ]
+    },
+    "OreoPlayerCommandReceipt": {
+      "rust_name": "OreoPlayerCommandReceipt",
+      "size": 16,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Sequence",
+          "rust": "sequence",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Status",
+          "rust": "status",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Detail",
+          "rust": "detail",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "Reserved",
+          "rust": "reserved",
+          "offset": 12,
+          "size": 4
+        }
+      ]
+    },
+    "OreoPlayerCommandOutcome": {
+      "rust_name": "OreoPlayerCommandOutcome",
+      "size": 24,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Sequence",
+          "rust": "sequence",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Status",
+          "rust": "status",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Detail",
+          "rust": "detail",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "ActionId",
+          "rust": "action_id",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "Frame",
+          "rust": "frame",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "Reserved",
+          "rust": "reserved",
+          "offset": 20,
+          "size": 4
+        }
+      ]
     }
   },
   "bit_encoding": {
@@ -4223,7 +4526,9 @@
       "OreoLocalPresentationEntry",
       "OreoLocalPresentationReceipt",
       "OreoLocalPresentationInfo",
-      "OreoLocalGestureEvent"
+      "OreoLocalGestureEvent",
+      "OreoPlayerCommandReceipt",
+      "OreoPlayerCommandOutcome"
     ],
     "public_crates": [
       "ext-native",
@@ -4303,6 +4608,22 @@
         "Clone",
         "Copy",
         "Default"
+      ],
+      "OreoPlayerCommandReceipt": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default",
+        "PartialEq",
+        "Eq"
+      ],
+      "OreoPlayerCommandOutcome": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default",
+        "PartialEq",
+        "Eq"
       ]
     },
     "public_derives": [
@@ -4457,6 +4778,16 @@
       "oreo": "LocalGestureReleaseFn",
       "public": "OreoLocalGestureReleaseFn",
       "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u64) -> i32>"
+    },
+    "player_command_submit": {
+      "oreo": "PlayerCommandSubmitFn",
+      "public": "OreoPlayerCommandSubmitFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, u32, u64, u64, u32, *mut OreoPlayerCommandReceipt) -> i32>"
+    },
+    "player_command_poll": {
+      "oreo": "PlayerCommandPollFn",
+      "public": "OreoPlayerCommandPollFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut OreoPlayerCommandOutcome, u32) -> i32>"
     }
   }
 }

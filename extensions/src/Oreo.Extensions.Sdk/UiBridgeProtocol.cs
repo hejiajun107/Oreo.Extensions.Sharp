@@ -118,10 +118,11 @@ public enum UiProp : ushort
     Label = 11,
 
     /// <summary>
-    /// Text: generic local picture name shown by an <see cref="UiNodeKind.Image"/>
-    /// node (a PNG, APNG or WebP file found only in local mod/installation
-    /// assets; see <see cref="UiImage"/>). Empty draws nothing. Additive to
-    /// VUI1 v1: older hosts reject the frame closed.
+    /// Text: generic local asset spec shown by an <see cref="UiNodeKind.Image"/>
+    /// node (a PNG/APNG, WebP, PCX or SHP(TS) file found only in local
+    /// mod/installation assets; see <see cref="UiImage"/> for the grammar).
+    /// Empty draws nothing. Additive to VUI1 v1: older hosts reject the frame
+    /// closed.
     /// </summary>
     Art = 12,
 
@@ -185,13 +186,26 @@ public enum UiEventKind
     FocusChanged = 16,
 
     /// <summary>
-    /// Bridge extension (C4). Resolution status of a generic local picture
-    /// named by an Image node's Art: <c>reference</c> is the name's stable
+    /// Bridge extension (C4). Resolution status of a typed local asset named
+    /// by an Image node's Art: <c>reference</c> is the canonical spec's stable
     /// 64-bit FNV-1a handle (<see cref="UiImage.NameHash"/>) and
     /// <c>value</c> is a <see cref="UiImageStatus"/> code. Delivered once per
-    /// host generation when a name resolves (Ready/Missing/Failed/Invalid).
+    /// host generation when a name resolves (Ready/Found, Missing, Failed,
+    /// Unsupported, Invalid).
     /// </summary>
     ImageStatus = 17,
+
+    /// <summary>
+    /// Bridge extension (C4). Decoded facts about a typed local asset, sent
+    /// once per host generation immediately after its
+    /// <see cref="ImageStatus"/> becomes <see cref="UiImageStatus.Ready"/>:
+    /// <c>reference</c> is the asset's stable 64-bit handle
+    /// (<see cref="UiImage.NameHash"/>), <c>id</c> packs width in the high 16
+    /// bits and height in the low 16 bits (pixels), <c>value</c> is the total
+    /// frame count in the asset (SHP: all frames in the file; PNG/WebP:
+    /// decoded animation frames; PCX: 1), and <c>source</c> is 0.
+    /// </summary>
+    ImageInfo = 18,
 }
 
 /// <summary>

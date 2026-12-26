@@ -32,6 +32,7 @@ internal static class Program
     private static int Main()
     {
         HandleTests();
+        AssetHandleTests();
         GoldenShapeTests();
         SubmitAndWireTests();
         DiffAndLifecycleTests();
@@ -66,8 +67,8 @@ internal static class Program
         string?[] invalid =
         {
             null, "", ".png", ".hidden.png", "a..b.png", "a/b.png", "a\\b.png", "C:panel.png",
-            "\\\\server\\x.png", "a b.png", "pañel.png", "panel.apng", "panel.shp", "panel.pcx",
-            "panel", "png", "panel.png ", "panel.png.exe", "a//b.png", "a\0b.png",
+            "\\\\server\\x.png", "a b.png", "pañel.png",
+            "panel", "png", "panel.png ", "a//b.png", "a\0b.png",
             new string('a', 252) + ".png",
         };
         foreach (var name in invalid)
@@ -78,6 +79,63 @@ internal static class Program
                 $"status={status} name={image.Name}");
         }
         Check("handle/null-is-none", !UiImage.TryParse(null, out _));
+    }
+
+    // ------------------------------------------- typed PCX/SHP/cameo assets
+
+    private static void AssetHandleTests()
+    {
+        // Supported game formats are valid typed handles that start Pending;
+        // SHP options are canonicalized (lower case, frame before pal, defaults omitted).
+        Check("asset/pcx-pending", UiImage.TryCreate("Cameo.PCX", out var pcx) == UiImageStatus.Pending && pcx.Kind == UiImageKind.Pcx && pcx.IsSupported && pcx.IsValid && pcx.Name == "cameo.pcx" && pcx.Frame == 0 && pcx.Palette.Length == 0);
+        Check("asset/shp-defaults", UiImage.TryCreate("UNITICON.SHP", out var shp) == UiImageStatus.Pending && shp.Kind == UiImageKind.Shp && shp.IsSupported && shp.Name == "uniticon.shp" && shp.Frame == 0 && shp.Palette == "cameo.pal");
+        Check("asset/shp-defaults-omitted", UiImage.TryCreate("uniticon.shp#frame=0&pal=cameo.pal", out var sameShp) == UiImageStatus.Pending && sameShp == shp && sameShp.Name == "uniticon.shp");
+        Check("asset/shp-frame", UiImage.TryCreate("UNITICON.SHP#Frame=2", out var frame2) == UiImageStatus.Pending && frame2.Name == "uniticon.shp#frame=2" && frame2.Frame == 2 && frame2.Palette == "cameo.pal");
+        Check("asset/shp-palette", UiImage.TryCreate("uniticon.shp#pal=UNITTeM.PAL", out var pal) == UiImageStatus.Pending && pal.Name == "uniticon.shp#pal=unittem.pal" && pal.Palette == "unittem.pal");
+        UiImage.TryCreate("uniticon.shp#frame=3&pal=unittem.pal", out var reorderedExpected);
+        Check("asset/shp-reordered", UiImage.TryCreate("UNITICON.SHP#PAL=UNITTeM.PAL&FRAME=3", out var reordered) == UiImageStatus.Pending && reordered.Name == "uniticon.shp#frame=3&pal=unittem.pal" && reordered == reorderedExpected);
+        UiImage.TryCreate("uniticon.shp#frame=2&pal=unittem.pal", out var rebuiltExpected);
+        Check("asset/shp-overload", UiImage.TryCreate("UNITICON.SHP", 2, "UNITTeM.PAL", out var rebuilt) == UiImageStatus.Pending && rebuilt == rebuiltExpected && rebuilt.Kind == UiImageKind.Shp);
+        Check("asset/shp-overload-default-pal", UiImage.TryCreate("uniticon.shp", 2, null, out var rebuiltDefault) == UiImageStatus.Pending && rebuiltDefault.Name == "uniticon.shp#frame=2");
+        Check("asset/shp-overload-pal-only", UiImage.TryCreate("uniticon.shp", 0, "unittem.pal", out var rebuiltPal) == UiImageStatus.Pending && rebuiltPal.Name == "uniticon.shp#pal=unittem.pal");
+        UiImage.TryCreate("uniticon.shp#frame=2&pal=unittem.pal", out var longHandle);
+        Check("asset/shp-hash-covers-options", longHandle.NameHash != shp.NameHash && longHandle.NameHash == Fnv("uniticon.shp#frame=2&pal=unittem.pal"));
+
+        // Well-formed file names of undecoded formats are typed Unsupported handles.
+        foreach (var name in new[] { "panel.apng", "thing.vxl", "thing.tmp", "panel.png.exe", "thing.bmp" })
+        {
+            var status = UiImage.TryCreate(name, out var unsupported);
+            Check($"asset/unsupported:{name}", status == UiImageStatus.Unsupported && unsupported.IsValid && !unsupported.IsSupported && unsupported.Kind == UiImageKind.Unsupported && unsupported.Name == name && unsupported.NameHash == Fnv(name), $"status={status} name={unsupported.Name}");
+        }
+
+        // Options and malformed SHP/palette syntax are rejected locally as Invalid.
+        string[] badOptions =
+        {
+            "uniticon.shp#", "uniticon.shp#frame=", "uniticon.shp#frame=-1", "uniticon.shp#frame=65536", "uniticon.shp#frame=1x",
+            "uniticon.shp#frame=0&frame=1", "uniticon.shp#pal=cameo.txt", "uniticon.shp#pal=../x.pal", "uniticon.shp#pal=.hidden.pal",
+            "uniticon.shp#foo=1", "uniticon.shp#frame=1&", "uniticon.shp#frame=1&&pal=cameo.pal", "uniticon.shp##frame=1",
+            "icon.png#frame=1", "icon.webp#pal=cameo.pal", "cameo.pcx#pal=cameo.pal", "thing.vxl#frame=1",
+        };
+        foreach (var name in badOptions)
+        {
+            var status = UiImage.TryCreate(name, out var badOption);
+            Check($"asset/invalid-option:{name}", status == UiImageStatus.Invalid && !badOption.IsValid && badOption.Kind == UiImageKind.Unknown, $"status={status}");
+        }
+        Check("asset/invalid-frame-overload", UiImage.TryCreate("uniticon.shp", -1, null, out var badFrame) == UiImageStatus.Invalid && !badFrame.IsValid);
+        Check("asset/invalid-frame-overload-high", UiImage.TryCreate("uniticon.shp", 70000, null, out _) == UiImageStatus.Invalid);
+        Check("asset/max-frame", UiImage.TryCreate("uniticon.shp#frame=65535", out var maxFrame) == UiImageStatus.Pending && maxFrame.Frame == 65535);
+        Check("asset/path-never-valid", UiImage.TryCreate("../cameo.shp", out var traversal) == UiImageStatus.Invalid && !traversal.IsValid && traversal.Kind == UiImageKind.Unknown);
+    }
+
+    private static ulong Fnv(string text)
+    {
+        var hash = 0xcbf29ce484222325UL;
+        foreach (var value in System.Text.Encoding.UTF8.GetBytes(text))
+        {
+            hash ^= value;
+            hash *= 0x00000100000001b3UL;
+        }
+        return hash;
     }
 
     // ------------------------------------- non-image frames stay unchanged
@@ -311,7 +369,7 @@ internal static class Program
 
         foreach (var (code, expected) in new[]
         {
-            (2, UiImageStatus.Missing), (3, UiImageStatus.Failed), (4, UiImageStatus.Limit), (1, UiImageStatus.Pending), (99, UiImageStatus.Failed), (5, UiImageStatus.Ready),
+            (2, UiImageStatus.Missing), (3, UiImageStatus.Failed), (4, UiImageStatus.Limit), (1, UiImageStatus.Pending), (6, UiImageStatus.Unsupported), (99, UiImageStatus.Failed), (5, UiImageStatus.Ready),
         })
         {
             bridge.Dispatch(new UiClientEvent(UiEventKind.ImageStatus, 0, (long)cameo.NameHash, -1, code));
@@ -321,5 +379,45 @@ internal static class Program
         // A host event for a hash no node names never affects this picture.
         bridge.Dispatch(new UiClientEvent(UiEventKind.ImageStatus, 0, (long)cameo.NameHash ^ 1, -1, (int)UiImageStatus.Missing));
         Check("status/other-hash-ignored", bridge.GetImageStatus(cameo) == UiImageStatus.Ready);
+
+        // Typed PCX/SHP assets: status codes, Found alias, dimensions/frames
+        // from the additive ImageInfo event, and clearing on a non-ready status.
+        UiImage.TryCreate("cameo.pcx", out var pcx);
+        UiImage.TryCreate("uniticon.shp#frame=2&pal=unittem.pal", out var shp);
+        UiImage.TryCreate("thing.vxl", out var unsupported);
+        var assetRoot = new UiNode("assets", new UiRect(0, 0, 200, 100));
+        assetRoot.Add(new UiNode("pcx", new UiRect(0, 0, 60, 48)) { Image = pcx });
+        assetRoot.Add(new UiNode("shp", new UiRect(64, 0, 64, 48)) { Image = shp });
+        assetRoot.Add(new UiNode("vxl", new UiRect(130, 0, 32, 32)) { Image = unsupported });
+        var assetBridge = new UiBridge(assetRoot);
+        assetBridge.Sync();
+        Check("asset-status/pending", assetBridge.GetImageStatus(pcx) == UiImageStatus.Pending && assetBridge.GetImageStatus(shp) == UiImageStatus.Pending);
+        Check("asset-status/unsupported-local", assetBridge.GetImageStatus(unsupported) == UiImageStatus.Unsupported);
+        var info0 = assetBridge.GetImageInfo(shp);
+        Check("asset-info/before-ready-zero", info0.Status == UiImageStatus.Pending && info0.Width == 0 && info0.Height == 0 && info0.Frames == 0 && !info0.Found && info0.FrameCount == 0, info0.ToString());
+        Check("asset-status/found-alias", UiImageStatus.Found == UiImageStatus.Ready && (int)UiImageStatus.Found == 5 && (int)UiImageStatus.Unsupported == 6);
+
+        var shpReady = new UiClientEvent(UiEventKind.ImageStatus, 0, (long)shp.NameHash, -1, (int)UiImageStatus.Ready);
+        var pcxReady = new UiClientEvent(UiEventKind.ImageStatus, 0, (long)pcx.NameHash, -1, 5);
+        var shpInfo = new UiClientEvent(UiEventKind.ImageInfo, 0, (long)shp.NameHash, (64 << 16) | 48, 8);
+        var pcxInfo = new UiClientEvent(UiEventKind.ImageInfo, 0, (long)pcx.NameHash, (60 << 16) | 48, 1);
+        var assetEvents = (UiEventFrame)UiWire.Decode(UiWire.Encode(EventFrame(shpReady, shpInfo, pcxReady, pcxInfo)));
+        Check("asset-events/roundtrip", assetEvents.Events.Count == 4 && assetEvents.Events[1].Kind == UiEventKind.ImageInfo && assetEvents.Events[1].Id == ((64 << 16) | 48) && assetEvents.Events[1].Value == 8 && assetEvents.Events[1].Reference == (long)shp.NameHash);
+        foreach (var ev in assetEvents.Events)
+            Check("asset-events/dispatch-false", !assetBridge.Dispatch(ev));
+        var shpInfoGot = assetBridge.GetImageInfo(shp);
+        Check("asset-info/shp", assetBridge.GetImageStatus(shp) == UiImageStatus.Found && shpInfoGot.Status == UiImageStatus.Found && shpInfoGot.Found && shpInfoGot.Width == 64 && shpInfoGot.Height == 48 && shpInfoGot.Frames == 8 && shpInfoGot.FrameCount == 8, shpInfoGot.ToString());
+        var pcxInfoGot = assetBridge.GetImageInfo(pcx);
+        Check("asset-info/pcx", pcxInfoGot.Found && pcxInfoGot.Width == 60 && pcxInfoGot.Height == 48 && pcxInfoGot.Frames == 1, pcxInfoGot.ToString());
+        Check("asset-info/try", assetBridge.TryGetImageInfo(shp, out var triedInfo) && triedInfo == shpInfoGot && !assetBridge.TryGetImageInfo(UiImage.None, out var noneInfo) && noneInfo.Status == UiImageStatus.Invalid && noneInfo.Width == 0);
+        Check("asset-info/unsupported-zero", assetBridge.GetImageInfo(unsupported) is { Status: UiImageStatus.Unsupported, Width: 0, Height: 0, Frames: 0 });
+        Check("asset-info/no-cross-hash", assetBridge.GetImageInfo(unrelated0()).Status == UiImageStatus.Pending);
+
+        // A later non-ready status drops the stale facts for that hash only.
+        assetBridge.Dispatch(new UiClientEvent(UiEventKind.ImageStatus, 0, (long)shp.NameHash, -1, (int)UiImageStatus.Failed));
+        var failedInfo = assetBridge.GetImageInfo(shp);
+        Check("asset-info/cleared-on-failed", failedInfo.Status == UiImageStatus.Failed && failedInfo.Width == 0 && failedInfo.Height == 0 && failedInfo.Frames == 0 && assetBridge.GetImageInfo(pcx).Found);
     }
+
+    private static UiImage unrelated0() => UiImage.TryCreate("unrelated.png", out var image) == UiImageStatus.Pending ? image : UiImage.None;
 }

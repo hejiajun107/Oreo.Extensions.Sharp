@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Library</OutputType>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>OreoPack.CoreClr.LocalAssetDemo</AssemblyName>
+    <OreoExtensionRuntime>true</OreoExtensionRuntime>
+    <OreoExtensionBackend>coreclr</OreoExtensionBackend>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Pack.LocalAssetDemo\obj\**\*.cs" Exclude="..\..\Pack.LocalAssetDemo\obj\Release\**;..\..\Pack.LocalAssetDemo\obj\Debug\**" />
+  </ItemGroup>
+</Project>

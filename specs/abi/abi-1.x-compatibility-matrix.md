@@ -258,3 +258,27 @@ structs and hook ids are unchanged. `build-and-test.ps1` now asserts
   host ending at a `PAGE_NOACCESS` page guard, proving `HostUnavailable` with
   zero `ReadModel`/legacy `Get` calls and no read past offset 143. Real
   executable rebuild and muted probes remain lead verification steps.
+
+### C8 / GP-B08 (Round 86): `OreoHostApi` 232 -> 248 bytes, capability bit 5
+
+- **Append-only delta:** `PlayerCommandSubmit@232` and
+  `PlayerCommandPoll@240`; new 16-byte `OreoPlayerCommandReceipt` and 24-byte
+  `OreoPlayerCommandOutcome`; `ReplicatedPlayerCommandV1 = 32` capability bit.
+  The 232-byte C6 prefix (including all 192..231 local-gesture slots) is
+  unchanged; struct sizes/offsets are asserted in generated Rust and C#.
+- **Compatibility direction:**
+
+  | Pack / consumer | <=232-byte old host | 248-byte new host |
+  |---|---|---|
+  | pre-C8 pack (incl. C6 gesture packs) | unchanged | unchanged prefix; new slots/capability ignored |
+  | new `ExtensionPlayerCommands` SDK on old host | guard fails closed before offset 232 -> `Unsupported` / empty poll / refused receipt; no callback read | full channel when ABI major 1, bit 5 and both callbacks are present |
+  | old `GrantCredits` D21 pack | unchanged separate 32-byte bind table | unchanged separate bind table; `0x38` never sent to it |
+
+- **Wire/carrier compatibility:** new private opcode `0x38` on the existing
+  synchronized native command record path; `0x37`/D21 unchanged. Older builds
+  refuse unknown opcode `0x38` rather than misapplying it. Persistent state is
+  the serde-default `player` sub-state inside the existing trailing
+  `ExtensionCommandState`; older saves load as an empty channel.
+- **Evidence:** `abi_gen.py --check` / append-only lock (52 structs, 227 ids),
+  ext-native ABI size tests 7/7, SDK fake-host 105 checks, Oreo C8 Rust tests
+  (see `artifacts/round86/mars/c8/REPORT.md`).

@@ -77,6 +77,8 @@ public sealed class UiBridge
     private readonly HashSet<UiNode> _detached = new(ReferenceEqualityComparer.Instance);
     /// <summary>Host-reported image statuses by <see cref="UiImage.NameHash"/> for this bridge's generation.</summary>
     private readonly Dictionary<ulong, UiImageStatus> _imageStatus = new();
+    /// <summary>Host-reported decoded facts (width, height, total frames) by <see cref="UiImage.NameHash"/> for this bridge's generation.</summary>
+    private readonly Dictionary<ulong, (int Width, int Height, int Frames)> _imageInfo = new();
     private int _nextSerial = 1;
     private long _frame;
 
@@ -270,7 +272,7 @@ public sealed class UiBridge
                 // The host reports each local picture's resolution once per
                 // generation by its stable name hash; a status for a picture
                 // no node currently names is still kept harmlessly.
-                _imageStatus[(ulong)ev.Reference] = ev.Value switch
+                var status = ev.Value switch
                 {
                     0 => UiImageStatus.Invalid,
                     1 => UiImageStatus.Pending,
@@ -278,8 +280,23 @@ public sealed class UiBridge
                     3 => UiImageStatus.Failed,
                     4 => UiImageStatus.Limit,
                     5 => UiImageStatus.Ready,
+                    6 => UiImageStatus.Unsupported,
                     _ => UiImageStatus.Failed,
                 };
+                _imageStatus[(ulong)ev.Reference] = status;
+                if (status != UiImageStatus.Ready)
+                    _imageInfo.Remove((ulong)ev.Reference);
+                return false;
+            }
+            case UiEventKind.ImageInfo:
+            {
+                // id packs width (high 16 bits) and height (low 16 bits);
+                // value is the number of frames in the asset.
+                var width = (ev.Id >> 16) & 0xFFFF;
+                var height = ev.Id & 0xFFFF;
+                if (width < 0 || height < 0 || ev.Value < 0)
+                    return false;
+                _imageInfo[(ulong)ev.Reference] = (width, height, ev.Value);
                 return false;
             }
             default:
@@ -300,6 +317,8 @@ public sealed class UiBridge
     {
         if (image.IsNone || !image.IsValid)
             return UiImageStatus.Invalid;
+        if (image.Kind == UiImageKind.Unsupported)
+            return UiImageStatus.Unsupported;
         return _imageStatus.TryGetValue(image.NameHash, out var status) ? status : UiImageStatus.Pending;
     }
 
@@ -312,6 +331,35 @@ public sealed class UiBridge
             return false;
         }
         status = GetImageStatus(image);
+        return true;
+    }
+
+    /// <summary>
+    /// Host-reported facts about <paramref name="image"/> for this bridge's
+    /// generation: its status plus the decoded width, height and total frame
+    /// count. Width/Height/Frames are zero until the host has reported the
+    /// asset <see cref="UiImageStatus.Ready"/> through an
+    /// <see cref="UiEventKind.ImageInfo"/> event. A handle that is malformed,
+    /// unsupported or has not resolved yet still returns its status (Invalid /
+    /// Unsupported / Pending / Missing / Failed) with zero dimensions.
+    /// </summary>
+    public UiImageInfo GetImageInfo(UiImage image)
+    {
+        var status = GetImageStatus(image);
+        if (status == UiImageStatus.Ready && _imageInfo.TryGetValue(image.NameHash, out var info))
+            return new UiImageInfo(status, info.Width, info.Height, info.Frames);
+        return new UiImageInfo(status, 0, 0, 0);
+    }
+
+    /// <summary>Non-throwing facts lookup: false only for <see cref="UiImage.None"/> (status Invalid, zeros).</summary>
+    public bool TryGetImageInfo(UiImage image, out UiImageInfo info)
+    {
+        if (image.IsNone)
+        {
+            info = new UiImageInfo(UiImageStatus.Invalid, 0, 0, 0);
+            return false;
+        }
+        info = GetImageInfo(image);
         return true;
     }
 

@@ -96,6 +96,8 @@ impl OreoHostApi {
             local_gesture_poll: None,
             local_gesture_try_capture: None,
             local_gesture_release: None,
+            player_command_submit: None,
+            player_command_poll: None,
         }
     }
 }
@@ -475,7 +477,10 @@ mod tests {
         // local_gesture_poll@208, local_gesture_try_capture@216 and
         // local_gesture_release@224: 192 -> 232 bytes (append-only, existing
         // prefix unchanged), plus the 48-byte OreoLocalGestureEvent out-struct.
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 232);
+        // C8 appends player_command_submit@232 and player_command_poll@240:
+        // 232 -> 248 bytes (append-only, existing prefix unchanged), plus the
+        // 16-byte OreoPlayerCommandReceipt and 24-byte OreoPlayerCommandOutcome.
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 248);
         assert_eq!(std::mem::size_of::<OreoUiScreenInfo>(), 16);
         assert_eq!(std::mem::size_of::<OreoLocalSelectionInfo>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalSelectionReceipt>(), 32);
@@ -483,8 +488,10 @@ mod tests {
         assert_eq!(std::mem::size_of::<OreoLocalPresentationReceipt>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalPresentationInfo>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalGestureEvent>(), 48);
+        assert_eq!(std::mem::size_of::<OreoPlayerCommandReceipt>(), 16);
+        assert_eq!(std::mem::size_of::<OreoPlayerCommandOutcome>(), 24);
         let host = OreoHostApi::new();
-        assert_eq!(host.struct_size, 232);
+        assert_eq!(host.struct_size, 248);
         assert_eq!(host.abi_version, (1 << 16) | 0);
         assert!(host.ui_submit.is_none());
         assert!(host.ui_poll_input.is_none());
@@ -501,6 +508,8 @@ mod tests {
         assert!(host.local_gesture_poll.is_none());
         assert!(host.local_gesture_try_capture.is_none());
         assert!(host.local_gesture_release.is_none());
+        assert!(host.player_command_submit.is_none());
+        assert!(host.player_command_poll.is_none());
         let gesture = OreoLocalGestureEvent::default();
         assert_eq!(
             (gesture.token, gesture.timestamp_us, gesture.frame, gesture.x, gesture.y,
