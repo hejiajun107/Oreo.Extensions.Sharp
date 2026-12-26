@@ -8,11 +8,11 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 
 ### LOOP-0 — package-only authoring loop, config-driven read-only HUD (GREEN)
 - Local packages built from current sources (`tools/local_pack/build-local-packages.ps1`):
-  - Final repack after `9e2fa00`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
-    (3,386,840 B, sha `cda9b586…`) contains Sdk + Raw + **Bindings** plus the
-    C1 epoch, C7 query, C2/C3/C4, C5 and C6 generic APIs; analyzer-only
-    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,101 B,
-    `f2c70fed…`). The LOOP-0 muted evidence below was collected on the
+  - Final repack after `3f3cdc6`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
+    (3,391,983 B, sha `a3c3ea20…`) contains Sdk + Raw + **Bindings** plus the
+    C1 epoch, C7 query, C2/C3/C4, C5, C6 and C8 generic APIs; analyzer-only
+    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,104 B,
+    `64e54622…`). The LOOP-0 muted evidence below was collected on the
     earlier b697d60 package (3,368,121 B / `4951f3ea…`, Generators 54,009 B /
     `f000b65a…`); it was not rerun after adding C1/C7.
 - Clean local-only-cache external source (no ProjectReferences/private paths)
@@ -228,19 +228,95 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   drag not separately reset; no release/CoreCLR muted run; no sim-hash/LAN
   test. Report `artifacts/round86/mars/c6/REPORT.md`.
 
+### C4 remaining — generic PCX/SHP/CAMEO local assets + real GPU pixel proof (FUNCTIONAL SLICE GREEN)
+- Oreo `7ac5566` + public `3f3cdc6`. Reuses existing PCX/SHP decoders/palette/
+  cameo atlas through a generic local image path; no Mars-specific camera/
+  cameo/nine-slice APIs. `UiImage` grammar accepts `.pcx`/`.shp` with optional
+  `#frame=N&pal=NAME.pal` (defaults frame0 / CAMEO.PAL); `ImageInfo` event kind18
+  reports decoded dims/frames; `Unsupported=6` for unsupported formats (e.g.
+  VXL); missing assets remain Missing. Local PNG/APNG/WebP still through
+  UiPictures; PCX/SHP decoded into the same atlas/picture sheet path.
+- Real muted debug exe `ed78e3d8…` (combined C4+C8 build, 146,126,336B,
+  16:53:34) with NativeAOT pack `d5161a37…` (1,507,840B) and CoreCLR pack
+  `0da6989a…`: both exit0/audio0/clean unload, each wrote 3×2560×1440 P6 PPM
+  (all six identical sha `f093fafc…`). Both backends: **22 Ready labels**:
+  probe.png+tint, **12/12 retail PCX**, **8/8 retail SHP** (frames/palettes
+  incl pips2 19f, place38f, bombcurs13f); probe.vxl Unsupported6;
+  missing_probe Missing2; semantic transitions identical AOT/CoreCLR.
+- Independent Python PCX/SHP/PAL oracle: per capture PNG quadrants/tint exact;
+  PCX+SHP opaque **104,947/104,947 exact**, transparent/background
+  **67,085/67,085 exact**, zero mismatches → six captures
+  **629,682 opaque +402,510 transparency checks exact**. Oracle also matches
+  engine-selected retail copies (uparrowp/dnarrowp copy1 etc); visuals under
+  `artifacts/round86/mars/c4/r2-evidence/`.
+- Tests: Rust `app::ext_ui::` **27/27**, `render::ui_pictures::` **12/12**;
+  SDK UiImageDemo **171/171**, UiHeadless116/116; check/build warnings only,
+  no errors. Report `artifacts/round86/mars/c4/REPORT.md`.
+- Remaining non-blocking gaps: still pictures only (first/selected frame; no
+  SHP/APNG animation clock); nearest non-uniform stretch, no aspect-fit/
+  tiling/nine-slice; real PCX candidates all 8-bit indexed (direct 3-plane RGB
+  branch compiled not live-exercised); 8 retail SHP shapes tested, no claim
+  for every SHP variant/house remap; failed/invalid/limit/atlas-full/bad-palette
+  GPU-free only; GPU tint proof covers PNG only; no standalone decoder unit
+  tests (proof is real muted pixel-exact runs).
+
+### C8 — generic authoritative replicated player command channel (REAL TRUSTED SLICE GREEN; limits below)
+- Oreo `7ac5566` + public `3f3cdc6`; ADR `artifacts/round86/mars/c8/ADR.md`.
+  Engine-owned versioned stock-command table on VERA-private opcode `0x38`
+  (32B canonical body) over existing `Command::SynchronizedRecord` carrier:
+  `EnterTarget=1` (byte-identical stock MegaMission MissionType::Enter/dest
+  Entity used by stock boarding order), `MoveToObject=2`, `Stop=3`; all
+  re-dispatched through existing stock `apply_command_with_overlays` so stock
+  admission/effects own gameplay; no arbitrary pack handlers, no WASM
+  AddPassenger, no new checksum domain (same D21 policy).
+- Authority/limits: issuer bound to local owner/control in handler (non-
+  lockstep too); Enter prechecks `can_enter_transport`; replay/watcher/observer/
+  input-lock refused via D21 preflight; bounded per-call/caps/pending16/
+  outcomes64/owner cap1024/dedupe window64; sequence/epoch; tentative receipt
+  then terminal Executed only on stock handler Ok, else Refused deterministic
+  reason; state serde-default tail; drain failures terminal.
+- Append-only ABI: `OreoHostApi 248`, `PlayerCommandSubmit@232`,
+  `PlayerCommandPoll@240`, cap bit5=32, 16B receipt +24B terminal outcome;
+  schema/lock/Raw/abi_gen/ext-native/bridge/Oreo regenerated; `abi_gen --check`
+  OK (52 structs/227 ids). SDK `PlayerCommands.cs` typed API + receipts/
+  outcomes/refusal reasons (`TargetNotEnterable`, `TargetNotFound`,
+  `ActorNotFound`, `ActorNotControlled`, …); fake-host tests **105/105**.
+- Verification: C8 focused Rust tests **11/11** (7 sim::player_commands +
+  4 ext_native), fresh `cargo check -p vera20k-core --lib` exit0. Debug exe
+  `ed78e3d8…` + NativeAOT pack `0da59cf6…` (8 acceptance muted runs) and
+  CoreCLR pack `f282b3e7…` (4 parity runs): all exit0/audio0/hidden0/clean
+  unload. NativeAOT: EnterTarget executed seq1→mission Guard→Enter at frame60;
+  MoveToObject executed seq1→mission Move at frames62/63; Stop executed seq1
+  (idle Guard unchanged); invalid self → sync InvalidArgument no outcome;
+  non-enterable → accepted then Refused TargetNotEnterable; target missing→
+  TargetNotFound; actor missing→ActorNotFound; foreign neutral E1 Enter+Stop→
+  Refused ActorNotControlled, no effect. CoreCLR normalized marker parity
+  with NativeAOT: enter17/17, move17/17, stop9/9, foreign17/17.
+- Honest remaining C8 gaps: dedupe/caps/owner cap/admission failures only
+  Rust-unit (demo cannot flood/replay); **no LAN/relay/replay/full save-load
+  round-trip or in-process two-world test**; Stop visible cancellation
+  unproven (Mission stayed Enter/Move through frame63); TargetReference stayed0,
+  no passenger-roster/boarding-arrival observation; after-receipt snapshot not
+  tentative-only; live refusal coverage partial (codes6/5/3/4, invalid self);
+  schema/flags/unknown-action/outside-window/poll/null-ctx/cap/drop cases
+  unit-only; dead/limbo Enter targets map TargetNotFound. Report
+  `artifacts/round86/mars/c8/REPORT.md`.
+
 ## Not yet closed (general primitives, no Mars-specific hooks)
 
 - **C1 Mars integration**: generic epoch/revalidation is SDK-green; the
   Mars-side `IMarsIniSource` adapter and feature wiring remain in Mars itself.
 - **C2/C3** follow-ups: Mars UI integration; observer/replay/input-locked real
   matrix; per-subject admission refusal status refinement.
-- **C4** remaining: generic asset resolver/PCX/SHP/cameo decoding/exposure,
-  real GPU pixel/muted-client proof, optional animation/nine-slice primitive.
+- **C4** follow-ups: optional SHP/APNG animation clock, aspect-fit/tiling/
+  nine-slice primitive, more SHP/house-remap variants, GPU-free decoder tests.
 - **C6** follow-ups: real-client/OS matrix (right/middle/modifiers/release/
   cancel), release/CoreCLR muted parity, planning-mode drag reset; synthetic
   debug NativeAOT probe passed.
-- **C8** generic authoritative replicated player command channel with terminal
-  receipts/security/save/replay: GP-B08; only GrantCredits tentative MVP today.
+- **C8** follow-ups: LAN/relay/replay/full save-load two-world verification,
+  visible Stop/cancellation and passenger-roster/boarding-arrival readback,
+  broader real-client refusal matrix; generic trusted local replicated slice
+  EnterTarget/MoveToObject/Stop is landed and muted AOT/CoreCLR parity proven.
 - Mars repo still not wired/published to NuGet; no nuget.org action taken.
 
 The complete dependency-ordered engineering audit (APIs/files/risks/M0–M8) is
@@ -248,5 +324,6 @@ in `artifacts/round86/mars/PRIMITIVES-AUDIT.md`. Mars three features remain
 NOT usable end-to-end; this closes the authoring-package loop, C1 generic
 epoch/revalidation, C7 read/query slices, C2/C3 four-way dual-backend selection
 slice, C4 PNG/WebP overlay pipeline slice and C5 debug muted local
-presentation/redraw slice, and C6 debug muted pointer gesture/capture slice —
-not Mars product parity or G15.
+presentation/redraw slice, C6 debug muted pointer gesture/capture slice,
+C4 PCX/SHP/CAMEO pixel-exact local asset slice, and C8 trusted stock-command
+EnterTarget/MoveToObject/Stop slice — not Mars product parity or G15.
