@@ -8,11 +8,11 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 
 ### LOOP-0 — package-only authoring loop, config-driven read-only HUD (GREEN)
 - Local packages built from current sources (`tools/local_pack/build-local-packages.ps1`):
-  - Final repack after `7509dcf`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
-    (3,370,923 B, sha `44061888…`) contains Sdk + Raw + **Bindings** plus the
-    C1 epoch and C7 query APIs; analyzer-only
-    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,106 B,
-    `595fe209…`). The LOOP-0 muted evidence below was collected on the
+  - Final repack after `7dcb865`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
+    (3,378,969 B, sha `5fed6695…`) contains Sdk + Raw + **Bindings** plus the
+    C1 epoch, C7 query and C2/C3/C4 generic APIs; analyzer-only
+    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,115 B,
+    `d106f90e…`). The LOOP-0 muted evidence below was collected on the
     earlier b697d60 package (3,368,121 B / `4951f3ea…`, Generators 54,009 B /
     `f000b65a…`); it was not rerun after adding C1/C7.
 - Clean local-only-cache external source (no ProjectReferences/private paths)
@@ -125,11 +125,15 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   Add[167]→[167,16d,16c,166]; Remove[16c]→[167,16d,166]; Clear→empty; invalid
   Replace[0] Refused InvalidArgument; neutral foreign Add[16f] Accepted→Applied
   NoChange (stock admission refused), membership unchanged.
-- Remaining C2/C3: release-exe parity pending (release build in progress at
-  handoff); Mars UI still not wired to this API; local selection can raise
-  local sim Selected effects (documented, not pure presentation); order is
-  native front-insert; tests fixture only; no observer/replay matrices proven.
-  Report `artifacts/round86/mars/c2c3/REPORT.md`.
+- Release parity also green: clean release exe
+  `Oreo/.git/owned-builds/artifacts/r86-c2c3-release/0/vera20k.exe` sha
+  `1b3a6c88…` (built13m57s) muted NativeAOT + CoreCLR release runs each32
+  markers, normalized parity diff0 vs each other; release AOT vs CoreCLR and
+  debug AOT/CoreCLR all consistent. Remaining C2/C3: Mars UI still not wired to
+  this API; local selection can raise local sim Selected effects (documented,
+  not pure presentation); order is native front-insert; tests fixture only;
+  no observer/replay matrices proven. Report
+  `artifacts/round86/mars/c2c3/REPORT.md`.
 
 ### C4 — managed overlay generic local pictures (PARTIAL GREEN: PNG/WebP pipeline, no real GPU pixels yet)
 - Additive VUI1 wire: `UiNodeKind.Image` materialized, `UiProp.Art=12`,
