@@ -286,7 +286,7 @@ public sealed class FeatureKey<T> : IFeatureKey
 /// <see cref="EnumList"/>, then bind the schema to an
 /// <see cref="ExtensionContext"/> once:
 /// <code>
-/// var schema = new FeatureIniSchema("Oreo.Extensions.Mars.UI.UnitFilterBar");
+    /// var schema = new FeatureIniSchema("Oreo.Extensions.Example.FeaturePanel");
 /// FeatureKey<bool> enabledKey = schema.Bool("Enabled", defaultValue: true);
 /// FeatureKey<int> thresholdKey = schema.Int("Threshold", defaultValue: 5, min: 1, max: 100);
 /// FeatureKey<string> orderKey = schema.Enum("Order", new[] { "name", "count", "asc" }, defaultValue: "name");
@@ -338,7 +338,7 @@ public sealed class FeatureIniSchema
         Section = section;
     }
 
-    /// <summary>The full section name without brackets, for example <c>Oreo.Extensions.Mars.UI.UnitFilterBar</c>.</summary>
+    /// <summary>The full section name without brackets, for example <c>Oreo.Extensions.Example.FeaturePanel</c>.</summary>
     public string Section { get; }
 
     /// <summary>The declared key names in declaration order.</summary>

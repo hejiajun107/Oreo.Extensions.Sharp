@@ -577,7 +577,7 @@ public sealed unsafe partial class ExtensionContext
     /// </summary>
     /// <param name="section">
     /// Full section name as written inside the brackets, without brackets,
-    /// for example <c>Oreo.Extensions.Mars.UI.UnitFilterBar</c>. Original
+    /// for example <c>Oreo.Extensions.Example.FeaturePanel</c>. Original
     /// casing does not affect the result. This helper only hashes;
     /// <see cref="TryReadFeatureIni"/> applies the namespace validation.
     /// </param>
@@ -603,7 +603,7 @@ public sealed unsafe partial class ExtensionContext
     /// Round 86: official read-only reader for extension
     /// functional feature settings. Feature values must be authored in the
     /// final merged rules under an <c>[Oreo.Extensions.&lt;...&gt;]</c>
-    /// section, for example <c>[Oreo.Extensions.Mars.UI.UnitFilterBar]</c> or
+    /// section, for example <c>[Oreo.Extensions.Example.FeaturePanel]</c> or
     /// <c>[Oreo.Extensions.Demo]</c>; the extension does not scan files or
     /// read private engine data. Includes, inheritance and later language,
     /// game-mode and map/scenario rules layers are resolved by the engine's
@@ -612,7 +612,7 @@ public sealed unsafe partial class ExtensionContext
     /// <remarks>
     /// <para>
     /// <paramref name="section"/> is the section name without brackets, for
-    /// example <c>"Oreo.Extensions.Mars.UI.UnitFilterBar"</c>. The reserved
+    /// example <c>"Oreo.Extensions.Example.FeaturePanel"</c>. The reserved
     /// <c>Oreo.Extensions.</c> prefix is matched ASCII case-insensitively on
     /// the full section name; any other section name is rejected with
     /// <see cref="OreoFeatureIniStatus.InvalidArgument"/>. The engine hashes
@@ -689,7 +689,7 @@ public sealed unsafe partial class ExtensionContext
 
     /// <summary>
     /// Round 86: official read-only reader for the resolved type/ART
-    /// <strong>text metadata</strong> Mars <c>UnitFilterBar</c> and
+    /// <strong>text metadata</strong> for a feature's own UI controls and
     /// <c>SelectionHighlight</c> need: the rules type id, the final selection
     /// grouping key, display names, rules image/armor and the ART
     /// image/cameo file names. The engine resolves the value on read from the
