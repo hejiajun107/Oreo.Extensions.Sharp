@@ -8,10 +8,13 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 
 ### LOOP-0 — package-only authoring loop, config-driven read-only HUD (GREEN)
 - Local packages built from current sources (`tools/local_pack/build-local-packages.ps1`):
-  - `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg` (3,368,121 B, sha
-    `4951f3ea…`) contains Sdk + Raw + **Bindings**; analyzer-only
-    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,009 B,
-    `f000b65a…`). Version bump in SDK/Generators csproj only.
+  - Final repack after `7509dcf`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
+    (3,370,923 B, sha `44061888…`) contains Sdk + Raw + **Bindings** plus the
+    C1 epoch and C7 query APIs; analyzer-only
+    `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,106 B,
+    `595fe209…`). The LOOP-0 muted evidence below was collected on the
+    earlier b697d60 package (3,368,121 B / `4951f3ea…`, Generators 54,009 B /
+    `f000b65a…`); it was not rerun after adding C1/C7.
 - Clean local-only-cache external source (no ProjectReferences/private paths)
   restores from preview.3 packages and builds **0 warnings/0 errors**; AOT and
   CoreCLR packs publish. Native `OreoPack.LoopHud.dll` `b18053d5…`; CoreCLR
