@@ -550,7 +550,7 @@
     }
   ],
   "host_api": {
-    "host_struct_size": 176,
+    "host_struct_size": 192,
     "functions": [
       {
         "name": "frame",
@@ -779,6 +779,28 @@
         "returns": "count_or_neg_status_i32",
         "status": "implemented",
         "notes": "C2/C3 append at OreoHostApi offset 168. Non-destructive poll of terminal outcomes for accepted requests with sequence>after_sequence, oldest first: count returned; copies exactly count 32-byte receipts when out non-null and capacity>=count; newest 128 retained; -4 zero/unknown token. Status Applied with Reason None means ordered membership changed; Applied with Reason NoChange means stock admission left membership unchanged; Refused carries scope reason."
+      },
+      {
+        "name": "local_presentation_apply",
+        "args": [
+          "entries:OreoLocalPresentationEntry*",
+          "entry_count:u32",
+          "out_receipt:OreoLocalPresentationReceipt*"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "C5 append at OreoHostApi offset 176 (struct 176->192 bytes with local_presentation_read@184; ABI 1.0, capability bit 3 HostCapabilityLocalPresentationV1/OreoHostCapabilities.LocalPresentationV1 = 8UL; prefix 0..175 unchanged). Generic local-only per-subject presentation contribution: replaces the calling runtime's complete set with entry_count 24-byte OreoLocalPresentationEntry records (Subject u64, TintRgb u32 0x00RRGGBB, IntensityMilli i32 signed thousandths with |x|<=10000, Flags u32 bit0 Hidden, Reserved u32 must be 0); entries strictly ascending by non-zero subject, no duplicates; empty list clears and is accepted while inactive. Writes 24-byte OreoLocalPresentationReceipt (Status u32 Accepted=0/Refused=2, Reason u32 None=0/InvalidArgument=1/NotAuthorized=2/Inactive=3/Limit=4, Generation u64, Epoch u64) and returns 0 when written (including Refused), 1 null receipt or structural error, 4 unknown token without receipt. Accepted contributions are folded by the app pump into client-only LocalLook/custom_tint (OR RGB565 word, add intensity, OR hidden), never into simulation/hash/save/network; generation advances only on effective local picture change and drives StillFrame::Battlefield.local_presentation only while active. Subjects pruned on death/despawn; runtime unload/scenario epoch/teardown clear. Managed pointer read synchronously only and never retained."
+      },
+      {
+        "name": "local_presentation_read",
+        "args": [
+          "out_info:OreoLocalPresentationInfo*",
+          "out_entries:OreoLocalPresentationEntry*",
+          "entry_capacity:u32"
+        ],
+        "returns": "required_count_or_neg_status_i32",
+        "status": "implemented",
+        "notes": "C5 append at OreoHostApi offset 184. Reads the calling runtime's own accepted contribution set: fills 24-byte OreoLocalPresentationInfo (Generation u64, Epoch u64, Count u32, Flags u32 InfoFlagActive=1 while local battlefield scope live) and returns required count: 0 when empty or when all Count 24-byte entries copied into non-null out_entries with capacity>=Count; positive count when buffer null/short (nothing copied, retry); negative -OreoStatus -4 zero/unknown token, -1 null out_info, -6 count exceeds 4096. Entries are ascending by subject with Flags bit0 Hidden and Reserved 0. Synchronous read-only; no simulation access."
       }
     ],
     "abi_version": 65536

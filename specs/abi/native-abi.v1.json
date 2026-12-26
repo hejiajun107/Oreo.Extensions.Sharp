@@ -387,6 +387,11 @@
           "name": "HostCapabilityLocalSelectionV1",
           "type": "ulong",
           "expr": "4UL"
+        },
+        {
+          "name": "HostCapabilityLocalPresentationV1",
+          "type": "ulong",
+          "expr": "8UL"
         }
       ]
     },
@@ -406,6 +411,11 @@
           "name": "LocalSelectionV1",
           "type": "ulong",
           "expr": "4UL"
+        },
+        {
+          "name": "LocalPresentationV1",
+          "type": "ulong",
+          "expr": "8UL"
         }
       ]
     },
@@ -857,6 +867,75 @@
           "name": "MaxPendingRequests",
           "type": "uint",
           "expr": "32"
+        }
+      ]
+    },
+    "OreoLocalPresentation": {
+      "consts": [
+        {
+          "name": "StatusAccepted",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "StatusRefused",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "ReasonNone",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "ReasonInvalidArgument",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "ReasonNotAuthorized",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "ReasonInactive",
+          "type": "uint",
+          "expr": "3"
+        },
+        {
+          "name": "ReasonLimit",
+          "type": "uint",
+          "expr": "4"
+        },
+        {
+          "name": "ReasonUnavailable",
+          "type": "uint",
+          "expr": "5"
+        },
+        {
+          "name": "FlagHidden",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "InfoFlagActive",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "MaxSubjects",
+          "type": "uint",
+          "expr": "4096"
+        },
+        {
+          "name": "MaxIntensityMilli",
+          "type": "int",
+          "expr": "10000"
+        },
+        {
+          "name": "TintRgbMask",
+          "type": "uint",
+          "expr": "16777215"
         }
       ]
     }
@@ -2146,6 +2225,16 @@
           "name": "LocalSelectionOutcomes",
           "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong, OreoLocalSelectionReceipt*, uint, int>",
           "access": "public"
+        },
+        {
+          "name": "LocalPresentationApply",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoLocalPresentationEntry*, uint, OreoLocalPresentationReceipt*, int>",
+          "access": "public"
+        },
+        {
+          "name": "LocalPresentationRead",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoLocalPresentationInfo*, OreoLocalPresentationEntry*, uint, int>",
+          "access": "public"
         }
       ]
     },
@@ -2316,6 +2405,86 @@
         {
           "name": "Revision",
           "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoLocalPresentationEntry": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Subject",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "TintRgb",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "IntensityMilli",
+          "type": "int",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Reserved",
+          "type": "uint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoLocalPresentationReceipt": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Status",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Reason",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Generation",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Epoch",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoLocalPresentationInfo": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Generation",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Epoch",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Count",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "uint",
           "access": "public"
         }
       ]
@@ -3118,7 +3287,7 @@
     },
     "OreoHostApi": {
       "rust_name": "OreoHostApi",
-      "size": 176,
+      "size": 192,
       "crates": [
         "ext-native",
         "oreo",
@@ -3261,6 +3430,18 @@
           "name": "LocalSelectionOutcomes",
           "rust": "local_selection_outcomes",
           "offset": 168,
+          "size": 8
+        },
+        {
+          "name": "LocalPresentationApply",
+          "rust": "local_presentation_apply",
+          "offset": 176,
+          "size": 8
+        },
+        {
+          "name": "LocalPresentationRead",
+          "rust": "local_presentation_read",
+          "offset": 184,
           "size": 8
         }
       ]
@@ -3495,6 +3676,117 @@
           "size": 8
         }
       ]
+    },
+    "OreoLocalPresentationEntry": {
+      "rust_name": "OreoLocalPresentationEntry",
+      "size": 24,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Subject",
+          "rust": "subject",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "TintRgb",
+          "rust": "tint_rgb",
+          "offset": 8,
+          "size": 4
+        },
+        {
+          "name": "IntensityMilli",
+          "rust": "intensity_milli",
+          "offset": 12,
+          "size": 4
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "Reserved",
+          "rust": "reserved",
+          "offset": 20,
+          "size": 4
+        }
+      ]
+    },
+    "OreoLocalPresentationReceipt": {
+      "rust_name": "OreoLocalPresentationReceipt",
+      "size": 24,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Status",
+          "rust": "status",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Reason",
+          "rust": "reason",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Generation",
+          "rust": "generation",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Epoch",
+          "rust": "epoch",
+          "offset": 16,
+          "size": 8
+        }
+      ]
+    },
+    "OreoLocalPresentationInfo": {
+      "rust_name": "OreoLocalPresentationInfo",
+      "size": 24,
+      "crates": [
+        "ext-native",
+        "oreo",
+        "bridge"
+      ],
+      "fields": [
+        {
+          "name": "Generation",
+          "rust": "generation",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Epoch",
+          "rust": "epoch",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Count",
+          "rust": "count",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 20,
+          "size": 4
+        }
+      ]
     }
   },
   "bit_encoding": {
@@ -3668,7 +3960,10 @@
       "OreoReadModelRequest",
       "OreoReadModelResult",
       "OreoLocalSelectionInfo",
-      "OreoLocalSelectionReceipt"
+      "OreoLocalSelectionReceipt",
+      "OreoLocalPresentationEntry",
+      "OreoLocalPresentationReceipt",
+      "OreoLocalPresentationInfo"
     ],
     "public_crates": [
       "ext-native",
@@ -3720,6 +4015,24 @@
         "Default"
       ],
       "OreoLocalSelectionReceipt": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default"
+      ],
+      "OreoLocalPresentationEntry": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default"
+      ],
+      "OreoLocalPresentationReceipt": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default"
+      ],
+      "OreoLocalPresentationInfo": [
         "Debug",
         "Clone",
         "Copy",
@@ -3843,6 +4156,16 @@
       "oreo": "LocalSelectionOutcomesFn",
       "public": "OreoLocalSelectionOutcomesFn",
       "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u64, *mut OreoLocalSelectionReceipt, u32) -> i32>"
+    },
+    "local_presentation_apply": {
+      "oreo": "LocalPresentationApplyFn",
+      "public": "OreoLocalPresentationApplyFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *const OreoLocalPresentationEntry, u32, *mut OreoLocalPresentationReceipt) -> i32>"
+    },
+    "local_presentation_read": {
+      "oreo": "LocalPresentationReadFn",
+      "public": "OreoLocalPresentationReadFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut OreoLocalPresentationInfo, *mut OreoLocalPresentationEntry, u32) -> i32>"
     }
   }
 }

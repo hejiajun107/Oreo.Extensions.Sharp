@@ -329,6 +329,78 @@ changed.
   `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
   `native-abi.lock.json` updated append-only.
 
+## Round 86 C5 append: generic local presentation contributions + redraw generation
+
+Append-only extension of ABI 1.0: `OreoHostApi` 176 → **192 bytes** (offsets
+0–175 unchanged; existing 176-byte hosts keep working). No existing field,
+offset, enum value, constant, hook id, payload, struct or callback signature
+changed. ABI stays 1.0; `specs/api/oreo-ext-api-v0.json` records
+`host_struct_size = 192` and the two appended functions.
+
+- **Callbacks appended:**
+  - `LocalPresentationApply` @176:
+    `int32_t (*)(void* ctx, const OreoLocalPresentationEntry* entries, uint32_t entry_count, OreoLocalPresentationReceipt* out_receipt)`.
+    Replaces the calling runtime's complete local contribution set in one call
+    (an empty list clears). Each 24-byte entry is `Subject` u64 @0,
+    `TintRgb` u32 @8 (`0x00RRGGBB`; high byte must be zero),
+    `IntensityMilli` i32 @12 (signed additive thousandths, `|x| <= 10000`),
+    `Flags` u32 @16 (bit 0 `Hidden`; other bits reserved, must be zero) and
+    `Reserved` u32 @20 (must be zero). Subjects must be non-zero, strictly
+    ascending (duplicates/unsorted are `InvalidArgument`) and at most 4096
+    entries; the typed SDK sorts the author's list before calling. Entries
+    with no RGB, zero intensity and `Hidden == false` are neutral and not
+    retained. Writes the 24-byte receipt `Status` u32 @0 (`Accepted=0`,
+    `Refused=2`), `Reason` u32 @4 (`None=0`, `InvalidArgument=1`,
+    `NotAuthorized=2`, `Inactive=3`, `Limit=4`, `Unavailable=5` SDK-local
+    only), `Generation` u64 @8, `Epoch` u64 @16 and returns `0` whenever the
+    receipt was written (including `Refused`), `1` for a null receipt or
+    structural argument error, `4` for a zero/unknown runtime token without a
+    receipt. A non-empty set is refused `Inactive` while no local active
+    battlefield scope is live; a clear is always accepted for an authorized
+    runtime. Refusals leave the previous set and generation untouched.
+  - `LocalPresentationRead` @184:
+    `int32_t (*)(void* ctx, OreoLocalPresentationInfo* out_info, OreoLocalPresentationEntry* out_entries, uint32_t entry_capacity)`.
+    Fills the 24-byte info header (`Generation` u64 @0, `Epoch` u64 @8,
+    `Count` u32 @16 of this runtime's accepted entries, `Flags` u32 @20 with
+    bit 0 = local battlefield scope active) and returns the required entry
+    count: `0` when empty or when all `Count` 24-byte entries were copied into
+    a non-null `out_entries` of `entry_capacity >= Count`; a positive count
+    when the buffer is null/short (nothing copied; retry with that capacity);
+    negative `-OreoStatus` (`-4` zero/unknown token, `-1` null `out_info`,
+    `-6` set exceeds 4096). Entries are ascending by subject.
+- **Capability bit 3:** `OreoAbi.HostCapabilityLocalPresentationV1 = 8UL` /
+  `OreoHostCapabilities.LocalPresentationV1 = 8UL`; set on the engine host
+  table because both appended callbacks are wired. Consumers must check
+  `StructSize >= 192`, ABI major 1, the capability bit and non-null slots
+  before reading offsets ≥176 (SDK `ExtensionLocalPresentation` does).
+- **Constants class `OreoLocalPresentation`:** statuses, reasons, entry flag
+  `FlagHidden=1`, info flag `InfoFlagActive=1`, `MaxSubjects=4096`,
+  `MaxIntensityMilli=10000`, `TintRgbMask=16777215`.
+- **Semantics:** local-only. `Oreo/src/util/ext_local_presentation.rs` is a
+  bounded mailbox: per-runtime subject sets merge by ORing RGB words, adding
+  signed thousandths (clamped to ±10000 in the effective view) and ORing
+  hidden. `app::local_presentation::sync` publishes scope, prunes subjects
+  that are dead or no longer on the home world, and converts the effective
+  entries into client-only `LocalLook.tint`/`LocalLook.hidden`
+  (`SimHost::set_managed_local_looks`); frames fold them with WASM client
+  module decorations at capture (`presentation::frame::merge_managed_local_looks`).
+  `custom_tint` therefore ORs the managed RGB565 word and adds its intensity
+  after the simulation module and WASM decoration tints. Nothing reaches
+  `GameEntity::module_tint`, the simulation, its hash, saves, replays or the
+  network. Every effective change advances a monotonic `Generation`; the app
+  exposes it as `StillFrame::Battlefield.local_presentation =
+  Some(generation)` only while contributions are active and `None` otherwise.
+  Teardown (`ext_ui`/`local_selection` retirement and world replacement),
+  scenario epoch change and runtime unload clear contributions; object
+  death/despawn advances the generation and drops the entry.
+- **Bridge/loader:** `ext-native` `OreoHostApi::new()` leaves both slots
+  `None`; `ext-coreclr-bridge` forwards the engine-built host pointer and
+  only needs the regenerated layout. `OreoHostApi` generated Rust is reused by
+  `ext_native.rs` via `include!("abi_layout_generated.rs")`.
+- **Regenerated files:** `Raw/Abi.g.cs`, `ext-native/src/abi_layout_generated.rs`,
+  `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
+  `native-abi.lock.json` updated append-only (49 wire/Rust structs, 183 IDs).
+
 ## Raw isolation (review #12)
 
 - The generated ABI lives in its own assembly **`Oreo.Extensions.Sdk.Raw`**;

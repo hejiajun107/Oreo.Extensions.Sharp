@@ -89,6 +89,8 @@ impl OreoHostApi {
             local_selection_read: None,
             local_selection_apply: None,
             local_selection_outcomes: None,
+            local_presentation_apply: None,
+            local_presentation_read: None,
         }
     }
 }
@@ -462,12 +464,17 @@ mod tests {
         // local_selection_read at 152, local_selection_apply at 160 and
         // local_selection_outcomes at 168: 152 -> 176 bytes (append-only,
         // existing prefix unchanged).
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 176);
+        // C5 appends local_presentation_apply at 176 and local_presentation_read
+        // at 184: 176 -> 192 bytes (append-only, existing prefix unchanged).
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 192);
         assert_eq!(std::mem::size_of::<OreoUiScreenInfo>(), 16);
         assert_eq!(std::mem::size_of::<OreoLocalSelectionInfo>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalSelectionReceipt>(), 32);
+        assert_eq!(std::mem::size_of::<OreoLocalPresentationEntry>(), 24);
+        assert_eq!(std::mem::size_of::<OreoLocalPresentationReceipt>(), 24);
+        assert_eq!(std::mem::size_of::<OreoLocalPresentationInfo>(), 24);
         let host = OreoHostApi::new();
-        assert_eq!(host.struct_size, 176);
+        assert_eq!(host.struct_size, 192);
         assert_eq!(host.abi_version, (1 << 16) | 0);
         assert!(host.ui_submit.is_none());
         assert!(host.ui_poll_input.is_none());
@@ -477,6 +484,8 @@ mod tests {
         assert!(host.local_selection_read.is_none());
         assert!(host.local_selection_apply.is_none());
         assert!(host.local_selection_outcomes.is_none());
+        assert!(host.local_presentation_apply.is_none());
+        assert!(host.local_presentation_read.is_none());
         let screen = OreoUiScreenInfo::default();
         assert_eq!((screen.width, screen.height, screen.generation, screen.flags), (0, 0, 0, 0));
         let info = OreoLocalSelectionInfo::default();

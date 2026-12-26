@@ -21,6 +21,16 @@ remain valid through the existing guards; a legacy host is never read past
 offset 151 by the managed `ExtensionLocalSelection` facade. See
 [`README.md`](README.md) for the callback wire contract and semantics.
 
+**Round 86 C5 update:** the generic local-presentation callbacks were appended
+after the local-selection trio: `LocalPresentationApply@176`,
+`LocalPresentationRead@184`; `OreoHostApi` is now **192 bytes**, capability
+bit 3 is `HostCapabilityLocalPresentationV1` / `OreoHostCapabilities.LocalPresentationV1 = 8UL`,
+and the 0–175 prefix (including the 144/152/176 byte tables) is unchanged. ABI
+stays 1.0. Legacy packs and 144/152/176-byte hosts remain valid through the
+existing guards; a legacy host is never read past offset 175 by the managed
+`ExtensionLocalPresentation` facade. See [`README.md`](README.md) for the C5
+wire contract and semantics.
+
 See also: [`specs/abi/README.md`](README.md) (single source, generator,
 append-only lock, Round 57/60 append details),
 [`specs/oreo-csharp-stage-review-2026-12-19.md`](../oreo-csharp-stage-review-2026-12-19.md)
