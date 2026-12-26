@@ -2928,5 +2928,48 @@ Conventional=yes\n";
             port.read_full_accessor(root, 0xA8F0D540, ""),
             ValueSlot::i64(expected_tag)
         );
+
+        // Option<InternedId> parameter tags: Rust accepts the C# numeric wire
+        // ("1:1" Some / "1:0" None) and the bool spelling ("4:true"/"5:false").
+        use vera20k_core::sim::intern::InternedId;
+        let entity = sim.entities().get(carrier).expect("carrier live");
+        let expected_some = entity
+            .disguise_house(true, Some(InternedId::from_index(0)), true)
+            .map_or_else(ValueSlot::missing, |id| ValueSlot::i64(i64::from(id.index())));
+        let numeric_some = format!(
+            "{}{}{}{}",
+            netstring("true"),
+            "1:1",
+            netstring("0"),
+            netstring("true")
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0x85273885, &numeric_some),
+            expected_some,
+            "numeric Option tag 1:1 with Some(value)"
+        );
+        let bool_some = format!(
+            "{}{}{}{}",
+            netstring("true"),
+            netstring("true"),
+            netstring("0"),
+            netstring("true")
+        );
+        assert_eq!(
+            port.read_full_accessor(subject, 0x85273885, &bool_some),
+            expected_some,
+            "bool Option tag true with Some(value)"
+        );
+        let expected_none = entity
+            .disguise_house(true, None, true)
+            .map_or_else(ValueSlot::missing, |id| ValueSlot::i64(i64::from(id.index())));
+        for tag in ["1:0", "5:false"] {
+            let wire = format!("{}{}{}", netstring("true"), tag, netstring("true"));
+            assert_eq!(
+                port.read_full_accessor(subject, 0x85273885, &wire),
+                expected_none,
+                "None Option tag {tag}"
+            );
+        }
     }
 }
