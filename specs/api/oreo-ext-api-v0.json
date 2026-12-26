@@ -550,7 +550,7 @@
     }
   ],
   "host_api": {
-    "host_struct_size": 192,
+    "host_struct_size": 232,
     "functions": [
       {
         "name": "frame",
@@ -801,6 +801,53 @@
         "returns": "required_count_or_neg_status_i32",
         "status": "implemented",
         "notes": "C5 append at OreoHostApi offset 184. Reads the calling runtime's own accepted contribution set: fills 24-byte OreoLocalPresentationInfo (Generation u64, Epoch u64, Count u32, Flags u32 InfoFlagActive=1 while local battlefield scope live) and returns required count: 0 when empty or when all Count 24-byte entries copied into non-null out_entries with capacity>=Count; positive count when buffer null/short (nothing copied, retry); negative -OreoStatus -4 zero/unknown token, -1 null out_info, -6 count exceeds 4096. Entries are ascending by subject with Flags bit0 Hidden and Reserved 0. Synchronous read-only; no simulation access."
+      },
+      {
+        "name": "local_gesture_subscribe",
+        "args": [
+          "flags:u32"
+        ],
+        "returns": "token_i64_or_neg_status",
+        "status": "implemented",
+        "notes": "C6 append at OreoHostApi offset 192 (struct 192->232 bytes with local_gesture_unsubscribe@200, local_gesture_poll@208, local_gesture_try_capture@216, local_gesture_release@224; ABI 1.0, capability bit 4 HostCapabilityLocalGestureV1/OreoHostCapabilities.LocalGestureV1=16). Registers this runtime as an observer of the local pointer gesture stream and returns a nonzero subscription token (>0), or negative -OreoStatus (-1 nonzero/reserved flags, -4 zero/unregistered runtime, -6 already 32 subscriptions). Idempotent per runtime: an already-subscribed runtime gets its existing token. Observer-only: publishing events never consumes, delays or reorders stock input."
+      },
+      {
+        "name": "local_gesture_unsubscribe",
+        "args": [
+          "token:u64"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "C6 append at OreoHostApi offset 200. Removes this runtime's subscription and queued events; if it owned capture, capture is released and the remaining held gesture stays suppressed from stock until every button is up. 0 Ok, 1 zero token, 2 unknown token, 4 unauthorized or another runtime's token. Runtime unload unregisters automatically."
+      },
+      {
+        "name": "local_gesture_poll",
+        "args": [
+          "token:u64",
+          "out_events:OreoLocalGestureEvent*",
+          "capacity:u32"
+        ],
+        "returns": "copied_or_neg_status_i32",
+        "status": "implemented",
+        "notes": "C6 append at OreoHostApi offset 208. Copies up to min(capacity,pending) FIFO events for this runtime's subscription into out_events (48-byte OreoLocalGestureEvent: Token u64@0, TimestampUs u64@8 monotonic local microseconds, Frame u64@16, X i32@24, Y i32@28 frame-pixel coordinates, Kind u32@32 1=Down/2=Move/3=Up/4=Cancel, Button u32@36 0=None/1=Left/2=Right/3=Middle, Modifiers u32@40 Shift=1/Ctrl=2/Alt=4/Super=8, PointerId u32@44 1=mouse) and dequeues exactly those; returns count copied, 0 when empty/capacity 0, or -OreoStatus (-1 null buffer/nonzero capacity or zero token, -2 unknown token, -4 unauthorized/foreign runtime, -6 capacity > MaxQueueEvents=128). Per-subscription bounded FIFO of 128 events: consecutive trailing Moves coalesce into the newest only when full; Down/Up/Cancel are never coalesced and evict a queued Move first when full. Synchronous; managed buffer never retained; no simulation access."
+      },
+      {
+        "name": "local_gesture_try_capture",
+        "args": [
+          "token:u64"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "C6 append at OreoHostApi offset 216. Explicit capture after observation: binds the active observed gesture of this runtime's subscription (most recently pressed held button and the primary pointer) to token. 0 Ok (idempotent for current owner), 1 zero token, 2 no observed active gesture, 4 unauthorized/foreign token or another subscription holds capture. On success the app pump atomically cancels any pending stock pointer gesture (band box, formation line, placement/targeting mode, minimap/chrome/dialog holds, WASM module capture, overlay press/hover), observers still in flight receive a terminal Cancel, stock is suppressed from the next pointer event until all held buttons are up, and all following pointer events route only to the capturing subscription. Capture ends automatically after the captured button's Up is delivered or on Cancel."
+      },
+      {
+        "name": "local_gesture_release",
+        "args": [
+          "token:u64"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "C6 append at OreoHostApi offset 224. Releases capture owned by token early; 0 also when no capture is active (idempotent), 1 zero token, 2 unknown token, 4 unauthorized or capture owned by another subscription. The remainder of a still-held gesture stays suppressed from stock and is hidden from observers (who already received their terminal Cancel when capture began) until every held button is released. Runtime unload releases capture."
       }
     ],
     "abi_version": 65536

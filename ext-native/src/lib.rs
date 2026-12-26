@@ -91,6 +91,11 @@ impl OreoHostApi {
             local_selection_outcomes: None,
             local_presentation_apply: None,
             local_presentation_read: None,
+            local_gesture_subscribe: None,
+            local_gesture_unsubscribe: None,
+            local_gesture_poll: None,
+            local_gesture_try_capture: None,
+            local_gesture_release: None,
         }
     }
 }
@@ -466,15 +471,20 @@ mod tests {
         // existing prefix unchanged).
         // C5 appends local_presentation_apply at 176 and local_presentation_read
         // at 184: 176 -> 192 bytes (append-only, existing prefix unchanged).
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 192);
+        // C6 appends local_gesture_subscribe@192, local_gesture_unsubscribe@200,
+        // local_gesture_poll@208, local_gesture_try_capture@216 and
+        // local_gesture_release@224: 192 -> 232 bytes (append-only, existing
+        // prefix unchanged), plus the 48-byte OreoLocalGestureEvent out-struct.
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 232);
         assert_eq!(std::mem::size_of::<OreoUiScreenInfo>(), 16);
         assert_eq!(std::mem::size_of::<OreoLocalSelectionInfo>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalSelectionReceipt>(), 32);
         assert_eq!(std::mem::size_of::<OreoLocalPresentationEntry>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalPresentationReceipt>(), 24);
         assert_eq!(std::mem::size_of::<OreoLocalPresentationInfo>(), 24);
+        assert_eq!(std::mem::size_of::<OreoLocalGestureEvent>(), 48);
         let host = OreoHostApi::new();
-        assert_eq!(host.struct_size, 192);
+        assert_eq!(host.struct_size, 232);
         assert_eq!(host.abi_version, (1 << 16) | 0);
         assert!(host.ui_submit.is_none());
         assert!(host.ui_poll_input.is_none());
@@ -486,6 +496,17 @@ mod tests {
         assert!(host.local_selection_outcomes.is_none());
         assert!(host.local_presentation_apply.is_none());
         assert!(host.local_presentation_read.is_none());
+        assert!(host.local_gesture_subscribe.is_none());
+        assert!(host.local_gesture_unsubscribe.is_none());
+        assert!(host.local_gesture_poll.is_none());
+        assert!(host.local_gesture_try_capture.is_none());
+        assert!(host.local_gesture_release.is_none());
+        let gesture = OreoLocalGestureEvent::default();
+        assert_eq!(
+            (gesture.token, gesture.timestamp_us, gesture.frame, gesture.x, gesture.y,
+             gesture.kind, gesture.button, gesture.modifiers, gesture.pointer_id),
+            (0, 0, 0, 0, 0, 0, 0, 0, 0)
+        );
         let screen = OreoUiScreenInfo::default();
         assert_eq!((screen.width, screen.height, screen.generation, screen.flags), (0, 0, 0, 0));
         let info = OreoLocalSelectionInfo::default();

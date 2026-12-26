@@ -401,6 +401,122 @@ changed. ABI stays 1.0; `specs/api/oreo-ext-api-v0.json` records
   `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
   `native-abi.lock.json` updated append-only (49 wire/Rust structs, 183 IDs).
 
+## Round 86 C6 append: generic local pointer gesture routing/capture (GP-B07)
+
+Append-only extension of ABI 1.0: `OreoHostApi` 192 → **232 bytes** (offsets
+0–191 unchanged; existing 144/152/176/192-byte hosts keep working). No existing
+field, offset, enum value, constant, hook id, payload, struct or callback
+signature changed. ABI stays 1.0; `specs/api/oreo-ext-api-v0.json` records
+`host_struct_size = 232` and the five appended functions.
+
+- **Wire struct appended:** `OreoLocalGestureEvent` (48 bytes, `[StructLayout(LayoutKind.Sequential)]`):
+  `Token` u64 @0 (the recipient's subscription/capture token), `TimestampUs`
+  u64 @8 (local monotonic microseconds since the gesture service's first use;
+  never wall-clock), `Frame` u64 @16 (simulation frame the pointer event
+  belonged to), `X` i32 @24 and `Y` i32 @28 (frame-pixel cursor coordinates,
+  rounded like the overlay hit test), `Kind` u32 @32 (`Down=1`, `Move=2`,
+  `Up=3`, `Cancel=4`), `Button` u32 @36 (`None=0`, `Left=1`, `Right=2`,
+  `Middle=3`), `Modifiers` u32 @40 (optional held modifiers: `Shift=1`,
+  `Ctrl=2`, `Alt=4`, `Super=8`), `PointerId` u32 @44 (`PointerMouse=1`).
+  For `Move`, `Button` is the most recently pressed button still held, or
+  `None` for hover. For `Cancel`, `Button` is the captured button if capture
+  was active, else the last held button, else `None`.
+- **Callbacks appended:**
+  - `LocalGestureSubscribe` @192:
+    `int64_t (*)(void* ctx, uint32_t flags)`. `flags` reserved, must be zero.
+    Registers the runtime as an observer and returns a nonzero subscription
+    token (`>0`) or negative `-OreoStatus` (`-1` nonzero flags, `-4`
+    zero/unregistered runtime, `-6` 32 subscriptions already active).
+    Idempotent per runtime: repeating returns the existing token, never a
+    second queue. Observer mode never consumes/delays/reorders stock input.
+  - `LocalGestureUnsubscribe` @200: `int32_t (*)(void* ctx, uint64_t token)`.
+    Removes this runtime's subscription, queued events and any capture it
+    owned; terminal `Cancel` is still owed only to remaining observers for
+    their own in-flight gestures. `0` ok, `1` zero token, `2` unknown token,
+    `4` unauthorized/another runtime's token. Runtime unload unregisters
+    automatically.
+  - `LocalGesturePoll` @208:
+    `int32_t (*)(void* ctx, uint64_t token, OreoLocalGestureEvent* out_events, uint32_t capacity)`.
+    Copies up to `min(capacity, pending)` events for this runtime's
+    subscription in FIFO order and dequeues exactly those; returns the count
+    copied (`0` when empty or `capacity == 0`), or `-OreoStatus` (`-1` null
+    buffer with nonzero capacity or zero token, `-2` unknown token, `-4`
+    unauthorized/foreign runtime, `-6` `capacity > 128`). `capacity == 0`
+    validates authorization and dequeues nothing. The managed buffer is
+    written only for this synchronous call and never retained.
+  - `LocalGestureTryCapture` @216: `int32_t (*)(void* ctx, uint64_t token)`.
+    Explicit capture after observation. Binds the active observed gesture
+    (this subscription saw its `Down` and a button is still held; the most
+    recently pressed held button is bound) to `token`. `0` ok (idempotent for
+    the current owner), `1` zero token, `2` no observed active gesture
+    (`NotFound`), `4` unauthorized/foreign token or another subscription owns
+    capture (`Refused`). On success observers still in flight immediately get
+    a terminal `Cancel`; the engine sets a stock-suppression flag and a
+    one-shot stock-cancel request drained by `app::local_gesture::sync`; stock
+    is suppressed from the next pointer event until every held button is up;
+    following pointer events route only to the capturing subscription.
+    Capture ends automatically after the captured button's `Up` is delivered
+    or on `Cancel`; calling `TryCapture` again is required for a new gesture.
+  - `LocalGestureRelease` @224: `int32_t (*)(void* ctx, uint64_t token)`.
+    Releases capture owned by `token` early. `0` also when no capture is
+    active (idempotent), `1` zero token, `2` unknown token, `4` unauthorized
+    or owned by another subscription. The held remainder stays suppressed
+    from stock and hidden from observers (they already received `Cancel`)
+    until every held button is up.
+- **Capability bit 4:** `OreoAbi.HostCapabilityLocalGestureV1 = 16UL` /
+  `OreoHostCapabilities.LocalGestureV1 = 16UL`; set on the engine host table
+  because all five appended callbacks are wired. Consumers must check
+  `StructSize >= 232`, ABI major 1, the capability bit and non-null slots
+  before reading offsets ≥192 (SDK `ExtensionLocalGestures` does; a legacy
+  192/224/231-byte host is never read there).
+- **Constants class `OreoLocalGesture`:** kinds, buttons, modifier bits,
+  `PointerMouse=1`, `MaxQueueEvents=128`, `MaxSubscriptions=32`.
+- **Semantics:** `Oreo/src/util/ext_local_gesture.rs` is a bounded per-runtime
+  FIFO service; `app::local_gesture` feeds it from the central input dispatch
+  (`handle_mouse_input_inner` / `handle_cursor_moved_in_game`, after modal,
+  pause, layout-edit and input-lock gates, before `ext_ui`, WASM modules and
+  stock handling). Observer mode returns `consume == false`, so ext overlay
+  hover/click, WASM module hover/`MapClick` capture, chrome/cameo, tactical
+  click/selection/move/attack/right-click, minimap, placement/targeting,
+  camera pan/edge scroll and band-box are unchanged and never wait for the
+  extension. On capture the app cancels pending stock gesture state once via
+  the existing owners (`App::release_in_game_pointer_state`,
+  `MatchInputState::cancel_pointer_mode`, beacon/ferry/guard-zone disarm,
+  `ui_modules::cancel_pointer`, `ext_ui::cancel_pointer`); see
+  `app/local_gesture.rs` for the exact list. Terminal `Cancel` is delivered
+  on blur/focus loss and the HouseOutcomeWait release (`on_pointer_reset` at
+  the two `release_in_game_pointer_state` call sites in `handler.rs`, before
+  that stock reset runs), pause/menu/modal
+  opening (`enter_in_game_menu_state`, per-pass scope sync), chat edit
+  (`open_edit`), layout edit/campaign input lock, replay/watcher/outcome/load
+  (the `ext_ui::overlay_active` gate), scenario change/teardown
+  (`local_gesture::teardown` beside `ext_ui::teardown`) and runtime unload
+  (`unregister_runtime`). `app::local_gesture::sync` runs once per rendered
+  pass beside `local_presentation::sync`.
+- **Bounded FIFO/coalescing:** 128 events per subscription. `Down`/`Up`/
+  `Cancel` are never coalesced. When a queue is full, an incoming `Move`
+  whose tail predecessor is a `Move` replaces that tail (newest coordinates/
+  timestamp win); a `Move` behind a non-move tail is dropped. An incoming
+  `Down`/`Up`/`Cancel` evicts the oldest queued `Move` if any; only a queue
+  containing nothing but edge events evicts its oldest edge. Retained events
+  stay in order and terminal edges are always enqueued.
+- **Out of scope:** wheel, keyboard, touch/pen/IME input, gamepad, multiple
+  pointers (desktop mouse only), a per-button capture binding other than the
+  most recently pressed held button, and a public input-injection API.
+  Gestures are input-only: no simulation state, hash/save/replay or network
+  bytes are touched. A click already emitted on the observed `Down` by the
+  stock path (for example an ext overlay node or WASM `Click`/`MapClick`) is
+  not undone; capture suppresses the pending gesture and every subsequent
+  event.
+- **Bridge/loader:** `ext-native` `OreoHostApi::new()` leaves all five slots
+  `None`; `ext-coreclr-bridge` forwards the engine-built host pointer and only
+  needs the regenerated layout. `OreoHostApi` and `OreoLocalGestureEvent`
+  generated Rust are reused by `ext_native.rs` via
+  `include!("abi_layout_generated.rs")`.
+- **Regenerated files:** `Raw/Abi.g.cs`, `ext-native/src/abi_layout_generated.rs`,
+  `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
+  `native-abi.lock.json` updated append-only (50 wire/Rust structs, 200 IDs).
+
 ## Raw isolation (review #12)
 
 - The generated ABI lives in its own assembly **`Oreo.Extensions.Sdk.Raw`**;

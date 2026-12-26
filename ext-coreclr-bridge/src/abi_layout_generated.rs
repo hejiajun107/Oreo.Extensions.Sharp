@@ -23,6 +23,11 @@ pub type OreoLocalSelectionApplyFn = Option<unsafe extern "C" fn(*mut c_void, u3
 pub type OreoLocalSelectionOutcomesFn = Option<unsafe extern "C" fn(*mut c_void, u64, *mut OreoLocalSelectionReceipt, u32) -> i32>;
 pub type OreoLocalPresentationApplyFn = Option<unsafe extern "C" fn(*mut c_void, *const OreoLocalPresentationEntry, u32, *mut OreoLocalPresentationReceipt) -> i32>;
 pub type OreoLocalPresentationReadFn = Option<unsafe extern "C" fn(*mut c_void, *mut OreoLocalPresentationInfo, *mut OreoLocalPresentationEntry, u32) -> i32>;
+pub type OreoLocalGestureSubscribeFn = Option<unsafe extern "C" fn(*mut c_void, u32) -> i64>;
+pub type OreoLocalGestureUnsubscribeFn = Option<unsafe extern "C" fn(*mut c_void, u64) -> i32>;
+pub type OreoLocalGesturePollFn = Option<unsafe extern "C" fn(*mut c_void, u64, *mut OreoLocalGestureEvent, u32) -> i32>;
+pub type OreoLocalGestureTryCaptureFn = Option<unsafe extern "C" fn(*mut c_void, u64) -> i32>;
+pub type OreoLocalGestureReleaseFn = Option<unsafe extern "C" fn(*mut c_void, u64) -> i32>;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -99,6 +104,11 @@ pub struct OreoHostApi {
     pub local_selection_outcomes: OreoLocalSelectionOutcomesFn,
     pub local_presentation_apply: OreoLocalPresentationApplyFn,
     pub local_presentation_read: OreoLocalPresentationReadFn,
+    pub local_gesture_subscribe: OreoLocalGestureSubscribeFn,
+    pub local_gesture_unsubscribe: OreoLocalGestureUnsubscribeFn,
+    pub local_gesture_poll: OreoLocalGesturePollFn,
+    pub local_gesture_try_capture: OreoLocalGestureTryCaptureFn,
+    pub local_gesture_release: OreoLocalGestureReleaseFn,
 }
 
 #[repr(C)]
@@ -185,6 +195,20 @@ pub struct OreoLocalPresentationInfo {
     pub flags: u32,
 }
 
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct OreoLocalGestureEvent {
+    pub token: u64,
+    pub timestamp_us: u64,
+    pub frame: u64,
+    pub x: i32,
+    pub y: i32,
+    pub kind: u32,
+    pub button: u32,
+    pub modifiers: u32,
+    pub pointer_id: u32,
+}
+
 // ---- Generated compile-time ABI layout assertions ----
 #[allow(dead_code)]
 const _: () = {
@@ -219,7 +243,7 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoStateWriter, ctx) == 0, "ABI offset mismatch for OreoStateWriter.Ctx");
     assert!(core::mem::offset_of!(OreoStateWriter, write) == 8, "ABI offset mismatch for OreoStateWriter.Write");
     assert!(core::mem::offset_of!(OreoStateWriter, max_size) == 16, "ABI offset mismatch for OreoStateWriter.MaxSize");
-    assert!(core::mem::size_of::<OreoHostApi>() == 192, "ABI size mismatch for OreoHostApi");
+    assert!(core::mem::size_of::<OreoHostApi>() == 232, "ABI size mismatch for OreoHostApi");
     assert!(core::mem::offset_of!(OreoHostApi, abi_version) == 0, "ABI offset mismatch for OreoHostApi.AbiVersion");
     assert!(core::mem::offset_of!(OreoHostApi, struct_size) == 4, "ABI offset mismatch for OreoHostApi.StructSize");
     assert!(core::mem::offset_of!(OreoHostApi, capabilities) == 8, "ABI offset mismatch for OreoHostApi.Capabilities");
@@ -245,6 +269,11 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoHostApi, local_selection_outcomes) == 168, "ABI offset mismatch for OreoHostApi.LocalSelectionOutcomes");
     assert!(core::mem::offset_of!(OreoHostApi, local_presentation_apply) == 176, "ABI offset mismatch for OreoHostApi.LocalPresentationApply");
     assert!(core::mem::offset_of!(OreoHostApi, local_presentation_read) == 184, "ABI offset mismatch for OreoHostApi.LocalPresentationRead");
+    assert!(core::mem::offset_of!(OreoHostApi, local_gesture_subscribe) == 192, "ABI offset mismatch for OreoHostApi.LocalGestureSubscribe");
+    assert!(core::mem::offset_of!(OreoHostApi, local_gesture_unsubscribe) == 200, "ABI offset mismatch for OreoHostApi.LocalGestureUnsubscribe");
+    assert!(core::mem::offset_of!(OreoHostApi, local_gesture_poll) == 208, "ABI offset mismatch for OreoHostApi.LocalGesturePoll");
+    assert!(core::mem::offset_of!(OreoHostApi, local_gesture_try_capture) == 216, "ABI offset mismatch for OreoHostApi.LocalGestureTryCapture");
+    assert!(core::mem::offset_of!(OreoHostApi, local_gesture_release) == 224, "ABI offset mismatch for OreoHostApi.LocalGestureRelease");
     assert!(core::mem::size_of::<OreoUiScreenInfo>() == 16, "ABI size mismatch for OreoUiScreenInfo");
     assert!(core::mem::offset_of!(OreoUiScreenInfo, width) == 0, "ABI offset mismatch for OreoUiScreenInfo.Width");
     assert!(core::mem::offset_of!(OreoUiScreenInfo, height) == 4, "ABI offset mismatch for OreoUiScreenInfo.Height");
@@ -295,5 +324,15 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoLocalPresentationInfo, epoch) == 8, "ABI offset mismatch for OreoLocalPresentationInfo.Epoch");
     assert!(core::mem::offset_of!(OreoLocalPresentationInfo, count) == 16, "ABI offset mismatch for OreoLocalPresentationInfo.Count");
     assert!(core::mem::offset_of!(OreoLocalPresentationInfo, flags) == 20, "ABI offset mismatch for OreoLocalPresentationInfo.Flags");
+    assert!(core::mem::size_of::<OreoLocalGestureEvent>() == 48, "ABI size mismatch for OreoLocalGestureEvent");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, token) == 0, "ABI offset mismatch for OreoLocalGestureEvent.Token");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, timestamp_us) == 8, "ABI offset mismatch for OreoLocalGestureEvent.TimestampUs");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, frame) == 16, "ABI offset mismatch for OreoLocalGestureEvent.Frame");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, x) == 24, "ABI offset mismatch for OreoLocalGestureEvent.X");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, y) == 28, "ABI offset mismatch for OreoLocalGestureEvent.Y");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, kind) == 32, "ABI offset mismatch for OreoLocalGestureEvent.Kind");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, button) == 36, "ABI offset mismatch for OreoLocalGestureEvent.Button");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, modifiers) == 40, "ABI offset mismatch for OreoLocalGestureEvent.Modifiers");
+    assert!(core::mem::offset_of!(OreoLocalGestureEvent, pointer_id) == 44, "ABI offset mismatch for OreoLocalGestureEvent.PointerId");
 };
-// structs checked: 13
+// structs checked: 14

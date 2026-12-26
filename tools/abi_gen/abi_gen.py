@@ -169,6 +169,11 @@ def emit_rust(schema: dict, crate: str) -> str:
         'LocalSelectionOutcomes': 'local_selection_outcomes',
         'LocalPresentationApply': 'local_presentation_apply',
         'LocalPresentationRead': 'local_presentation_read',
+        'LocalGestureSubscribe': 'local_gesture_subscribe',
+        'LocalGestureUnsubscribe': 'local_gesture_unsubscribe',
+        'LocalGesturePoll': 'local_gesture_poll',
+        'LocalGestureTryCapture': 'local_gesture_try_capture',
+        'LocalGestureRelease': 'local_gesture_release',
     }
     # Generated function-pointer type aliases (single source: schema.rust_aliases).
     for alias in aliases.values():

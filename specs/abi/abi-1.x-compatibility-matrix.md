@@ -31,6 +31,18 @@ existing guards; a legacy host is never read past offset 175 by the managed
 `ExtensionLocalPresentation` facade. See [`README.md`](README.md) for the C5
 wire contract and semantics.
 
+**Round 86 C6 update:** the generic local-pointer-gesture callbacks were
+appended after `LocalPresentationRead`: `LocalGestureSubscribe@192`,
+`LocalGestureUnsubscribe@200`, `LocalGesturePoll@208`,
+`LocalGestureTryCapture@216`, `LocalGestureRelease@224`; `OreoHostApi` is now
+**232 bytes**, capability bit 4 is `HostCapabilityLocalGestureV1` /
+`OreoHostCapabilities.LocalGestureV1 = 16UL`, the new 48-byte out-struct is
+`OreoLocalGestureEvent`, and the 0–191 prefix (including the 144/152/176/192
+byte tables) is unchanged. ABI stays 1.0. Legacy packs and 144/152/176/192-byte
+hosts remain valid through the existing guards; a legacy host is never read
+past offset 191 by the managed `ExtensionLocalGestures` facade. See
+[`README.md`](README.md) for the C6 wire contract and semantics.
+
 See also: [`specs/abi/README.md`](README.md) (single source, generator,
 append-only lock, Round 57/60 append details),
 [`specs/oreo-csharp-stage-review-2026-12-19.md`](../oreo-csharp-stage-review-2026-12-19.md)
