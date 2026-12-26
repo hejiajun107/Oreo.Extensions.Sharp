@@ -8,11 +8,11 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
 
 ### LOOP-0 — package-only authoring loop, config-driven read-only HUD (GREEN)
 - Local packages built from current sources (`tools/local_pack/build-local-packages.ps1`):
-  - Final repack after `170214b`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
-    (3,382,614 B, sha `0ed4c080…`) contains Sdk + Raw + **Bindings** plus the
-    C1 epoch, C7 query, C2/C3/C4 and C5 generic APIs; analyzer-only
+  - Final repack after `9e2fa00`: `Oreo.Extensions.Sdk.0.1.0-preview.3.nupkg`
+    (3,386,840 B, sha `cda9b586…`) contains Sdk + Raw + **Bindings** plus the
+    C1 epoch, C7 query, C2/C3/C4, C5 and C6 generic APIs; analyzer-only
     `Oreo.Extensions.Generators.0.1.0-preview.3.nupkg` (54,101 B,
-    `5e2891f1…`). The LOOP-0 muted evidence below was collected on the
+    `f2c70fed…`). The LOOP-0 muted evidence below was collected on the
     earlier b697d60 package (3,368,121 B / `4951f3ea…`, Generators 54,009 B /
     `f000b65a…`); it was not rerun after adding C1/C7.
 - Clean local-only-cache external source (no ProjectReferences/private paths)
@@ -192,6 +192,42 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   `ext_ui_wire.rs:1224` after build started; binary produced and probe ran,
   source frozen afterwards. Report `artifacts/round86/mars/c5/REPORT.md`.
 
+### C6 — generic local pointer gesture stream + capture/passthrough (GREEN debug NativeAOT muted slice)
+- Oreo `4366068` + public `9e2fa00`; no Mars names. New
+  `ext_local_gesture` bounded 128-event per-subscription FIFO and
+  `app/local_gesture` central input pump: observers receive ordered
+  Down/Move/Up/Cancel with button/modifiers/coords/monotonic-microsecond/frame/
+  pointer/subscription token; observer mode returns false so existing
+  ext_ui/WASM/chrome/tactical/minimap/camera input is unchanged; explicit
+  TryCapture/Release, auto-release on captured Up/Cancel, observers terminated
+  with Cancel, capture performs one-shot stock cancel and suppresses remainder.
+  Terminal Cancel on blur/HouseOutcomeWait/menu/modal/chat/scope loss/teardown/
+  unload; `-SPAWN`-only synthetic pointer probe driver.
+- Append-only ABI: `OreoHostApi 192→232`, LocalGestureSubscribe@192/
+  Unsubscribe@200/Poll@208/TryCapture@216/Release@224, 48-byte
+  `OreoLocalGestureEvent`, capability bit4=16; schema/lock/abi_gen/
+  Raw/ext-native/bridge/Oreo generated updated; `abi_gen --check` OK
+  (50 structs/200 ids).
+- SDK `LocalGestures.cs`: `ExtensionContext.LocalGestures` subscription +
+  poll loop, typed `GestureEvent`/`GestureCapture`/button/modifiers/event kind;
+  guards `StructSize>=232`/bit4/5 callbacks so legacy hosts never read past191.
+  Fake-host `LocalGestureTests` **237/237** pass, 0 warnings; SDK0warn.
+- Verification: Rust mailbox unit **19/19**; ext-native7/7; bridge check OK;
+  final cargo check exit0 (3m01). Debug engine build finished35m46 (wrapper
+  exit2 only because a doc comment was edited mid-build; final clean check
+  passed). Muted NativeAOT debug `LocalGestureDemo` pack sha `fc41906d…` on
+  exe sha `7e5acecf…`: exit0/audio0/hiddenSpawn0/clean unload, **24 markers**
+  run-20261226-144024: observer hover/Down/Move delivered uncaptured;
+  capture status Ok at frame35, stock cancel logged once; captured moves
+  x228/240 consumed=true captured=true; captured Up consumed=true; subsequent
+  short click Down/Up delivered observer uncaptured.
+- Limits: synthetic probe covers left long-press + short click only; right/
+  middle/modifiers/Release/Cancel lifecycle covered by Rust/SDK unit tests and
+  hooks, not all real-client/OS hardware parity; capture cannot recall a click
+  already emitted on Down by ext_ui/WASM; desktop mouse only; planning-mode
+  drag not separately reset; no release/CoreCLR muted run; no sim-hash/LAN
+  test. Report `artifacts/round86/mars/c6/REPORT.md`.
+
 ## Not yet closed (general primitives, no Mars-specific hooks)
 
 - **C1 Mars integration**: generic epoch/revalidation is SDK-green; the
@@ -200,9 +236,9 @@ Read-only Mars repo untouched (`I:\Oreo.Extensions.Mars`); no per-feature
   matrix; per-subject admission refusal status refinement.
 - **C4** remaining: generic asset resolver/PCX/SHP/cameo decoding/exposure,
   real GPU pixel/muted-client proof, optional animation/nine-slice primitive.
-- **C6** pointer press/move/release/cancel gesture stream with capture and
-  passthrough: GP-B07 — subagent `mars-c6-gesture-w1` started 13:38 from
-  Oreo562d2df/public170214b.
+- **C6** follow-ups: real-client/OS matrix (right/middle/modifiers/release/
+  cancel), release/CoreCLR muted parity, planning-mode drag reset; synthetic
+  debug NativeAOT probe passed.
 - **C8** generic authoritative replicated player command channel with terminal
   receipts/security/save/replay: GP-B08; only GrantCredits tentative MVP today.
 - Mars repo still not wired/published to NuGet; no nuget.org action taken.
@@ -212,4 +248,5 @@ in `artifacts/round86/mars/PRIMITIVES-AUDIT.md`. Mars three features remain
 NOT usable end-to-end; this closes the authoring-package loop, C1 generic
 epoch/revalidation, C7 read/query slices, C2/C3 four-way dual-backend selection
 slice, C4 PNG/WebP overlay pipeline slice and C5 debug muted local
-presentation/redraw slice — not Mars product parity or G15.
+presentation/redraw slice, and C6 debug muted pointer gesture/capture slice —
+not Mars product parity or G15.
