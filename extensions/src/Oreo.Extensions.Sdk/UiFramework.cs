@@ -13,6 +13,9 @@ public readonly record struct UiRect(float X, float Y, float Width, float Height
 public readonly record struct UiColor(byte R, byte G, byte B, byte A)
 {
     public static UiColor FromRgb(byte r, byte g, byte b) => new(r, g, b, 255);
+
+    /// <summary>White, fully opaque: the identity tint for a picture.</summary>
+    public static UiColor White => new(255, 255, 255, 255);
 }
 
 public enum UiState
@@ -66,6 +69,33 @@ public sealed class UiNode
     public bool Interactive { get; set; }
     public bool Focusable { get; set; }
     public Action<UiNode>? OnClick { get; set; }
+
+    /// <summary>
+    /// Generic local picture shown by this node (see <see cref="UiImage"/>).
+    /// A non-interactive node with a non-<see cref="UiImage.None"/> image is
+    /// submitted as <see cref="UiNodeKind.Image"/>: the node's <see cref="Rect"/>
+    /// is the destination (the decoded picture is stretched to it), the
+    /// picture is resolved from local assets only and draws nothing while it
+    /// is not <see cref="UiImageStatus.Ready"/>. Interactive nodes stay
+    /// buttons and ignore this property; put the image in a child node instead.
+    /// </summary>
+    public UiImage Image { get; set; }
+
+    /// <summary>
+    /// Sub-rectangle of <see cref="Image"/> to draw, in image pixels; null
+    /// (the default) is the whole picture. A set rectangle must be
+    /// non-negative; width/height are clipped to the picture (zero draws
+    /// nothing). Map/slice the destination rect with <see cref="Rect"/>.
+    /// </summary>
+    public UiPixelRect? SourceRect { get; set; }
+
+    /// <summary>
+    /// RGBA multiplier applied to <see cref="Image"/> (RGB tints the decoded
+    /// texels; A is its opacity). Null (the default) draws the picture
+    /// untinted and fully opaque, the same as <see cref="UiColor.White"/>.
+    /// </summary>
+    public UiColor? Tint { get; set; }
+
     public IReadOnlyList<UiNode> Children => _children;
 
     public UiNode Add(UiNode child)

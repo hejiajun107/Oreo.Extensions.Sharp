@@ -11,6 +11,16 @@ and hosts through Round 86 S0; §5 records the S1 append rules. This document
 is a specification for review and testing, not evidence that every cell was
 executed.
 
+**Round 86 C2/C3 update:** the generic local-selection callbacks were appended
+after `ReadModel`: `LocalSelectionRead@152`, `LocalSelectionApply@160`,
+`LocalSelectionOutcomes@168`; `OreoHostApi` is now **176 bytes**, capability
+bit 2 is `HostCapabilityLocalSelectionV1` / `OreoHostCapabilities.LocalSelectionV1 = 4UL`,
+and the 0–151 prefix (including the 144-byte Round 60 baseline and 152-byte
+S1 table) is unchanged. ABI stays 1.0. Legacy packs and 144/152-byte hosts
+remain valid through the existing guards; a legacy host is never read past
+offset 151 by the managed `ExtensionLocalSelection` facade. See
+[`README.md`](README.md) for the callback wire contract and semantics.
+
 See also: [`specs/abi/README.md`](README.md) (single source, generator,
 append-only lock, Round 57/60 append details),
 [`specs/oreo-csharp-stage-review-2026-12-19.md`](../oreo-csharp-stage-review-2026-12-19.md)

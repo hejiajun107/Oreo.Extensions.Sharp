@@ -550,7 +550,7 @@
     }
   ],
   "host_api": {
-    "host_struct_size": 152,
+    "host_struct_size": 176,
     "functions": [
       {
         "name": "frame",
@@ -745,6 +745,40 @@
         "returns": "status_i32",
         "status": "implemented",
         "notes": "Round 86 S1 append at OreoHostApi offset 144 (struct 144->152 bytes, ABI 1.0, capability bit 1 HostCapabilityReadModelV1/OreoHostCapabilities.ReadModelV1; prefix 0..143 unchanged). Generic canonical ReadModel batch: one synchronous callback processes 0..4096 OreoReadModelRequest (72 bytes: target identity/coordinates + closed family/field-id/aux/conversion + optional custom arg bytes) and writes one 16-byte OreoReadModelResult (int32 ReadStatus, uint32 ReadValueKind None/I64/U64/F64/Bool, uint64 payload bits) per request. Per-request Missing/Unsupported/InvalidArgument/Gone/Overflow/AccessRefused/HostUnavailable never abort other requests; conversion is applied once by the Rust provider. Callback return: 0 batch processed; 1 invalid arguments (count>4096, capacity<count, null buffers, flags!=0, arg_len>1024, null arg pointer with nonzero length, cell coordinate >u16::MAX); 2 host/world/rules/provider unavailable; 7 world access refused. Zero requests is a valid no-op. Arguments are synchronous-only and never retained; no world mutation is performed. 144-byte legacy hosts do not expose this slot; consumers must guard StructSize >= 152, ABI major 1, capability bit 1 and non-null callback, and fail closed when unavailable. S2 installs the extension-layer provider; S3 wires the managed SDK/canonical handles and removes legacy field maps."
+      },
+      {
+        "name": "local_selection_read",
+        "args": [
+          "out_info:OreoLocalSelectionInfo*",
+          "ids:u64*",
+          "id_capacity:u32"
+        ],
+        "returns": "required_count_or_neg_status_i32",
+        "status": "implemented",
+        "notes": "C2/C3 append at OreoHostApi offset 152 (struct 152->176 bytes with local_selection_apply@160 and local_selection_outcomes@168; ABI 1.0, capability bit 2 HostCapabilityLocalSelectionV1/OreoHostCapabilities.LocalSelectionV1; prefix 0..151 unchanged). Fills 24-byte OreoLocalSelectionInfo (revision u64, epoch u64, count u32, flags u32 Active=1/Pending=2/Committed=4) from the latest published local selection snapshot and returns required subject count: 0 when empty or when all Count IDs copied into non-null ids with capacity>=Count; positive count when buffer null/short (nothing copied, retry); negative -OreoStatus: -4 zero/unknown runtime token, -1 null out_info, -6 snapshot exceeds 65536 subjects. IDs are ordered stable subject IDs in native selection order from the existing app ledger (selected_in_order/selected_stable_ids_in_order), pending or committed. No simulation write."
+      },
+      {
+        "name": "local_selection_apply",
+        "args": [
+          "operation:u32",
+          "ids:u64*",
+          "id_count:u32",
+          "out_receipt:OreoLocalSelectionReceipt*"
+        ],
+        "returns": "status_i32",
+        "status": "implemented",
+        "notes": "C2/C3 append at OreoHostApi offset 160. Generic authorized local mutation: operation OpReplace=0/OpAdd=1/OpRemove=2/OpClear=3; writes 32-byte OreoLocalSelectionReceipt (status u32 Accepted=0/Applied=1/Refused=2, reason u32 None=0/InvalidArgument=1/NotAuthorized=2/Inactive=3/Replay=4/Watcher=5/InputLocked=6/NoLocalPlayer=7/QueueLimit=8/NoChange=9/Limit=10, sequence u64, epoch u64, revision u64); returns 0 when receipt written (including Refused), 1 null receipt, 4 unknown token without receipt. Authorized requests are queued FIFO (sequence monotonic non-zero, bounds 4096 subjects/request, 32 pending requests, 16384 pending subjects) and applied on the main thread through existing apply_selection_mutation/queue_selection_snapshot_command stock path (local Command::Select frame ingress, no network packet, no direct bit write); declined with typed reasons in replay/watcher/observer/input-locked/no-local-player/inactive scope. Managed pointer read synchronously only and never retained."
+      },
+      {
+        "name": "local_selection_outcomes",
+        "args": [
+          "after_sequence:u64",
+          "out:OreoLocalSelectionReceipt*",
+          "capacity:u32"
+        ],
+        "returns": "count_or_neg_status_i32",
+        "status": "implemented",
+        "notes": "C2/C3 append at OreoHostApi offset 168. Non-destructive poll of terminal outcomes for accepted requests with sequence>after_sequence, oldest first: count returned; copies exactly count 32-byte receipts when out non-null and capacity>=count; newest 128 retained; -4 zero/unknown token. Status Applied with Reason None means ordered membership changed; Applied with Reason NoChange means stock admission left membership unchanged; Refused carries scope reason."
       }
     ],
     "abi_version": 65536

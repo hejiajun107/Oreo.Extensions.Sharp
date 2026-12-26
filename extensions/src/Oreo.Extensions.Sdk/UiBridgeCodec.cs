@@ -387,9 +387,15 @@ public static class UiWire
             case UiProp.Clickable:
             case UiProp.Hoverable:
             case UiProp.Focusable:
+            case UiProp.SourceX:
+            case UiProp.SourceY:
+            case UiProp.SourceWidth:
+            case UiProp.SourceHeight:
+            case UiProp.Tint:
                 return null;
             case UiProp.Name:
             case UiProp.Label:
+            case UiProp.Art:
                 return $"property {prop} is text and must be sent with SetText";
             default:
                 return $"unknown property id {(ushort)prop}";
@@ -402,6 +408,7 @@ public static class UiWire
         {
             case UiProp.Name:
             case UiProp.Label:
+            case UiProp.Art:
                 return null;
             case UiProp.X:
             case UiProp.Y:
@@ -412,6 +419,11 @@ public static class UiWire
             case UiProp.Clickable:
             case UiProp.Hoverable:
             case UiProp.Focusable:
+            case UiProp.SourceX:
+            case UiProp.SourceY:
+            case UiProp.SourceWidth:
+            case UiProp.SourceHeight:
+            case UiProp.Tint:
                 return $"property {prop} is numeric and must be sent with SetProp";
             default:
                 return $"unknown property id {(ushort)prop}";
@@ -435,6 +447,13 @@ public static class UiWire
             case UiProp.Hoverable:
             case UiProp.Focusable:
                 return value is 0 or 1 ? null : $"property {prop} expects bool 0 or 1, got {value}";
+            case UiProp.SourceX:
+            case UiProp.SourceY:
+            case UiProp.SourceWidth:
+            case UiProp.SourceHeight:
+                return value is >= 0 and <= int.MaxValue ? null : $"property {prop} value {value} must be in 0..{int.MaxValue}";
+            case UiProp.Tint:
+                return value is >= 0 and <= uint.MaxValue ? null : $"property {prop} value {value} must be in 0..{uint.MaxValue}";
             default:
                 return $"property {prop} is not numeric";
         }

@@ -18,6 +18,9 @@ pub type OreoUiPollInputFn = Option<unsafe extern "C" fn(*mut c_void, *mut u8, u
 pub type OreoUiResetFn = Option<unsafe extern "C" fn(*mut c_void) -> i32>;
 pub type OreoUiScreenInfoFn = Option<unsafe extern "C" fn(*mut c_void, *mut OreoUiScreenInfo) -> i32>;
 pub type OreoReadModelFn = Option<unsafe extern "C" fn(*mut c_void, *const OreoReadModelRequest, u32, *mut OreoReadModelResult, u32) -> i32>;
+pub type OreoLocalSelectionReadFn = Option<unsafe extern "C" fn(*mut c_void, *mut OreoLocalSelectionInfo, *mut u64, u32) -> i32>;
+pub type OreoLocalSelectionApplyFn = Option<unsafe extern "C" fn(*mut c_void, u32, *const u64, u32, *mut OreoLocalSelectionReceipt) -> i32>;
+pub type OreoLocalSelectionOutcomesFn = Option<unsafe extern "C" fn(*mut c_void, u64, *mut OreoLocalSelectionReceipt, u32) -> i32>;
 
 #[repr(C)]
 #[derive(Debug, Clone, Copy)]
@@ -89,6 +92,9 @@ pub struct OreoHostApi {
     pub ui_reset: OreoUiResetFn,
     pub ui_screen_info: OreoUiScreenInfoFn,
     pub read_model: OreoReadModelFn,
+    pub local_selection_read: OreoLocalSelectionReadFn,
+    pub local_selection_apply: OreoLocalSelectionApplyFn,
+    pub local_selection_outcomes: OreoLocalSelectionOutcomesFn,
 }
 
 #[repr(C)]
@@ -162,7 +168,7 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoStateWriter, ctx) == 0, "ABI offset mismatch for OreoStateWriter.Ctx");
     assert!(core::mem::offset_of!(OreoStateWriter, write) == 8, "ABI offset mismatch for OreoStateWriter.Write");
     assert!(core::mem::offset_of!(OreoStateWriter, max_size) == 16, "ABI offset mismatch for OreoStateWriter.MaxSize");
-    assert!(core::mem::size_of::<OreoHostApi>() == 152, "ABI size mismatch for OreoHostApi");
+    assert!(core::mem::size_of::<OreoHostApi>() == 176, "ABI size mismatch for OreoHostApi");
     assert!(core::mem::offset_of!(OreoHostApi, abi_version) == 0, "ABI offset mismatch for OreoHostApi.AbiVersion");
     assert!(core::mem::offset_of!(OreoHostApi, struct_size) == 4, "ABI offset mismatch for OreoHostApi.StructSize");
     assert!(core::mem::offset_of!(OreoHostApi, capabilities) == 8, "ABI offset mismatch for OreoHostApi.Capabilities");
@@ -183,6 +189,9 @@ const _: () = {
     assert!(core::mem::offset_of!(OreoHostApi, ui_reset) == 128, "ABI offset mismatch for OreoHostApi.UiReset");
     assert!(core::mem::offset_of!(OreoHostApi, ui_screen_info) == 136, "ABI offset mismatch for OreoHostApi.UiScreenInfo");
     assert!(core::mem::offset_of!(OreoHostApi, read_model) == 144, "ABI offset mismatch for OreoHostApi.ReadModel");
+    assert!(core::mem::offset_of!(OreoHostApi, local_selection_read) == 152, "ABI offset mismatch for OreoHostApi.LocalSelectionRead");
+    assert!(core::mem::offset_of!(OreoHostApi, local_selection_apply) == 160, "ABI offset mismatch for OreoHostApi.LocalSelectionApply");
+    assert!(core::mem::offset_of!(OreoHostApi, local_selection_outcomes) == 168, "ABI offset mismatch for OreoHostApi.LocalSelectionOutcomes");
     assert!(core::mem::size_of::<OreoUiScreenInfo>() == 16, "ABI size mismatch for OreoUiScreenInfo");
     assert!(core::mem::offset_of!(OreoUiScreenInfo, width) == 0, "ABI offset mismatch for OreoUiScreenInfo.Width");
     assert!(core::mem::offset_of!(OreoUiScreenInfo, height) == 4, "ABI offset mismatch for OreoUiScreenInfo.Height");

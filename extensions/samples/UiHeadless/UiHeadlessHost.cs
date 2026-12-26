@@ -38,6 +38,14 @@ internal sealed class UiHostNode
     public bool Focusable;
     public string? Name;
     public string? Label;
+    /// <summary>Generic local picture name of an Image node (`UiProp.Art`); the reference host only paints it, it does not resolve files.</summary>
+    public string? Art;
+    public int SourceX;
+    public int SourceY;
+    public int SourceWidth;
+    public int SourceHeight;
+    /// <summary>Packed RGBA multiplier of an Image node, or null for untinted opaque.</summary>
+    public uint? Tint;
 
     public UiPixelRect Rect => new(X, Y, Width, Height);
 }
@@ -200,6 +208,17 @@ internal sealed class UiHeadlessHost
                 if (value is not (0 or 1))
                     throw new InvalidOperationException($"property {prop} expects 0 or 1, got {value}");
                 break;
+            case UiProp.SourceX:
+            case UiProp.SourceY:
+            case UiProp.SourceWidth:
+            case UiProp.SourceHeight:
+                if (value < 0 || value > int.MaxValue)
+                    throw new InvalidOperationException($"property {prop} value {value} must be in 0..{int.MaxValue}");
+                break;
+            case UiProp.Tint:
+                if (value < 0 || value > uint.MaxValue)
+                    throw new InvalidOperationException($"property {prop} value {value} must be in 0..{uint.MaxValue}");
+                break;
             default:
                 throw new InvalidOperationException($"property {prop} is not numeric");
         }
@@ -219,6 +238,11 @@ internal sealed class UiHeadlessHost
             case UiProp.Clickable: node.Clickable = value == 1; break;
             case UiProp.Hoverable: node.Hoverable = value == 1; break;
             case UiProp.Focusable: node.Focusable = value == 1; break;
+            case UiProp.SourceX: node.SourceX = (int)value; break;
+            case UiProp.SourceY: node.SourceY = (int)value; break;
+            case UiProp.SourceWidth: node.SourceWidth = (int)value; break;
+            case UiProp.SourceHeight: node.SourceHeight = (int)value; break;
+            case UiProp.Tint: node.Tint = (uint)value; break;
         }
     }
 
@@ -240,6 +264,11 @@ internal sealed class UiHeadlessHost
                 break;
             case UiProp.Label:
                 node.Label = text.Length == 0 ? null : text;
+                break;
+            case UiProp.Art:
+                if (node.Kind != UiNodeKind.Image)
+                    throw new InvalidOperationException($"{node.Kind} node {node.Serial} cannot carry Art");
+                node.Art = text.Length == 0 ? null : text;
                 break;
             default:
                 throw new InvalidOperationException($"property {prop} is not a text property");
@@ -534,8 +563,8 @@ internal sealed class UiHeadlessHost
                 break;
             }
             case UiNodeKind.Image:
-                if (!string.IsNullOrEmpty(node.Label))
-                    Add(commands, new UiPaintCommand(node.Serial, UiPaintOpKind.Image, rect, default, Text: node.Label, Enabled: enabled));
+                if (!string.IsNullOrEmpty(node.Art))
+                    Add(commands, new UiPaintCommand(node.Serial, UiPaintOpKind.Image, rect, default, Text: node.Art, Enabled: enabled));
                 break;
             case UiNodeKind.External:
                 Add(commands, new UiPaintCommand(node.Serial, UiPaintOpKind.External, rect, default, Text: node.Label, Enabled: enabled));

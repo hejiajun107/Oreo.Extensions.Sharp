@@ -8,8 +8,10 @@ public static class UiBridgeDefaults
 {
     /// <summary>
     /// Interactive/focusable/click-handled nodes become <see cref="UiNodeKind.Button"/>,
-    /// nodes with children become <see cref="UiNodeKind.Panel"/>, leaf nodes with
-    /// text become <see cref="UiNodeKind.Text"/>, and any other leaf is a Panel.
+    /// a non-interactive node with a non-<see cref="UiImage.None"/> <see cref="UiNode.Image"/>
+    /// becomes <see cref="UiNodeKind.Image"/>, nodes with children become
+    /// <see cref="UiNodeKind.Panel"/>, leaf nodes with text become
+    /// <see cref="UiNodeKind.Text"/>, and any other leaf is a Panel.
     /// Custom classifiers can be passed to <see cref="UiBridge"/> when a different
     /// Gui-level kind is wanted.
     /// </summary>
@@ -18,6 +20,8 @@ public static class UiBridgeDefaults
         ArgumentNullException.ThrowIfNull(node);
         if (node.Interactive || node.Focusable || node.OnClick != null)
             return UiNodeKind.Button;
+        if (!node.Image.IsNone)
+            return UiNodeKind.Image;
         if (node.Children.Count > 0)
             return UiNodeKind.Panel;
         return string.IsNullOrEmpty(node.Text) ? UiNodeKind.Panel : UiNodeKind.Text;
@@ -71,8 +75,13 @@ public sealed class UiBridge
     private readonly Dictionary<int, UiNode> _nodeOf = new();
     private readonly Dictionary<int, SentState> _records = new();
     private readonly HashSet<UiNode> _detached = new(ReferenceEqualityComparer.Instance);
+    /// <summary>Host-reported image statuses by <see cref="UiImage.NameHash"/> for this bridge's generation.</summary>
+    private readonly Dictionary<ulong, UiImageStatus> _imageStatus = new();
     private int _nextSerial = 1;
     private long _frame;
+
+    private const long WhiteTint = 0xFFFF_FFFFL;
+    private static readonly UiProp[] SourceProps = { UiProp.SourceX, UiProp.SourceY, UiProp.SourceWidth, UiProp.SourceHeight };
 
     public UiBridge(UiNode root, Func<UiNode, UiNodeKind>? classify = null)
     {
@@ -256,9 +265,54 @@ public sealed class UiBridge
                 else if (Resolve(ev.Reference) is { } focused)
                     Focused = focused;
                 return false;
+            case UiEventKind.ImageStatus:
+            {
+                // The host reports each local picture's resolution once per
+                // generation by its stable name hash; a status for a picture
+                // no node currently names is still kept harmlessly.
+                _imageStatus[(ulong)ev.Reference] = ev.Value switch
+                {
+                    0 => UiImageStatus.Invalid,
+                    1 => UiImageStatus.Pending,
+                    2 => UiImageStatus.Missing,
+                    3 => UiImageStatus.Failed,
+                    4 => UiImageStatus.Limit,
+                    5 => UiImageStatus.Ready,
+                    _ => UiImageStatus.Failed,
+                };
+                return false;
+            }
             default:
                 return false;
         }
+    }
+
+    /// <summary>
+    /// Resolution status of <paramref name="image"/> for this bridge's host
+    /// generation. A malformed or <see cref="UiImage.None"/> handle is
+    /// <see cref="UiImageStatus.Invalid"/>; a valid handle the host has not
+    /// reported yet is <see cref="UiImageStatus.Pending"/>; otherwise the
+    /// last <see cref="UiEventKind.ImageStatus"/> the host delivered
+    /// (<see cref="UiImageStatus.Ready"/> means an <see cref="UiNodeKind.Image"/>
+    /// node naming it draws on the host).
+    /// </summary>
+    public UiImageStatus GetImageStatus(UiImage image)
+    {
+        if (image.IsNone || !image.IsValid)
+            return UiImageStatus.Invalid;
+        return _imageStatus.TryGetValue(image.NameHash, out var status) ? status : UiImageStatus.Pending;
+    }
+
+    /// <summary>Non-throwing status lookup: false only for <see cref="UiImage.None"/> (status Invalid).</summary>
+    public bool TryGetImageStatus(UiImage image, out UiImageStatus status)
+    {
+        if (image.IsNone)
+        {
+            status = UiImageStatus.Invalid;
+            return false;
+        }
+        status = GetImageStatus(image);
+        return true;
     }
 
     /// <summary>
@@ -319,12 +373,21 @@ public sealed class UiBridge
             throw new InvalidOperationException($"duplicate UiNode.Name '{name}'; node names must be unique under the bridge root");
         var label = node.Text ?? string.Empty;
         var numeric = NumericSnapshot(node);
+        var classifiedKind = _classify(node);
+        if ((ushort)classifiedKind > (ushort)UiNodeKind.External)
+            throw new InvalidOperationException($"classifier returned unknown node kind {(ushort)classifiedKind} for '{name}'");
+        // The bridge kind is fixed at first submission: an existing Image
+        // node stays Image even when its Image is cleared to None (it then
+        // sends Art "" and draws nothing). A non-Image node that gains an
+        // Image cannot become Image in place; that is rejected below.
+        var kind = _serialOf.TryGetValue(node, out var knownSerial) ? _records[knownSerial].Kind : classifiedKind;
+        if (kind != UiNodeKind.Image && classifiedKind == UiNodeKind.Image)
+            throw new InvalidOperationException(
+                $"UiNode '{name}' was created as {kind}; its bridge kind is fixed at first submission — add a new Image node instead of assigning Image to it");
+        var image = ImageStateOf(node, kind);
 
         if (!_serialOf.TryGetValue(node, out var serial))
         {
-            var kind = _classify(node);
-            if ((ushort)kind > (ushort)UiNodeKind.External)
-                throw new InvalidOperationException($"classifier returned unknown node kind {(ushort)kind} for '{name}'");
             if (nextSerial == int.MaxValue)
                 throw new InvalidOperationException("node serial space is exhausted");
             serial = nextSerial++;
@@ -332,19 +395,39 @@ public sealed class UiBridge
             _nodeOf.Add(serial, node);
             assigned.Add(node);
 
-            var init = new UiPropValue[NumericOrder.Length];
+            // The first nine properties are the frozen VUI1 geometry/flags
+            // order; image-only properties follow, and only for Image nodes
+            // whose value differs from the wire default, so every non-image
+            // Create stays byte-for-byte the same as before C4.
+            var init = new List<UiPropValue>(NumericOrder.Length + 5);
             for (var i = 0; i < NumericOrder.Length; i++)
-                init[i] = new UiPropValue(NumericOrder[i], numeric[i]);
+                init.Add(new UiPropValue(NumericOrder[i], numeric[i]));
+            if (kind == UiNodeKind.Image)
+            {
+                for (var i = 0; i < 4; i++)
+                {
+                    if (image.Source[i] != 0)
+                        init.Add(new UiPropValue(SourceProps[i], image.Source[i]));
+                }
+                if (image.Tint != WhiteTint)
+                    init.Add(new UiPropValue(UiProp.Tint, image.Tint));
+            }
             ops.Add(new UiCreateNode(serial, parentSerial, kind, init));
             ops.Add(new UiSetText(serial, UiProp.Name, name));
             if (label.Length != 0)
                 ops.Add(new UiSetText(serial, UiProp.Label, label));
+            if (kind == UiNodeKind.Image && image.Name.Length != 0)
+                ops.Add(new UiSetText(serial, UiProp.Art, image.Name));
             staged.Add(serial, new SentState
             {
                 ParentSerial = parentSerial,
+                Kind = kind,
                 Numeric = numeric,
                 Name = name,
                 Label = label,
+                ImageName = image.Name,
+                Source = image.Source,
+                Tint = image.Tint,
             });
         }
         else
@@ -369,12 +452,61 @@ public sealed class UiBridge
                 ops.Add(new UiSetText(serial, UiProp.Label, label));
                 record.Label = label;
             }
+            if (kind == UiNodeKind.Image)
+            {
+                if (!string.Equals(record.ImageName, image.Name, StringComparison.Ordinal))
+                {
+                    ops.Add(new UiSetText(serial, UiProp.Art, image.Name));
+                    record.ImageName = image.Name;
+                }
+                for (var i = 0; i < 4; i++)
+                {
+                    if (record.Source[i] == image.Source[i]) continue;
+                    ops.Add(new UiSetProp(serial, SourceProps[i], image.Source[i]));
+                    record.Source[i] = image.Source[i];
+                }
+                if (record.Tint != image.Tint)
+                {
+                    ops.Add(new UiSetProp(serial, UiProp.Tint, image.Tint));
+                    record.Tint = image.Tint;
+                }
+            }
             staged[serial] = record;
         }
 
         foreach (var child in node.Children)
             Walk(child, serial, ops, seen, active, names, staged, assigned, ref nextSerial);
         active.Remove(node);
+    }
+
+    private readonly record struct ImageState(string Name, long[] Source, long Tint);
+
+    /// <summary>
+    /// The image properties a node submits: for a non-Image kind none (the
+    /// defaults below are never sent); for an Image node its picture name,
+    /// source rectangle (0,0,0,0 when null) and packed RGBA tint (white
+    /// opaque when null). Negative source rectangles are rejected before any
+    /// op is committed.
+    /// </summary>
+    private static ImageState ImageStateOf(UiNode node, UiNodeKind kind)
+    {
+        var source = new long[4];
+        if (kind != UiNodeKind.Image)
+            return new ImageState(string.Empty, source, WhiteTint);
+        if (node.SourceRect is { } rect)
+        {
+            if (rect.X < 0 || rect.Y < 0 || rect.Width < 0 || rect.Height < 0)
+                throw new InvalidOperationException(
+                    $"UiNode '{node.Name}' SourceRect ({rect.X},{rect.Y},{rect.Width},{rect.Height}) must not be negative");
+            source[0] = rect.X;
+            source[1] = rect.Y;
+            source[2] = rect.Width;
+            source[3] = rect.Height;
+        }
+        var tint = WhiteTint;
+        if (node.Tint is { } color)
+            tint = ((long)color.R << 24) | ((long)color.G << 16) | ((long)color.B << 8) | color.A;
+        return new ImageState(node.Image.IsNone ? string.Empty : node.Image.Name, source, tint);
     }
 
     private static long[] NumericSnapshot(UiNode node)
@@ -465,16 +597,24 @@ public sealed class UiBridge
     private sealed class SentState
     {
         public int ParentSerial;
+        public UiNodeKind Kind;
         public long[] Numeric = Array.Empty<long>();
         public string Name = string.Empty;
         public string Label = string.Empty;
+        public string ImageName = string.Empty;
+        public long[] Source = new long[4];
+        public long Tint = WhiteTint;
 
         public SentState Clone() => new()
         {
             ParentSerial = ParentSerial,
+            Kind = Kind,
             Numeric = (long[])Numeric.Clone(),
             Name = Name,
             Label = Label,
+            ImageName = ImageName,
+            Source = (long[])Source.Clone(),
+            Tint = Tint,
         };
     }
 }

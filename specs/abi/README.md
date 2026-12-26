@@ -265,6 +265,70 @@ callback signature changed.
   is preserved. Legacy generated per-field `IReadModelPort`/fillers remain only
   as internal test scaffolding.
 
+## Round 86 C2/C3 append: generic local selection read/observe + authorized local mutation
+
+Append-only extension of ABI 1.0: `OreoHostApi` 152 → **176 bytes** (offsets
+0–151 unchanged; existing 152-byte hosts keep working). No existing field,
+offset, enum value, constant, hook id, payload, struct or callback signature
+changed.
+
+- **Callbacks appended:**
+  - `LocalSelectionRead` @152: `int32_t (*)(void* ctx, OreoLocalSelectionInfo* out_info, uint64_t* ids, uint32_t id_capacity)`.
+    Fills the 24-byte info header (`Revision` u64 @0, `Epoch` u64 @8,
+    `Count` u32 @16, `Flags` u32 @20) from the latest published local
+    selection snapshot and returns the required subject count: `0` when empty
+    or when all `Count` IDs were copied into a non-null `ids` of
+    `id_capacity >= Count`; a positive count when the buffer is null/short
+    (nothing copied; retry with that capacity); negative `-OreoStatus` on
+    refusal (`-4` zero/unknown runtime token, `-1` null `out_info`, `-6`
+    snapshot exceeds the 65,536-subject read bound).
+  - `LocalSelectionApply` @160: `int32_t (*)(void* ctx, uint32_t operation, const uint64_t* ids, uint32_t id_count, OreoLocalSelectionReceipt* out_receipt)`.
+    Operation codes `OreoLocalSelection.OpReplace=0`, `OpAdd=1`, `OpRemove=2`,
+    `OpClear=3`. Fills the 32-byte receipt (`Status` u32 @0, `Reason` u32 @4,
+    `Sequence` u64 @8, `Epoch` u64 @16, `Revision` u64 @24) and returns `0`
+    whenever the receipt was written (including `Refused`), `1` for null
+    receipt, `4` for unknown token without a receipt. Status
+    `Accepted=0` means authorized and queued FIFO (monotonic non-zero
+    `Sequence`); `Refused=2` carries the typed reason: `InvalidArgument=1`,
+    `NotAuthorized=2`, `Inactive=3`, `Replay=4`, `Watcher=5`,
+    `InputLocked=6`, `NoLocalPlayer=7`, `QueueLimit=8`, `NoChange=9`,
+    `Limit=10`. `StatusApplied=1`, `NoChange=9` are terminal outcome values.
+  - `LocalSelectionOutcomes` @168: `int32_t (*)(void* ctx, uint64_t after_sequence, OreoLocalSelectionReceipt* out, uint32_t capacity)`.
+    Returns the count of retained terminal outcomes (`Applied` with
+    `ReasonNone` when ordered membership changed, `Applied` with `NoChange`
+    when stock admission left it unchanged, or `Refused`) with
+    `sequence > after_sequence`, oldest first. Copies exactly that many
+    32-byte receipts when `out` is non-null and `capacity >= count` (also
+    returning `count`); nothing is consumed; newest 128 retained. Negative
+    `-4` for zero/unknown token.
+- **Capability bit 2:** `OreoAbi.HostCapabilityLocalSelectionV1 = 4UL` /
+  `OreoHostCapabilities.LocalSelectionV1 = 4UL`; set on the engine host table
+  because all three appended callbacks are wired. Consumers must check
+  `StructSize >= 176`, ABI major 1, the capability bit and non-null slots
+  before reading offsets ≥152 (SDK `ExtensionLocalSelection` does).
+- **Constants class `OreoLocalSelection`:** ops above; snapshot flags
+  `FlagActive=1`, `FlagPending=2`, `FlagCommitted=4`; status and reason codes
+  above; `MaxRequestSubjects=4096`, `MaxSnapshotSubjects=65536`,
+  `MaxPendingRequests=32`. Additional host-side bounds: 16,384 subjects
+  across all pending requests, 128 retained outcomes.
+- **Bridge/loader:** `ext-native` `OreoHostApi::new()` leaves the three slots
+  `None`; the CoreCLR bridge forwards the engine-built host pointer unchanged
+  and only needs the regenerated layout; `OreoHostApi` generated Rust is
+  reused by `ext_native.rs` via `include!("abi_layout_generated.rs")`.
+- **Semantics:** local-only; the snapshot lists local selected subject stable
+  IDs in native order from the existing app selection ledger
+  (`selected_in_order` / `selected_stable_ids_in_order`, pending or committed)
+  with monotonic `Revision` for content changes and `Epoch` for
+  activation/deactivation/world replacement/teardown. Accepted mutations are
+  applied on the app main thread through the existing stock selection path
+  (`apply_selection_mutation`, local `Command::Select` frame ingress); no
+  network packet is produced and no direct simulation bit write exists. The
+  service is refused in replay/watcher/observer/input-locked/off-battlefield
+  states.
+- **Regenerated files:** `Raw/Abi.g.cs`, `ext-native/src/abi_layout_generated.rs`,
+  `Oreo/src/sim/abi_layout_generated.rs`, `ext-coreclr-bridge/src/abi_layout_generated.rs`;
+  `native-abi.lock.json` updated append-only.
+
 ## Raw isolation (review #12)
 
 - The generated ABI lives in its own assembly **`Oreo.Extensions.Sdk.Raw`**;

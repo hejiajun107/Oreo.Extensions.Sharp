@@ -164,6 +164,9 @@ def emit_rust(schema: dict, crate: str) -> str:
         'UiSubmit': 'ui_submit', 'UiPollInput': 'ui_poll_input',
         'UiReset': 'ui_reset', 'UiScreenInfo': 'ui_screen_info',
         'ReadModel': 'read_model',
+        'LocalSelectionRead': 'local_selection_read',
+        'LocalSelectionApply': 'local_selection_apply',
+        'LocalSelectionOutcomes': 'local_selection_outcomes',
     }
     # Generated function-pointer type aliases (single source: schema.rust_aliases).
     for alias in aliases.values():

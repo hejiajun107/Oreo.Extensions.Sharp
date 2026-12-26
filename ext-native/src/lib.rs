@@ -86,6 +86,9 @@ impl OreoHostApi {
             ui_reset: None,
             ui_screen_info: None,
             read_model: None,
+            local_selection_read: None,
+            local_selection_apply: None,
+            local_selection_outcomes: None,
         }
     }
 }
@@ -455,19 +458,31 @@ mod tests {
         // Round 60 appended ui_submit + ui_poll_input + ui_reset +
         // ui_screen_info: 112 -> 144, plus the 16-byte OreoUiScreenInfo
         // out-struct for ui_screen_info. S1 appends read_model at 144:
-        // 144 -> 152 bytes (ABI 1.0, existing prefix unchanged).
-        assert_eq!(std::mem::size_of::<OreoHostApi>(), 152);
+        // 144 -> 152 bytes (ABI 1.0, existing prefix unchanged). C2/C3 append
+        // local_selection_read at 152, local_selection_apply at 160 and
+        // local_selection_outcomes at 168: 152 -> 176 bytes (append-only,
+        // existing prefix unchanged).
+        assert_eq!(std::mem::size_of::<OreoHostApi>(), 176);
         assert_eq!(std::mem::size_of::<OreoUiScreenInfo>(), 16);
+        assert_eq!(std::mem::size_of::<OreoLocalSelectionInfo>(), 24);
+        assert_eq!(std::mem::size_of::<OreoLocalSelectionReceipt>(), 32);
         let host = OreoHostApi::new();
-        assert_eq!(host.struct_size, 152);
+        assert_eq!(host.struct_size, 176);
         assert_eq!(host.abi_version, (1 << 16) | 0);
         assert!(host.ui_submit.is_none());
         assert!(host.ui_poll_input.is_none());
         assert!(host.ui_reset.is_none());
         assert!(host.ui_screen_info.is_none());
         assert!(host.read_model.is_none());
+        assert!(host.local_selection_read.is_none());
+        assert!(host.local_selection_apply.is_none());
+        assert!(host.local_selection_outcomes.is_none());
         let screen = OreoUiScreenInfo::default();
         assert_eq!((screen.width, screen.height, screen.generation, screen.flags), (0, 0, 0, 0));
+        let info = OreoLocalSelectionInfo::default();
+        assert_eq!((info.revision, info.epoch, info.count, info.flags), (0, 0, 0, 0));
+        let receipt = OreoLocalSelectionReceipt::default();
+        assert_eq!((receipt.status, receipt.reason, receipt.sequence), (0, 0, 0));
     }
 
     struct DescriptorFixture {

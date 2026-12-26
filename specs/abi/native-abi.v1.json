@@ -382,6 +382,11 @@
           "name": "HostCapabilityReadModelV1",
           "type": "ulong",
           "expr": "2UL"
+        },
+        {
+          "name": "HostCapabilityLocalSelectionV1",
+          "type": "ulong",
+          "expr": "4UL"
         }
       ]
     },
@@ -396,6 +401,11 @@
           "name": "ReadModelV1",
           "type": "ulong",
           "expr": "2UL"
+        },
+        {
+          "name": "LocalSelectionV1",
+          "type": "ulong",
+          "expr": "4UL"
         }
       ]
     },
@@ -718,6 +728,135 @@
           "name": "MaxCustomArgBytes",
           "type": "uint",
           "expr": "1024"
+        }
+      ]
+    },
+    "OreoLocalSelection": {
+      "consts": [
+        {
+          "name": "OpReplace",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "OpAdd",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "OpRemove",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "OpClear",
+          "type": "uint",
+          "expr": "3"
+        },
+        {
+          "name": "FlagActive",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "FlagPending",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "FlagCommitted",
+          "type": "uint",
+          "expr": "4"
+        },
+        {
+          "name": "StatusAccepted",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "StatusApplied",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "StatusRefused",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "ReasonNone",
+          "type": "uint",
+          "expr": "0"
+        },
+        {
+          "name": "ReasonInvalidArgument",
+          "type": "uint",
+          "expr": "1"
+        },
+        {
+          "name": "ReasonNotAuthorized",
+          "type": "uint",
+          "expr": "2"
+        },
+        {
+          "name": "ReasonInactive",
+          "type": "uint",
+          "expr": "3"
+        },
+        {
+          "name": "ReasonReplay",
+          "type": "uint",
+          "expr": "4"
+        },
+        {
+          "name": "ReasonWatcher",
+          "type": "uint",
+          "expr": "5"
+        },
+        {
+          "name": "ReasonInputLocked",
+          "type": "uint",
+          "expr": "6"
+        },
+        {
+          "name": "ReasonNoLocalPlayer",
+          "type": "uint",
+          "expr": "7"
+        },
+        {
+          "name": "ReasonQueueLimit",
+          "type": "uint",
+          "expr": "8"
+        },
+        {
+          "name": "ReasonNoChange",
+          "type": "uint",
+          "expr": "9"
+        },
+        {
+          "name": "ReasonLimit",
+          "type": "uint",
+          "expr": "10"
+        },
+        {
+          "name": "ReasonUnavailable",
+          "type": "uint",
+          "expr": "11"
+        },
+        {
+          "name": "MaxRequestSubjects",
+          "type": "uint",
+          "expr": "4096"
+        },
+        {
+          "name": "MaxSnapshotSubjects",
+          "type": "uint",
+          "expr": "65536"
+        },
+        {
+          "name": "MaxPendingRequests",
+          "type": "uint",
+          "expr": "32"
         }
       ]
     }
@@ -1992,6 +2131,21 @@
           "name": "ReadModel",
           "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoReadModelRequest*, uint, OreoReadModelResult*, uint, int>",
           "access": "public"
+        },
+        {
+          "name": "LocalSelectionRead",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, OreoLocalSelectionInfo*, ulong*, uint, int>",
+          "access": "public"
+        },
+        {
+          "name": "LocalSelectionApply",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, uint, ulong*, uint, OreoLocalSelectionReceipt*, int>",
+          "access": "public"
+        },
+        {
+          "name": "LocalSelectionOutcomes",
+          "type": "delegate* unmanaged[Cdecl]<IntPtr, ulong, OreoLocalSelectionReceipt*, uint, int>",
+          "access": "public"
         }
       ]
     },
@@ -2106,6 +2260,61 @@
         },
         {
           "name": "Payload",
+          "type": "ulong",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoLocalSelectionInfo": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Revision",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Epoch",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Count",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Flags",
+          "type": "uint",
+          "access": "public"
+        }
+      ]
+    },
+    "OreoLocalSelectionReceipt": {
+      "layout": "wire",
+      "fields": [
+        {
+          "name": "Status",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Reason",
+          "type": "uint",
+          "access": "public"
+        },
+        {
+          "name": "Sequence",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Epoch",
+          "type": "ulong",
+          "access": "public"
+        },
+        {
+          "name": "Revision",
           "type": "ulong",
           "access": "public"
         }
@@ -2909,7 +3118,7 @@
     },
     "OreoHostApi": {
       "rust_name": "OreoHostApi",
-      "size": 152,
+      "size": 176,
       "crates": [
         "ext-native",
         "oreo",
@@ -3034,6 +3243,24 @@
           "name": "ReadModel",
           "rust": "read_model",
           "offset": 144,
+          "size": 8
+        },
+        {
+          "name": "LocalSelectionRead",
+          "rust": "local_selection_read",
+          "offset": 152,
+          "size": 8
+        },
+        {
+          "name": "LocalSelectionApply",
+          "rust": "local_selection_apply",
+          "offset": 160,
+          "size": 8
+        },
+        {
+          "name": "LocalSelectionOutcomes",
+          "rust": "local_selection_outcomes",
+          "offset": 168,
           "size": 8
         }
       ]
@@ -3189,6 +3416,80 @@
           "name": "Payload",
           "rust": "payload",
           "offset": 8,
+          "size": 8
+        }
+      ]
+    },
+    "OreoLocalSelectionInfo": {
+      "rust_name": "OreoLocalSelectionInfo",
+      "size": 24,
+      "crates": [
+        "ext-native",
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Revision",
+          "rust": "revision",
+          "offset": 0,
+          "size": 8
+        },
+        {
+          "name": "Epoch",
+          "rust": "epoch",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Count",
+          "rust": "count",
+          "offset": 16,
+          "size": 4
+        },
+        {
+          "name": "Flags",
+          "rust": "flags",
+          "offset": 20,
+          "size": 4
+        }
+      ]
+    },
+    "OreoLocalSelectionReceipt": {
+      "rust_name": "OreoLocalSelectionReceipt",
+      "size": 32,
+      "crates": [
+        "ext-native",
+        "oreo"
+      ],
+      "fields": [
+        {
+          "name": "Status",
+          "rust": "status",
+          "offset": 0,
+          "size": 4
+        },
+        {
+          "name": "Reason",
+          "rust": "reason",
+          "offset": 4,
+          "size": 4
+        },
+        {
+          "name": "Sequence",
+          "rust": "sequence",
+          "offset": 8,
+          "size": 8
+        },
+        {
+          "name": "Epoch",
+          "rust": "epoch",
+          "offset": 16,
+          "size": 8
+        },
+        {
+          "name": "Revision",
+          "rust": "revision",
+          "offset": 24,
           "size": 8
         }
       ]
@@ -3407,6 +3708,18 @@
         "Debug",
         "Clone",
         "Copy"
+      ],
+      "OreoLocalSelectionInfo": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default"
+      ],
+      "OreoLocalSelectionReceipt": [
+        "Debug",
+        "Clone",
+        "Copy",
+        "Default"
       ]
     },
     "public_derives": [
@@ -3511,6 +3824,21 @@
       "oreo": "ReadModelFn",
       "public": "OreoReadModelFn",
       "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *const OreoReadModelRequest, u32, *mut OreoReadModelResult, u32) -> i32>"
+    },
+    "local_selection_read": {
+      "oreo": "LocalSelectionReadFn",
+      "public": "OreoLocalSelectionReadFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, *mut OreoLocalSelectionInfo, *mut u64, u32) -> i32>"
+    },
+    "local_selection_apply": {
+      "oreo": "LocalSelectionApplyFn",
+      "public": "OreoLocalSelectionApplyFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u32, *const u64, u32, *mut OreoLocalSelectionReceipt) -> i32>"
+    },
+    "local_selection_outcomes": {
+      "oreo": "LocalSelectionOutcomesFn",
+      "public": "OreoLocalSelectionOutcomesFn",
+      "rust": "Option<unsafe extern \"C\" fn(*mut c_void, u64, *mut OreoLocalSelectionReceipt, u32) -> i32>"
     }
   }
 }

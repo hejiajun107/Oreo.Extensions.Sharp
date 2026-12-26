@@ -105,12 +105,14 @@ public static class OreoAbi
     public const int LaunchFlagAbsoluteOrigin = 1;
     public const ulong HostCapabilityUiV1 = 1UL;
     public const ulong HostCapabilityReadModelV1 = 2UL;
+    public const ulong HostCapabilityLocalSelectionV1 = 4UL;
 }
 
 public static class OreoHostCapabilities
 {
     public const ulong UiV1 = 1UL;
     public const ulong ReadModelV1 = 2UL;
+    public const ulong LocalSelectionV1 = 4UL;
 }
 
 public static class OreoProperty
@@ -185,6 +187,35 @@ public static class OreoReadModelLimits
 {
     public const uint MaxRequestsPerCall = 4096;
     public const uint MaxCustomArgBytes = 1024;
+}
+
+public static class OreoLocalSelection
+{
+    public const uint OpReplace = 0;
+    public const uint OpAdd = 1;
+    public const uint OpRemove = 2;
+    public const uint OpClear = 3;
+    public const uint FlagActive = 1;
+    public const uint FlagPending = 2;
+    public const uint FlagCommitted = 4;
+    public const uint StatusAccepted = 0;
+    public const uint StatusApplied = 1;
+    public const uint StatusRefused = 2;
+    public const uint ReasonNone = 0;
+    public const uint ReasonInvalidArgument = 1;
+    public const uint ReasonNotAuthorized = 2;
+    public const uint ReasonInactive = 3;
+    public const uint ReasonReplay = 4;
+    public const uint ReasonWatcher = 5;
+    public const uint ReasonInputLocked = 6;
+    public const uint ReasonNoLocalPlayer = 7;
+    public const uint ReasonQueueLimit = 8;
+    public const uint ReasonNoChange = 9;
+    public const uint ReasonLimit = 10;
+    public const uint ReasonUnavailable = 11;
+    public const uint MaxRequestSubjects = 4096;
+    public const uint MaxSnapshotSubjects = 65536;
+    public const uint MaxPendingRequests = 32;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -575,6 +606,9 @@ public unsafe struct OreoHostApi
     public delegate* unmanaged[Cdecl]<IntPtr, int> UiReset;
     public delegate* unmanaged[Cdecl]<IntPtr, OreoUiScreenInfo*, int> UiScreenInfo;
     public delegate* unmanaged[Cdecl]<IntPtr, OreoReadModelRequest*, uint, OreoReadModelResult*, uint, int> ReadModel;
+    public delegate* unmanaged[Cdecl]<IntPtr, OreoLocalSelectionInfo*, ulong*, uint, int> LocalSelectionRead;
+    public delegate* unmanaged[Cdecl]<IntPtr, uint, ulong*, uint, OreoLocalSelectionReceipt*, int> LocalSelectionApply;
+    public delegate* unmanaged[Cdecl]<IntPtr, ulong, OreoLocalSelectionReceipt*, uint, int> LocalSelectionOutcomes;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -610,6 +644,25 @@ public struct OreoReadModelResult
     public int Status;
     public uint Kind;
     public ulong Payload;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct OreoLocalSelectionInfo
+{
+    public ulong Revision;
+    public ulong Epoch;
+    public uint Count;
+    public uint Flags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+public struct OreoLocalSelectionReceipt
+{
+    public uint Status;
+    public uint Reason;
+    public ulong Sequence;
+    public ulong Epoch;
+    public ulong Revision;
 }
 
 /// <summary>Generated raw ABI bit-pack helpers. Do not hand-write these layouts elsewhere.</summary>
@@ -746,7 +799,7 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoStateWriter>("Ctx") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.Ctx: expected 0, got " + Marshal.OffsetOf<OreoStateWriter>("Ctx"));
         if ((long)Marshal.OffsetOf<OreoStateWriter>("Write") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.Write: expected 8, got " + Marshal.OffsetOf<OreoStateWriter>("Write"));
         if ((long)Marshal.OffsetOf<OreoStateWriter>("MaxSize") != 16) throw new InvalidOperationException("ABI offset mismatch for OreoStateWriter.MaxSize: expected 16, got " + Marshal.OffsetOf<OreoStateWriter>("MaxSize"));
-        if (Unsafe.SizeOf<OreoHostApi>() != 152) throw new InvalidOperationException("ABI size mismatch for OreoHostApi: expected 152, got " + Unsafe.SizeOf<OreoHostApi>());
+        if (Unsafe.SizeOf<OreoHostApi>() != 176) throw new InvalidOperationException("ABI size mismatch for OreoHostApi: expected 176, got " + Unsafe.SizeOf<OreoHostApi>());
         if ((long)Marshal.OffsetOf<OreoHostApi>("AbiVersion") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.AbiVersion: expected 0, got " + Marshal.OffsetOf<OreoHostApi>("AbiVersion"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("StructSize") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.StructSize: expected 4, got " + Marshal.OffsetOf<OreoHostApi>("StructSize"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("Capabilities") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.Capabilities: expected 8, got " + Marshal.OffsetOf<OreoHostApi>("Capabilities"));
@@ -767,6 +820,9 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoHostApi>("UiReset") != 128) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.UiReset: expected 128, got " + Marshal.OffsetOf<OreoHostApi>("UiReset"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("UiScreenInfo") != 136) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.UiScreenInfo: expected 136, got " + Marshal.OffsetOf<OreoHostApi>("UiScreenInfo"));
         if ((long)Marshal.OffsetOf<OreoHostApi>("ReadModel") != 144) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.ReadModel: expected 144, got " + Marshal.OffsetOf<OreoHostApi>("ReadModel"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("LocalSelectionRead") != 152) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.LocalSelectionRead: expected 152, got " + Marshal.OffsetOf<OreoHostApi>("LocalSelectionRead"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("LocalSelectionApply") != 160) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.LocalSelectionApply: expected 160, got " + Marshal.OffsetOf<OreoHostApi>("LocalSelectionApply"));
+        if ((long)Marshal.OffsetOf<OreoHostApi>("LocalSelectionOutcomes") != 168) throw new InvalidOperationException("ABI offset mismatch for OreoHostApi.LocalSelectionOutcomes: expected 168, got " + Marshal.OffsetOf<OreoHostApi>("LocalSelectionOutcomes"));
         if (Unsafe.SizeOf<OreoUiScreenInfo>() != 16) throw new InvalidOperationException("ABI size mismatch for OreoUiScreenInfo: expected 16, got " + Unsafe.SizeOf<OreoUiScreenInfo>());
         if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Width") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Width: expected 0, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Width"));
         if ((long)Marshal.OffsetOf<OreoUiScreenInfo>("Height") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoUiScreenInfo.Height: expected 4, got " + Marshal.OffsetOf<OreoUiScreenInfo>("Height"));
@@ -790,5 +846,16 @@ public static class OreoRawAbiLayout
         if ((long)Marshal.OffsetOf<OreoReadModelResult>("Status") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoReadModelResult.Status: expected 0, got " + Marshal.OffsetOf<OreoReadModelResult>("Status"));
         if ((long)Marshal.OffsetOf<OreoReadModelResult>("Kind") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoReadModelResult.Kind: expected 4, got " + Marshal.OffsetOf<OreoReadModelResult>("Kind"));
         if ((long)Marshal.OffsetOf<OreoReadModelResult>("Payload") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoReadModelResult.Payload: expected 8, got " + Marshal.OffsetOf<OreoReadModelResult>("Payload"));
+        if (Unsafe.SizeOf<OreoLocalSelectionInfo>() != 24) throw new InvalidOperationException("ABI size mismatch for OreoLocalSelectionInfo: expected 24, got " + Unsafe.SizeOf<OreoLocalSelectionInfo>());
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionInfo>("Revision") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionInfo.Revision: expected 0, got " + Marshal.OffsetOf<OreoLocalSelectionInfo>("Revision"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionInfo>("Epoch") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionInfo.Epoch: expected 8, got " + Marshal.OffsetOf<OreoLocalSelectionInfo>("Epoch"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionInfo>("Count") != 16) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionInfo.Count: expected 16, got " + Marshal.OffsetOf<OreoLocalSelectionInfo>("Count"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionInfo>("Flags") != 20) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionInfo.Flags: expected 20, got " + Marshal.OffsetOf<OreoLocalSelectionInfo>("Flags"));
+        if (Unsafe.SizeOf<OreoLocalSelectionReceipt>() != 32) throw new InvalidOperationException("ABI size mismatch for OreoLocalSelectionReceipt: expected 32, got " + Unsafe.SizeOf<OreoLocalSelectionReceipt>());
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionReceipt>("Status") != 0) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionReceipt.Status: expected 0, got " + Marshal.OffsetOf<OreoLocalSelectionReceipt>("Status"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionReceipt>("Reason") != 4) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionReceipt.Reason: expected 4, got " + Marshal.OffsetOf<OreoLocalSelectionReceipt>("Reason"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionReceipt>("Sequence") != 8) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionReceipt.Sequence: expected 8, got " + Marshal.OffsetOf<OreoLocalSelectionReceipt>("Sequence"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionReceipt>("Epoch") != 16) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionReceipt.Epoch: expected 16, got " + Marshal.OffsetOf<OreoLocalSelectionReceipt>("Epoch"));
+        if ((long)Marshal.OffsetOf<OreoLocalSelectionReceipt>("Revision") != 24) throw new InvalidOperationException("ABI offset mismatch for OreoLocalSelectionReceipt.Revision: expected 24, got " + Marshal.OffsetOf<OreoLocalSelectionReceipt>("Revision"));
     }
 }

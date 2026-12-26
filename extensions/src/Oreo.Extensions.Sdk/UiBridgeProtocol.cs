@@ -116,6 +116,23 @@ public enum UiProp : ushort
 
     /// <summary>Text: caption shown by Text / Button nodes.</summary>
     Label = 11,
+
+    /// <summary>
+    /// Text: generic local picture name shown by an <see cref="UiNodeKind.Image"/>
+    /// node (a PNG, APNG or WebP file found only in local mod/installation
+    /// assets; see <see cref="UiImage"/>). Empty draws nothing. Additive to
+    /// VUI1 v1: older hosts reject the frame closed.
+    /// </summary>
+    Art = 12,
+
+    /// <summary>Numeric: source rectangle inside the picture, in image pixels: left, top, width, height. All zero (default) is the whole picture; the picture is stretched to the node's rect.</summary>
+    SourceX = 13,
+    SourceY = 14,
+    SourceWidth = 15,
+    SourceHeight = 16,
+
+    /// <summary>Numeric: packed RGBA picture multiplier <c>0xRRGGBBAA</c> (white opaque is the default).</summary>
+    Tint = 17,
 }
 
 /// <summary>One numeric initial property of <see cref="UiCreateNode"/>.</summary>
@@ -166,6 +183,15 @@ public enum UiEventKind
     /// when it was cleared; <c>id</c> is -1.
     /// </summary>
     FocusChanged = 16,
+
+    /// <summary>
+    /// Bridge extension (C4). Resolution status of a generic local picture
+    /// named by an Image node's Art: <c>reference</c> is the name's stable
+    /// 64-bit FNV-1a handle (<see cref="UiImage.NameHash"/>) and
+    /// <c>value</c> is a <see cref="UiImageStatus"/> code. Delivered once per
+    /// host generation when a name resolves (Ready/Missing/Failed/Invalid).
+    /// </summary>
+    ImageStatus = 17,
 }
 
 /// <summary>
