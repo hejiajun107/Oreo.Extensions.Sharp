@@ -690,7 +690,7 @@ public sealed unsafe partial class ExtensionContext
     /// <summary>
     /// Round 86: official read-only reader for the resolved type/ART
     /// <strong>text metadata</strong> for a feature's own UI controls and
-    /// <c>SelectionHighlight</c> need: the rules type id, the final selection
+    /// feature UI panels need: the rules type id, the final selection
     /// grouping key, display names, rules image/armor and the ART
     /// image/cameo file names. The engine resolves the value on read from the
     /// already loaded rules type and bound ART registry through the existing
